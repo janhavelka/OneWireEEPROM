@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-14",
+  "normative_teds_full_text_available": false,
+  "sources": [
+    {"id": "ADI-CRC", "type": "manufacturer_application_note", "title": "Understanding and Using Cyclic Redundancy Checks with Maxim 1-Wire and iButton Products", "edition": "29 March 2001", "url": "https://www.analog.com/en/resources/technical-articles/understanding-and-using-cyclic-redundancy-checks-with-maxim-1wire-and-ibutton-products.html", "use": "CRC polynomials, published ROM vector and complemented CRC-16 residue"},
+    {"id": "DS2431", "type": "manufacturer_datasheet", "title": "DS2431", "edition": "Rev 16, May 2021", "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf", "use": "Initial exact chip profile and reliability baseline"},
+    {"id": "DS24B33", "type": "manufacturer_datasheet", "title": "DS24B33 and DS24B33A", "edition": "Rev 6, September 2024", "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf", "use": "Original chip baseline and separate A-variant constraints"},
+    {"id": "IEEE1451-4", "type": "standards_catalogue", "title": "IEEE 1451.4-2004", "edition": "2004", "url": "https://standards.ieee.org/ieee/1451.4/2168/", "use": "Published mixed-mode standard scope and status, not full normative text"},
+    {"id": "ISO21451-4", "type": "standards_catalogue", "title": "ISO/IEC/IEEE 21451-4:2010", "edition": "2010", "url": "https://www.iso.org/standard/54368.html", "use": "Corresponding ISO edition/status, not clause-equivalence evidence"},
+    {"id": "IEEE1451-0", "type": "standards_catalogue", "title": "IEEE 1451.0-2024", "edition": "2024", "url": "https://standards.ieee.org/ieee/1451.0/11001/", "use": "Separate TEDS/common-services dialect and open schema reference"},
+    {"id": "IEEE-TEMPLATES", "type": "standards_tutorial", "title": "IEEE 1451.4 TEDS tutorial", "edition": "Public tutorial; not normative", "url": "https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/teds.pdf", "use": "Published template coverage planning"},
+    {"id": "IEEE-RA", "type": "standards_body_guidance", "title": "IEEE Registration Authority FAQ", "edition": "Web page", "url": "https://standards.ieee.org/faqs/regauth/", "use": "Distinct standard formats and registration/conformance limitations"},
+    {"id": "IEEE-P1451-4", "type": "standards_board_record", "title": "IEEE SA Board approvals, 28 May 2025", "edition": "2025-05-28", "url": "https://standards.ieee.org/about/sasb/sba/28may2025/", "use": "Revision PAR tracking; not a new published standard"},
+    {"id": "ADI-CLASS1", "type": "manufacturer_application_note", "title": "IEEE 1451.4 Class 1 MMI smart transducer digital driver circuit", "edition": "Public article", "url": "https://www.analog.com/en/resources/technical-articles/ieee-14514-class-1-mmi-smart-transducer-digital-driver-circuit.html", "use": "Class 1 electrical boundary and family-code scope"}
+  ]
+}

@@ -1,0 +1,98 @@
+# Architecture and transport design
+
+Status: accepted boundaries; transport and chip I/O interfaces remain proposed.
+The implemented kernel consists of CRC and ROM-ID helpers only.
+
+## Responsibilities
+
+~~~mermaid
+flowchart TD
+  FW["Firmware port service"] --> TEDS["TEDS formats and storage mapping"]
+  TEDS --> STORE["Optional storage adapter"]
+  STORE --> MEM["OneWireEEPROM exact chip driver"]
+  MEM --> BUS["Caller-owned 1-Wire transport"]
+  FILE["PC file or RAM image"] --> TEDS
+  FW --> BUS
+~~~
+
+Arrows show use at runtime. The optional storage adapter depends on both public
+contracts; the TEDS core has no mandatory OneWireEEPROM dependency. Calibration
+admission, maintenance permissions and channel assignment remain firmware policy.
+
+## Portable core
+
+Use a small managed synchronous driver called from one serialized owner context.
+Each operation is bounded. A firmware that needs asynchronous behavior submits work
+to its own owner and publishes copied results; the driver does not create that
+owner, queue or task. Independent buses can have independent instances.
+
+Planned public types include explicit statuses, byte views, ROM IDs, exact profile
+IDs, region capabilities and operation results. Keep buffers caller-owned. Avoid
+framework objects, dynamic registries, unbounded allocations and implicit retries.
+Add the concrete API only with the first useful read/write implementation.
+
+The [exact-profile contract](device-profile-contract.md) defines device semantics.
+Do not force devices with different command state machines into a single table of
+capacity constants. Share proven protocol operations and keep variant behavior
+explicit. Alternative silicon may share a family code without sharing write rules.
+
+## Proposed transport boundary
+
+| Operation/capability | Required meaning |
+| --- | --- |
+| Acquire/release a bus session | Serialize the entire reset, ROM selection, memory command and programming interval; the existing owner may already hold the lease. |
+| Reset and presence observation | Return observed presence separately from transfer/line faults; never infer a chip type. |
+| Read/write bit slots and byte blocks | Preserve least-significant-bit order and exact speed/timing requirements; support ROM search without guessing byte-only behavior. |
+| Select standard/overdrive speed | Advertise supported modes and switch only with the documented bus/device transition. |
+| Monotonic time and bounded delay | State units, wrap rules and callback completion semantics; propagate a finite deadline. |
+| Write final bits and enable programming power | Allow the backend to perform the time-critical transition atomically with respect to scheduling, then hold required power for the exact profile. |
+| Release programming power and recover | Reach a documented safe bus state; distinguish known cleanup from lost power/unknown state. |
+
+Transport callbacks are borrowed. Their context must outlive the driver and every
+in-flight operation. Byte buffers remain valid through each synchronous call.
+Instances and transports are not internally thread-safe or ISR-safe; the caller
+serializes access. No transport may silently make an unbounded retry.
+
+The physical backend owns GPIO, hardware bridge, level shifting, pull-up switching
+and electrical mode changes. It must state whether it can deliver the required
+voltage/current and preserve timing on the selected cable and load. A simple
+write-byte callback followed by a delayed GPIO change may not satisfy the chip's
+programming-power transition. Class 1 TEDS analog/digital switching is an additional
+port capability, not a different CRC algorithm.
+
+## Write contract
+
+1. Validate profile, region, bounds, protection, bus/power capability and available
+   deadline before changing anything. Use subtraction-based bounds checks to avoid
+   overflowing address plus length.
+2. Divide work at the actual programming unit. Read/merge unaffected bytes where
+   the chip requires full-row programming. Do not assume EEPROM page size is its
+   scratchpad or copy granularity.
+3. Write and read the scratchpad, checking the exact returned data, address, flags
+   and CRC coverage before issuing the authorized copy command.
+4. Hold bus ownership and programming power through the chip's non-interruptible
+   copy interval. Cancellation stops new work; it does not truncate that interval.
+5. Read back committed data when the device permits it. Report verified progress
+   and any region whose outcome remains uncertain. Do not automatically replay an
+   uncertain irreversible command.
+
+For scratchpad/copy protocols, failure before the copy command means that unit was
+not programmed. Other programming mechanisms need their own phase model. After a copy
+command, lost communication or power may leave its outcome unknown. A result should
+identify completed verified units, the failing/uncertain range, operation phase
+and underlying error. A caller timeout is not proof of rollback. Future TEDS
+writers must preserve a raw backup and validate encoded size before the first copy.
+
+Protection and OTP programming use explicit separate operations. Authentication,
+secret provisioning and add-only EPROM programming require further reviewed APIs.
+They cannot be reached by crossing the end of ordinary user memory.
+
+## Dependency and integration rules
+
+The core has no adopted third-party runtime dependency. Backend libraries, if
+selected, need exact versions, license review and capability evidence. Do not make
+an Arduino OneWire library or one ESP32 SDK mandatory for every consumer.
+
+Keep library instance, physical port, memory ROM and logical measurement channel
+as separate concepts. Firmware binds them and invalidates outstanding results on
+replacement/configuration generation changes. See [consumer integration](consumer-integration.md).

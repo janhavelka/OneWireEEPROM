@@ -1,0 +1,10 @@
+/build*/
+/.pio/
+/.venv/
+/.reference-cache/
+__pycache__/
+*.pyc
+*.o
+*.obj
+compile_commands.json
+.DS_Store

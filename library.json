@@ -1,0 +1,21 @@
+{
+  "name": "OneWireEEPROM",
+  "version": "0.1.0-dev.1",
+  "description": "Portable 1-Wire memory library foundation: CRC and ROM helpers, with exact EEPROM profiles and TEDS integration planned",
+  "keywords": ["1-wire", "onewire", "eeprom", "ds2431", "ds24b33", "teds"],
+  "authors": [
+    {"name": "THYMOS Solution s.r.o.", "url": "https://www.thymos.cz", "email": "info@thymos.cz"},
+    {"name": "Jan Havelka", "url": "https://www.thymos.cz", "maintainer": true}
+  ],
+  "repository": {"type": "git", "url": "https://github.com/janhavelka/OneWireEEPROM.git"},
+  "homepage": "https://github.com/janhavelka/OneWireEEPROM",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "headers": ["OneWireEEPROM/OneWireEEPROM.h"],
+  "build": {"includeDir": "include", "srcDir": "src"},
+  "export": {
+    "include": ["LICENSE", "README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md", "library.json", "CMakeLists.txt", "include/**", "src/**", "tests/**", "examples/**", "docs/**", "scripts/**"],
+    "exclude": ["build*/**", ".reference-cache/**", "**/__pycache__/**"]
+  }
+}

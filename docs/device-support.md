@@ -1,0 +1,97 @@
+# Device scope and qualification
+
+## Current status
+
+Every device-I/O profile below is **planned**. The initial portable CRC and ROM-ID
+helpers do not implement device discovery, memory access, programming or protection.
+No device has hardware qualification or independent TEDS-reader qualification in
+this repository. These are development targets, not a released compatibility list.
+
+Library coverage and product component selection are separate. A driver may support
+a device whose lifetime, voltage or temperature limits make it unsuitable for a
+particular product. Firmware chooses its permitted exact parts.
+
+## EEPROM profiles
+
+Capacities below describe ordinary data storage; configuration, identity and secret
+regions are separate. Package variants may share a silicon profile only when their
+manufacturer specifications establish that equivalence.
+
+| Planned exact profile | ROM family | Data capacity | Geometry and important differences | Development order |
+| --- | --- | --- | --- | --- |
+| [DS2431](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad/program rows; page protection and EPROM emulation | Initial target |
+| [Original DS24B33](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf) | `0x23` | 512 B | Sixteen 32 B pages; 32 B scratchpad | Initial target |
+| DS24B33A, in the same datasheet | `0x23` | 512 B | Separate electrical, startup, programming and reliability limits | Explicit revision profile |
+| [DS2430A](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf) | `0x14` | 32 B + separate 8 B OTP register | One-byte addressing; whole 32 B scratchpad copy; distinct application-register commands | Legacy interoperability |
+| [DS2433](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf) | `0x23` | 512 B | Sixteen 32 B pages; 32 B scratchpad; predecessor timing and electrical limits | Legacy interoperability |
+| [DS28E07](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; protection controls; revision byte at `0x00FF` | Broader EEPROM support |
+| [DS28EC20](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf) | `0x43` | 2,560 B | Eighty 32 B pages; 32 B scratchpad; protection by eight-page block | Larger memory |
+| DS28EC20A, in the same datasheet | `0x43` | 2,560 B | Separate revision and electrical/reliability qualification | Explicit revision profile |
+| [DS2432](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf) | `0x33` | 128 B | SHA-1 authenticated writes; secret and control regions | Advanced optional profile |
+| [DS28E54](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf) | `0x2D` | 128 B legacy-compatible user area | Additional configuration/security regions; compatible command subset does not expose all memory | Advanced optional profile |
+| [DS28E05](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E05.pdf) | `0x0D` | 112 B | Seven 16 B pages; 2 B write segments; overdrive only | Additional EEPROM profile |
+| [DS28E04-100](https://www.analog.com/en/products/ds28e04-100.html) | `0x1C` | 512 B | 32 B scratchpad, page protection, address inputs and PIO | Additional EEPROM profile |
+
+DS2432's public datasheet is abridged. Full function documentation is required
+before implementing authenticated access. DS28E54 security operations also require
+its Security User's Guide. ADI's [family-code table](https://www.analog.com/en/resources/design-notes/1wirereg-extended-network-standard.html)
+documents the DS2432 and DS28E04-100 identifiers; it is not evidence that these
+devices share memory command semantics.
+
+## Initial product component baseline
+
+The initial product preference is **original DS2431 or original DS24B33**, operating
+at 3.3 V and -40 to +85 degrees Celsius. Their datasheets specify minimum 200,000
+write/erase cycles at +25 degrees Celsius, 50,000 at +85 degrees Celsius, and
+40-year retention at +85 degrees Celsius. These are conditional device limits,
+not an unconditional system lifetime guarantee.
+
+| Device | Endurance / retention distinction | Selection consequence |
+| --- | --- | --- |
+| DS2431 / original DS24B33 | Limits above | Initial preferred components |
+| DS2430A | Same stated endurance/retention limits | Legacy capacity and OTP layout need consideration |
+| DS24B33A | 100,000 cycles; 25-year retention at +85 degrees Celsius | Do not inherit original DS24B33 acceptance |
+| DS28E07 | 10,000 cycles; 10-year retention at +85 degrees Celsius | Supported in library roadmap; outside initial product baseline |
+| DS28EC20 / DS28EC20A | Original: 200,000 cycles at +25 degrees Celsius, 50,000 at +85, 40-year retention at +85; A: 100,000 cycles, 25-year retention at +85 | Separate electrical and revision assessment |
+| DS28E54 | 100,000 cycles; 25-year retention at +85 degrees Celsius | Separate product qualification |
+
+DS28EC20 requires 4 to 5.25 V over -40 to +85 degrees Celsius. Its 3.135 to
+3.465 V operating range applies only at 0 to +70 degrees Celsius and standard
+speed. DS28E05 operates at 1.71 to 3.63 V, overdrive only, and specifies 1,000 write
+cycles. Neither is an automatic substitute for the initial baseline.
+
+## Optional non-EEPROM extensions
+
+| Candidate | Ordinary capacity / family | Required distinction |
+| --- | --- | --- |
+| [TI TMF0008](https://www.ti.com/lit/ds/symlink/tmf0008.pdf) | 960 B / default `0x23` | FRAM; thirty 32 B pages; separate status map |
+| [TI TMF0020](https://www.ti.com/lit/ds/symlink/tmf0020.pdf) | 2,560 B / default `0x43` | FRAM; protection base `0x1FA0`, unlike DS28EC20's `0x0A00` |
+| [TI TMF0064](https://www.ti.com/lit/ds/symlink/tmf0064.pdf) | 8,096 B / default `0xC3` | FRAM; 253 data pages and separate status regions |
+| [DS2502](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf) | 128 B / `0x09` | Add-only EPROM |
+| [DS2505](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf) | 2,048 B / `0x0B` | Add-only EPROM |
+| [DS2506](https://www.analog.com/en/products/DS2506.html) | 8,192 B / `0x0F` | Add-only EPROM |
+
+The TI devices explicitly support the 1-Wire protocol but specify -10 to +85
+degrees Celsius and separate 3.3 V +/-5% and 5 V +/-5% operating windows. Overdrive
+requires the 5 V window. Their retention tables give 10 years at +80 degrees Celsius
+and 7 years at +85; they do not establish the initial product baseline. Treat
+headline endurance and table limit columns carefully when documenting guarantees.
+
+DS2502/5/6 programming requires 11.5 to 12 V. Reading and irreversible EPROM
+programming must be separate capabilities; ordinary EEPROM writes must never
+enable a high-voltage programming pulse. Legacy read support precedes programming.
+
+[GXCAS's catalog](https://www.gxcas.com/en/prolist.html?cid=21) lists additional
+1-Wire memories, including GX2431, GXE00, GX28E07, GX28EC20 and GX2505. Each remains
+a candidate requiring current full documentation and its own qualification. A
+claimed replacement or matching family code is not an implemented profile.
+
+## Compatibility evidence
+
+Track exact part/revision, datasheet revision, implemented operations, host tests,
+target builds, measured hardware behavior and named reader/model/software version.
+TEDS image mapping and independent reader compatibility are separate evidence.
+ADI's [DS28E54 migration note](https://www.analog.com/en/resources/app-notes/an-7645.html)
+explicitly excludes legacy DS9097U and DS9490 adapters despite describing a DS2431
+replacement. No generic claim of compatibility with every TEDS reader follows
+from a 1-Wire interface or this matrix.

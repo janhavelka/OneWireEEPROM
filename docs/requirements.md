@@ -1,0 +1,25 @@
+# Requirements
+
+These requirements govern future chip I/O. Only CRC and ROM helpers currently have
+executable implementation. Requirement status follows the [verification](verification.md)
+record and the [device catalogue](device-support.md).
+
+| ID | Requirement | Acceptance evidence |
+| --- | --- | --- |
+| OWE-R001 | Core code is independent of Arduino, ESP-IDF, RTOS and product types; requires no heap or exceptions. | Header/source review, native build, selected target builds. |
+| OWE-R002 | Validate ROM CRC and enumerate devices with bounded search state and caller-owned results. | Published ROM vectors; fake-bus search, duplicates, disappearance and capacity-exhaustion tests. |
+| OWE-R003 | Exact profiles define distinct data/control regions, geometry, commands, CRC coverage, timing, power and protection. | Datasheet traceability and per-profile command tests. |
+| OWE-R004 | Read/write bounds use overflow-safe checks; writes split at actual programming boundaries and preserve unaffected bytes. | Boundary, zero-length, overflow, unaligned and cross-page cases. |
+| OWE-R005 | Before EEPROM copy, verify scratchpad data, target address and applicable E/S flags. | Failure-injection traces; rejected authorization never initiates copy. |
+| OWE-R006 | Hold required power and bus exclusivity through each non-interruptible programming interval, including caller cancellation. | Fake transport phase tests, then measured physical timing/current. |
+| OWE-R007 | Report verified completion separately from initiated, unverified, partial and uncertain changes. | Timeout, unplug, power-loss and readback-mismatch tests. |
+| OWE-R008 | Discovery and normal read APIs cannot alter data, protection, OTP or secrets. | Command traces and explicit destructive-operation capability tests. |
+| OWE-R009 | A family byte alone cannot select a destructive profile. Unknown variants require an exact profile or a documented safe read-only path. | Ambiguous-family and wrong-profile tests. |
+| OWE-R010 | TEDS stays outside the chip core; the storage adapter preserves region and failure semantics. | Offline codec build without the memory driver; adapter contract tests. |
+| OWE-R011 | Device support and consumer hardware qualification remain separately selectable. | Explicit selected-product profiles and support matrix. |
+| OWE-R012 | Failures, timeouts, retries and buffer/instance lifetimes are documented and bounded. | API review and cancellation/deadline/ownership tests. |
+| OWE-R013 | Standards, template, platform and reader claims name editions/revisions and evidence. | Reviewed conformance and interoperability records. |
+
+Do not treat CRC validity as calibration validity, sensor authenticity, silicon
+identification or evidence of presence. Do not infer bus power capability from a
+successful ordinary read.

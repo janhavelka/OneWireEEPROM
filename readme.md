@@ -1,1 +1,0 @@
-TEDS compatible libs repo
