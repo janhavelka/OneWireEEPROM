@@ -6,8 +6,8 @@ TEDS interface, or complete memory-chip driver.
 
 ## Separate reusable libraries
 
-The recommended home for TEDS is a separate repository with a portable core.
-Its repository has not been created and its final package name is not selected.
+The recommended home is a separate repository named **TEDS**, with a portable core.
+The name is a recommendation, not an already created or released package.
 OneWireEEPROM provides chip access; the future TEDS library interprets the data.
 This separation permits independent releases and use outside transducer firmware.
 
@@ -24,6 +24,12 @@ The optional adapter may depend on both libraries. Neither portable core should
 require the other. A caller-owned buffer or file adapter must be sufficient for
 offline TEDS work. SensorCore, FieldCore and MachineCore consume these contracts
 without introducing a dependency on another complete firmware application.
+
+Recommended naming is repository/package `TEDS`, C++ namespace `teds`, public
+entry header `TEDS/TEDS.h` and CMake target `TEDS::teds`. These names describe the
+proposed package, not implemented interfaces. Keep the optional OneWireEEPROM
+adapter in an independently selectable target within TEDS. A third repository is
+not needed merely to connect the two libraries.
 
 The TEDS layer must not treat a 32-byte memory page as a universal write unit.
 Physical geometry and transfer rules come from the selected chip profile. The
@@ -106,6 +112,19 @@ must report unsupported or lossy fields. Full NCAP/TIM services, MQTT, RFID and
 wireless communication stacks belong to separately scoped integrations.
 
 ## Implementation sequence
+
+Capacity planning is a required codec operation, independent of writing. Report
+logical bits, rounded logical bytes, mapped storage bytes/pages and remaining
+capacity before a caller commits an update. Use overflow-checked arithmetic and
+caller-supplied limits; a valid template can be larger than either 128 or 512 bytes.
+See the [worked memory budgets](teds-memory-budget.md). A small-memory product
+profile limits what it stores without limiting the portable library's file and
+buffer support.
+
+The [standards catalogue](teds-standards-catalog.md) separates published editions,
+legacy formats, interface extensions and unfinished projects. Codec completeness
+must be claimed per edition and feature; the repository name does not assert
+support for every standard.
 
 1. Establish exact chip access for DS2431 and original DS24B33, including verified
    writes and failure handling.

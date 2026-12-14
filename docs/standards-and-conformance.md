@@ -2,6 +2,11 @@
 
 Review date: 2026-12-14.
 
+The expanded [TEDS standards catalogue](teds-standards-catalog.md) records the
+published family, ISO adoptions, companion standards, active projects and source
+acquisition gates. The [memory-budget note](teds-memory-budget.md) separates
+public field-count calculations from normative validity and physical mapping.
+
 This repository starts with portable CRC/ROM foundations. Chip I/O, TEDS codecs
 and physical TEDS qualification are not implemented. No standards certification
 or complete device support is claimed.

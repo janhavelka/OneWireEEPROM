@@ -31,11 +31,13 @@ the range. See the [selection and sources](docs/device-support.md).
 
 1. [Decisions](docs/decisions.md) and [requirements](docs/requirements.md)
 2. [Architecture and transport design](docs/architecture.md)
-3. [Device coverage](docs/device-support.md) and [exact profile contract](docs/device-profile-contract.md)
-4. [TEDS scope](docs/teds-scope.md) and [standards and conformance](docs/standards-and-conformance.md)
-5. [Firmware integration](docs/consumer-integration.md)
-6. [Implementation roadmap](docs/roadmap.md), [open questions](docs/open-questions.md) and [verification](docs/verification.md)
-7. [Sources and distribution policy](docs/references/README.md)
+3. [Device coverage](docs/device-support.md), [chip documents and protocols](docs/device-protocol-reference.md), and [exact profile contract](docs/device-profile-contract.md)
+4. [GX2431D compatibility](docs/gx2431-compatibility.md)
+5. [TEDS memory budgets](docs/teds-memory-budget.md), [library scope](docs/teds-scope.md), and [standards catalogue](docs/teds-standards-catalog.md)
+6. [Standards and conformance](docs/standards-and-conformance.md)
+7. [Firmware integration](docs/consumer-integration.md)
+8. [Implementation roadmap](docs/roadmap.md), [open questions](docs/open-questions.md) and [verification](docs/verification.md)
+9. [Sources and distribution policy](docs/references/README.md)
 
 ## Build the implemented foundation
 

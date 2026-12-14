@@ -1,8 +1,17 @@
 # Sources and distribution
 
-The [source register](sources.json) records primary references and their role.
-Device-specific links and limits are in [device support](../device-support.md);
-standard editions are in [standards and conformance](../standards-and-conformance.md).
+The [source register](sources.json) records primary references, versions and their
+role. Use the following original engineering notes with the linked source documents.
+
+| Document | Contents |
+| --- | --- |
+| [Chip documents and protocols](../device-protocol-reference.md) | Datasheet revisions, access gaps, memory maps, commands and profile-specific hazards |
+| [Device selection](../device-support.md) | Coverage plan, capacities and temperature-qualified lifetime limits |
+| [GX2431D review](../gx2431-compatibility.md) | Exact requested component, V7.3/V7.4 evidence, timing, power and footprint |
+| [TEDS memory budgets](../teds-memory-budget.md) | Checksum overhead, sensor fields, calibration count limits and remaining space |
+| [TEDS standards catalogue](../teds-standards-catalog.md) | Published editions, ISO adoptions, companions, projects, public supporting documents and acquisition gates |
+| [Conformance process](../standards-and-conformance.md) | Evidence needed before claiming an implemented standard or qualified interface |
+
 Review date: 2026-12-14. Links may later serve revised documents: implementation must
 record the actual edition/revision it uses.
 
@@ -20,6 +29,14 @@ licensed normative TEDS text was not obtained for this foundation. Clause-level
 implementation and conformance need authorized access. Public downloadability does
 not establish redistribution rights. Store restricted PDFs and proprietary images
 outside the public tree; .reference-cache is ignored for local research.
+
+Full public manufacturer datasheets are linked for the established ADI and TI
+profiles and the GX2431 V7.3 comparison. DS2432's public source is abridged;
+DS28E54 security functions need the separate guide; several current GXCAS
+downloads are short extracts. Those gaps are explicit in the inventory. IEEE
+supplemental downloads and standard templates also need individual access and
+redistribution review. A catalogue of documents is not a claim that every full
+normative document has been obtained.
 
 Do not copy private consumer firmware or unrelated product documents into this
 repository. Consumer architecture patterns are described in original generic prose.

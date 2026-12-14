@@ -20,6 +20,9 @@ supersede decisions when the design changes.
 | OWE-D012 | Accepted | Use native CMake, core-only ESP-IDF component registration and PlatformIO package metadata. Consumers adopt exact reviewed revisions; builds do not download moving upstream dependencies. |
 | OWE-D013 | Accepted | Use MIT for original code and notes, with THYMOS/Jan attribution. Referenced documents retain their own terms; restricted standards and private consumer code stay outside this public repository. |
 | OWE-D014 | Accepted | Establish a tested CRC/ROM foundation before chip I/O. Delay public transport/driver API commitment until the first two exact profiles and failure traces demonstrate that it fits both. |
+| OWE-D015 | Accepted | Make TEDS capacity planning explicit: logical bit count, byte rounding, physical checksum/mapping overhead and free capacity are different quantities. Do not impose a universal 128/512-byte codec limit or claim a universal maximum from one sensor template. |
+| OWE-D016 | Recommended name | Use TEDS for the future independent repository/package, namespace teds and optional OneWireEEPROM adapter target. The separate repository is not created by this documentation change. |
+| OWE-D017 | Accepted | Track GX2431D as an explicit GXCAS candidate. V7.3 minimum lifetime specifications justify evaluation; current full revision, timing, power and different footprint require separate qualification. Product component acceptance does not follow from a matching family code. |
 
 ## Consequences
 

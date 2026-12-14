@@ -31,6 +31,7 @@ manufacturer specifications establish that equivalence.
 | [DS28E54](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf) | `0x2D` | 128 B legacy-compatible user area | Additional configuration/security regions; compatible command subset does not expose all memory | Advanced optional profile |
 | [DS28E05](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E05.pdf) | `0x0D` | 112 B | Seven 16 B pages; 2 B write segments; overdrive only | Additional EEPROM profile |
 | [DS28E04-100](https://www.analog.com/en/products/ds28e04-100.html) | `0x1C` | 512 B | 32 B scratchpad, page protection, address inputs and PIO | Additional EEPROM profile |
+| [GXCAS GX2431 / GX2431D](gx2431-compatibility.md) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; DS2431-like commands with distinct timing and package limits | Explicit manufacturer profile after qualification |
 
 DS2432's public datasheet is abridged. Full function documentation is required
 before implementing authenticated access. DS28E54 security operations also require
@@ -54,6 +55,7 @@ not an unconditional system lifetime guarantee.
 | DS28E07 | 10,000 cycles; 10-year retention at +85 degrees Celsius | Supported in library roadmap; outside initial product baseline |
 | DS28EC20 / DS28EC20A | Original: 200,000 cycles at +25 degrees Celsius, 50,000 at +85, 40-year retention at +85; A: 100,000 cycles, 25-year retention at +85 | Separate electrical and revision assessment |
 | DS28E54 | 100,000 cycles; 25-year retention at +85 degrees Celsius | Separate product qualification |
+| GX2431 / GX2431D, V7.3 document | Minimum 200,000 cycles at +25 degrees Celsius, 50,000 at +85 and 40-year retention over -55 to +85 | Meets these lifetime targets on paper; full current-revision applicability, electrical details and hardware qualification remain open |
 
 DS28EC20 requires 4 to 5.25 V over -40 to +85 degrees Celsius. Its 3.135 to
 3.465 V operating range applies only at 0 to +70 degrees Celsius and standard
@@ -83,8 +85,13 @@ enable a high-voltage programming pulse. Legacy read support precedes programmin
 
 [GXCAS's catalog](https://www.gxcas.com/en/prolist.html?cid=21) lists additional
 1-Wire memories, including GX2431, GXE00, GX28E07, GX28EC20 and GX2505. Each remains
-a candidate requiring current full documentation and its own qualification. A
-claimed replacement or matching family code is not an implemented profile.
+a candidate requiring its own qualification. GX2431 now has a
+[detailed V7.3 comparison](gx2431-compatibility.md), including the exact GX2431D
+package; the public V7.4 extract does not replace the missing full current
+revision. Full protocol documents for the other GX candidates remain to be
+obtained. A claimed replacement or matching family code is not an implemented
+profile. The [chip reference inventory](device-protocol-reference.md) records
+documents, commands and memory layouts across the catalogue.
 
 ## Compatibility evidence
 
