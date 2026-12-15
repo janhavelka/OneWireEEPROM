@@ -1,0 +1,49 @@
+# 56 — Observe DS2431 and original DS24B33 without programming
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
+Prerequisites: [55](55_bench-protocol.md).
+Produces: `hil-observation`.
+Consumes: `bench-protocol`.
+
+## Objective and boundaries
+
+Qualify read access only for each available exact part and backend combination.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R003, OWE-R008, OWE-R009, OWE-R011, OWE-R012
+
+## Source audit
+
+Read the board worksheet, selected backend review from 36 or 37 and the original evidence for
+each physical specimen. Require an identified fixture and a reviewed linked binary before
+touching the bus.
+
+## Complete implementation work
+
+- Confirm wiring and target scope, then capture boot, reset, presence, ROM search and ordinary
+  reads. Compare repeated captures, page boundaries and known contents. Verify two devices
+  sharing a port where available.
+- Measure real timing, power and recovery limits under the stated load. Stop on unexpected
+  target changes. Avoid printing transducer contents or production identifiers in public
+  evidence.
+
+## Verification and exit criteria
+
+Account for every command in the trace and prove there was no programming, lock or secret
+access. Report each missing part or backend separately and retain its qualification gap.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Confirm fixture, action, scope and prior authorization before touching hardware. Record tool,
+board and firmware revisions. Keep simulated observations separate from measured evidence.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_56.md` with the tested revision, source references,
+delivered `hil-observation` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

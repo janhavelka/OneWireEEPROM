@@ -1,0 +1,53 @@
+# 17 — Read DS2431 controls and evaluate protection
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **DS2431 and exact profiles**. Type: **software**.
+Prerequisites: [16](16_ds2431-read.md).
+Produces: `ds2431-controls`.
+Consumes: `ds2431-read`.
+
+## Objective and boundaries
+
+Expose read-only control information and a conservative policy for admitting ordinary DS2431
+writes. Keep irreversible changes in a separate path.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R008, OWE-R009, OWE-R012
+
+## Source audit
+
+Inspect the DS2431 register map, protection flowcharts and revision notes from stage 3.
+Compare `docs/device-profile-contract.md` and `docs/device-protocol-reference.md`.
+
+## Complete implementation work
+
+- Read documented bytes at 0x0080–0x0087 through a dedicated operation. Retain raw values
+  alongside decoded page controls, lock state, user or factory identification and any
+  uncertainty.
+- Evaluate all pages touched before mutation. Reject protected, emulated EPROM and unresolved
+  states for ordinary writes. Invalidate cached observations on replacement and reacquire
+  relevant controls for each write.
+- Keep reserved addresses outside operations. Never promote a control value to universal part
+  identification.
+
+## Verification and exit criteria
+
+Check unlocked, protected, emulated, mixed-page and register-lock cases against literal
+controls. Inject truncated reads, stale snapshots and unsupported revisions. Assert no
+scratchpad or copy commands during inspection.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_17.md` with the tested revision, source references,
+delivered `ds2431-controls` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

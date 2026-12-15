@@ -1,0 +1,70 @@
+# OneWireEEPROM progress
+
+The table tracks execution of this sequence. The [existing foundation](../../README.md)
+predates these stages. Record evidence and the exact missing input for any stop
+in the third column after the status word. Follow [COMMON.md](COMMON.md).
+
+| Stage | Objective | Current state and evidence |
+| --- | --- | --- |
+| [1](1_ecosystem-core-audit.md) | Compare memory APIs and single-wire ownership | NOT_STARTED |
+| [2](2_tooling-peer-audit.md) | Map build and test conventions to this package | NOT_STARTED |
+| [3](3_first-profile-evidence.md) | Pin DS2431 and original DS24B33 protocol evidence | NOT_STARTED |
+| [4](4_audit-foundations.md) | Audit peer alignment and first-profile evidence | NOT_STARTED |
+| [5](5_status-results.md) | Define synchronous status and memory results | NOT_STARTED |
+| [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | NOT_STARTED |
+| [7](7_fake-bus.md) | Build a deterministic native bus simulator | NOT_STARTED |
+| [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | NOT_STARTED |
+| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | NOT_STARTED |
+| [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | NOT_STARTED |
+| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | NOT_STARTED |
+| [12](12_programming-power.md) | Protect the programming interval through cancellation | NOT_STARTED |
+| [13](13_audit-bus.md) | Audit transport, discovery and power handling | NOT_STARTED |
+| [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | NOT_STARTED |
+| [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | NOT_STARTED |
+| [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | NOT_STARTED |
+| [17](17_ds2431-controls.md) | Read DS2431 controls and evaluate protection | NOT_STARTED |
+| [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | NOT_STARTED |
+| [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | NOT_STARTED |
+| [20](20_ds2431-protection.md) | Isolate DS2431 permanent protection operations | NOT_STARTED |
+| [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | NOT_STARTED |
+| [22](22_ds24b33-read.md) | Read original DS24B33 memory independently | NOT_STARTED |
+| [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | NOT_STARTED |
+| [24](24_ds24b33-program.md) | Program and verify original DS24B33 pages | NOT_STARTED |
+| [25](25_cross-profile-faults.md) | Exercise both profiles under bus and power faults | NOT_STARTED |
+| [26](26_audit-core.md) | Review both profiles and settle the portable API | NOT_STARTED |
+| [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | NOT_STARTED |
+| [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | NOT_STARTED |
+| [29](29_distribution.md) | Verify version and standalone package consumers | NOT_STARTED |
+| [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | NOT_STARTED |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | NOT_STARTED |
+| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |
+| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
+| [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
+| [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |
+| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | NOT_STARTED |
+| [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | NOT_STARTED |
+| [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
+| [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |
+| [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |
+| [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | NOT_STARTED |
+| [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | NOT_STARTED |
+| [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | NOT_STARTED |
+| [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
+| [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | NOT_STARTED |
+| [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |
+| [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | NOT_STARTED |
+| [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | NOT_STARTED |
+| [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | NOT_STARTED |
+| [50](50_eprom-program.md) | Isolate add-only EPROM programming and test its failure states | NOT_STARTED |
+| [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | NOT_STARTED |
+| [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | NOT_STARTED |
+| [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | NOT_STARTED |
+| [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
+| [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | NOT_STARTED |
+| [56](56_hil-observation.md) | Observe DS2431 and original DS24B33 without programming | NOT_STARTED |
+| [57](57_hil-programming.md) | Measure verified writes and safe recovery on scratch parts | NOT_STARTED |
+| [58](58_hil-extended.md) | Qualify additional profiles independently | NOT_STARTED |
+| [59](59_audit-hardware.md) | Reconcile traces with advertised capabilities | NOT_STARTED |
+| [60](60_documentation.md) | Finish the integration guide and capability ledger | NOT_STARTED |
+| [61](61_ci-final.md) | Verify the integrated driver and distribution | NOT_STARTED |
+| [62](62_final-independent-audit.md) | Audit release readiness and remaining work | NOT_STARTED |

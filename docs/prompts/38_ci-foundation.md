@@ -1,0 +1,47 @@
+# 38 — Run the first two profile CI matrix
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Continuous integration**. Type: **ci**.
+Prerequisites: [34](34_audit-software.md), [35](35_consumer-handoff.md).
+Produces: `ci-foundation`.
+Consumes: `audit-software`, `consumer-handoff`.
+
+## Objective and boundaries
+
+Establish a repeatable exact-commit check for the portable driver and every enabled consumer.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013
+
+## Source audit
+
+Inspect .github/workflows/ci.yml, tests and the build plan. Check current build logs before
+changing jobs.
+
+## Complete implementation work
+
+- Extend native jobs for the actual host, archive, CLI and consumer tests. Include verified
+  target build jobs when available. Preserve existing checks and revisions, pin new external
+  dependencies, and isolate board tests from generic hosted runners.
+- Record job URLs, toolchains and which profiles linked. Keep unavailable target paths
+  explicit. Trigger only when needed and authorized.
+
+## Verification and exit criteria
+
+Verify terminal results on the actual commit and test that a broken profile fixture fails in
+an isolated checkout. No earlier green run or skipped job can qualify a changed path.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Record the candidate SHA and terminal job outcomes. Preserve workflow triggers and checks.
+Keep implementation, evidence review and Git ownership separate.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_38.md` with the tested revision, source references,
+delivered `ci-foundation` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

@@ -8,6 +8,12 @@ EPROM profiles are part of the extension plan.
 CRC-16 and ROM-ID helpers. Memory discovery, chip reads/writes, platform transports
 and TEDS codecs are planned. No chip driver or physical board is qualified yet.
 
+## Implementation plan
+
+[Start or resume](docs/prompts/START_HERE.md) · [Ordered prompts](docs/prompts/README.md) · [Progress](docs/prompts/PROGRESS.md) · [Requirement coverage](docs/prompts/FULL_COVERAGE.md)
+
+Run `python3 scripts/check_promptset.py --next` to validate the plan and find the next candidate.
+
 ## Direction
 
 - Start with **DS2431 and original DS24B33**, then add the broader

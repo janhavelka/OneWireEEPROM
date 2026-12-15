@@ -1,0 +1,50 @@
+# 53 — Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Additional memory profiles**. Type: **software**.
+Prerequisites: [26](26_audit-core.md).
+Produces: `gxcas-candidates`.
+Consumes: `audit-core`.
+
+## Objective and boundaries
+
+Turn each candidate with adequate documentation into an exact, separately selectable profile.
+Preserve unresolved entries as acquisition work.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R013
+
+## Source audit
+
+Start with the GXCAS references in docs/device-protocol-reference.md. Check full documents,
+revisions, applicability and redistribution terms in docs/references/sources.json.
+
+## Complete implementation work
+
+- For each complete source, extract the command flow, accessible regions, technology, timing,
+  power and exceptional states. Implement only proven operations and independent trace tests
+  for that device.
+- Record missing evidence separately for each part. Do not select an ADI implementation by
+  name similarity or infer the protocol from a catalogue summary.
+
+## Verification and exit criteria
+
+For each implemented subset verify boundary behavior, wrong-profile rejection, corrupt
+responses and interrupted programming where applicable. Ensure undocumented candidates expose
+no capabilities and remain absent from supported-device claims.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_53.md` with the tested revision, source references,
+delivered `gxcas-candidates` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

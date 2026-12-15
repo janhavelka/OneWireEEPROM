@@ -1,0 +1,52 @@
+# 3 — Pin DS2431 and original DS24B33 protocol evidence
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Ecosystem and evidence**. Type: **software**.
+Prerequisites: [1](1_ecosystem-core-audit.md).
+Produces: `first-profile-evidence`.
+Consumes: `ecosystem-core-audit`.
+
+## Objective and boundaries
+
+Resolve the first two parts from manufacturer documents, independently of other planned
+devices.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R005, OWE-R006, OWE-R009, OWE-R011, OWE-R013
+
+## Source audit
+
+Use docs/references/sources.json, docs/device-protocol-reference.md and
+docs/device-profile-contract.md. Check errata and applicability against the current complete
+manufacturer PDFs.
+
+## Complete implementation work
+
+- Produce docs/first-profile-evidence.md with revisions, source hashes and section references
+  for reset, selection, CRC scope, scratchpad, protection, copy, readback and electrical
+  limits.
+- Record the original part separately from A revisions. Derive annotated literal reference
+  transactions independently of library code, including failing E/S and short power budget.
+  Preserve restricted source material outside Git.
+
+## Verification and exit criteria
+
+A second pass must reproduce both traces and boundary values from the citations. Flag typical
+versus guaranteed limits. Block only work needing unresolved facts and record which exact
+evidence is absent.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_3.md` with the tested revision, source references,
+delivered `first-profile-evidence` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

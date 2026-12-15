@@ -15,7 +15,7 @@
   "headers": ["OneWireEEPROM/OneWireEEPROM.h"],
   "build": {"includeDir": "include", "srcDir": "src"},
   "export": {
-    "include": ["LICENSE", "README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md", "library.json", "CMakeLists.txt", "include/**", "src/**", "tests/**", "examples/**", "docs/**", "scripts/**"],
+    "include": ["LICENSE", "README.md", "START_HERE.md", "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md", "library.json", "CMakeLists.txt", "include/**", "src/**", "tests/**", "examples/**", "docs/**", "scripts/**"],
     "exclude": ["build*/**", ".reference-cache/**", "**/__pycache__/**"]
   }
 }

@@ -1,0 +1,53 @@
+# 26 — Review both profiles and settle the portable API
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
+Prerequisites: [13](13_audit-bus.md), [21](21_audit-ds2431.md), [22](22_ds24b33-read.md), [23](23_ds24b33-scratchpad.md), [24](24_ds24b33-program.md), [25](25_cross-profile-faults.md).
+Produces: `audit-core`.
+Consumes: `audit-bus`, `audit-ds2431`, `ds24b33-read`, `ds24b33-scratchpad`, `ds24b33-program`, `cross-profile-faults`.
+
+## Objective and boundaries
+
+Use independent native evidence to decide whether both exact profiles satisfy OWE-D014. Review
+the portable contract without requiring a physical board.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+
+## Source audit
+
+Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
+`docs/consumer-integration.md` and the sibling sources from stage 1.
+
+## Complete implementation work
+
+- Build an external C++17 consumer using the umbrella header and both profiles. Exercise
+  discovery, targeted binding, readback, protection refusal, error reporting and teardown
+  without any SDK or TEDS dependency.
+- Review status and lifetime consistency, exact timing inputs, region capabilities and failure
+  semantics. Fix gaps and rerun independent traces before recording the accepted API and
+  disposition of OWE-Q001.
+- Map each requirement to named evidence or its remaining gate. Publish the software contract
+  for a future optional adapter in TEDS.
+
+## Verification and exit criteria
+
+Require clean native tests and examples, preserved CRC clients and a reproducible fault
+matrix. Keep target builds, electrical qualification, independent readers and release approval
+separately tracked.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Use independent reviewers to check original evidence and integrated behavior. Reproduce
+findings before fixing them. Rerun the affected stage checks and record unresolved claims
+separately.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_26.md` with the tested revision, source references,
+delivered `audit-core` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

@@ -12,6 +12,8 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
+from check_promptset import validate as validate_promptset
+
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__"}
 REQUIRED = (
@@ -51,6 +53,10 @@ def prose(text: str) -> str:
 
 def main() -> int:
     errors = []
+    try:
+        validate_promptset(ROOT)
+    except (OSError, ValueError) as error:
+        errors.append(f"promptset: {error}")
     links = 0
     for name in REQUIRED:
         if not (ROOT / name).is_file():

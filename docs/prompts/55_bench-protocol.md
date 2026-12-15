@@ -1,0 +1,51 @@
+# 55 — Prepare the electrical qualification procedure
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Bench preparation**. Type: **software**.
+Prerequisites: [33](33_bench-runner.md), [35](35_consumer-handoff.md).
+Produces: `bench-protocol`.
+Consumes: `bench-runner`, `consumer-handoff`.
+
+## Objective and boundaries
+
+Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the
+core.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R008, OWE-R011, OWE-R013
+
+## Source audit
+
+Inspect docs/verification.md, docs/first-profile-evidence.md, the runner and the
+board-specific capability descriptions.
+
+## Complete implementation work
+
+- Add a bench worksheet and a dry-run plan for reset/presence, read and write slots, voltage,
+  peak load, final-slot transition, power hold and release. Separate logic timing from analog
+  voltage/current evidence.
+- Record actual board revision, part source, routing, pull-up, cable/load, supply, temperature
+  and capture uncertainty. Include equipment limits and explicit stop criteria. Define a
+  per-unit wear budget for an optional scratch fixture.
+
+## Verification and exit criteria
+
+Replay synthetic measurements at each limit and reject missing units, stale sessions and
+timestamps with inadequate resolution. Clearly label simulated evidence. The worksheet cannot
+grant hardware access.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_55.md` with the tested revision, source references,
+delivered `bench-protocol` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

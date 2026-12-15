@@ -1,0 +1,49 @@
+# 41 — Distinguish DS2433 and DS24B33A from original DS24B33
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Additional memory profiles**. Type: **software**.
+Prerequisites: [26](26_audit-core.md).
+Produces: `family-23-eeprom`.
+Consumes: `audit-core`.
+
+## Objective and boundaries
+
+Implement two separate 512-byte EEPROM profiles with independent command and power evidence.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R009, OWE-R011
+
+## Source audit
+
+Compare the DS2433 specification, ADI migration note and both DS24B33 variants in
+docs/device-protocol-reference.md. Check docs/device-support.md for lifetime distinctions.
+
+## Complete implementation work
+
+- Record startup, speed, read side effects, address authorization, copy duration and current
+  limits for each part. Share framing only where the complete traces agree.
+- Implement bounded reads, scratchpad verification, partial-page preservation and verified
+  writes. Keep unresolved family 0x23 ineligible for programming, including when a TI FRAM is
+  possible.
+
+## Verification and exit criteria
+
+Use independent vectors for both profiles and the original. Exercise the last byte, page
+crossings, changed scratchpad state, time budgets sufficient for only one revision and
+ambiguous family selection. Verify unsupported operations emit no copy.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_41.md` with the tested revision, source references,
+delivered `family-23-eeprom` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

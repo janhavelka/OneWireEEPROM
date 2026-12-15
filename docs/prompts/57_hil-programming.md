@@ -1,0 +1,50 @@
+# 57 — Measure verified writes and safe recovery on scratch parts
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
+Prerequisites: [56](56_hil-observation.md).
+Produces: `hil-programming`.
+Consumes: `hil-observation`.
+
+## Objective and boundaries
+
+Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary
+scratch region.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R011
+
+## Source audit
+
+Read the exact observation report and confirm programming permission, scratch extent, cycle
+budget, backup and power capability for each selected part.
+
+## Complete implementation work
+
+- Capture the original bytes and adjacent units. Test a bounded changed row, partial update,
+  cross-unit change and unchanged update. Measure final slot, power hold, readback and bus
+  release. Restore and verify permitted bytes after an unambiguous successful session.
+- Use simulation for intentional corruption or power loss unless a separate destructive test
+  is explicitly authorized. Quarantine uncertain results for diagnosis. Avoid automatic replay
+  or implicit restoration after uncertainty.
+
+## Verification and exit criteria
+
+Compare independent before, written and restored images and measured timing under stated
+conditions. Reject any neighbor change, unexplained result or missing capture. Never treat a
+successful write as a lifetime test.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Confirm fixture, action, scope and prior authorization before touching hardware. Record tool,
+board and firmware revisions. Keep simulated observations separate from measured evidence.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_57.md` with the tested revision, source references,
+delivered `hil-programming` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

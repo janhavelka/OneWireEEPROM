@@ -54,3 +54,10 @@ when actually available. Do not write dummy tests or weaken checks to pass.
 Keep documentation concise, link sources and state remaining material limitations.
 Credit human contributors; omit AI co-author trailers, signatures and generated-by
 footers. Draft emails; send them only when explicitly instructed.
+
+## Numbered implementation work
+
+Use [START_HERE.md](docs/prompts/START_HERE.md) and [COMMON.md](docs/prompts/COMMON.md)
+for numbered stages. Check real evidence before resuming. Run
+`python3 scripts/check_promptset.py` and `python3 scripts/test_check_promptset.py`
+when changing the plan. Review or preparation alone does not start implementation.

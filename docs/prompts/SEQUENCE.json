@@ -1,0 +1,1076 @@
+{
+  "version": 2,
+  "scope": "Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence",
+  "execution_order": "Use array order among eligible stages. Check dependencies and actual evidence. Keep blocked work open and resume independent stages.",
+  "state": "See PROGRESS.md for stage status. This sequence extends the existing foundation.",
+  "prompts": [
+    {
+      "id": 1,
+      "file": "1_ecosystem-core-audit.md",
+      "title": "Compare memory APIs and single-wire ownership",
+      "phase": "Ecosystem and evidence",
+      "kind": "software",
+      "depends_on": [],
+      "produces": [
+        "ecosystem-core-audit"
+      ],
+      "consumes": []
+    },
+    {
+      "id": 2,
+      "file": "2_tooling-peer-audit.md",
+      "title": "Map build and test conventions to this package",
+      "phase": "Ecosystem and evidence",
+      "kind": "software",
+      "depends_on": [
+        1
+      ],
+      "produces": [
+        "tooling-peer-audit"
+      ],
+      "consumes": [
+        "ecosystem-core-audit"
+      ]
+    },
+    {
+      "id": 3,
+      "file": "3_first-profile-evidence.md",
+      "title": "Pin DS2431 and original DS24B33 protocol evidence",
+      "phase": "Ecosystem and evidence",
+      "kind": "software",
+      "depends_on": [
+        1
+      ],
+      "produces": [
+        "first-profile-evidence"
+      ],
+      "consumes": [
+        "ecosystem-core-audit"
+      ]
+    },
+    {
+      "id": 4,
+      "file": "4_audit-foundations.md",
+      "title": "Audit peer alignment and first-profile evidence",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        1,
+        2,
+        3
+      ],
+      "produces": [
+        "audit-foundations"
+      ],
+      "consumes": [
+        "ecosystem-core-audit",
+        "tooling-peer-audit",
+        "first-profile-evidence"
+      ]
+    },
+    {
+      "id": 5,
+      "file": "5_status-results.md",
+      "title": "Define synchronous status and memory results",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        4
+      ],
+      "produces": [
+        "status-results"
+      ],
+      "consumes": [
+        "audit-foundations"
+      ]
+    },
+    {
+      "id": 6,
+      "file": "6_transport-contract.md",
+      "title": "Specify bounded 1-Wire callbacks and deadlines",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        5
+      ],
+      "produces": [
+        "transport-contract"
+      ],
+      "consumes": [
+        "status-results"
+      ]
+    },
+    {
+      "id": 7,
+      "file": "7_fake-bus.md",
+      "title": "Build a deterministic native bus simulator",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        6
+      ],
+      "produces": [
+        "fake-bus"
+      ],
+      "consumes": [
+        "transport-contract"
+      ]
+    },
+    {
+      "id": 8,
+      "file": "8_session-lifecycle.md",
+      "title": "Implement caller-owned bus sessions and teardown",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        7
+      ],
+      "produces": [
+        "session-lifecycle"
+      ],
+      "consumes": [
+        "fake-bus"
+      ]
+    },
+    {
+      "id": 9,
+      "file": "9_reset-slots.md",
+      "title": "Implement reset, presence and ordered bit transfers",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        8
+      ],
+      "produces": [
+        "reset-slots"
+      ],
+      "consumes": [
+        "session-lifecycle"
+      ]
+    },
+    {
+      "id": 10,
+      "file": "10_rom-search.md",
+      "title": "Enumerate multidrop ROMs with bounded search",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        9
+      ],
+      "produces": [
+        "rom-search"
+      ],
+      "consumes": [
+        "reset-slots"
+      ]
+    },
+    {
+      "id": 11,
+      "file": "11_rom-selection.md",
+      "title": "Select a specific ROM and reject stale bindings",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        10
+      ],
+      "produces": [
+        "rom-selection"
+      ],
+      "consumes": [
+        "rom-search"
+      ]
+    },
+    {
+      "id": 12,
+      "file": "12_programming-power.md",
+      "title": "Protect the programming interval through cancellation",
+      "phase": "Bus and transport",
+      "kind": "software",
+      "depends_on": [
+        11
+      ],
+      "produces": [
+        "programming-power"
+      ],
+      "consumes": [
+        "rom-selection"
+      ]
+    },
+    {
+      "id": 13,
+      "file": "13_audit-bus.md",
+      "title": "Audit transport, discovery and power handling",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "produces": [
+        "audit-bus"
+      ],
+      "consumes": [
+        "status-results",
+        "transport-contract",
+        "fake-bus",
+        "session-lifecycle",
+        "reset-slots",
+        "rom-search",
+        "rom-selection",
+        "programming-power"
+      ]
+    },
+    {
+      "id": 14,
+      "file": "14_exact-profiles.md",
+      "title": "Encode exact DS2431 and original DS24B33 profiles",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        13
+      ],
+      "produces": [
+        "exact-profiles"
+      ],
+      "consumes": [
+        "audit-bus"
+      ]
+    },
+    {
+      "id": 15,
+      "file": "15_driver-lifecycle.md",
+      "title": "Bind synchronous device instances and track health",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        14
+      ],
+      "produces": [
+        "driver-lifecycle"
+      ],
+      "consumes": [
+        "exact-profiles"
+      ]
+    },
+    {
+      "id": 16,
+      "file": "16_ds2431-read.md",
+      "title": "Read ordinary DS2431 memory with exact bounds",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        15
+      ],
+      "produces": [
+        "ds2431-read"
+      ],
+      "consumes": [
+        "driver-lifecycle"
+      ]
+    },
+    {
+      "id": 17,
+      "file": "17_ds2431-controls.md",
+      "title": "Read DS2431 controls and evaluate protection",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        16
+      ],
+      "produces": [
+        "ds2431-controls"
+      ],
+      "consumes": [
+        "ds2431-read"
+      ]
+    },
+    {
+      "id": 18,
+      "file": "18_ds2431-scratchpad.md",
+      "title": "Stage and verify complete DS2431 rows",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        17
+      ],
+      "produces": [
+        "ds2431-scratchpad"
+      ],
+      "consumes": [
+        "ds2431-controls"
+      ]
+    },
+    {
+      "id": 19,
+      "file": "19_ds2431-program.md",
+      "title": "Program and verify DS2431 data across rows",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        18
+      ],
+      "produces": [
+        "ds2431-program"
+      ],
+      "consumes": [
+        "ds2431-scratchpad"
+      ]
+    },
+    {
+      "id": 20,
+      "file": "20_ds2431-protection.md",
+      "title": "Isolate DS2431 permanent protection operations",
+      "phase": "DS2431 and exact profiles",
+      "kind": "software",
+      "depends_on": [
+        19
+      ],
+      "produces": [
+        "ds2431-protection"
+      ],
+      "consumes": [
+        "ds2431-program"
+      ]
+    },
+    {
+      "id": 21,
+      "file": "21_audit-ds2431.md",
+      "title": "Audit DS2431 data and protection boundaries",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "produces": [
+        "audit-ds2431"
+      ],
+      "consumes": [
+        "exact-profiles",
+        "driver-lifecycle",
+        "ds2431-read",
+        "ds2431-controls",
+        "ds2431-scratchpad",
+        "ds2431-program",
+        "ds2431-protection"
+      ]
+    },
+    {
+      "id": 22,
+      "file": "22_ds24b33-read.md",
+      "title": "Read original DS24B33 memory independently",
+      "phase": "Original DS24B33 and public API",
+      "kind": "software",
+      "depends_on": [
+        21
+      ],
+      "produces": [
+        "ds24b33-read"
+      ],
+      "consumes": [
+        "audit-ds2431"
+      ]
+    },
+    {
+      "id": 23,
+      "file": "23_ds24b33-scratchpad.md",
+      "title": "Verify DS24B33 scratchpad ranges and copy prerequisites",
+      "phase": "Original DS24B33 and public API",
+      "kind": "software",
+      "depends_on": [
+        22
+      ],
+      "produces": [
+        "ds24b33-scratchpad"
+      ],
+      "consumes": [
+        "ds24b33-read"
+      ]
+    },
+    {
+      "id": 24,
+      "file": "24_ds24b33-program.md",
+      "title": "Program and verify original DS24B33 pages",
+      "phase": "Original DS24B33 and public API",
+      "kind": "software",
+      "depends_on": [
+        23
+      ],
+      "produces": [
+        "ds24b33-program"
+      ],
+      "consumes": [
+        "ds24b33-scratchpad"
+      ]
+    },
+    {
+      "id": 25,
+      "file": "25_cross-profile-faults.md",
+      "title": "Exercise both profiles under bus and power faults",
+      "phase": "Original DS24B33 and public API",
+      "kind": "software",
+      "depends_on": [
+        24
+      ],
+      "produces": [
+        "cross-profile-faults"
+      ],
+      "consumes": [
+        "ds24b33-program"
+      ]
+    },
+    {
+      "id": 26,
+      "file": "26_audit-core.md",
+      "title": "Review both profiles and settle the portable API",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        13,
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "produces": [
+        "audit-core"
+      ],
+      "consumes": [
+        "audit-bus",
+        "audit-ds2431",
+        "ds24b33-read",
+        "ds24b33-scratchpad",
+        "ds24b33-program",
+        "cross-profile-faults"
+      ]
+    },
+    {
+      "id": 27,
+      "file": "27_memory-convenience.md",
+      "title": "Provide familiar byte and block memory helpers",
+      "phase": "Memory API and distribution",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "memory-convenience"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 28,
+      "file": "28_native-qualification.md",
+      "title": "Exercise public API and fault handling from an external client",
+      "phase": "Memory API and distribution",
+      "kind": "software",
+      "depends_on": [
+        26,
+        27
+      ],
+      "produces": [
+        "native-qualification"
+      ],
+      "consumes": [
+        "audit-core",
+        "memory-convenience"
+      ]
+    },
+    {
+      "id": 29,
+      "file": "29_distribution.md",
+      "title": "Verify version and standalone package consumers",
+      "phase": "Memory API and distribution",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "distribution"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 30,
+      "file": "30_shared-console.md",
+      "title": "Build one bounded CLI for diagnostics and maintenance",
+      "phase": "Memory API and distribution",
+      "kind": "software",
+      "depends_on": [
+        27
+      ],
+      "produces": [
+        "shared-console"
+      ],
+      "consumes": [
+        "memory-convenience"
+      ]
+    },
+    {
+      "id": 31,
+      "file": "31_idf-backend.md",
+      "title": "Implement a borrowed ESP-IDF transport and example",
+      "phase": "Firmware and consumers",
+      "kind": "software",
+      "depends_on": [
+        26,
+        30
+      ],
+      "produces": [
+        "idf-backend"
+      ],
+      "consumes": [
+        "audit-core",
+        "shared-console"
+      ]
+    },
+    {
+      "id": 32,
+      "file": "32_arduino-backend.md",
+      "title": "Build the PlatformIO and Arduino integration",
+      "phase": "Firmware and consumers",
+      "kind": "software",
+      "depends_on": [
+        26,
+        30
+      ],
+      "produces": [
+        "arduino-backend"
+      ],
+      "consumes": [
+        "audit-core",
+        "shared-console"
+      ]
+    },
+    {
+      "id": 33,
+      "file": "33_bench-runner.md",
+      "title": "Implement a reproducible host runner and trace replay",
+      "phase": "Firmware and consumers",
+      "kind": "software",
+      "depends_on": [
+        28,
+        30
+      ],
+      "produces": [
+        "bench-runner"
+      ],
+      "consumes": [
+        "native-qualification",
+        "shared-console"
+      ]
+    },
+    {
+      "id": 34,
+      "file": "34_audit-software.md",
+      "title": "Review public API consistency and host evidence",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        27,
+        28,
+        29,
+        30,
+        33
+      ],
+      "produces": [
+        "audit-software"
+      ],
+      "consumes": [
+        "memory-convenience",
+        "native-qualification",
+        "distribution",
+        "shared-console",
+        "bench-runner"
+      ]
+    },
+    {
+      "id": 35,
+      "file": "35_consumer-handoff.md",
+      "title": "Document the reviewed memory interface for firmware and TEDS",
+      "phase": "Firmware and consumers",
+      "kind": "software",
+      "depends_on": [
+        34
+      ],
+      "produces": [
+        "consumer-handoff"
+      ],
+      "consumes": [
+        "audit-software"
+      ]
+    },
+    {
+      "id": 36,
+      "file": "36_audit-idf.md",
+      "title": "Review ESP-IDF callback timing and shutdown",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        31,
+        33
+      ],
+      "produces": [
+        "audit-idf"
+      ],
+      "consumes": [
+        "idf-backend",
+        "bench-runner"
+      ]
+    },
+    {
+      "id": 37,
+      "file": "37_audit-arduino.md",
+      "title": "Review Arduino adapter parity and resource lifetimes",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        32,
+        33
+      ],
+      "produces": [
+        "audit-arduino"
+      ],
+      "consumes": [
+        "arduino-backend",
+        "bench-runner"
+      ]
+    },
+    {
+      "id": 38,
+      "file": "38_ci-foundation.md",
+      "title": "Run the first two profile CI matrix",
+      "phase": "Continuous integration",
+      "kind": "ci",
+      "depends_on": [
+        34,
+        35
+      ],
+      "produces": [
+        "ci-foundation"
+      ],
+      "consumes": [
+        "audit-software",
+        "consumer-handoff"
+      ]
+    },
+    {
+      "id": 39,
+      "file": "39_baseline-review.md",
+      "title": "Audit readiness of the initial memory driver",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        34,
+        35,
+        38
+      ],
+      "produces": [
+        "baseline-review"
+      ],
+      "consumes": [
+        "audit-software",
+        "consumer-handoff",
+        "ci-foundation"
+      ]
+    },
+    {
+      "id": 40,
+      "file": "40_ds2430a.md",
+      "title": "Implement DS2430A EEPROM and application register access",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "ds2430a"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 41,
+      "file": "41_family-23-eeprom.md",
+      "title": "Distinguish DS2433 and DS24B33A from original DS24B33",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "family-23-eeprom"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 42,
+      "file": "42_ds28e07.md",
+      "title": "Implement DS28E07 data and protection rules",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "ds28e07"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 43,
+      "file": "43_ds28ec20.md",
+      "title": "Implement DS28EC20 and DS28EC20A block protection and extended reads",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "ds28ec20"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 44,
+      "file": "44_audit-conventional.md",
+      "title": "Audit conventional EEPROM extensions against the original profiles",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        40,
+        41,
+        42,
+        43
+      ],
+      "produces": [
+        "audit-conventional"
+      ],
+      "consumes": [
+        "ds2430a",
+        "family-23-eeprom",
+        "ds28e07",
+        "ds28ec20"
+      ]
+    },
+    {
+      "id": 45,
+      "file": "45_overdrive.md",
+      "title": "Implement bounded overdrive entry and recovery",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "overdrive"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 46,
+      "file": "46_ds28e05.md",
+      "title": "Implement DS28E05 overdrive segment programming",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        45
+      ],
+      "produces": [
+        "ds28e05"
+      ],
+      "consumes": [
+        "overdrive"
+      ]
+    },
+    {
+      "id": 47,
+      "file": "47_ds28e04-100.md",
+      "title": "Handle DS28E04-100 address inputs and isolate PIO commands",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "ds28e04-100"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 48,
+      "file": "48_tmf-fram.md",
+      "title": "Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "tmf-fram"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 49,
+      "file": "49_eprom-read.md",
+      "title": "Read DS2502, DS2505 and DS2506 data and redirection maps",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "eprom-read"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 50,
+      "file": "50_eprom-program.md",
+      "title": "Isolate add-only EPROM programming and test its failure states",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        49
+      ],
+      "produces": [
+        "eprom-program"
+      ],
+      "consumes": [
+        "eprom-read"
+      ]
+    },
+    {
+      "id": 51,
+      "file": "51_authenticated-memory.md",
+      "title": "Separate DS2432 and DS28E54 memory and authentication capabilities",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "authenticated-memory"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 52,
+      "file": "52_gx2431d.md",
+      "title": "Implement a revision-specific GXCAS GX2431 profile",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "gx2431d"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 53,
+      "file": "53_gxcas-candidates.md",
+      "title": "Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently",
+      "phase": "Additional memory profiles",
+      "kind": "software",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "gxcas-candidates"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 54,
+      "file": "54_audit-extensions.md",
+      "title": "Audit optional profiles and unresolved capabilities",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        26
+      ],
+      "produces": [
+        "audit-extensions"
+      ],
+      "consumes": [
+        "audit-core"
+      ]
+    },
+    {
+      "id": 55,
+      "file": "55_bench-protocol.md",
+      "title": "Prepare the electrical qualification procedure",
+      "phase": "Bench preparation",
+      "kind": "software",
+      "depends_on": [
+        33,
+        35
+      ],
+      "produces": [
+        "bench-protocol"
+      ],
+      "consumes": [
+        "bench-runner",
+        "consumer-handoff"
+      ]
+    },
+    {
+      "id": 56,
+      "file": "56_hil-observation.md",
+      "title": "Observe DS2431 and original DS24B33 without programming",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        55
+      ],
+      "produces": [
+        "hil-observation"
+      ],
+      "consumes": [
+        "bench-protocol"
+      ]
+    },
+    {
+      "id": 57,
+      "file": "57_hil-programming.md",
+      "title": "Measure verified writes and safe recovery on scratch parts",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        56
+      ],
+      "produces": [
+        "hil-programming"
+      ],
+      "consumes": [
+        "hil-observation"
+      ]
+    },
+    {
+      "id": 58,
+      "file": "58_hil-extended.md",
+      "title": "Qualify additional profiles independently",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        55
+      ],
+      "produces": [
+        "hil-extended"
+      ],
+      "consumes": [
+        "bench-protocol"
+      ]
+    },
+    {
+      "id": 59,
+      "file": "59_audit-hardware.md",
+      "title": "Reconcile traces with advertised capabilities",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        56
+      ],
+      "produces": [
+        "audit-hardware"
+      ],
+      "consumes": [
+        "hil-observation"
+      ]
+    },
+    {
+      "id": 60,
+      "file": "60_documentation.md",
+      "title": "Finish the integration guide and capability ledger",
+      "phase": "Release review",
+      "kind": "software",
+      "depends_on": [
+        35
+      ],
+      "produces": [
+        "documentation"
+      ],
+      "consumes": [
+        "consumer-handoff"
+      ]
+    },
+    {
+      "id": 61,
+      "file": "61_ci-final.md",
+      "title": "Verify the integrated driver and distribution",
+      "phase": "Continuous integration",
+      "kind": "ci",
+      "depends_on": [
+        38,
+        60
+      ],
+      "produces": [
+        "ci-final"
+      ],
+      "consumes": [
+        "ci-foundation",
+        "documentation"
+      ]
+    },
+    {
+      "id": 62,
+      "file": "62_final-independent-audit.md",
+      "title": "Audit release readiness and remaining work",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        39,
+        54,
+        61
+      ],
+      "produces": [
+        "final-independent-audit"
+      ],
+      "consumes": [
+        "baseline-review",
+        "audit-extensions",
+        "ci-final"
+      ]
+    }
+  ]
+}

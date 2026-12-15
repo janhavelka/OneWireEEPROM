@@ -1,0 +1,53 @@
+# 21 — Audit DS2431 data and protection boundaries
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
+Prerequisites: [14](14_exact-profiles.md), [15](15_driver-lifecycle.md), [16](16_ds2431-read.md), [17](17_ds2431-controls.md), [18](18_ds2431-scratchpad.md), [19](19_ds2431-program.md), [20](20_ds2431-protection.md).
+Produces: `audit-ds2431`.
+Consumes: `exact-profiles`, `driver-lifecycle`, `ds2431-read`, `ds2431-controls`, `ds2431-scratchpad`, `ds2431-program`, `ds2431-protection`.
+
+## Objective and boundaries
+
+Independently verify stages 14–20 against the DS2431 source and the shared ownership contract.
+Limit execution to native software.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+
+## Source audit
+
+Read the original stage 3 DS2431 tables, `docs/verification.md`,
+`docs/device-profile-contract.md`, public headers and actual driver and simulator sources.
+
+## Complete implementation work
+
+- Reconstruct a partial edit straddling a page and a control change from first principles.
+  Compare every address, field, CRC range, authorization and power interval with captured
+  traces.
+- Check all ordinary entry points for control-region escapes, stale identity and accidental
+  permanent changes. Verify readback covers preserved bytes and reported counts match caller
+  ranges.
+- Review public naming, synchronous behavior and error detail against the sibling evidence.
+  Repair confirmed issues with focused regressions.
+
+## Verification and exit criteria
+
+Run a boundary sweep over all valid offsets and sizes plus one-past-end cases. Show that each
+tampered scratchpad field prevents copy and a post-copy timeout retains uncertainty. Rerun the
+full native suite.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Use independent reviewers to check original evidence and integrated behavior. Reproduce
+findings before fixing them. Rerun the affected stage checks and record unresolved claims
+separately.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_21.md` with the tested revision, source references,
+delivered `audit-ds2431` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

@@ -1,0 +1,49 @@
+# 39 — Audit readiness of the initial memory driver
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
+Prerequisites: [34](34_audit-software.md), [35](35_consumer-handoff.md), [38](38_ci-foundation.md).
+Produces: `baseline-review`.
+Consumes: `audit-software`, `consumer-handoff`, `ci-foundation`.
+
+## Objective and boundaries
+
+Give a scoped verdict on the two original parts while other profiles remain independent.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+
+## Source audit
+
+Compare OWE-R001 through OWE-R013 against the candidate revision, package, traces and any
+completed firmware reviews. Record unavailable target evidence separately.
+
+## Complete implementation work
+
+- Create a claim matrix per chip and operation. Split implemented, host tested, target built,
+  measured and reader-tested evidence. Identify any missing behavior and repair first-profile
+  software regressions.
+- Exercise a real downstream build from the reviewed artifact. Keep board tests and wider
+  device support separate from the software verdict.
+
+## Verification and exit criteria
+
+Run the initial test suite and inspect exact CI results. Confirm the adapter contract works
+with no TEDS dependency and unresolved hardware tests remain visible. Do not publish a
+release.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Use independent reviewers to check original evidence and integrated behavior. Reproduce
+findings before fixing them. Rerun the affected stage checks and record unresolved claims
+separately.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_39.md` with the tested revision, source references,
+delivered `baseline-review` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

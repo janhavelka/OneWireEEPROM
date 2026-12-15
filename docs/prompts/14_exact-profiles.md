@@ -1,0 +1,52 @@
+# 14 — Encode exact DS2431 and original DS24B33 profiles
+
+Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **DS2431 and exact profiles**. Type: **software**.
+Prerequisites: [13](13_audit-bus.md).
+Produces: `exact-profiles`.
+Consumes: `audit-bus`.
+
+## Objective and boundaries
+
+Represent both device geometries and capability limits without selecting a destructive
+operation from a ROM family code.
+
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R008, OWE-R009, OWE-R011
+
+## Source audit
+
+Trace each field to stage 3 source tables and `docs/device-profile-contract.md`. Check
+collisions and revision distinctions in `docs/device-support.md`.
+
+## Complete implementation work
+
+- Create typed profile IDs with manufacturer, revision applicability, region permissions,
+  address order, page, scratchpad, copy granularity, timing and power evidence. Separate
+  reported silicon facts from available driver operations.
+- Keep DS2431 A1 timing explicit. Distinguish original DS24B33 from DS24B33A and DS2433.
+  Require an exact caller selection or documented identification before programming.
+- Implement overflow-safe range and split calculations. Separate ordinary, control and
+  reserved ranges. Reject ambiguous combinations before any I/O.
+
+## Verification and exit criteria
+
+Exercise both geometries, full capacity, last byte, zero length, extreme offsets and lengths,
+shared families 0x2D and 0x23 and unsupported revisions. Confirm no writes are advertised
+before implementation.
+
+Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
+check with its exact missing input and a reproducible way to resume.
+
+## Documentation and delegation
+
+Check the integrated diff against this prompt. Update affected API documentation, tests,
+coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
+Git with the lead.
+Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
+[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+
+## Checkpoint and report
+
+Write `docs/reports/prompt_14.md` with the tested revision, source references,
+delivered `exact-profiles` artifacts, checks and remaining evidence.
+Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
+Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
