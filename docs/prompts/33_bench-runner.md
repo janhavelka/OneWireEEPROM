@@ -19,17 +19,24 @@ console grammar at its delivered revision.
 ## Complete implementation work
 
 - Implement a host runner with explicit port, target, time budget, capability negotiation and
-  per-command sequence IDs. Default to replay or observation. Save structured results with
-  redacted fixture IDs and identifiable firmware versions.
-- For optional scratch testing require a bounded ordinary region, backup, allowed cycle count
-  and explicit maintenance scope. Abort on target change or uncertain completion. Never
-  silently retry a mutation.
+  per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate
+  a complete correlated terminal result. Start in replay or observation mode and keep
+  structured evidence with identifiable firmware versions and redacted public fixture IDs.
+- For scratch tests require an authorized ordinary region, captured preimage, bound ROM,
+  expected generations and per-unit cycle budget including restoration. Keep recovery evidence
+  outside the sensor before dispatch. Preserve the backup and account conservatively for
+  uncertain attempts across timeout, disconnect or reboot. Never silently retry or restore
+  after uncertainty.
+- Connect the runner to the compiled stage 30 command processor and fake transport in native
+  tests. Verify each supported route, full handshake and expected bus trace. Use scripted byte
+  streams separately to inject parser and framing faults.
 
 ## Verification and exit criteria
 
-Exercise synthetic UART streams with truncated, stale, reordered and duplicate replies, reboot
-during write, missing backup and unexpected additional devices. Verify that every inconclusive
-run exits distinctly from success.
+Test truncated, stale, reordered and duplicate replies, unsolicited startup output, target
+swaps, reboot during write, missing backup and unexpected additional devices. A lost reply
+after actual programming must not cause another copy. Make inconclusive, rejected and
+successful campaigns distinguishable in both result data and exit status.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

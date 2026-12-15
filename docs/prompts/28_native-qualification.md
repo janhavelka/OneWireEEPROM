@@ -18,18 +18,25 @@ evidence report.
 
 ## Complete implementation work
 
-- Add an independent CMake consumer and table-driven fault campaigns for all public memory
-  routes. Drive two devices on a shared fake backend, replace one generation, and interleave a
-  second bus.
-- Compile public headers individually and together with representative sibling consumers when
-  available. Run strict C++17 and sanitizer configurations separately. Establish RAM and stack
-  measurement baselines for a selected subset.
+- Build an external CMake client with public include paths only. Add table-driven diagnostic
+  and mutation cases for every public ordinary-memory route. Use the stage 7 fixture
+  separately from the production target. On a shared bus replace one device while preserving a
+  second, then interleave an independent bus.
+- Compile every public header in isolation and together. Link a minimal application against
+  the portable target alone. Where reviewed sibling checkouts exist, also build a separate
+  coexistence client with AT21CS11 and an I²C memory peer to catch macro, include and symbol
+  collisions. Do not fetch them during normal builds.
+- Run strict C++17 without exceptions or RTTI and separate sanitizer configurations. Document
+  the selected profiles, static RAM, stack estimates or measured maximum, toolchain and
+  limits. Verify the core introduces no allocator, scheduler, CLI, SDK or test-runner
+  dependency.
 
 ## Verification and exit criteria
 
-Prove that a corrupted reference byte breaks a test, errors keep the first failing phase,
-borrowed memory never escapes and no new operation enters a powered copy. Keep reproducible
-seeds and minimize failures.
+Show a corrupted reference byte breaks a test, a short transfer cannot publish an invalid
+prefix, the first failure survives cleanup, borrowed memory never escapes and the bus remains
+exclusive through a powered copy. Register every case in Release as well as Debug. Missing
+sibling or target tools cannot replace the independent native client.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

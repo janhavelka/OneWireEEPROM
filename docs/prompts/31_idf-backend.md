@@ -1,9 +1,9 @@
 # 31 — Implement a borrowed ESP-IDF transport and example
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Firmware and consumers**. Type: **software**.
-Prerequisites: [26](26_audit-core.md), [30](30_shared-console.md).
+Prerequisites: [26](26_audit-core.md), [29](29_distribution.md), [30](30_shared-console.md).
 Produces: `idf-backend`.
-Consumes: `audit-core`, `shared-console`.
+Consumes: `audit-core`, `distribution`, `shared-console`.
 
 ## Objective and boundaries
 
@@ -19,19 +19,25 @@ evidence, examples/README.md and docs/tooling-plan.md.
 
 ## Complete implementation work
 
-- Implement a separate adapter and thin examples/esp_idf shell using the same bring-up engine
-  as the Arduino example. Cover reset, presence, bidirectional slots, search, cancellation,
-  finite waits and line recovery. Make pin, pull-up and electrical capabilities
-  caller-supplied. Keep the bus idle after setup until requested.
-- Prove callback completion, buffer lifetime and atomic last-slot to power handoff for each
-  advertised capability. Disable programming where the backend cannot guarantee the
-  transition. Record target-specific resource contention and timing assumptions.
+- Implement an optional adapter outside the portable sources and a thin `examples/esp_idf`
+  shell using the stage 30 engine. Support reset, presence, bidirectional slots, search,
+  cancellation, bounded waits and line recovery. Keep the line idle after setup until
+  requested. Board profiles own pins, electrical limits and pull-ups.
+- Support an optional, caller-configured connector hint where fitted. Check both polarities
+  and reject conflicting pins. Treat disabled, logical absence and callback failure as
+  distinct. Supply explicit probing when no hint exists. Leave debouncing and any periodic
+  checks in the example owner.
+- Derive the stage 6 timing bounds from pinned SDK paths, including scheduler ticks, interrupt
+  masking, upstream contention, timeout and terminal buffer cleanup. Prove the final-slot
+  handoff and uninterrupted hold for each advertised programming capability. Disable
+  programming wherever that guarantee is missing.
 
 ## Verification and exit criteria
 
-Link an ESP32-S3 example and compile supported P4/S31 configurations with exact SDK versions.
-Test unsupported capability and expired deadline before traffic. Keep analyzer and current
-measurements for the physical stages.
+Link the ESP32-S3 example and a separate application from the distributed component with one
+provider. Check S2, P4 and S31 individually under supported pinned SDKs. Record unavailable
+targets separately. Exercise missing power, failed detection and expired deadlines before
+dispatch. A clean link cannot establish electrical timing or hardware qualification.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

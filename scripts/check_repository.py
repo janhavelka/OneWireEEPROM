@@ -12,7 +12,7 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from check_promptset import validate as validate_promptset
+from check_promptset import validate as validate_promptset, validate_exports
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__"}
@@ -95,6 +95,10 @@ def main() -> int:
                 errors.append(f"{label}: framework include in portable core")
 
     package = documents.get("library.json", {})
+    try:
+        validate_exports(ROOT, package)
+    except (OSError, ValueError) as error:
+        errors.append(f"package: {error}")
     if package.get("name") != "OneWireEEPROM" or package.get("license") != "MIT":
         errors.append("library.json: unexpected package name/license")
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", package.get("version", "")):

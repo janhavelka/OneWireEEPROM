@@ -26,8 +26,16 @@ security guide for their respective protected functions.
 - Use caller-owned authorization and key handling with synthetic test material. Isolate
   provisioning, redact secrets and exclude security regions from discovery, dumps and ordinary
   access.
+- Document supported access modes and their side effects before exposing discovery or ordinary
+  reads. Ensure a denied operation produces no protected traffic and a generation change
+  invalidates authorization. Separate public command evidence from licensed material and keep
+  sensitive input out of all reports and traces.
 
 ## Verification and exit criteria
+
+Exercise failure on unavailable operations, changed profile, lost response after a possible
+mutation and incomplete cleanup using synthetic data. Reject misleading success based on
+ordinary region access alone.
 
 Test missing capability, failed authorization, interrupted operations and legacy-range
 overflow. Inspect diagnostic output for leaked test material. Leave unavailable operations

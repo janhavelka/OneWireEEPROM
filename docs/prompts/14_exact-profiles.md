@@ -26,8 +26,18 @@ collisions and revision distinctions in `docs/device-support.md`.
   Require an exact caller selection or documented identification before programming.
 - Implement overflow-safe range and split calculations. Separate ordinary, control and
   reserved ranges. Reject ambiguous combinations before any I/O.
+- Represent command-specific CRC availability, completion pattern, timing origin and read side
+  effects separately from memory geometry. Bind each capability to the chosen revision,
+  operating window, declared bus population and backend. Keep unavailable or conflicting
+  evidence unavailable to the write path.
+- Use the [evidence rules](EVIDENCE.md) for all subsequent profiles. Describe the minimum
+  preimage and verification extent for each operation and the physical programming units at
+  risk.
 
 ## Verification and exit criteria
+
+Demonstrate the two initial parts cannot inherit each other’s copy size, CRC assumptions or
+programming clock origin. Reject a revision with unresolved limits during write admission.
 
 Exercise both geometries, full capacity, last byte, zero length, extreme offsets and lengths,
 shared families 0x2D and 0x23 and unsupported revisions. Confirm no writes are advertised

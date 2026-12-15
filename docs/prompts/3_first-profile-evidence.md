@@ -26,8 +26,18 @@ manufacturer PDFs.
 - Record the original part separately from A revisions. Derive annotated literal reference
   transactions independently of library code, including failing E/S and short power budget.
   Preserve restricted source material outside Git.
+- Use the [silicon notes](SILICON.md) to compare command-specific CRC coverage, the point at
+  which the copy can start, minimum powered interval and required completion evidence. Pin the
+  applicable ROM search algorithm and derive independent bit-triplet vectors for collisions
+  and vanished responders.
+- Record separate limits for startup, normal and overdrive slots, rise and recovery, supply
+  droop, and timing under the declared multidrop load. Derive which guarantees the transport
+  must supply and which require measurement.
 
 ## Verification and exit criteria
+
+Check the time origin for each programming interval and one partial DS24B33 transfer without a
+command CRC. Confirm the same-family profiles remain distinguishable in the evidence table.
 
 A second pass must reproduce both traces and boundary values from the citations. Flag typical
 versus guaranteed limits. Block only work needing unresolved facts and record which exact

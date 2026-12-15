@@ -2,13 +2,14 @@
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [26](26_audit-core.md).
+One of: [40](40_ds2430a.md), [41](41_family-23-eeprom.md), [42](42_ds28e07.md), [43](43_ds28ec20.md), [45](45_overdrive.md), [46](46_ds28e05.md), [47](47_ds28e04-100.md), [48](48_tmf-fram.md), [49](49_eprom-read.md), [50](50_eprom-program.md), [51](51_authenticated-memory.md), [52](52_gx2431d.md), [53](53_gxcas-candidates.md).
 Produces: `audit-extensions`.
 Consumes: `audit-core`.
 
 ## Objective and boundaries
 
 Review every available extension against the portable core. Reopen this audit when an
-additional profile becomes eligible.
+additional profile or capability becomes eligible.
 
 [Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R003, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R012, OWE-R013
 

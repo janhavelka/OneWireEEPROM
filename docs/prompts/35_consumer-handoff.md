@@ -18,19 +18,29 @@ Review the current SensorCore stage 27 expectations where accessible.
 
 ## Complete implementation work
 
-- Provide a compilable standalone owner example with region, exact profile, ROM, deadline,
-  generation, error and verified-progress mapping. Include replacement, cleanup and
-  maintenance cancellation. Record the inspected revision for integration and all remaining
-  qualification gates.
-- Define the data passed to an optional adapter without importing TEDS. Show one local and one
-  remote ownership case, including a product that omits the library entirely. Preserve
-  public/private project boundaries.
+- Deliver a native C++17 owner example with exact region, profile, ROM, binding epoch,
+  connection and configuration generations, deadline, verified progress and error mapping. Run
+  it from a clean source distribution against the reusable test fixture for both original
+  chips, with no board, driver framework, SDK or TEDS dependency.
+- Show two ports sharing a simulated executor with a guarded acquisition window. Query total
+  and non-preemptible time, power requirements, backend contention and cleanup costs before
+  admission. Compare the plan with observed trace timestamps. Keep scheduling, deadlines for
+  other devices and any sample-quality decisions with the owner.
+- Demonstrate a read-only binding that denies all mutations. Test lease retention separately
+  with a simulated maintenance operation. Recheck the exact target at each unit and expose
+  per-unit copy attempts for wear accounting. Keep durable backups, enrollment, recovery
+  records and calibration policy outside this library.
+- Publish the driver-side data contract for the optional TEDS adapter. Show local and remote
+  ownership and a product that omits the library. Record the inspected revision, licensing and
+  gates still needed for a reviewed tagged release. Do not edit consumers or publish a
+  release.
 
 ## Verification and exit criteria
 
-Link the example without TEDS and exercise failed replacement and stale-read handling.
-Demonstrate that consumer policy can deny all writes. Distinguish this handoff from a tagged
-dependency or firmware adoption.
+Test guard-window refusal, failed pull-up, stale results after replacement, timeout during a
+powered hold and failed cleanup. Show the read-only example emits no programming commands.
+Confirm unchanged updates consume no copy attempts and uncertain attempts remain visible in
+the separate maintenance simulation. This handoff is a host result only.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

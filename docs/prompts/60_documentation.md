@@ -24,6 +24,9 @@ and current verification records. Include optional work only when present.
 - List source, host, SDK, hardware and interoperability evidence separately. Document update
   behavior, rights, endurance assumptions and unknown outcomes. Refresh the change log and
   decision register.
+- Check installed API documentation against declarations, including all status values and
+  mutation guarantees. Verify the generated version against the manifest and mandatory license
+  notices. Reject a broken documented example in an isolated negative check.
 
 ## Verification and exit criteria
 

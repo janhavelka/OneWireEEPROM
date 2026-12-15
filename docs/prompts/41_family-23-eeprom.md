@@ -23,8 +23,18 @@ docs/device-protocol-reference.md. Check docs/device-support.md for lifetime dis
 - Implement bounded reads, scratchpad verification, partial-page preservation and verified
   writes. Keep unresolved family 0x23 ineligible for programming, including when a TI FRAM is
   possible.
+- Review the published startup delay for DS24B33A and its supply threshold separately. Do not
+  copy the resulting gate into the older parts by inference. For each profile rederive
+  quantity copied, read and write CRC availability, completion check and safe interrupted-copy
+  handling.
+- Apply [EVIDENCE.md](EVIDENCE.md) to partial updates and masked-address tests. Preserve
+  unresolved revisions as unsupported for mutation.
 
 ## Verification and exit criteria
+
+Include a late insertion during initialization, a replacement after a valid staging read and a
+lost completion after possible authorization. Verify that profile-specific waits never
+silently use the shortest duration.
 
 Use independent vectors for both profiles and the original. Exercise the last byte, page
 crossings, changed scratchpad state, time budgets sufficient for only one revision and

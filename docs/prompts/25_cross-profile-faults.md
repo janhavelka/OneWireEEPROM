@@ -19,19 +19,24 @@ actual DS2431 and DS24B33 traces.
 
 ## Complete implementation work
 
-- Build a deterministic fault matrix covering each callback boundary from lease acquisition
-  through cleanup. Vary clock wrap, cancelled operations, truncated reads, unplugging,
-  same-family replacement and lost power.
-- Assert per-unit effects, verified prefix, uncertain range, original backend detail and
-  cleanup state. Include a lost completion report after a successful simulated copy.
-- Attempt reentry and concurrent use during the hold. Reacquire identity and reread affected
-  units before any explicit recovery decision. Forbid automatic replay.
+- Build a deterministic matrix covering each callback boundary from lease acquisition through
+  cleanup. Vary clock wrap, cancellation, malformed results, unplug, same-family replacement
+  and lost power. Include a lost completion report after a successful simulated copy.
+- Compare actual per-unit attempts against the independent fake trace. Check verified
+  prefixes, mismatches, uncertain ranges, original backend detail and cleanup state. Exercise
+  reentry and concurrent access during a hold. Reacquire identity and reread affected units
+  before any explicit recovery decision. Forbid automatic replay.
+- Use two mixed-profile ports on one simulated executor. In the test owner, reserve an
+  acquisition window and check the stage 6 timing bounds against virtual traces for both
+  profiles. Include the longest declared backend wait, line recovery, programming current
+  refusal and a bridge-bus conflict. Do not put an acquisition scheduler in the driver.
 
 ## Verification and exit criteria
 
-Run the matrix with both profiles, alternate the selected ROM, reverse the execution order and
-repeat under available sanitizers. Preserve failing seeds and minimal traces. Verify
-unaffected memory and independent buses remain unchanged.
+Vary the remaining window just below, at and above the required duration. Confirm unsuitable
+work is rejected before traffic, an admitted hold is never cut short and overlap remains
+observable by timestamp. Reverse port order, verify unrelated memory and buses are unchanged,
+repeat under available sanitizers and retain reduced regression cases.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

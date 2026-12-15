@@ -2,6 +2,7 @@
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
 Prerequisites: [55](55_bench-protocol.md).
+One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-observation`.
 Consumes: `bench-protocol`.
 
@@ -25,6 +26,11 @@ touching the bus.
 - Measure real timing, power and recovery limits under the stated load. Stop on unexpected
   target changes. Avoid printing transducer contents or production identifiers in public
   evidence.
+- Require actual build, fixture, exact backend review and identified participants. Measure
+  idle and loaded acquisition deadline margin, latency, jitter, missed windows and sample
+  disturbance against the predeclared baseline. Correlate overlap with wire occupancy, CPU
+  masking and any upstream bridge traffic. Check removal and reattachment while a second ROM
+  or port remains present. Preserve missing workload evidence as an explicit limitation.
 
 ## Verification and exit criteria
 

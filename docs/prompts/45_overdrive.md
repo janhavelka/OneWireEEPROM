@@ -24,8 +24,19 @@ contract.
   selection, speed changes, reset and recovery. Guard broadcast transitions on shared buses.
 - Invalidate selection and search state when the speed or generation changes. Recover to an
   evidenced state on interrupted entry or exit, otherwise require fresh initialization.
+- Distinguish Overdrive Match from Overdrive Skip. Trace each bit across the speed transition,
+  any required fast reset and explicit reselection. Derive which other attached devices could
+  remain in overdrive. Cover the standard reset for dual-speed parts and the distinct
+  overdrive-only path.
+- Verify timing and supply compatibility for the entire permitted population. Require
+  capability checks for the active backend. A standard-speed scan cannot certify absence of
+  overdrive-only parts. Record unsupported backend combinations separately.
 
 ## Verification and exit criteria
+
+Test a second previously selected fast device, incompatible mixed participants, a failed
+return to normal speed and an intervening search. Block stale Resume and accidental broadcast
+access.
 
 Trace standard and fast slots, direct overdrive-only entry, mixed-speed peers, absent
 presence, interrupted switching, clock wrap and incompatible supply windows. Prove a failed

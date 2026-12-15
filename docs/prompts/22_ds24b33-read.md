@@ -25,8 +25,17 @@ and the migration note linked by `docs/device-protocol-reference.md`.
   control operations without bus traffic.
 - Document which driver paths are genuinely shared. Preserve DS2431 behavior and exclude
   unreviewed DS24B33A and DS2433 aliases.
+- Reject out-of-range addresses before transmission. Model the silicon masking high address
+  bits and the scratchpad reload from memory, including the next-page effect at a page
+  boundary. Keep invalidated staging unusable.
+- Apply the stage 11 targeted participation and generation rules and the [read integrity
+  contract](EVIDENCE.md). Retain separate evidence for raw reads, preimages and verification.
 
 ## Verification and exit criteria
+
+Compare a complete 512-byte erased image with the same apparent bytes after the target
+disappears. Test a read of 0x0200 cannot alias address zero and an interrupted read cannot
+leave a valid copy token.
 
 Exercise literal reads at both endpoints, the high-byte transition, all pages, short
 callbacks, stale selections and one byte beyond capacity. Check the simulator models read side

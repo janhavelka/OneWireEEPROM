@@ -26,8 +26,19 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
   check exact counts, define short-read output and preserve the remaining deadline.
 - Represent speed capabilities explicitly. Decline overdrive until the backend and exact
   device transition are supported.
+- Before the first reset, require a caller-supplied electrical and timing envelope for the
+  permitted bus population. Account for startup after power application, spontaneous power-up
+  presence, line rise, clock resolution and recovery under load. Reject an empty intersection
+  of timing limits. Avoid assuming discovery has identified all attached devices.
+- Model line release and idle-high recovery after an interrupted slot. Distinguish the
+  physical reset that clears current selection from the generation that identifies a
+  connection.
 
 ## Verification and exit criteria
+
+Test an early power-up pulse, slow rise, invalid presence width, incompatible mixed timing,
+marginal recovery and a release that never returns high. Only report timing details the
+backend can actually observe.
 
 Compare literal asymmetric bytes and ROM vectors on the slot and block paths. Inject a fault
 at each bit, absent presence, stuck line, partial success and unsupported speed. Check that no

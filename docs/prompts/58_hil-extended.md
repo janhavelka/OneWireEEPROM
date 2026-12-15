@@ -1,29 +1,34 @@
 # 58 — Qualify additional profiles independently
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
-Prerequisites: [55](55_bench-protocol.md).
+Prerequisites: [54](54_audit-extensions.md), [55](55_bench-protocol.md).
+One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-extended`.
-Consumes: `bench-protocol`.
+Consumes: `audit-extensions`, `bench-protocol`.
 
 ## Objective and boundaries
 
-Extend the same evidence process to a selected optional part without inheriting another
-profile’s results.
+Qualify an optional part or mode independently for the exact profile and backend
+under test.
 
 [Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R013
 
 ## Source audit
 
-Require the implemented profile, its source, tests and review from 40–54, plus an applicable
+Require the implemented profile or mode, its source, tests and review from 40–54, plus an applicable
 backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
 
-- Create one qualification row per exact alternative part, bus mode and environment. Begin
+- Create one qualification row per exact part, bus mode and environment. Begin
   with passive identification, boundaries and disallowed-command checks. Test supported normal
   storage only within the bench grant.
 - For unsupported power, authentication or irreversible functions, verify safe refusal using
   host simulation. Never exercise irreversible operations as part of routine qualification.
+- Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Apply the
+  workload and electrical acceptance checks of 55–57 to the selected configuration
+  independently. Require local read qualification before a separately permitted scratch
+  operation. Keep device-specific limits and write permissions distinct.
 
 ## Verification and exit criteria
 

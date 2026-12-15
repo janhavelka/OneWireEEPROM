@@ -19,18 +19,23 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
 
 ## Complete implementation work
 
-- Follow the externally owned backend, Bus and Driver lifetime order. Make live bindings
-  non-copyable. Validate the descriptor without bus traffic and distinguish a caller-held
-  lease from one acquired by the library.
-- Track binding generation, session ownership and cleanup state. Reject reentry, active
-  rebinds and unsafe teardown. A failed release must leave enough state to recover explicitly.
-- Document reverse shutdown, including when a borrowed backend must remain alive.
+- Follow externally owned backend, Bus and Driver lifetime order. Keep live bus bindings
+  non-copyable and non-movable. Validate descriptors without traffic. Distinguish a
+  caller-held lease from one acquired by the library.
+- Separate the bus binding epoch from transient selection state and caller-supplied connection
+  and configuration generations. A bus reset invalidates selection on that wire. A successful
+  backend replacement or end invalidates old binding tokens. Preserve good bindings after
+  invalid rebind attempts. Prevent a wrapped epoch from reviving stale handles.
+- Reject reentry, active rebinds and unsafe teardown. Failed release must preserve enough
+  state for explicit recovery and keep the affected bus unavailable until safe. Document
+  reverse shutdown and how long the borrowed backend must remain live.
 
 ## Verification and exit criteria
 
-Use two buses and two clients on one bus. Inject acquisition failure, nested access and failed
-release. Assert exactly one release per acquired lease, no release of borrowed ownership and
-no cross-bus state leakage.
+Use two buses and two clients sharing one bus. Inject acquisition failure, nested access,
+epoch exhaustion, a bus reset, stale selection and failed release. Assert one release per
+acquired lease, no release of borrowed ownership, no stale handle reuse after rebind and no
+cross-bus leakage.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

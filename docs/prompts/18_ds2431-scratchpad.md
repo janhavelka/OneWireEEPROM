@@ -26,8 +26,18 @@ and `tests/README.md`.
   inversion and order separately per command.
 - Scope verified authorization data to this row, session and ROM. Discard it on faults and
   cancellation.
+- Acquire a consistent row preimage under the same reservation before merging. Compare the
+  verified staged bytes with the intended row, including untouched bytes. Reject a stale
+  generation or disagreement before authorization.
+- For the normal row require the full aligned transfer, expected low three ending bits, clear
+  PF and AA and documented fixed bits. Check the Write Scratchpad CRC against the bytes sent
+  and the Read Scratchpad CRC against the returned fields and bytes.
 
 ## Verification and exit criteria
+
+Inject one damaged preimage read with an intact CRC on the later staged transfer. Prove that
+this cannot silently program the damaged neighbor. Test cancellation or a generation change
+between scratchpad verification and authorization.
 
 Use independent literal traces for every starting offset, the final row and a page crossing.
 Corrupt each authorization field, payload and CRC separately. Reject short frames and verify

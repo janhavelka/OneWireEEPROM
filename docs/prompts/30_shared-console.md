@@ -18,19 +18,25 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 ## Complete implementation work
 
-- Implement examples/common with fixed line and response bounds, help, identity, status,
-  enumeration, profile, read, verify and explicit maintenance commands. Separate passive state
-  from actual bus I/O. Match the familiar help layout, grouped topics, ANSI styling and plain
-  replay output.
-- Bind the write gate to the selected ROM, region, expected generation and exact profile. Keep
-  OTP, lock, secret and EPROM operations out of the general console. Record build, boot,
-  operation and transfer identities.
+- Implement `examples/common` with a single bounded command catalogue for help, identity,
+  status, enumeration, selection, profile, read, verify and authorized maintenance. Use the
+  peer help layout and plain replay mode. Freeze arguments, aliases, command risk and output
+  fields in the [console contract](CLI_CONTRACT.md) before either shell integrates.
+- Use one versioned machine format with request sequence, build and boot identity, session,
+  port, ROM, profile and owner generations. Emit one terminal result per accepted request.
+  Report status, phase, actual counts, mismatch, physical attempts and uncertainty. Keep human
+  ANSI output out of machine records.
+- Separate passive state from bus activity. Bind every mutation to the exact target, extent,
+  expected bytes, current session, generation and external authority. Reject duplicate or
+  stale mutation requests before I/O. Never expose a raw write bypass, OTP, lock, secret or
+  EPROM command.
 
 ## Verification and exit criteria
 
-Replay fragmented lines, malformed numbers, overflow, ambiguous ROMs, embedded control
-characters, reconnects and stale authorizations. Assert zero programming traffic at startup,
-on malformed input and in every read-only command.
+Run the compiled parser over a native fake bus. Test single and multi-device routing, wrong
+arity, malformed and overflowing numbers, long and fragmented lines, embedded controls,
+duplicate sequence IDs and reconnects. Assert zero wire activity for passive commands and
+invalid requests, and zero programming during startup and read-only operations.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

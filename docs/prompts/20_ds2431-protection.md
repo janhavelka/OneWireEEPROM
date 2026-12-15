@@ -28,8 +28,22 @@ Trace the register programming restrictions from stage 3 and
   ordinary writes outside the control region.
 - Verify resulting state with fresh reads. Report already-applied, indeterminate and verified
   outcomes distinctly. Block replay after uncertain programming.
+- Before enabling EPROM emulation, verify all 32 bytes of the intended page are 0xFF. Refuse a
+  non-erased page without silently erasing it. Provide a separate opt-in one-way update that
+  rejects requested 0-to-1 changes and checks the device’s bitwise-AND staging behavior. Keep
+  the high-voltage EPROM path separate.
+- Handle permitted user bytes only through a dedicated register-row edit with an independently
+  checked preimage. Preserve factory and frozen fields. Respect page write protection and
+  separately gate any supported refresh. Require all intended user and protection settings to
+  be finalized before the final copy lock.
+- Reuse the stage 19 completion, generation and per-unit accounting rules. Never combine
+  unrelated permanent changes or let a normal register edit trigger an additional lock.
 
 ## Verification and exit criteria
+
+Exercise one non-erased byte at the far end of the page, a user byte protected by the factory
+setting, an irreversible transition blocked by the final lock and an ambiguous completion
+after a simulated permanent change.
 
 Simulate every supported transition, conflicting locks, incorrect identity, missing intent,
 stale controls, power loss and ambiguous verification. Assert startup, discovery, ordinary

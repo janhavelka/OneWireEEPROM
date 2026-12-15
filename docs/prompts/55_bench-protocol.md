@@ -22,9 +22,14 @@ board-specific capability descriptions.
 - Add a bench worksheet and a dry-run plan for reset/presence, read and write slots, voltage,
   peak load, final-slot transition, power hold and release. Separate logic timing from analog
   voltage/current evidence.
-- Record actual board revision, part source, routing, pull-up, cable/load, supply, temperature
-  and capture uncertainty. Include equipment limits and explicit stop criteria. Define a
-  per-unit wear budget for an optional scratch fixture.
+- Define fields for board revision, source and exact part, routing, pull-up, cable/load,
+  supply, temperature and capture uncertainty. Record equipment limits, explicit stop
+  criteria and per-unit wear budgets. Use labelled synthetic records for the dry run.
+  Actual measurements and fixture approval belong to stages 56–58.
+- Define the baseline workload, conversion windows, allowable timing and noise limits,
+  electrical test points and capture method for each real board campaign. Include supply at
+  the memory, rise and recovery time at the worst supported load and the longest claimed
+  cable. Keep qualified operating conditions distinct from datasheet limits.
 
 ## Verification and exit criteria
 

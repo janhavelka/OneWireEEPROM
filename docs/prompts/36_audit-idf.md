@@ -18,17 +18,24 @@ timeout and teardown.
 
 ## Complete implementation work
 
-- Review each reachable wait including resource acquisition, scheduling, recovery and buffer
-  release. Confirm a powered unit cannot be preempted by end, cancellation or another device.
-  Narrow advertised capabilities if any bound is missing.
-- Replay synthetic target logs and compare the example startup with the host console. Check
-  that the selected target actually includes the intended backend.
+- Review every reachable wait from acquisition to callback completion and buffer release.
+  Recompute the maximum sequential delays, scheduling margins, masked interrupt intervals and
+  upstream occupancy. Compare the result with exposed bounds, including shortest and longest
+  supported tick conversions.
+- Confirm no end, cancellation, disconnect, late interrupt or peer operation can preempt an
+  admitted powered hold or touch an expired buffer. Verify disabled and faulty connector
+  inputs cannot establish chip identity. Narrow advertised capabilities where bounds are
+  missing.
+- Rebuild the example and independent ESP-IDF consumer from the reviewed distribution. Inspect
+  the final source selection and map for the intended backend and exactly one core. Compare
+  actual console handling with native runner transcripts using controlled inputs.
 
 ## Verification and exit criteria
 
-Rebuild each selected target, test missing power support, and identify which claims still
-require a scope or electrical measurement. Verify all disabled bus operations fail before
-transfer.
+Recheck each supported target separately and record unbuilt combinations. Inject missing
+power, short deadlines and failed shutdown. Verify disabled operations fail before transfer,
+late completions cannot revive invalid state and electrical limits still require measured
+evidence.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

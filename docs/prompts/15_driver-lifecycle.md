@@ -20,19 +20,26 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
 ## Complete implementation work
 
 - Implement bus-silent bind, explicit initialize, combined begin, read-only probe, recover and
-  end. Keep the configured ROM and profile through temporary absence. Recheck generation and
-  targeted presence before restoring trust.
-- Expose cached snapshot, last status and last error. Define passive UNINIT, READY, DEGRADED
-  and OFFLINE transitions separately from operation phases. Count actual tracked transport
-  attempts only.
-- Document synchronous callback limits, non-reentrancy and externally scheduled use. Never
-  replay a previous write during recovery.
+  end. Reject invalid configuration changes without disturbing the current binding. Retain the
+  configured ROM and profile through temporary absence. Recheck the binding epoch and targeted
+  presence before restoring trust.
+- Expose cached settings, last status, last error, timestamps or explicit unavailability, and
+  health counters. Define UNINIT, READY, DEGRADED and OFFLINE transitions separately from
+  protocol phases. State failure thresholds, reset rules, saturation or wrap behavior and
+  whether each counter tracks calls or physical transfers.
+- Keep probes, validation errors and caller refusals neutral to tracked transport health.
+  Distinguish absence, a valid read with mismatched data and an actual transport fault.
+  Passive health alone cannot suppress an explicit recovery or permit an unsafe write.
+- Document synchronous limits, non-reentrancy and externally scheduled use. Firmware owns
+  reconnection and retry policy. A bus-wide presence indication never proves a specific ROM.
+  Recovery cannot replay an earlier mutation.
 
 ## Verification and exit criteria
 
-Test invalid configuration, absent startup, probe neutrality, transient fault, disconnect,
-replacement, return of the original ROM, failed recovery and reverse shutdown. Ensure getters
-generate no traffic.
+Test invalid rebind, absent startup, probe neutrality, threshold edges, counter overflow,
+disconnect, replacement, return of the original ROM, failed recovery and reverse shutdown.
+Ensure getters generate no traffic and a reset clears selection without forgetting the
+configured ROM.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

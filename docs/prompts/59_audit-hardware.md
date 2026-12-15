@@ -1,9 +1,10 @@
 # 59 — Reconcile traces with advertised capabilities
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [56](56_hil-observation.md).
+Prerequisites: [55](55_bench-protocol.md).
+One of: [56](56_hil-observation.md), [57](57_hil-programming.md), [58](58_hil-extended.md).
 Produces: `audit-hardware`.
-Consumes: `hil-observation`.
+Consumes: `bench-protocol`.
 
 ## Objective and boundaries
 
@@ -23,6 +24,10 @@ instrument settings and the signed-off experiment scope.
   evidence for writes.
 - Correct overclaims in device and example matrices. Record missing write, overdrive or
   optional-device evidence separately. Reopen this audit when new traces arrive.
+- Review at least one completed campaign from 56–58. Include every available campaign whether
+  the first two parts or another profile supplied the initial evidence. Verify load
+  measurements, deadline margins, disturbance and limitations on operations and environmental
+  scope.
 
 ## Verification and exit criteria
 

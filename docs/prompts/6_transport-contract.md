@@ -19,19 +19,28 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
 
 ## Complete implementation work
 
-- Define session acquisition and release, reset with presence observation, bit slots, optional
-  exact-count blocks, speed selection and a terminal programming-power operation. Document
-  supported modes and callback context lifetime.
-- Carry one finite time budget across callbacks. Define monotonic clock units, wrap limits,
-  rounding, cancellation checkpoints and a stalled-clock escape. Reject unsupported timing and
-  missing capabilities before dispatch.
-- Specify terminal completion and buffer lifetimes. Forbid recursive use, hidden retries and
-  queued use of borrowed buffers.
+- Specify borrowed session, reset and presence, bit slots, optional exact-count blocks, speed
+  and terminal programming-power callbacks. Define maximum transmit and receive sizes, time
+  units, terminal buffer release, cancellation points and recovery. No callback may retain
+  borrowed buffers, re-enter or retry secretly.
+- Carry a single finite deadline through acquisition, each wait and cleanup. Bound clock wrap,
+  tick conversion, stalled clocks and checked sums. Admit an operation only when the owner can
+  budget its worst case. Define how a caller queries bounds before I/O, initially against
+  synthetic profiles.
+- Report total time and longest non-preemptible intervals separately for the wire, CPU
+  critical sections, powered hold and any upstream bridge bus. State current, voltage,
+  activation, hold and cleanup requirements. Reject unknown or insufficient guarantees for
+  operations that need them.
+- Accept success only for a valid phase, exact counts and consistent effect evidence. Reject
+  invalid or contradictory outcomes. If programming could have started, preserve uncertainty
+  and finish the powered interval even on a malformed result.
 
 ## Verification and exit criteria
 
-Exercise null callbacks, impossible counts, unsupported speeds, clock wrap, expired budgets,
-narrowing overflow and stalled time. Prove a reduced budget survives a second callback.
+Exercise absent callbacks, illegal sizes, partial and excess counts, impossible phases,
+deadline overflow, stopped time and a second callback with reduced budget. Prove a one-tick
+shortfall prevents dispatch and a malformed completion after the final slot cannot release
+power early.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

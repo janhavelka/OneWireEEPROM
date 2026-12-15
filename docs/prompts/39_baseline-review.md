@@ -1,9 +1,9 @@
 # 39 — Audit readiness of the initial memory driver
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [34](34_audit-software.md), [35](35_consumer-handoff.md), [38](38_ci-foundation.md).
+Prerequisites: [34](34_audit-software.md), [35](35_consumer-handoff.md).
 Produces: `baseline-review`.
-Consumes: `audit-software`, `consumer-handoff`, `ci-foundation`.
+Consumes: `audit-software`, `consumer-handoff`.
 
 ## Objective and boundaries
 
@@ -26,7 +26,8 @@ completed firmware reviews. Record unavailable target evidence separately.
 
 ## Verification and exit criteria
 
-Run the initial test suite and inspect exact CI results. Confirm the adapter contract works
+Run the initial test suite. Inspect exact CI results where available and withhold release
+readiness without them. Confirm the adapter contract works
 with no TEDS dependency and unresolved hardware tests remain visible. Do not publish a
 release.
 

@@ -23,3 +23,33 @@ session, operation, status, phase, counts and uncertainty without exposing
 secrets. Keep raw destructive commands, OTP and lock operations off the normal
 console. A bench runner must distinguish replay, observation and authorized
 programming. Bound output and make incomplete captures distinguishable.
+
+## Common command protocol
+
+Stage 30 owns a single command table shared by help, dispatch and native tests.
+Record canonical spellings, exact aliases, argument counts and units, valid
+ranges, single-wire or multi-wire routing, effects and required permissions.
+Keep a connector hint, bus-wide reset presence and targeted ROM response
+distinct. Never infer the write target from enumeration order.
+
+Freeze a versioned machine format for stage 33. A handshake identifies the
+firmware build, boot, session, capabilities and protocol version. Each request
+carries a sequence number. Each accepted request has one terminal record tied
+to that session and sequence. Include the following where applicable.
+
+- Route, ROM, exact profile, connection and configuration generations.
+- Requested range, status, protocol phase, original detail and cleanup outcome.
+- Accepted, completed, verified and skipped counts, physical copy attempts,
+  first mismatch and uncertain range. Mark unavailable evidence explicitly.
+
+Reject unknown versions, malformed commands, duplicate or stale mutation IDs
+and changed identities before dispatch. Reset session state on reconnect or
+sequence exhaustion. Require a fresh handshake and authority. If a command
+may have reached the device but its reply is lost, mark it unresolved. Never
+infer failure without effect, replay the command or silently restore a backup.
+
+Stage 33 tests the compiled native command engine against the runner using
+the test-only transport. Cover two ROMs sharing a wire, two independent lines
+and one device removed while the other still answers. Stages 36 and 37 check
+the firmware shells separately. Keep permission, backup persistence and per-unit
+wear accounting with the owner or host.

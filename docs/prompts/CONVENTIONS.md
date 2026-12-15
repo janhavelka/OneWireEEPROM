@@ -8,7 +8,7 @@ reason and compatibility impact of deviations. Preserve the existing
 | Surface | Target convention | 1-Wire adaptation |
 | --- | --- | --- |
 | Headers | `Config.h`, `Status.h`, `Types.h`, `Transport.h`, `Bus.h`, `OneWireEEPROM.h` under `include/OneWireEEPROM` | Keep framework includes in optional backends. Split a header only for a real boundary. |
-| Ownership | AT21CS non-copyable backend, bus and bound `Driver` | Borrow caller context. A bus can serve several ROMs. Invalidate bindings on generation change. |
+| Ownership | AT21CS non-copyable backend, bus and bound `Driver` | Borrow caller context. A bus can serve several ROMs. Invalidate old bindings on successful bus replacement or teardown. |
 | Lifecycle | `bind`, `initialize`, `begin`, `probe`, `recover`, `end` | Binding is bus-silent. Initialization is explicit. Document compound calls, presence limits and reverse teardown. |
 | Diagnostics | `Err`, `Status{code, detail, msg}`, `ok()`, `is()`, `Ok()`, `Error()`, `toString`, `ProtocolPhase` | Static strings and stable numeric detail. Preserve the first failure, backend evidence and cleanup separately. |
 | Health | Passive `state`, `lastStatus`, `lastError` and settings snapshot | Keep uninitialized, ready, degraded and offline states meaningful. A bad caller argument is separate from bus failure. |
@@ -18,5 +18,35 @@ reason and compatibility impact of deviations. Preserve the existing
 
 Use scoped enums, explicit units, fixed-width protocol values, checked conversions,
 caller-owned buffers and concise Doxygen for lifetime and failure guarantees.
-At stage 26 test two actual device profiles against the proposal before treating
-the API as settled. No existing public API is replaced by this plan.
+At stage 26 test both exact profiles against native fixtures before treating
+the API as settled. Preserve the existing public helpers.
+
+## Ownership and hot-plug behavior
+
+- Keep one physical bus binding epoch. A wire reset clears transient selection
+  for that wire. An absent device can retain its configured ROM and profile.
+  A rebind that fails validation leaves the current binding intact.
+- The owner tracks connection and configuration generations independently.
+  Invalidate stale results and authorizations on changes. Never infer identity
+  from a bus-wide presence pulse or an optional connector detect pin. A missed
+  replacement between polls is possible.
+- Follow the [AT21CS11 hot-plug example](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/README.md#hot-plug-behavior)
+  for optional detection and owner-managed probing. Distinguish unsupported,
+  absent and failed samples. Default to one owner for shared timing resources
+  until simultaneous operation is qualified.
+
+## Transfer evidence
+
+Use the [24Cxx result model](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Types.h)
+as a comparison for byte counts, verification and uncertainty. A scratchpad
+transfer and an EEPROM copy have different effects. Report per-unit copy
+attempts separately from unchanged data. State exactly which read bytes are
+valid on failure. Only complete, validated chunks may contribute to a published
+prefix. Preserve the primary and cleanup results even when byte counts are full.
+
+## Tooling
+
+Adopt the [24Cxx version commands](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/scripts/generate_version.py)
+and [Windows wrapper convention](https://github.com/janhavelka/TMP1x2/blob/0d5b1ab0858db48cb7ce5210097498e2b95461ca/scripts/pio.cmd).
+Use the installed VS Code-managed PlatformIO on Windows. Report an unavailable
+installation for the affected build. Native checks can proceed independently.

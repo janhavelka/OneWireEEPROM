@@ -1,68 +1,95 @@
 # Execution contract
 
-Work on the requested scope. The dependency list governs execution, while the
-[roadmap](../roadmap.md) describes the product. A roadmap milestone can span
-many prompts. Existing foundation code stays in service and needs regression tests.
+Work on the requested scope. The [roadmap](../roadmap.md) describes the product.
+The [sequence](SEQUENCE.json) orders its implementation and reviews.
+Preserve the CRC and ROM helpers. Use caller-owned buses, exact device profiles
+and a separate transport. Keep TEDS parsing and product policy outside the driver.
 
-## Start and resume
+## Start or resume
 
 1. Read [AGENTS.md](../../AGENTS.md), the [decisions](../decisions.md),
    [requirements](../requirements.md), [architecture](../architecture.md), the
-   selected prompt and its relevant shared contracts. Check branch, HEAD, upstream
-   and local changes. Preserve concurrent work and use a safe fast-forward only.
-2. Run `python3 scripts/check_promptset.py --next`. Use the
-   [sequence](SEQUENCE.json) array in order. The command suggests a stage from
-   [progress](PROGRESS.md). Verify the [handoffs](HANDOFFS.md) against **actual**
-   files, tests and revisions. The command cannot establish source access,
-   physical availability or permission. Check those separately.
-3. Identify the deliverable, affected paths, cited evidence, acceptance tests
-   and anything unavailable. Reuse verified work. Inspect public sibling
-   repositories read-only and record the exact revisions consulted.
-4. In a whole-set run, record a blocked stage once, continue independent work,
-   then revisit it when inputs change. Stop when no selected stage can advance.
-   Recheck earlier partial or blocked rows on resume. Never infer that a later
-   stage closed an earlier gap.
+   original stage prompt and its shared contracts. Inspect the branch, HEAD,
+   upstream and local changes. Preserve concurrent work. Fast-forward only when safe.
+2. Run `python3 scripts/check_promptset.py --next`. Check [progress](PROGRESS.md)
+   and the [reports](../reports/index.md). Work in array order among eligible
+   stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
+   present, at least one ID from that flat list must also be `COMPLETE`.
+   Record which alternative supplied the evidence. Other alternatives keep
+   their own status and scope.
+3. Verify [handoffs](HANDOFFS.md) by opening the producer prompts, reports,
+   files and tests at the recorded revisions. Check each consumed artifact
+   against the current tree. Record paths and any changes since review.
+   A status flag cannot establish source access, hardware identity or permission.
+   Check the external inputs named by the prompt before relying on them.
+4. Identify the deliverable, affected files, original sources, acceptance tests
+   and remaining limitations. Use the [source map](SOURCE_MAP.md) to inspect
+   sibling code read-only. Distinguish the published revision from local edits.
 
-## Execute and review
+## Deliver and review
 
 - Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md),
-  [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use one complete,
-  usable change per work unit. Avoid placeholders, guessed constants, fake
-  successes, hidden dependency downloads and untested public surfaces.
-- Add focused positive and negative tests alongside behavior. Update public
-  API comments, examples, command handling, package manifests, change log and
-  coverage claims affected by the change. Preparation work produces the named
-  research and evidence outputs. Keep hardware and product policy external.
-- Re-read the original prompt after implementing. Check each bullet and error
-  path against the integrated diff and rerun affected tests. Follow
-  [review guidance](DELEGATION.md). During an audit, inspect the original
-  prompts and source independently, reproduce defects, add regressions, repair
-  confirmed problems and repeat verification.
-- Keep one active writer responsible for shared state. Use the existing branch
-  throughout unless directed otherwise. Inspect unstaged and staged diffs.
-  Commit scoped verified work and synchronize when authorized. Preserve other
-  changes, never force-push and report any unsynced commit. Do not tag, publish,
-  delete the promptset or change sibling projects through these prompts.
+  [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use primary
+  sources for protocol and format claims. Name the exact missing source for
+  any unresolved behavior. Never invent constants, fixtures or passing tests.
+- Deliver a usable unit with its negative cases, error handling, tests and
+  documentation. Register new tests in the relevant test entry point. Update
+  affected API comments, examples, CLI, guides, change log and coverage claims.
+  When a consumer is still planned, identify the later stage that owns its
+  integration and retest. Keep scope and dependency changes consistent across
+  prompts, sequence, indexes, handoffs, requirements and tests.
+- After integrating, reread the entire original prompt. Check each requirement
+  and failure path against the actual changes. Follow the
+  [review procedure](DELEGATION.md). Audit stages require concurrent independent
+  reviewers. Reproduce findings and verify the corrections.
+- Use the [verification procedure](VERIFICATION.md) for affected checks and
+  remote CI. A missing toolchain, device, publication or remote run blocks
+  the work or claim that requires it. Continue independent local checks,
+  development and reviews. Keep missing evidence visible.
 
-## Evidence and checkpoints
+## Checkpoint and resume rules
 
-Record a report under [docs/reports](../reports/index.md) and update the
-[progress ledger](PROGRESS.md) at every checkpoint, including a stop for missing
-evidence. Record the base commit and tested code revision. Add the final commit
-to the handoff or a subsequent checkpoint rather than guessing a future hash.
-Keep source excerpts and fixtures subject to their own distribution rights.
-Keep test doubles out of production targets and preserve the portable public headers.
+Keep `NOT_STARTED` until work begins. Record every started stage, including
+an immediate stop, in the [report and index format](../reports/index.md).
+Update its [progress row](PROGRESS.md) in the same change. Add each intended
+package file, including the report, to `library.json` under `export.include`
+by exact path. Keep restricted sources, private inputs and local build
+products outside the public package.
 
-Use `NOT_STARTED` before work, `PARTIAL` for resumable work in progress,
-`BLOCKED` when an external input prevents completion, and `COMPLETE` only with
-the required outputs and evidence. Reserve `CLOSED` for explicit owner retirement.
-A closed or blocked stage never supplies a completed dependency. Record the
-precise missing input and remaining acceptance checks. If previously verified
-work changes, reopen affected consumers, audits and CI results. An audit can
-finish with an accurate partial product verdict. It cannot grant missing evidence.
+| Status | Meaning |
+| --- | --- |
+| `PARTIAL` | Work has started and can continue. Record the next concrete action. |
+| `BLOCKED` | Progress needs an unavailable input. Name the missing input and remaining checks. |
+| `COMPLETE` | Required work, reviews and checks for this scope passed. |
+| `CLOSED` | The owner explicitly retired this work. Record the decision and remaining scope. |
 
-Software tests normally use captured data, a simulator or an offline client.
-Only use identified hardware within the authorized scope. Never infer a fixture
-from a serial port. A build grants no permission to flash a board, write a sensor,
-program an irreversible field or release a package. Reuse existing applicable
-authorization. If a necessary input is missing, continue independent software work.
+A partial product verdict is allowed in a completed audit if the assigned
+review passed and the missing product evidence is explicit. No review supplies
+missing implementation, physical or CI evidence. Only `COMPLETE` satisfies a
+dependency.
+
+On resume, revisit earlier blocked items against new evidence. If ready, change
+the row, report and index together to `PARTIAL` before continuing. In whole-set
+mode, record a blocker once and continue to the next independent eligible stage.
+When no selected stage can advance, report the remaining inputs. Do not retry
+the same blocked work indefinitely.
+
+If evidence becomes stale, reopen the producer and every affected downstream
+stage transitively as `PARTIAL` or `BLOCKED` in one consistent update. Include
+reviews, package and CI results, conditional consumers and final claims.
+Check whether an alternative still covers the actual inputs. Retain dated
+history and repeat the invalidated tests before restoring completion.
+
+## Ownership
+
+Keep the existing branch unless directed otherwise. The lead reviews working
+and staged diffs, commits scoped verified changes and synchronizes when
+authorized. Verify upstream status and identify any unsynced commit. Never
+force-push, modify sibling projects, retire the promptset, tag or publish
+through these prompts.
+
+Use identified hardware only within the authorized scope. Verify the board,
+route, participants, permitted operations and applicable limits before access
+and after replacement. Reuse existing applicable authorization. A serial port,
+a successful build or an earlier report alone grants no permission to flash,
+program memory or change irreversible state.

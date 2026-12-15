@@ -1,7 +1,7 @@
 {
   "version": 2,
   "scope": "Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence",
-  "execution_order": "Use array order among eligible stages. Check dependencies and actual evidence. Keep blocked work open and resume independent stages.",
+  "execution_order": "Use array order. Require every depends_on ID plus at least one requires_any ID if present. Verify matching evidence. Keep blocked work open and continue independent stages.",
   "state": "See PROGRESS.md for stage status. This sequence extends the existing foundation.",
   "prompts": [
     {
@@ -530,6 +530,7 @@
       "kind": "software",
       "depends_on": [
         26,
+        29,
         30
       ],
       "produces": [
@@ -537,6 +538,7 @@
       ],
       "consumes": [
         "audit-core",
+        "distribution",
         "shared-console"
       ]
     },
@@ -548,6 +550,7 @@
       "kind": "software",
       "depends_on": [
         26,
+        29,
         30
       ],
       "produces": [
@@ -555,6 +558,7 @@
       ],
       "consumes": [
         "audit-core",
+        "distribution",
         "shared-console"
       ]
     },
@@ -678,16 +682,14 @@
       "kind": "audit",
       "depends_on": [
         34,
-        35,
-        38
+        35
       ],
       "produces": [
         "baseline-review"
       ],
       "consumes": [
         "audit-software",
-        "consumer-handoff",
-        "ci-foundation"
+        "consumer-handoff"
       ]
     },
     {
@@ -934,6 +936,21 @@
       ],
       "consumes": [
         "audit-core"
+      ],
+      "requires_any": [
+        40,
+        41,
+        42,
+        43,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53
       ]
     },
     {
@@ -968,6 +985,10 @@
       ],
       "consumes": [
         "bench-protocol"
+      ],
+      "requires_any": [
+        36,
+        37
       ]
     },
     {
@@ -993,13 +1014,19 @@
       "phase": "Hardware qualification",
       "kind": "physical",
       "depends_on": [
+        54,
         55
       ],
       "produces": [
         "hil-extended"
       ],
       "consumes": [
+        "audit-extensions",
         "bench-protocol"
+      ],
+      "requires_any": [
+        36,
+        37
       ]
     },
     {
@@ -1009,13 +1036,18 @@
       "phase": "Independent review",
       "kind": "audit",
       "depends_on": [
-        56
+        55
       ],
       "produces": [
         "audit-hardware"
       ],
       "consumes": [
-        "hil-observation"
+        "bench-protocol"
+      ],
+      "requires_any": [
+        56,
+        57,
+        58
       ]
     },
     {
@@ -1060,16 +1092,14 @@
       "kind": "audit",
       "depends_on": [
         39,
-        54,
-        61
+        60
       ],
       "produces": [
         "final-independent-audit"
       ],
       "consumes": [
         "baseline-review",
-        "audit-extensions",
-        "ci-final"
+        "documentation"
       ]
     }
   ]

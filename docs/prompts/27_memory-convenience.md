@@ -19,18 +19,24 @@ accepted synchronous driver.
 
 ## Complete implementation work
 
-- Deliver readByte, writeByte, read, write, verify and update semantics under the reviewed
-  names. Support bounded compare-before-program for unchanged data. Use one operation deadline
-  and retain detailed failure results.
+- Provide `readByte`, `writeByte`, `read`, `write`, `verify` and `update` behavior under the
+  reviewed names. Expose bounded single-unit access for owners with narrow time windows.
+  Reject a multi-unit request to that path before I/O. Route all helper mutations through the
+  same range, profile and protection checks.
+- Compare before programming an update. Distinguish bytes already equal, bytes copied,
+  physical attempts and verified progress. Preserve one absolute deadline, failing unit
+  offset, compare result, write effect, readback mismatch and cleanup evidence through the
+  convenience API.
 - Keep fill, typed value conversion and checksums outside the command engine. Implement the
-  supported subset explicitly with byte order, fixed widths and alignment documented. Route
-  every mutation through the ordinary region and protection checks.
+  supported subset explicitly with documented byte order, fixed widths, alignment and behavior
+  on failed reads. Do not depend on structure padding or host byte order.
 
 ## Verification and exit criteria
 
-Prove no unnecessary copy on an unchanged row and identical failure reporting through helpers
-and explicit transfers. Test end-of-region, a protected neighbor, zero length, memory
-aliasing, unaligned values and loss after two verified units.
+Test first and last bytes, zero length, an oversized single-unit request, a protected
+neighbor, overlap, unaligned values and loss after two verified units. Exercise changed and
+unchanged rows in one update. Confirm no redundant copy and identical detailed faults through
+shortcut and explicit routes.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

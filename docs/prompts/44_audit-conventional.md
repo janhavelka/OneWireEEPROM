@@ -24,8 +24,15 @@ and tables with the generated command traces, including original DS2431 and DS24
 - Swap same-family fixtures and perturb one authorization field at a time. Fix confirmed
   defects in code and fixtures. Retain all unresolved silicon and physical evidence in
   docs/device-support.md.
+- Check [EVIDENCE.md](EVIDENCE.md) against each mutation path. Audit DS2430A volatile versus
+  locked register reporting, revision-specific power-up and hold times, protection boundaries
+  and fresh authorization after a read side effect.
 
 ## Verification and exit criteria
+
+Reproduce one transient preservation error and one generation change after possible copy for
+each distinct programming mechanism. Verify stale credentials cannot trigger an irreversible
+action.
 
 Rerun all affected native profiles and the baseline suite. Demonstrate that an abbreviated
 power hold, cross-region write or stale scratchpad fails its corresponding test.

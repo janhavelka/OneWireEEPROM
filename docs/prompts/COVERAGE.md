@@ -12,6 +12,12 @@
 | 55–59 | Fixture protocol, observation, authorized programming and trace review |
 | 60–62 | Documentation, CI and release readiness for the verified subset |
 
-The first consumer interface is documented in 35. TEDS owns its optional adapter.
+The packaged owner example is documented in 35. TEDS owns its optional adapter.
 A missing SDK, optional device or physical fixture leaves that claim open.
 Review [requirement ownership](FULL_COVERAGE.md) before closing any stage.
+
+Host-only consumers can use the native test kit at 26 and the packaged example
+at 35. Backends 31 and 32 are independent. Hardware needs a matching reviewed
+backend. An optional-device observation can reach audit 59 on its own.
+Reviews 39 and 62 can issue local findings while remote CI is pending. A
+release-ready verdict requires the exact remote jobs and all applicable evidence.

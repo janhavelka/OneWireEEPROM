@@ -27,6 +27,10 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
   disposition of OWE-Q001.
 - Map each requirement to named evidence or its remaining gate. Publish the software contract
   for a future optional adapter in TEDS.
+- Hand off the exact tested native revision, reusable test-only transport and minimal
+  two-profile client here. Record unsupported operations and erased-state proof explicitly. A
+  consumer may start its adapter simulation from this evidence. Stage 35 adds the packaged
+  owner example. Neither checkpoint authorizes product adoption.
 
 ## Verification and exit criteria
 

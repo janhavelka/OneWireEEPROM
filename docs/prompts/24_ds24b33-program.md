@@ -22,13 +22,35 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
 - Check the remaining deadline, activation timing and available programming supply for each
   copy. Use the exact returned authorization and never insert a memory read between verified
   staging and copy.
-- Retain the reservation through the powered interval and completion check. Read back the
-  affected range and verify preserved data. Carry progress across pages and stop on the first
-  failure.
+- Retain the reservation through the powered interval and completion check. Carry progress across
+  pages and stop on the first failure.
 - Update public capability evidence for the original part only. Reject unsupported controls
   and revisions.
+- Recheck identity generation and preconditions before each copy. Use the final E/S slot
+  timing origin, then check the alternating completion pattern before reset. Compare a fresh
+  full 32-byte page readback with the intended data and preserved preimage under the same
+  binding. Both checks are required for verified success.
+- Record attempted and uncertain units under [EVIDENCE.md](EVIDENCE.md). Account for the interrupted-copy
+  recovery note in [SILICON.md](SILICON.md). A separate owner-authorized recovery may require consecutive
+  same-data, same-location operations. Require fresh identity, a reviewed backup, a bounded
+  cycle budget, fresh staging and verification for each attempt. Never automatically repeat a
+  potentially committed copy.
+- Separate skipped equal spans from confirmed physical copies and bytes whose final values are
+  verified. Preserve caller progress across gaps. Reject short, excess or inconsistent counts
+  and conflicting callback statuses after copy. Keep the affected unit uncertain if evidence
+  is missing, even when some bytes match.
 
 ## Verification and exit criteria
+
+Inject zero, short, excessive and contradictory counts after a possible copy. Check that
+disagreement between completion and readback cannot produce success. Recheck generation before
+each copy and inject a replacement between units. Exercise unchanged spans once the update
+helper is available.
+
+Test a lost pattern with matching bytes, a correct pattern with corruption outside the edited
+span, target loss during erased-page verification and a generation change during the powered
+interval. Simulate an interrupted copy and independent recovery without converting the
+original result into success.
 
 Run literal traces for partial, aligned, cross-page and full-image writes. Inject unavailable
 power, late switching, cancellation during hold and a second-page failure. Check no retry

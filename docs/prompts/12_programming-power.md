@@ -26,8 +26,20 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
   Report uncertain programming separately from inability to confirm power release.
 - Prevent resets, transfers and teardown on an unsafe line until explicit recovery confirms a
   safe state.
+- Distinguish a board-qualified continuous supply from a switched low-impedance assist.
+  Compute the safe release time from the profile-specific last-slot reference, required
+  offsets, duration and backend uncertainty. Ensure any switched assist is inactive before the
+  first read slot. See [programming evidence](SILICON.md).
+- Distinguish a final slot known unsent, sent or possibly sent. In the last two cases preserve
+  the full required hold even on a late callback, owner generation change, stalled application
+  clock or timeout. Require a backend that can bound the hold and release independently of a
+  stalled caller. A lost power guarantee leaves the unit uncertain.
 
 ## Verification and exit criteria
+
+Inject a missing final callback after the trigger, stale completion, insufficient power, early
+and late release and a cancellation exactly at the boundary. Verify no competing traffic or
+premature reset can enter and uncertain attempts are visible to the owner.
 
 Test just-short and exact budgets, missing capability, late activation, interrupted power,
 cancellation on either side of authorization, a competing reset and failed release. Assert

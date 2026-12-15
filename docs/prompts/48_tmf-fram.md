@@ -24,8 +24,19 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
 - Implement reads, page CRC checks, staging and verified copy without intervening memory
   reads. Withhold unresolved terminal status operations while testing documented regions
   independently.
+- Keep standard-speed support independent of stage 45. An actual overdrive path also requires
+  its reviewed transition and capability checks. Model each status-region map, block controls
+  and read effects separately, including the final short blocks. Implement only proven
+  protection operations under independent permission.
+- Apply the shared generation and attempt accounting even for FRAM. Distinguish staging,
+  committed data and readback. Derive response lengths and CRC boundaries from TI sources
+  rather than borrowing EEPROM timing or geometry.
 
 ## Verification and exit criteria
+
+Inject a boundary-spanning request with a protected final block, an intervening memory read
+and stale authorization. Test terminal uncertainty without accessing any unresolved status
+bytes.
 
 Exercise each final page and block, 0x1FA0 versus 0x0A00 for TMF0020, rejected family-only
 writes, corrupted page CRC and interrupted copy. Prove unresolved status ranges remain

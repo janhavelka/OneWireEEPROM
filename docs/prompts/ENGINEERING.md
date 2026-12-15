@@ -26,3 +26,18 @@
 
 Review [transport design](../architecture.md), the [exact profile
 contract](../device-profile-contract.md) and [ownership](../consumer-integration.md).
+
+## Transfer evidence
+
+Use one time budget across contention, I/O, powered intervals and cleanup.
+Report per-unit attempts even after an uncertain command. A skipped equal unit
+consumes no programming cycle. A callback error and a successful byte count
+cannot establish success together. Require the exact profile’s completion and
+readback evidence. Keep an unreadable target, an idle-high line, a known blank
+part and a genuinely erased ordinary region distinct.
+
+Record the source and uncertainty of a blank-state test. An unsupported erased
+value or incomplete image cannot authorize initialization. The application owns
+the durable backup, power-loss marker, authorization and any explicit recovery.
+Reconcile an uncertain result only after fresh identity and state checks.
+Use the [profile reference](SILICON.md) for per-chip exceptions.

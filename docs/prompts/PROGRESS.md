@@ -1,8 +1,9 @@
 # OneWireEEPROM progress
 
-The table tracks execution of this sequence. The [existing foundation](../../README.md)
-predates these stages. Record evidence and the exact missing input for any stop
-in the third column after the status word. Follow [COMMON.md](COMMON.md).
+This ledger tracks numbered work only. The existing foundation and
+[promptset review](AUDIT.md) are separate. Use the exact
+[report format](../reports/index.md) when a stage starts. The stage ID is
+stable even where a later addition appears earlier in the sequence.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

@@ -23,6 +23,9 @@ example, version and deployment paths in SOURCE_MAP.md.
   checks in docs/tooling-plan.md.
 - Choose shared example logic and board-local configuration. List supported compiler flags,
   SDK pins to verify and explicit absences. Identify one test path per acceptance claim.
+- Define a reproducible host test entry point that discovers registered suites, fails on zero
+  executed tests and runs in CI. Keep SDK and bench forecasts separate. Verify all examples
+  and public Doxygen against the shipped headers as they land.
 
 ## Verification and exit criteria
 

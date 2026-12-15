@@ -24,8 +24,15 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
   for that device.
 - Record missing evidence separately for each part. Do not select an ADI implementation by
   name similarity or infer the protocol from a catalogue summary.
+- Determine whether a device requires a reviewed overdrive path or the isolated add-only
+  programming capability before enabling the corresponding operation. Keep such traffic
+  disabled until the relevant stage 45 or 50 contract exists and the candidate’s own evidence
+  confirms compatibility. Preserve independent read-only work.
 
 ## Verification and exit criteria
+
+Check discovery remains read-only in a mixed population. Include an absent specification, a
+supported command with an incompatible power envelope and a mid-operation identity change.
 
 For each implemented subset verify boundary behavior, wrong-profile rejection, corrupt
 responses and interrupted programming where applicable. Ensure undocumented candidates expose

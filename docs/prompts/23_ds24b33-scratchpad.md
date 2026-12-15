@@ -26,8 +26,19 @@ side effects. Check `include/OneWireEEPROM/Crc.h`.
   and availability for each transfer length.
 - Invalidate staged evidence after an intervening Read Memory or loss of the reserved session.
   Keep authorization private to the verified operation.
+- For a partial edit, obtain a trustworthy preimage of the entire affected page before
+  staging. Check the returned address against the unmasked request. Require the exact ending
+  offset, clear PF and AA and the documented fixed bit. Reject a masked or mismatched address.
+- Only consume Write Scratchpad CRC-16 when the transfer reaches offset 31. Read Scratchpad
+  returns no trailing CRC on this device. Read through the scratchpad end, verifying the
+  staged range without assuming values for the unstaged tail. Copy only the requested start
+  through the verified ending offset.
 
 ## Verification and exit criteria
+
+Exercise writes ending at offsets 30 and 31, a stale unstaged tail, an altered high address
+byte, a wrong ending offset and a valid one-byte copy at offset 31. Fail a trace that clocks a
+fictitious read CRC.
 
 Exercise every starting offset, one-byte edits, full pages, page crossings and the final
 address. Inject stale staging, short packets, CRC faults and wrong authorization bytes. Prove

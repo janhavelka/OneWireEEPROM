@@ -19,18 +19,24 @@ Compare `AT21CS11/include/AT21CS/Status.h`, `24Cxx/include/EEPROM24Cxx/Types.h` 
 
 ## Complete implementation work
 
-- Implement scoped `Err`, `Status{code,detail,msg}`, static messages, `ok()`, `is()`, `Ok()`,
-  `Error()` and readable enum names. Preserve a backend error alongside phase and index.
-- Separate requested, accepted, completed and verified counts. Return the affected unit,
-  uncertain address range, cleanup outcome and valid read prefix. Never count scratchpad
-  acceptance as EEPROM completion.
-- Keep `onewireeeprom` and existing CRC and ROM helpers source compatible. Document output
-  validity on each failure.
+- Implement scoped `Err`, `Status{code, detail, msg}`, static messages, `ok()`, `is()`,
+  `Ok()`, `Error()` and readable enum names. Preserve `onewireeeprom`, existing CRC and ROM
+  helpers and the original backend detail, phase and index.
+- Define request-relative accepted, completed, verified and skipped counts. Distinguish
+  accepted scratchpad data, possible programming, confirmed completion and verified contents.
+  Report attempted physical copies by unit, including uncertain attempts, independently of the
+  caller byte count.
+- Keep compare, write, verification and cleanup outcomes distinct. Report the first failing
+  range, any uncertain range, valid read prefix and the first mismatch offset with expected
+  and actual bytes only for permitted ordinary data. Mark fields without observations
+  unavailable. Never retain caller pointers in snapshots.
 
 ## Verification and exit criteria
 
-Compile a native client. Check unknown enum handling, simultaneous protocol and cleanup
-errors, a verified prefix followed by an uncertain unit and zero traffic on invalid inputs.
+Compile a native client. Check unknown enum values, contradictory success evidence, protocol
+and cleanup failures together, full counts with a timeout, a verified prefix followed by an
+uncertain unit and no transfer on invalid inputs. A failure cannot become success just because
+all bytes were sent.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

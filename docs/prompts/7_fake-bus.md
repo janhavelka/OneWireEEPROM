@@ -19,19 +19,24 @@ Review `tests/README.md`, `tests/test_crc_rom.cpp`, `CMakeLists.txt` and the fai
 
 ## Complete implementation work
 
-- Add a test-only backend with virtual time, explicit ownership, responder ROMs, line levels,
-  programming-power events and a bounded operation log. Model simultaneous responders
+- Add a portable test-only backend with virtual time, explicit ownership, responder ROMs, line
+  levels, programming-power events and a bounded trace. Model simultaneous responders
   independently of the search algorithm.
-- Support indexed faults, short transfers, device removal, cancellation, clock stalls and
-  failed cleanup. Use source-derived literal expected traces with provenance. Avoid generating
-  expectations from production serializers or CRC routines.
-- Register native tests with CTest and keep test doubles out of the production library target.
+- Log timestamps, resource occupancy, transfer counts, mode, copy attempts by unit and
+  cleanup. Inject indexed faults, partial or contradictory results, removal, cancellation,
+  clock stalls and failed releases. Make truncation or lost trace continuity explicit.
+- Use literal source-derived expected traces with provenance. Avoid generating expectations
+  from production serializers or CRC routines. Provide a reusable fixture interface that an
+  external C++17 client can compile without the test runner, SDK or TEDS. Extend its chip
+  models as the profiles land.
+- Register host tests with CTest. Keep the fixture out of the production library target and
+  core include tree.
 
 ## Verification and exit criteria
 
-Run the simulator against hand-authored event streams. Deliberately change a bit, omit a
-release, exceed log capacity and supply an extra callback. Each mutation must yield a specific
-diagnostic in Release builds too.
+Run the simulator against hand-authored streams and compile a second standalone test client.
+Change a bit, omit a release, exceed log capacity and inject an extra callback. Each mutation
+must yield a specific diagnostic in Release builds too.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

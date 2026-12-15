@@ -27,8 +27,18 @@ Compare `docs/device-profile-contract.md` and `docs/device-protocol-reference.md
   relevant controls for each write.
 - Keep reserved addresses outside operations. Never promote a control value to universal part
   identification.
+- Decode the four protection bytes, copy-protection byte, factory field and conditional
+  writability of both user bytes. Keep protection against changing page data distinct from
+  authority to refresh the same bytes. An ordinary write remains denied on a protected page.
+- Require a trustworthy control preimage before admission. Treat an invalid factory pattern,
+  differing reads or unknown lock provenance conservatively. Tie every admitted action to the
+  same current binding and observed controls.
 
 ## Verification and exit criteria
+
+Use independent fixtures with individually protected pages, a final register lock and both
+documented factory-byte settings. Inject a single transient control bit error before
+admission. A failed consistency check must prevent staging.
 
 Check unlocked, protected, emulated, mixed-page and register-lock cases against literal
 controls. Inject truncated reads, stale snapshots and unsupported revisions. Assert no

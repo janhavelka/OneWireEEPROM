@@ -25,8 +25,18 @@ datasheets.
   transition against current data and protection.
 - Separate data programming from status and redirection changes. Verify each authorized unit
   and retain incomplete or uncertain results without automatic replay.
+- In simulation record each physical pulse attempted, its target, the last definitely verified
+  byte and any ambiguous outcome. Check identity generation, allowed transitions and power
+  capability immediately before every trigger. An unknown bus participant invalidates
+  admission.
+- Apply an independent per-part status-map review to every control or redirection operation.
+  Keep the programming backend out of ordinary transports, discovery and the general CLI.
 
 ## Verification and exit criteria
+
+Test a swapped target just before the pulse, one unsupported peer, an apparently successful
+trigger with conflicting readback and a failed power release. Require explicit reconciliation
+rather than an implicit repeat.
 
 Use host traces for denied transitions, unsupported power, wrong target, cancellation around
 the trigger and failed verification. Confirm ordinary writes can never enter this path. Leave

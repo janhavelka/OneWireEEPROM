@@ -18,16 +18,23 @@ startup path.
 
 ## Complete implementation work
 
-- Check that locks, timeouts, command framing and result preservation agree with the portable
-  driver. Inspect setup and teardown for implicit discovery, unexpected output enable, blocked
-  callbacks and stale context.
-- Compare CLI transcripts and capability flags across simulated and selected targets. Review
-  version conflicts in framework-specific components separately.
+- Check locks, waits, operation bounds, command framing and result preservation against the
+  portable driver. Inspect setup and teardown for implicit discovery, unexpected output
+  enable, blocked callbacks and stale context. Confirm resets and reconnects invalidate stale
+  selections without silently selecting another ROM.
+- Compare both single-device and multi-device shells with the compiled native CLI. Verify the
+  same diagnostics, error and maintenance semantics for shared-wire and dual-wire examples.
+  Inspect framework versions and any differences from the ESP-IDF path where available.
+- Repack from a disposable checkout, inspect the archive and rebuild the isolated consumer
+  with no source-tree fallback. Verify exactly one core per image and no dependency on test
+  fixtures, adjacent libraries or the other firmware shell.
 
 ## Verification and exit criteria
 
-Relink from a clean build directory. Reproduce a line fault, wrong ROM and timeout through a
-controllable backend. Confirm no mutation can bypass the same maintenance policy.
+Relink the selected examples from a clean directory and retain separate results by board.
+Reproduce a line fault, wrong ROM and timeout through a controllable backend. Confirm
+malformed commands and replayed requests do not program memory, and disabled power capability
+fails before any programming attempt.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

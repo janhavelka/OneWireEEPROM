@@ -26,8 +26,19 @@ and the all-zero example in `tests/README.md`.
   search result from physically identical ROMs that the wire cannot resolve.
 - Return a valid count and completeness flag. Treat buffer exhaustion or a topology change as
   incomplete.
+- Test each bit and complement pair. Distinguish a shared prefix, a discrepancy and no
+  participants. Retain the raw ROM for diagnostics even when its ordinary CRC fails. Keep a
+  profile-specific validation path for the DS28E04-100 exception in stage 47. Never make an
+  invalid or unresolved observation selectable for mutation.
+- Bind any resumable cursor to its bus, speed and generation. Give an exact-fit result a
+  complete flag only after the final branch is known. A scan is an observation over time,
+  without an atomic topology guarantee.
 
 ## Verification and exit criteria
+
+Include capacity zero, exact fit, a cursor resumed on another bus, a disappearing last branch
+and unsolicited replacement between passes. Reject a stuck-low all-zero ROM even when its
+mathematical CRC passes.
 
 Test zero, one and several responders sharing long prefixes, a discrepancy near each end,
 invalid CRC, all-zero data, duplicate output, disappearing devices and capacity one short.

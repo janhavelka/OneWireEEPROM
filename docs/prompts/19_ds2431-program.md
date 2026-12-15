@@ -27,8 +27,27 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
   replay it.
 - Expose the verified write operation and explain known unchanged, partial, mismatched and
   uncertain results.
+- Recheck generation and power capability immediately before each authorization. Apply the
+  DS2431 time origin including the specified recovery offset and revision-specific maximum in
+  [SILICON.md](SILICON.md). Keep the bus reserved through completion, reset, reselection and verification.
+- Require the alternating completion response before reset and a consistent full-row readback
+  from the same binding before reporting verified success. Record attempted and uncertain
+  physical units separately from verified caller ranges as specified in [EVIDENCE.md](EVIDENCE.md).
+- Separate skipped equal spans from confirmed physical copies and bytes whose final values are
+  verified. Preserve caller progress across gaps. Reject short, excess or inconsistent counts
+  and conflicting callback statuses after copy. Keep the affected unit uncertain if evidence
+  is missing, even when some bytes match.
 
 ## Verification and exit criteria
+
+Inject zero, short, excessive and contradictory counts after a possible copy. Check that
+disagreement between completion and readback cannot produce success. Recheck generation before
+each copy and inject a replacement between units. Exercise unchanged spans once the update
+helper is available.
+
+Test lost completion with matching readback, corruption in an untouched byte, a valid
+all-0xFF row and loss of the device while verifying such a row. A generation change after
+possible copy preserves the uncertain unit and stops later rows.
 
 Inject faults before authorization, at the final slot, during hold and on readback. Test the
 A1 timing distinction, a changed neighbour, cancellation between rows and a second-row

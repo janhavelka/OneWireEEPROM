@@ -1,9 +1,9 @@
 # 62 — Audit release readiness and remaining work
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [39](39_baseline-review.md), [54](54_audit-extensions.md), [61](61_ci-final.md).
+Prerequisites: [39](39_baseline-review.md), [60](60_documentation.md).
 Produces: `final-independent-audit`.
-Consumes: `baseline-review`, `audit-extensions`, `ci-final`.
+Consumes: `baseline-review`, `documentation`.
 
 ## Objective and boundaries
 
@@ -23,11 +23,14 @@ rows. Trace every claimed device to its own evidence.
   applicable earlier checks including stage 61 for changed inputs.
 - Produce a per-operation verdict and list remaining gates with exact resumption inputs.
   Preserve this promptset and all progress. Do not tag, publish or edit consuming products.
+- Check 39 and 60, and every delivered extension and hardware campaign against reviews 54 and
+  59 as applicable. Require the exact verification scope of 38 and 61 for release readiness. A
+  change after those checks triggers a fresh candidate run.
 
 ## Verification and exit criteria
 
-Require an independently reproduced baseline, exact CI results and no unexplained
-discrepancies. A review may finish with a partial product verdict. Reopen on any newly
+Reproduce the local baseline and resolve discrepancies. Require exact CI results for any
+release-ready verdict. If unavailable, keep 38 or 61 blocked and issue only a local review. A review may finish with a partial product verdict. Reopen on any newly
 completed scope.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable

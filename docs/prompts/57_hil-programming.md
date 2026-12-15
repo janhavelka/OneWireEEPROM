@@ -25,6 +25,11 @@ budget, backup and power capability for each selected part.
 - Use simulation for intentional corruption or power loss unless a separate destructive test
   is explicitly authorized. Quarantine uncertain results for diagnosis. Avoid automatic replay
   or implicit restoration after uncertainty.
+- Repeat the workload comparison during programming. Measure remote voltage and current
+  throughout the final-slot handoff, powered interval and recovery. Confirm budget admission
+  and no missed acquisition deadlines under the chosen contention. Track attempts per physical
+  unit, including uncertain and restorative copies. Require fresh target proof before any
+  restoration.
 
 ## Verification and exit criteria
 

@@ -5,6 +5,10 @@ Record the concrete paths, revisions and limitations in that report. A successor
 must verify the artifacts it consumes. External prerequisites in the prompt
 remain in force even when the dependency rows are complete.
 
+For a “one of” group, verify the selected producer and record its actual output
+and revision in the report. The unconditional Consumes list excludes alternatives.
+Reopen affected consumers if their selected evidence changes.
+
 | Stage | Produced IDs | Usable output and boundary |
 | --- | --- | --- |
 | 1 | `ecosystem-core-audit` | Choose the smallest familiar API that preserves the current portable foundation. |
@@ -60,11 +64,11 @@ remain in force even when the dependency rows are complete.
 | 51 | `authenticated-memory` | Implement each documented subset independently. Keep security features disabled wherever the complete authoritative source or permission is missing. |
 | 52 | `gx2431d` | Evaluate GX2431 including GX2431D as a distinct manufacturer profile. Separate documented host behavior from product acceptance. |
 | 53 | `gxcas-candidates` | Turn each candidate with adequate documentation into an exact, separately selectable profile. Preserve unresolved entries as acquisition work. |
-| 54 | `audit-extensions` | Review every available extension against the portable core. Reopen this audit when an additional profile becomes eligible. |
+| 54 | `audit-extensions` | Review every available extension against the portable core. Reopen this audit when an additional profile or capability becomes eligible. |
 | 55 | `bench-protocol` | Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the core. |
 | 56 | `hil-observation` | Qualify read access only for each available exact part and backend combination. |
 | 57 | `hil-programming` | Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary scratch region. |
-| 58 | `hil-extended` | Extend the same evidence process to a selected optional part without inheriting another profile’s results. |
+| 58 | `hil-extended` | Qualify an optional part or mode independently for the exact profile and backend under test. |
 | 59 | `audit-hardware` | Check the read-only campaign and every later physical result available for this revision. |
 | 60 | `documentation` | Give a firmware author an accurate first-use path for the verified subset. |
 | 61 | `ci-final` | Check the exact combined revision including all currently enabled optional profiles. |

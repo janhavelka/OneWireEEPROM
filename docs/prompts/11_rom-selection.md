@@ -25,8 +25,21 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
   on reset, replacement, failed selection or lost ownership.
 - Keep broadcast selection out of memory mutation paths. Document the single-drop precondition
   for any Read ROM helper and reject unproven shortcuts.
+- Define support or explicit rejection for Read ROM, Skip ROM and Resume per profile. Default
+  to full Match ROM selection. Do not equate search count with a controlled single-drop
+  topology. If implementing Resume, track the hardware resume flag separately from the active
+  command and invalidate software trust after competing traffic, faults, generation or speed
+  changes.
+- Provide a bounded way to corroborate participation of the target ROM and check the owner
+  generation on both sides of a transfer. Keep normal reset and reselection within a reserved
+  operation possible. Reject stale, missing or inconclusive evidence for verification or
+  mutation.
 
 ## Verification and exit criteria
+
+Test an unplugged target with a different responding ROM and an idle-high data phase. Exercise
+a stale Resume after another selection and two responders producing a plausible wired-AND
+value. Refuse shortcuts where support cannot be established.
 
 Select alternating devices with matching families. Remove one while another still answers
 reset. Exercise bad CRC, selection failure halfway through, an old generation and an attempted

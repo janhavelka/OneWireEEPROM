@@ -24,8 +24,14 @@ rules in the references linked from docs/device-protocol-reference.md.
 - Implement bounded traversal with caller-owned state, explicit hop limits and errors for
   malformed destinations. Prevent all ordinary EEPROM write and programming-power paths on
   these profiles.
+- Provide physical and resolved views separately. Validate status storage, redirection and
+  payload before trusting each hop. Keep the first known-good prefix and the exact failure
+  location on traversal faults. Distinguish per-command CRC availability and address framing.
 
 ## Verification and exit criteria
+
+Test a self-link, two-node cycle, exact maximum valid chain, malformed target, alias beyond
+physical capacity and loss of the device while resolving the last hop.
 
 Test first and last pages for every capacity, corrupt redirection and payload CRCs separately,
 and inject cycles, invalid targets and sparse status holes. Assert read and discovery traces
