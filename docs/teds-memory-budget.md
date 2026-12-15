@@ -2,9 +2,7 @@
 
 Research baseline: 2026-12-14. These are storage calculations from public primary
 sources, not results from an implemented TEDS encoder. OneWireEEPROM currently
-implements CRC and ROM helpers only. The future TEDS library owns encoding and
-physical storage mapping; see [scope](teds-scope.md) and
-[conformance evidence](standards-and-conformance.md).
+implements CRC and ROM helpers only. [TEDS](https://github.com/janhavelka/TEDS) owns encoding and physical storage mapping. Its [memory-budget document](https://github.com/janhavelka/TEDS/blob/main/docs/teds-memory-budget.md) is the maintained copy; this note retains the original chip-selection research. See [scope](teds-scope.md) and [conformance evidence](standards-and-conformance.md).
 
 **For a bridge sensor using the largest published Template 33 branch, the standard
 identification and sensor fields occupy 40 logical bytes. A DS2431 then has 84

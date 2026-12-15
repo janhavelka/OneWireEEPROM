@@ -16,7 +16,7 @@ and TEDS codecs are planned. No chip driver or physical board is qualified yet.
   behavior inside the library. Keep hardware, scheduling and policy with the caller.
 - Use borrowed buffers and bounded operations, without a hidden task, global bus,
   heap requirement or mandatory SDK dependency.
-- Keep TEDS formats in an independently versioned library. An optional storage
+- Keep TEDS formats in the independently versioned [TEDS library](https://github.com/janhavelka/TEDS). An optional storage
   adapter connects it to OneWireEEPROM; offline TEDS processing needs no physical bus.
 - Select long-retention parts in product profiles. Broad driver support does not
   make every supported chip suitable for every product.

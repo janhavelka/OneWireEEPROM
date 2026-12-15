@@ -7,7 +7,7 @@ These items do not block the current foundation or independent implementation wo
 | OWE-Q001 | Final transport callback shapes and non-interruptible programming handoff. | Exercise DS2431 and DS24B33 using fake traces before freezing the API. |
 | OWE-Q002 | First physical MCU/backend and cable/pull-up fixture. | Select an actual consumer board profile and measure timing/current; keep GPIOs out of the core. |
 | OWE-Q003 | Full normative TEDS editions and template-definition rights. | Obtain authorized access; record clause mappings and permitted use without publishing restricted text. |
-| OWE-Q004 | Future independent TEDS repository destination and release policy. | Recommended name is TEDS; use the documented standalone boundary and optional adapter target when its destination is available. |
+| OWE-Q004 | Independent TEDS integration and release policy. | The [TEDS repository](https://github.com/janhavelka/TEDS) exists. Keep both cores independent and adopt a reviewed exact version when the optional adapter and required codecs are implemented and qualified. |
 | OWE-Q005 | Independent commercial readers and versioned sample images. | Acquire explicit fixtures for read and write interoperability, with redistribution permission for images. |
 | OWE-Q006 | Read-only identification of revisions and alternative silicon. | Review documented identifiers; retain explicit configuration wherever identity remains ambiguous. |
 | OWE-Q007 | Full authenticated-memory command documentation. | Review the full DS2432/DS28E54 material and its access terms before implementing security/provisioning. |

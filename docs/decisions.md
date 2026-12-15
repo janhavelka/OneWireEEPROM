@@ -23,6 +23,7 @@ supersede decisions when the design changes.
 | OWE-D015 | Accepted | Make TEDS capacity planning explicit: logical bit count, byte rounding, physical checksum/mapping overhead and free capacity are different quantities. Do not impose a universal 128/512-byte codec limit or claim a universal maximum from one sensor template. |
 | OWE-D016 | Recommended name | Use TEDS for the future independent repository/package, namespace teds and optional OneWireEEPROM adapter target. The separate repository is not created by this documentation change. |
 | OWE-D017 | Accepted | Track GX2431D as an explicit GXCAS candidate. V7.3 minimum lifetime specifications justify evaluation; current full revision, timing, power and different footprint require separate qualification. Product component acceptance does not follow from a matching family code. |
+| OWE-D018 | Accepted; refines OWE-D009/OWE-D016 | The independent public [TEDS](https://github.com/janhavelka/TEDS) repository exists. Its [foundation commit](https://github.com/janhavelka/TEDS/tree/91757c72292a19f108c0f9104b54a87430b32120) implements raw packed-bit, Basic TEDS, checksum, page mapping and capacity primitives. The TEDS repository owns subsequent standard/template research and codecs. The optional storage adapter is planned inside TEDS; neither portable core requires the other. No production dependency or physical qualification follows from the foundation. |
 
 ## Consequences
 

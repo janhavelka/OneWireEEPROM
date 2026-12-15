@@ -1,14 +1,11 @@
 # TEDS scope and library boundary
 
-Status: architecture and roadmap. **All TEDS functionality described here is
-planned.** This repository does not currently implement a TEDS codec, physical
-TEDS interface, or complete memory-chip driver.
+Status: shared architecture and roadmap. The independent [TEDS foundation](https://github.com/janhavelka/TEDS/tree/91757c72292a19f108c0f9104b54a87430b32120) implements raw packed-bit, Basic TEDS, checksum, page-image and capacity primitives. Complete template codecs, normative conformance, the optional adapter and physical interoperability remain planned. OneWireEEPROM does not implement TEDS encoding.
 
 ## Separate reusable libraries
 
-The recommended home is a separate repository named **TEDS**, with a portable core.
-The name is a recommendation, not an already created or released package.
-OneWireEEPROM provides chip access; the future TEDS library interprets the data.
+The separate public [**TEDS**](https://github.com/janhavelka/TEDS) repository now exists with a portable core.
+OneWireEEPROM provides chip access; TEDS interprets the data.
 This separation permits independent releases and use outside transducer firmware.
 
 | Layer | Responsibility |
@@ -25,9 +22,8 @@ require the other. A caller-owned buffer or file adapter must be sufficient for
 offline TEDS work. SensorCore, FieldCore and MachineCore consume these contracts
 without introducing a dependency on another complete firmware application.
 
-Recommended naming is repository/package `TEDS`, C++ namespace `teds`, public
-entry header `TEDS/TEDS.h` and CMake target `TEDS::teds`. These names describe the
-proposed package, not implemented interfaces. Keep the optional OneWireEEPROM
+The repository/package is `TEDS`, C++ namespace `teds`, public
+entry header `TEDS/TEDS.h` and native CMake target `TEDS::teds`. The optional adapter remains planned. Keep the optional OneWireEEPROM
 adapter in an independently selectable target within TEDS. A third repository is
 not needed merely to connect the two libraries.
 

@@ -5,11 +5,10 @@ OneWireEEPROM currently implements CRC and ROM-ID helpers. It does not implement
 a TEDS codec, memory-chip I/O or a qualified transducer interface. Full licensed
 normative standards were not obtained for this catalogue.
 
-The recommended separate repository name is **TEDS**. It describes the data
-standard family without restricting the implementation to an EEPROM, one sensor
-type or one IEEE edition. This catalogue does not create that repository. Its
-portable codecs should work with caller-owned images; optional adapters should
-connect them to OneWireEEPROM and other storage or communication systems. See
+The independent [TEDS repository](https://github.com/janhavelka/TEDS) is now the primary home for format and standards work.
+See its [maintained standards catalogue](https://github.com/janhavelka/TEDS/blob/main/docs/teds-standards-catalog.md).
+This copy retains the original research context for the chip library. The portable
+format core uses caller-owned images; optional adapters remain planned. See
 [the layer boundary](teds-scope.md) and [consumer integration](consumer-integration.md).
 
 ## Reading the inventory

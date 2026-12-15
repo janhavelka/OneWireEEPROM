@@ -6,8 +6,7 @@ This document defines the intended integration contract. The initial portable
 CRC/ROM utilities do not implement chip transactions or a firmware binding. Every
 integration described below remains planned until its code and evidence exist.
 
-OneWireEEPROM is a reusable chip-access library. TEDS is a separate, independently
-versioned codec and storage-mapping responsibility. Firmware consumes both and
+OneWireEEPROM is a reusable chip-access library. [TEDS](https://github.com/janhavelka/TEDS) is the separate, independently versioned codec and storage-mapping library. Its raw format foundation exists; full codecs, adapter and consumer integration remain planned. Firmware consumes both and
 owns the physical port, scheduling and application policy. Neither library depends
 on a complete firmware project.
 
@@ -22,7 +21,7 @@ flowchart TD
 ```
 
 The TEDS core defines its storage needs without importing OneWireEEPROM headers.
-An optional adapter knows both APIs; its package location remains open. Offline
+An optional adapter knows both APIs; it is planned as a separate selectable target in TEDS. Offline
 decoding requires neither a physical bus nor the memory driver. Versioned TEDS
 dialects retain distinct codecs and validation rules.
 
