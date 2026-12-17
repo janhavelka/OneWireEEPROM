@@ -1,5 +1,55 @@
 # OneWireEEPROM engineering instructions
 
+These instructions apply to the whole repository. `AGENTS.md` is the single
+source of project guidance; `CLAUDE.md` imports it.
+
+## CI and local verification
+
+- Work with CI in mind from the start: inspect the relevant workflows and checks
+  before implementation, reuse their commands, and keep changes compatible with
+  their platforms, pinned dependencies, generated files and test registration.
+- Run focused local checks for each change. Reserve remote CI dispatch and waiting
+  for major changes: substantial behavior/API changes, cross-module integration,
+  persistence/security changes, build/toolchain/dependency/workflow changes, and
+  release or major integration milestones. Judge impact, not just diff size.
+- Small documentation, comment, formatting and low-risk isolated edits need
+  appropriate local verification, not a CI run after every commit or push. Batch
+  related work before requesting CI; do not repeatedly dispatch unchanged suites.
+- For major changes, use existing CI and verify the exact final commit through
+  terminal results; dispatch it if needed. Fix confirmed failures without weakening
+  checks. Report checks not run, blocked or failed honestly; never claim an older
+  green run verifies a new commit. Honor required merge/release checks and existing
+  hooks; do not change workflow triggers or bypass checks to avoid CI.
+- Before tagging a release, check CI for every commit pushed for the release
+  and for the exact commit to tag. Fix each failure at its cause without
+  weakening checks, push the fix and tag only a commit whose complete CI run
+  passed. After pushing the tag, confirm its own CI run passes. If a run fails
+  before the release is published, fix it and move the unpublished tag to the
+  fixed commit. Report each failed run with its cause and fixing commit.
+
+## Git workflow
+
+- Before editing, inspect status, branch, HEAD, configured remote and upstream.
+  Fetch and check incoming changes; fast-forward only when safe.
+- Keep the whole promptset on its existing branch. Do not create a branch or
+  worktree per prompt or agent unless the user asks.
+- Assume concurrent agents. Preserve unrelated changes; never stash, discard,
+  overwrite or commit them. A dirty worktree alone is not a blocker.
+- After relevant checks pass, stage only your own files or hunks, then commit
+  and push each meaningful completed chunk, including multiple times within
+  one prompt and before finishing. No further permission is needed (OWE-D020).
+- When using subagents, the lead owns shared contracts, integration and Git
+  mutations. Assign disjoint write scopes or read-only reviews.
+- Confirm synchronization with the intended repository's upstream. Report
+  conflicts or unavailable access; never force-push or rewrite shared history
+  to resolve them.
+- Tags and releases need explicit publication authorization from the owner.
+- Sibling repositories are read-only references. Inspect pinned clean sources
+  or record local modifications separately; do not fetch into, edit, build,
+  push to or dispatch CI on them. Put any needed separate clone outside this repo.
+- Never commit review overlays, raw reviewer notes, restricted documents or
+  private consumer details; keep them in an ignored or external location.
+
 ## Scope and evidence
 
 Read README.md, docs/decisions.md and the relevant contracts before editing.
@@ -40,24 +90,27 @@ Do not fetch dependencies automatically during builds. Preserve required notices
 The original repository code and documentation use MIT; referenced publications
 retain their owners' terms.
 
-## Verification and workflow
+## Verification
 
-Inspect branch/upstream and current changes before editing. Preserve concurrent
-work. The lead agent owns Git mutations during delegated work. Commit scoped,
-verified changes and synchronize when authorized; never force-push or rewrite
-shared history. Tags/releases require explicit publication authorization.
-
-Run `python3 scripts/check_repository.py` and `git diff --check`. Run the relevant
+Run `python3 scripts/check_repository.py` and `git diff --check` (use `python` where
+`python3` is unavailable, as on Windows). Run the relevant
 native tests/builds for executable changes. Add target and physical evidence only
 when actually available. Do not write dummy tests or weaken checks to pass.
 
 Keep documentation concise, link sources and state remaining material limitations.
-Credit human contributors; omit AI co-author trailers, signatures and generated-by
-footers. Draft emails; send them only when explicitly instructed.
+Draft emails; send them only when explicitly instructed.
 
 ## Numbered implementation work
 
 Use [START_HERE.md](docs/prompts/START_HERE.md) and [COMMON.md](docs/prompts/COMMON.md)
-for numbered stages. Check real evidence before resuming. Run
+for numbered stages. Run the [pre-promptset](docs/prompts/pre/README.md) before
+stage 1; it corrects the plan from the [promptset audit](docs/audit-2026-12-16.md).
+Check real evidence before resuming. Run
 `python3 scripts/check_promptset.py` and `python3 scripts/test_check_promptset.py`
 when changing the plan. Review or preparation alone does not start implementation.
+
+## Commit and pull request attribution
+
+Credit human contributors for their work. Omit AI co-author trailers, AI-generated
+signatures or sign-offs, generated-by footers, session links, and other AI
+attribution from commit messages and pull request titles and descriptions.

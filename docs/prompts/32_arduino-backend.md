@@ -22,6 +22,14 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
   console and board-supplied resources. Exercise two ROMs sharing a wire and two independent
   lines under one owner. Reuse an existing optional backend where compatible. Record
   dependencies, versions and licensing.
+- If PaulStoffregen/OneWire is reused, pin its exact revision and check it at source level and
+  with injected faults. As reviewed at master 800f26f3 (2.3.8), `write_bytes(..., true)` does
+  not keep power between bytes, `reset()` returns 0 both for absence and for a line that never
+  returns high, the reset low runs with interrupts enabled, and its ESP32 direct read handles
+  only pins below 46, so ESP32-S3 GPIO46–48 read as 0. `write(lastByte, 1)` alone is not
+  electrical or release evidence, and one pre-sample does not prove the line cannot stick
+  during reset. Reject unsupported pins. Wrap reset paths only where their bounds and
+  observations can be established independently.
 - Keep optional active-high or active-low connector detection independent from reset presence
   and targeted ROM verification. Cover disabled and faulty detection, reconnection and
   owner-controlled polling without an internal worker.
@@ -29,6 +37,13 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
   sub-tick, wrap and maximum values. Include every sequential wait, critical section and
   mandatory hold. Refuse programming where the uninterrupted transition or hold cannot be
   guaranteed.
+- Bound the ESP32 timing hazards of the Arduino-ESP32 core: placement of timing-critical code
+  and data while the flash cache is disabled, interrupt and ISR cache safety in the core's
+  pinned ESP-IDF configuration, RMT symbol refill latency where RMT is used, CPU frequency
+  changes under power management and flash activity on any other CPU core. Use the pinned
+  SDK's option names. Inspect the build objects wherever placement is relied on. IRAM
+  placement and a power-management lock are not mandatory where an equivalent bound is
+  proven. Loaded timing remains a separate measurement.
 
 ## Verification and exit criteria
 
@@ -36,7 +51,9 @@ Pack a dirty disposable copy with the managed PlatformIO installation. Compare e
 the intended export list and build a separate client using only the unpacked package. Link
 both examples for S3, then S2 where supported, with separate target results. Check the Windows
 wrapper on Windows and report unavailable tools. Compare compiled console transcripts under
-the same injected failures. Do not count a native build as an Arduino link.
+the same injected failures. Do not count a native build as an Arduino link. Through any reused
+OneWire path, inject absence, a line that never returns high, an interrupt during the reset
+low, a multi-byte powered write and an unsupported pin.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

@@ -18,13 +18,16 @@ docs/device-protocol-reference.md. Check docs/device-support.md for lifetime dis
 
 ## Complete implementation work
 
-- Record startup, speed, read side effects, address authorization, copy duration and current
-  limits for each part. Share framing only where the complete traces agree.
+- Record startup, speed, read side effects, address authorization, copy duration,
+  programming-power activation deadline and current limits for each part, using the DS2433
+  entry in [SILICON.md](SILICON.md). Share framing only where the complete traces agree. Do
+  not identify a DS2433 by a missing Resume response.
 - Implement bounded reads, scratchpad verification, partial-page preservation and verified
   writes. Keep unresolved family 0x23 ineligible for programming, including when a TI FRAM is
   possible.
 - Review the published startup delay for DS24B33A and its supply threshold separately. Do not
-  copy the resulting gate into the older parts by inference. For each profile rederive
+  copy the resulting gate into the older parts by inference. Treat insertion of a DS24B33A,
+  with its typical 220 nF initial capacitance, as a bus-wide event. For each profile rederive
   quantity copied, read and write CRC availability, completion check and safe interrupted-copy
   handling.
 - Apply [EVIDENCE.md](EVIDENCE.md) to partial updates and masked-address tests. Preserve

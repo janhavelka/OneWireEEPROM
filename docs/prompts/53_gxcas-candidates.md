@@ -28,11 +28,21 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
   programming capability before enabling the corresponding operation. Keep such traffic
   disabled until the relevant stage 45 or 50 contract exists and the candidate’s own evidence
   confirms compatibility. Preserve independent read-only work.
+- GX2505 shares family `0x0B` with DS2505 but programs at 7–8 V with a +8.0 V absolute
+  maximum on any pin (distributor-hosted V2.0, pp. 4, 23), while DS2505's recorded pulse is
+  11.5–12 V. No read-only distinction is documented, so never apply an ADI EPROM voltage by
+  family code. Issue no pulse unless the exact part is caller-declared, every participant
+  tolerates the configured voltage and the configured supply window is verified.
+- Gate any OTP or register-lock capability, such as the 64-bit one-time programmable
+  application register in the GXE00 V2.1 summary, behind the separately authorized
+  irreversible pattern of stage 40, not its device-specific protocol.
 
 ## Verification and exit criteria
 
 Check discovery remains read-only in a mixed population. Include an absent specification, a
 supported command with an incompatible power envelope and a mid-operation identity change.
+Refuse programming of a declared GX2505 under an ADI voltage window and with a family-`0x0B`
+peer whose manufacturer is undeclared.
 
 For each implemented subset verify boundary behavior, wrong-profile rejection, corrupt
 responses and interrupted programming where applicable. Ensure undocumented candidates expose

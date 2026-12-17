@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlsplit
 from check_promptset import validate as validate_promptset, validate_exports
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__"}
+SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__", "managed_components"}
 REQUIRED = (
     "README.md", "AGENTS.md", "LICENSE", "library.json", "CMakeLists.txt",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
@@ -124,7 +124,7 @@ def main() -> int:
         if not path.exists():
             errors.append(f"missing {name} register")
             continue
-        ids = re.findall(r"^\| (" + prefix + r"\d+) \|", path.read_text(), re.MULTILINE)
+        ids = re.findall(r"^\| (" + prefix + r"\d+) \|", path.read_text(encoding="utf-8"), re.MULTILINE)
         if not ids or len(ids) != len(set(ids)):
             errors.append(f"{name}: missing/duplicate register IDs")
 

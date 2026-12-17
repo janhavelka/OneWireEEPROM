@@ -23,7 +23,8 @@ changing jobs.
   dependencies, and isolate board tests from generic hosted runners.
 - Record job URLs, toolchains and which profiles linked. Keep unavailable target paths
   explicit. Trigger only when needed and authorized.
-- Check public documentation, generated version drift, relocated package consumers and the
+- Run the stage 2 strict Doxygen check as a job with a pinned Doxygen version. Check
+  generated version drift, relocated package consumers and the
   complete host entry point, including prompt regression tests. Include actual packed
   PlatformIO and SDK consumers once available. Keep each unavailable target open.
 

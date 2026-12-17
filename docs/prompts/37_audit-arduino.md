@@ -25,6 +25,12 @@ startup path.
 - Compare both single-device and multi-device shells with the compiled native CLI. Verify the
   same diagnostics, error and maintenance semantics for shared-wire and dual-wire examples.
   Inspect framework versions and any differences from the ESP-IDF path where available.
+- Check each ESP32 timing hazard against the Arduino-ESP32 core's pinned ESP-IDF
+  configuration: code and data placement while the flash cache is disabled, interrupt and ISR
+  cache-safety options under that SDK's names, RMT symbol refill latency where RMT is used,
+  CPU frequency changes under power management and flash activity on any other CPU core.
+  Inspect the build objects wherever placement is relied on. Accept an equivalent proven bound
+  in place of IRAM placement or a power-management lock. Leave loaded timing to measurement.
 - Repack from a disposable checkout, inspect the archive and rebuild the isolated consumer
   with no source-tree fallback. Verify exactly one core per image and no dependency on test
   fixtures, adjacent libraries or the other firmware shell.

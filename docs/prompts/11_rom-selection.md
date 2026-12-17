@@ -34,6 +34,10 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
   generation on both sides of a transfer. Keep normal reset and reselection within a reserved
   operation possible. Reject stale, missing or inconclusive evidence for verification or
   mutation.
+- Full Match ROM, search verification and a valid CRC cannot exclude physically identical
+  ROMs. Where duplicates cannot be excluded, admit mutation only under an owner-declared
+  uniqueness assumption or controlled isolation of the target, recorded with the binding.
+  Refuse mutation while uniqueness is unresolved.
 
 ## Verification and exit criteria
 
@@ -43,7 +47,9 @@ value. Refuse shortcuts where support cannot be established.
 
 Select alternating devices with matching families. Remove one while another still answers
 reset. Exercise bad CRC, selection failure halfway through, an old generation and an attempted
-broadcast write. Inspect every emitted bit.
+broadcast write. Inspect every emitted bit. Simulate two identical ROMs with distinct storage:
+selection evidence must not claim uniqueness, and mutation is refused without a declared
+uniqueness assumption or controlled isolation.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

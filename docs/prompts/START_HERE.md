@@ -3,7 +3,9 @@
 Read [AGENTS.md](../../AGENTS.md), the [index](README.md) and
 [execution contract](COMMON.md). Run `python3 scripts/check_promptset.py --next`
 from the repository root. The command suggests a stage without executing it.
-Begin at [1](1_ecosystem-core-audit.md) for a fresh sequence.
+Complete the [pre-promptset](pre/README.md) first; it corrects this plan from
+the [promptset audit](../audit-2026-12-16.md). Then begin at
+[1](1_ecosystem-core-audit.md) for a fresh sequence.
 
 The first shared API review is stage 26. The initial downstream handoff is 35.
 The host archive, SDK builds and physical campaigns have separate evidence

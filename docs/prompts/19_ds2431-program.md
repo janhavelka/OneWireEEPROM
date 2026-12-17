@@ -27,9 +27,12 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
   replay it.
 - Expose the verified write operation and explain known unchanged, partial, mismatched and
   uncertain results.
-- Recheck generation and power capability immediately before each authorization. Apply the
-  DS2431 time origin including the specified recovery offset and revision-specific maximum in
-  [SILICON.md](SILICON.md). Keep the bus reserved through completion, reset, reselection and verification.
+- Recheck generation and power capability immediately before each authorization. Start the
+  DS2431 programming interval `tREHMAX` after the trailing rising edge of the last E/S slot
+  (5 µs at standard speed, 0 µs in overdrive; Rev 16 p. 2 and note 20) and apply the
+  revision-specific maximum in [SILICON.md](SILICON.md). `tREHMAX` is distinct from the
+  recovery time `tREC`. Keep the bus reserved through completion, reset, reselection and
+  verification.
 - Require the alternating completion response before reset and a consistent full-row readback
   from the same binding before reporting verified success. Record attempted and uncertain
   physical units separately from verified caller ranges as specified in [EVIDENCE.md](EVIDENCE.md).
@@ -42,8 +45,9 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before
-each copy and inject a replacement between units. Exercise unchanged spans once the update
-helper is available.
+each copy and inject a replacement between units. Test any equal-row skipping this write path
+implements, including an unchanged row and a mixed changed and unchanged request. Stage 27
+owns the update tests that mix changed and unchanged DS2431 rows.
 
 Test lost completion with matching readback, corruption in an untouched byte, a valid
 all-0xFF row and loss of the device while verifying such a row. A generation change after
@@ -51,7 +55,8 @@ possible copy preserves the uncertain unit and stops later rows.
 
 Inject faults before authorization, at the final slot, during hold and on readback. Test the
 A1 timing distinction, a changed neighbour, cancellation between rows and a second-row
-mismatch after a verified first row.
+mismatch after a verified first row. Check that the time origin uses `tREHMAX` for the active
+speed and never adds `tREC`, including its overdrive value, as a programming-start offset.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

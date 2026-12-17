@@ -70,6 +70,7 @@ retention guarantee.
 | V7.3 overdrive write-zero/recovery minima: 7/5 microseconds; DS2431 at 3.3 V: 6/2 | Qualify overdrive independently; start with standard speed |
 | V7.3 write time: 8 ms typical, 10 ms maximum | Use the maximum and programming-power margin |
 | V7.3 copy-command text requires at least 2.8 V during programming | Preserve this floor despite the 2.5 V general headline |
+| V7.3 p. 7 says a 55h page-protection byte does not block Copy Scratchpad, so protected data can be refreshed; p. 13 says a copy starts only if the target is not write-protected and that a write-protected target leaves AA clear | Withhold refresh of write-protected pages, and do not interpret AA after such a copy by DS2431 behavior, until GXCAS or hardware evidence resolves it |
 
 V7.3's programming discussion also contains differing current/duration figures
 across prose and tables. Its DC table gives a 0.8 mA maximum dynamic current at

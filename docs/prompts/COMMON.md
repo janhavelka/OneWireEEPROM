@@ -83,10 +83,10 @@ history and repeat the invalidated tests before restoring completion.
 ## Ownership
 
 Keep the existing branch unless directed otherwise. The lead reviews working
-and staged diffs, commits scoped verified changes and synchronizes when
-authorized. Verify upstream status and identify any unsynced commit. Never
-force-push, modify sibling projects, retire the promptset, tag or publish
-through these prompts.
+and staged diffs, then commits and pushes each verified, scoped chunk under the
+[AGENTS.md Git workflow](../../AGENTS.md#git-workflow) (OWE-D020). Verify upstream
+status and identify any unsynced commit. Never force-push, modify sibling
+projects, retire the promptset, tag or publish through these prompts.
 
 Use identified hardware only within the authorized scope. Verify the board,
 route, participants, permitted operations and applicable limits before access

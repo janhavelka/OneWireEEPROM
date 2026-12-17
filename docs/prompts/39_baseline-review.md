@@ -27,8 +27,9 @@ completed firmware reviews. Record unavailable target evidence separately.
 ## Verification and exit criteria
 
 Run the initial test suite. Inspect exact CI results where available and withhold release
-readiness without them. Confirm the adapter contract works
-with no TEDS dependency and unresolved hardware tests remain visible. Do not publish a
+readiness without them. Confirm the stage 35 driver-side contract builds and runs
+with no TEDS dependency. Record any TEDS adapter evidence by repository revision;
+without it keep end-to-end TEDS claims open. Keep unresolved hardware tests visible. Do not publish a
 release.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable

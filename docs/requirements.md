@@ -15,7 +15,7 @@ record and the [device catalogue](device-support.md).
 | OWE-R007 | Report verified completion separately from initiated, unverified, partial and uncertain changes. | Timeout, unplug, power-loss and readback-mismatch tests. |
 | OWE-R008 | Discovery and normal read APIs cannot alter data, protection, OTP or secrets. | Command traces and explicit destructive-operation capability tests. |
 | OWE-R009 | A family byte alone cannot select a destructive profile. Unknown variants require an exact profile or a documented safe read-only path. | Ambiguous-family and wrong-profile tests. |
-| OWE-R010 | TEDS stays outside the chip core; the storage adapter preserves region and failure semantics. | Offline codec build without the memory driver; adapter contract tests. |
+| OWE-R010 | TEDS stays outside the chip core; the driver contract preserves the region and failure semantics the separate TEDS adapter needs. | Driver builds and tests with no TEDS header, target or source; the stage 35 driver-side contract and owner example. Codec and adapter tests are TEDS evidence, recorded by repository revision and never a gate for a stage here; end-to-end claims stay open without them. |
 | OWE-R011 | Device support and consumer hardware qualification remain separately selectable. | Explicit selected-product profiles and support matrix. |
 | OWE-R012 | Failures, timeouts, retries and buffer/instance lifetimes are documented and bounded. | API review and cancellation/deadline/ownership tests. |
 | OWE-R013 | Standards, template, platform and reader claims name editions/revisions and evidence. | Reviewed conformance and interoperability records. |

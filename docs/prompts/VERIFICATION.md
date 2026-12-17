@@ -16,7 +16,8 @@ git diff --check
 git diff --cached --check
 ~~~
 
-Verify both working and staged changes. Check every intended package path in
+On Windows, where `python3` may be only a Store alias, run the same scripts with
+`python` and record its version. Verify both working and staged changes. Check every intended package path in
 `library.json` against the actual files, including new reports. Test packaging
 from an isolated checkout with an untracked sentinel. Compare the expected
 members and contents, then build a separate client using only the distribution.
@@ -30,7 +31,7 @@ Use clean build directories for changed toolchains, flags or package modes.
 ~~~sh
 cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel 2
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release --output-on-failure --no-tests=error
 ./build/rom_crc_example
 ~~~
 
@@ -58,8 +59,8 @@ runs at CI checkpoints, material integration changes and revised candidates.
 Reuse an applicable run for the same SHA. Keep hardware access, private fixtures
 and restricted material out of public runners.
 
-1. **Verify the candidate.** Run affected local checks, commit and sync the
-   candidate when authorized, then identify the exact remote SHA and matching
+1. **Verify the candidate.** Run affected local checks, commit and push the
+   candidate under the AGENTS.md Git workflow, then identify the exact remote SHA and matching
    workflow. Inspect each required job to a terminal result. Record the SHA,
    job links, versions, test counts and failures. Fix confirmed defects and
    repeat for the corrected SHA. A pending, canceled, skipped or unavailable

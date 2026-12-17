@@ -30,6 +30,16 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
   permitted bus population. Account for startup after power application, spontaneous power-up
   presence, line rise, clock resolution and recovery under load. Reject an empty intersection
   of timing limits. Avoid assuming discovery has identified all attached devices.
+- Model conditional limits as constraints, not one flat window. Intersect every applicable
+  minimum and maximum for the declared population, `VPUP` and preceding recovery, widened by
+  the backend's timing uncertainty. The DS24B33 `tRSTL` maximum is 640 µs after a 5 µs
+  recovery and 960 µs after a 10 µs recovery, and its standard write-1 low minimum is 5 µs
+  (Rev 6 pp. 2–3). A DS28E04-100 needs a standard `tRSTL` of at least 504 µs at
+  `VPUP` ≤ 4.5 V (Rev 12/11 p. 3, note 17). Apply no universal reset or recovery width.
+- A reset low time strictly between 80 and 480 µs leaves a DS2431, DS24B33, DS28EC20,
+  DS28E04-100 or DS28E54 that was in overdrive at undetermined speed. When the observed or
+  guaranteed duration is inconclusive, invalidate speed and selection and require a full
+  standard reset within the intersected limits.
 - Model line release and idle-high recovery after an interrupted slot. Distinguish the
   physical reset that clears current selection from the generation that identifies a
   connection.
@@ -39,6 +49,11 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
 Test an early power-up pulse, slow rise, invalid presence width, incompatible mixed timing,
 marginal recovery and a release that never returns high. Only report timing details the
 backend can actually observe.
+
+Test the 480 µs endpoint and a stretched reset anywhere in 81–479 µs, a DS24B33 reset above
+640 µs after only 5 µs recovery, a 480 µs reset with a DS28E04-100 at 4.5 V and a write-1 low
+below 5 µs with a DS24B33 admitted. Check that an inconclusive duration invalidates speed and
+selection and that an unsatisfiable constraint is rejected before traffic.
 
 Compare literal asymmetric bytes and ROM vectors on the slot and block paths. Inject a fault
 at each bit, absent presence, stuck line, partial success and unsupported speed. Check that no

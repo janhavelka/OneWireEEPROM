@@ -14,7 +14,10 @@ Publish an exact consumer contract usable by the separate TEDS adapter and firmw
 ## Source audit
 
 Check docs/consumer-integration.md, the active public headers and the TEDS reader contract.
-Review the current SensorCore stage 27 expectations where accessible.
+Review the current SensorCore stage 27 expectations where accessible and record the
+revision read. The driver neither provides, reserves nor interprets an on-media commit
+marker; image layout and recovery records belong to the consumers. Record any conflict
+between consumer layouts for their owners.
 
 ## Complete implementation work
 

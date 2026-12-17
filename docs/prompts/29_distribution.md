@@ -19,9 +19,12 @@ generation in SOURCE_MAP.md.
 ## Complete implementation work
 
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
-  `check` following 24Cxx. Commit the generated `Version.h` and preserve prerelease
-  identifiers. Add a Windows `scripts/pio.cmd` wrapper for the existing VS Code-managed
-  installation, with arguments, missing installation and exit codes handled explicitly.
+  `check` using the 24Cxx command names. Its parser accepts only `X.Y.Z`: define a
+  version grammar that keeps the `0.1.0-dev.1` prerelease and the `onewireeeprom`
+  namespace, and test stale, missing and malformed versions. Commit the generated
+  `Version.h`. Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
+  [conventions](CONVENTIONS.md), with arguments, missing installation and exit codes
+  handled explicitly.
 - Define one portable source inventory and compare CMake, ESP-IDF component and PlatformIO
   declarations statically. Give external native clients direct, installed and relocated
   `find_package` paths. Compile the selected library exactly once. Include a second client

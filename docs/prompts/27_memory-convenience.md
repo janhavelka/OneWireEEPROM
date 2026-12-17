@@ -35,8 +35,8 @@ accepted synchronous driver.
 
 Test first and last bytes, zero length, an oversized single-unit request, a protected
 neighbor, overlap, unaligned values and loss after two verified units. Exercise changed and
-unchanged rows in one update. Confirm no redundant copy and identical detailed faults through
-shortcut and explicit routes.
+unchanged DS2431 rows and DS24B33 pages in one update for each profile. Confirm no redundant
+copy and identical detailed faults through shortcut and explicit routes.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

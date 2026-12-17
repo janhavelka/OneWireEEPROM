@@ -12,9 +12,9 @@ reason and compatibility impact of deviations. Preserve the existing
 | Lifecycle | `bind`, `initialize`, `begin`, `probe`, `recover`, `end` | Binding is bus-silent. Initialization is explicit. Document compound calls, presence limits and reverse teardown. |
 | Diagnostics | `Err`, `Status{code, detail, msg}`, `ok()`, `is()`, `Ok()`, `Error()`, `toString`, `ProtocolPhase` | Static strings and stable numeric detail. Preserve the first failure, backend evidence and cleanup separately. |
 | Health | Passive `state`, `lastStatus`, `lastError` and settings snapshot | Keep uninitialized, ready, degraded and offline states meaningful. A bad caller argument is separate from bus failure. |
-| Memory | MB85RC and 24Cxx `read`, `write`, byte access, `verify`, `update` and detailed results | Use explicit bounds, exact profile and verified programming. Preserve ambiguous progress through convenience methods. |
-| Scheduling | Synchronous operations in one serialized owner | The consumer may queue requests. A 24Cxx-style cooperative facade would require separate evidence and cannot split a mandatory hold. |
-| Packaging | C++17, portable CMake, PlatformIO, ESP-IDF, shared `examples/common`, version from `library.json` | Demonstrate a clean external client, framework-free native tests and per-board resources. |
+| Memory | 24Cxx `read`, `write`, byte access, `verify`, `update` and detailed results (synchronous through its `BlockingMemory` facade); MB85RC `read`, `write`, `fill` and detailed results | Use explicit bounds, exact profile and verified programming. Preserve ambiguous progress through convenience methods. |
+| Scheduling | Synchronous operations in one serialized owner | The consumer may queue requests. A cooperative core like the one behind 24Cxx's blocking facade would require separate evidence and cannot split a mandatory hold. |
+| Packaging | C++17, portable CMake, PlatformIO, ESP-IDF, shared `examples/common`, version from `library.json` and a generated `Version.h` (stage 29) | Demonstrate a clean external client, framework-free native tests and per-board resources. |
 
 Use scoped enums, explicit units, fixed-width protocol values, checked conversions,
 caller-owned buffers and concise Doxygen for lifetime and failure guarantees.
@@ -46,7 +46,10 @@ prefix. Preserve the primary and cleanup results even when byte counts are full.
 
 ## Tooling
 
-Adopt the [24Cxx version commands](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/scripts/generate_version.py)
-and [Windows wrapper convention](https://github.com/janhavelka/TMP1x2/blob/0d5b1ab0858db48cb7ce5210097498e2b95461ca/scripts/pio.cmd).
-Use the installed VS Code-managed PlatformIO on Windows. Report an unavailable
-installation for the affected build. Native checks can proceed independently.
+Adopt the command names of the [24Cxx version generator](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/scripts/generate_version.py).
+Its parser accepts only `X.Y.Z` and emits another namespace, so stage 29 defines
+the version grammar for the prerelease `library.json` version. Follow the
+[TMP11x Windows wrapper](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/scripts/pio.cmd), which uses the managed PlatformIO
+installation that `PLATFORMIO_CORE_DIR` selects and otherwise the user-profile
+default. Record the executable and version. Report an unavailable installation
+for the affected build. Native checks can proceed independently.

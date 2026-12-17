@@ -44,8 +44,9 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before
-each copy and inject a replacement between units. Exercise unchanged spans once the update
-helper is available.
+each copy and inject a replacement between units. Test any equal-page skipping this write
+path implements, including an unchanged page and a mixed changed and unchanged request.
+Stage 27 owns the update tests that mix changed and unchanged DS24B33 pages.
 
 Test a lost pattern with matching bytes, a correct pattern with corruption outside the edited
 span, target loss during erased-page verification and a generation change during the powered

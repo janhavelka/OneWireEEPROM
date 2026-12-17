@@ -22,7 +22,7 @@ additional TEDS storage.
 The [IEEE interface tutorial](https://standards.ieee.org/wp-content/uploads/import/documents/tutorials/1451d4.pdf)
 (pages 7–10) describes an 8-bit checksum for each 256-bit memory section and
 removes those checksums when assembling the logical bitstream.
-[MMF AN11E](https://mmf.de/wp-content/uploads/2023/08/an11e-teds.pdf)
+[MMF AN11E](https://mmf.de/wp-content/uploads/documents/an11e-teds.pdf)
 (page 8) gives a concrete DS2431 mapping: byte 0 of each page is its checksum;
 bytes 1–8 of the first page hold Basic TEDS; subsequent payload continues through
 the remaining page bytes.

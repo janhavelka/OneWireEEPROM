@@ -8,7 +8,7 @@ Consumes: `bench-protocol`.
 
 ## Objective and boundaries
 
-Check the read-only campaign and every later physical result available for this revision.
+Review every completed physical campaign among 56, 57 and 58 for this revision and list the campaigns that are absent.
 
 [Requirements](FULL_COVERAGE.md) · OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R013
 

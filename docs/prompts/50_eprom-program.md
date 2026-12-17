@@ -31,12 +31,20 @@ datasheets.
   admission.
 - Apply an independent per-part status-map review to every control or redirection operation.
   Keep the programming backend out of ordinary transports, discovery and the general CLI.
+- Family `0x0B` covers DS2505, whose recorded 11.5–12 V pulse was not re-verified in the
+  2026-12-16 audit, and GXCAS GX2505, which programs at 7–8 V and rates every pin at +8.0 V
+  absolute maximum (V2.0 pp. 4, 23). No read-only distinction is documented. Issue no pulse
+  unless the exact part is caller-declared, every participant on the line is known to
+  tolerate the configured voltage and the configured supply window is verified. Designing
+  the full per-profile voltage gate is pre-promptset work (OWE-A001); see
+  [SILICON.md](SILICON.md).
 
 ## Verification and exit criteria
 
 Test a swapped target just before the pulse, one unsupported peer, an apparently successful
 trigger with conflicting readback and a failed power release. Require explicit reconciliation
-rather than an implicit repeat.
+rather than an implicit repeat. Refuse a pulse when the configured supply window lies outside
+the declared part's range and when a family-`0x0B` participant's manufacturer is undeclared.
 
 Use host traces for denied transitions, unsupported power, wrong target, cancellation around
 the trigger and failed verification. Confirm ordinary writes can never enter this path. Leave

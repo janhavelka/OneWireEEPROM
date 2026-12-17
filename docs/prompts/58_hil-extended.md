@@ -25,10 +25,11 @@ backend review. Inspect the specific board and permitted experiment.
   storage only within the bench grant.
 - For unsupported power, authentication or irreversible functions, verify safe refusal using
   host simulation. Never exercise irreversible operations as part of routine qualification.
-- Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Apply the
-  workload and electrical acceptance checks of 55–57 to the selected configuration
-  independently. Require local read qualification before a separately permitted scratch
-  operation. Keep device-specific limits and write permissions distinct.
+- Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Reapply the
+  workload and electrical acceptance criteria written in prompts 55–57 to the selected
+  configuration independently; results of earlier campaigns do not carry over. Require local
+  read qualification before a separately permitted scratch operation. Keep device-specific
+  limits and write permissions distinct.
 
 ## Verification and exit criteria
 

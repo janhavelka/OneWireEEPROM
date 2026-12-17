@@ -20,6 +20,14 @@
       "use": "Initial exact chip profile and reliability baseline"
     },
     {
+      "id": "DS2431-A1",
+      "type": "manufacturer_datasheet",
+      "title": "DS2431-A1 automotive 1024-bit 1-Wire EEPROM",
+      "edition": "19-8224; Rev 2; July 2022",
+      "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431-A1.pdf",
+      "use": "Separate AEC-Q100 ordering part (4.5-5.25 V); distinguishes it from the DS2431 A1 package marking; outside the original DS2431 profile"
+    },
+    {
       "id": "DS24B33",
       "type": "manufacturer_datasheet",
       "title": "DS24B33 and DS24B33A",
@@ -270,6 +278,16 @@
       "use": "Source acquisition; no automatic reuse of ADI EPROM programming voltages"
     },
     {
+      "id": "GX2505-V20-FULL",
+      "type": "manufacturer_datasheet_distributor_hosted",
+      "title": "GX2505",
+      "edition": "Datasheet V2.0, July 2022; 33 pages",
+      "url": "https://datasheet.lcsc.com/datasheet/pdf/9fb40127d52d6c74dfda2d4d2efe979c.pdf?productCode=C2980324",
+      "use": "Family 0x0B shared with DS2505; 7-8 V programming at 10 mA and +8.0 V absolute maximum on any pin (pp. 4, 23)",
+      "sha256": "38d842134ea58aee01ce9074654ecc3b8863069606c2e219a2e4aadad39c6852",
+      "provenance": "Full English PDF linked from LCSC C2980324; distributor-hosted, manufacturer provenance not yet authenticated."
+    },
+    {
       "id": "JLC-GX2431D",
       "type": "distributor_listing",
       "title": "GX2431D C2758004",
@@ -302,6 +320,70 @@
       "use": "Historical TEDS-related per-device protocol configuration approach"
     },
     {
+      "id": "ADI-AN126",
+      "type": "manufacturer_application_note",
+      "title": "1-Wire Communication Through Software (AN126)",
+      "edition": "Web article dated May 30, 2002",
+      "url": "https://www.analog.com/en/resources/technical-articles/1wire-communication-through-software.html",
+      "use": "Reference master slot timing for comparison with each backend and the admitted slave limits; not a universal prescription"
+    },
+    {
+      "id": "ADI-AN187",
+      "type": "manufacturer_application_note",
+      "title": "1-Wire Search Algorithm (AN187)",
+      "edition": "Version 1.1, May 16, 2003",
+      "url": "https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html",
+      "use": "Search ROM bit/complement semantics, discrepancy and last-device state, VERIFY and family targeting"
+    },
+    {
+      "id": "ADI-AN148",
+      "type": "manufacturer_application_note",
+      "title": "Guidelines for Reliable Long Line 1-Wire Networks (AN148)",
+      "edition": "Web article dated November 16, 2001",
+      "url": "https://www.analog.com/en/resources/technical-articles/guidelines-for-reliable-long-line-1wire-networks.html",
+      "use": "Network topology, radius, weight and pull-up guidance; examples, not universal limits"
+    },
+    {
+      "id": "ADI-AN4255",
+      "type": "manufacturer_application_note",
+      "title": "How to Power the Extended Features of 1-Wire Devices (AN4255)",
+      "edition": "Web article dated June 17, 2008",
+      "url": "https://www.analog.com/en/resources/technical-articles/how-to-power-the-extended-features-of-1wire-devices.html",
+      "use": "Pull-up sizing, available programming current and strong pull-up options"
+    },
+    {
+      "id": "DS2482-100",
+      "type": "manufacturer_datasheet",
+      "title": "DS2482-100 Single-Channel 1-Wire Master",
+      "edition": "19-4930; Rev 11; August 2024",
+      "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf",
+      "use": "Bridge capability reference: strong and active pull-up, triplet, speed and device-reset effects"
+    },
+    {
+      "id": "DS2482-800",
+      "type": "manufacturer_datasheet",
+      "title": "DS2482-800 8-Channel 1-Wire Master",
+      "edition": "19-4932; Rev 6; August 2023",
+      "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf",
+      "use": "Bridge capability reference: channels sharing one master and its configuration"
+    },
+    {
+      "id": "DS2484",
+      "type": "manufacturer_datasheet",
+      "title": "DS2484 Single-Channel 1-Wire Master with Adjustable Timing and Sleep Mode",
+      "edition": "19-6701; Rev 3; July 2025",
+      "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2484.pdf",
+      "use": "Bridge capability reference: adjustable timing and strong pull-up"
+    },
+    {
+      "id": "DS2480B",
+      "type": "manufacturer_datasheet",
+      "title": "DS2480B Serial to 1-Wire Line Driver",
+      "edition": "19-5047; April 2015",
+      "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2480B.pdf",
+      "use": "Line-driver capability reference: timed strong pull-up, programming pulse and search accelerator"
+    },
+    {
       "id": "IEEE-MMI-TUTORIAL",
       "type": "standards_tutorial",
       "title": "What is 1451.4, what are its uses and how does it work?",
@@ -330,7 +412,7 @@
       "type": "manufacturer_application_note",
       "title": "AN11E TEDS Basics of Data Storage",
       "edition": "PDF marked December 19",
-      "url": "https://mmf.de/wp-content/uploads/2023/08/an11e-teds.pdf",
+      "url": "https://mmf.de/wp-content/uploads/documents/an11e-teds.pdf",
       "use": "Actual DS2431 page/checksum/Basic TEDS placement and DS2430A differences"
     },
     {

@@ -24,7 +24,7 @@ manufacturer specifications establish that equivalence.
 | DS24B33A, in the same datasheet | `0x23` | 512 B | Separate electrical, startup, programming and reliability limits | Explicit revision profile |
 | [DS2430A](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf) | `0x14` | 32 B + separate 8 B OTP register | One-byte addressing; whole 32 B scratchpad copy; distinct application-register commands | Legacy interoperability |
 | [DS2433](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf) | `0x23` | 512 B | Sixteen 32 B pages; 32 B scratchpad; predecessor timing and electrical limits | Legacy interoperability |
-| [DS28E07](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; protection controls; revision byte at `0x00FF` | Broader EEPROM support |
+| [DS28E07](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; protection controls; revision byte at `0x00FF` documented but contradicted by the Read Memory flowchart (unresolved) | Broader EEPROM support |
 | [DS28EC20](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf) | `0x43` | 2,560 B | Eighty 32 B pages; 32 B scratchpad; protection by eight-page block | Larger memory |
 | DS28EC20A, in the same datasheet | `0x43` | 2,560 B | Separate revision and electrical/reliability qualification | Explicit revision profile |
 | [DS2432](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf) | `0x33` | 128 B | SHA-1 authenticated writes; secret and control regions | Advanced optional profile |
@@ -52,6 +52,7 @@ not an unconditional system lifetime guarantee.
 | DS2431 / original DS24B33 | Limits above | Initial preferred components |
 | DS2430A | Same stated endurance/retention limits | Legacy capacity and OTP layout need consideration |
 | DS24B33A | 100,000 cycles; 25-year retention at +85 degrees Celsius | Do not inherit original DS24B33 acceptance |
+| DS2433 | Minimum 50,000 cycles at +25 degrees Celsius and 5.0 V (10/10 p. 20); +85 degrees Celsius endurance and retention not specified (ADI migration note) | Legacy only; never inherit DS24B33 limits |
 | DS28E07 | 10,000 cycles; 10-year retention at +85 degrees Celsius | Supported in library roadmap; outside initial product baseline |
 | DS28EC20 / DS28EC20A | Original: 200,000 cycles at +25 degrees Celsius, 50,000 at +85, 40-year retention at +85; A: 100,000 cycles, 25-year retention at +85 | Separate electrical and revision assessment |
 | DS28E54 | 100,000 cycles; 25-year retention at +85 degrees Celsius | Separate product qualification |
@@ -73,25 +74,40 @@ cycles. Neither is an automatic substitute for the initial baseline.
 | [DS2505](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf) | 2,048 B / `0x0B` | Add-only EPROM |
 | [DS2506](https://www.analog.com/en/products/DS2506.html) | 8,192 B / `0x0F` | Add-only EPROM |
 
-The TI devices explicitly support the 1-Wire protocol but specify -10 to +85
-degrees Celsius and separate 3.3 V +/-5% and 5 V +/-5% operating windows. Overdrive
-requires the 5 V window. Their retention tables give 10 years at +80 degrees Celsius
-and 7 years at +85; they do not establish the initial product baseline. Treat
-headline endurance and table limit columns carefully when documenting guarantees.
+TI names the interface SDQ. The TMF0020 and TMF0064 datasheets state compatibility
+with the 1-Wire protocol; the TMF0008 datasheet (formerly BQF0008, per SLAT160A)
+describes only SDQ, which is not proof of incompatibility. The parts specify -10 to
++85 degrees Celsius and separate 3.3 V +/-5% and 5 V +/-5% operating windows.
+Overdrive requires the 5 V window. In each current datasheet (p. 6) retention appears
+only as a nominal value, 10 years at +80 degrees Celsius and 7 years at +85, and the
+1M-cycle endurance only in the maximum column; endurance and `tPROG` are specified by
+design or characterization and not production tested. None of these establishes the
+initial product baseline.
 
-DS2502/5/6 programming requires 11.5 to 12 V. Reading and irreversible EPROM
-programming must be separate capabilities; ordinary EEPROM writes must never
-enable a high-voltage programming pulse. Legacy read support precedes programming.
+DS2502/5/6 programming requires 11.5 to 12 V; the DS2505 figures were not re-verified
+in the 2026-12-16 audit. GXCAS GX2505 shares DS2505's family `0x0B` but programs at
+7–8 V with a +8.0 V absolute maximum on any pin (V2.0 pp. 4, 23), so a family code
+never selects a programming voltage. Reading and irreversible EPROM programming must
+be separate capabilities; ordinary EEPROM writes must never enable a high-voltage
+programming pulse. Legacy read support precedes programming.
 
 [GXCAS's catalog](https://www.gxcas.com/en/prolist.html?cid=21) lists additional
-1-Wire memories, including GX2431, GXE00, GX28E07, GX28EC20 and GX2505. Each remains
-a candidate requiring its own qualification. GX2431 now has a
+1-Wire memories, including GX2431, GX2402, GXE00, GX28E07, GX28EC20 and GX2505. Each
+remains a candidate requiring its own qualification. GX2431 now has a
 [detailed V7.3 comparison](gx2431-compatibility.md), including the exact GX2431D
 package; the public V7.4 extract does not replace the missing full current
 revision. Full protocol documents for the other GX candidates remain to be
 obtained. A claimed replacement or matching family code is not an implemented
 profile. The [chip reference inventory](device-protocol-reference.md) records
 documents, commands and memory layouts across the catalogue.
+
+The following is summary-only evidence from catalogue entries and two-page extracts.
+GX2402 appears only as a 256-bit catalogue entry. GXE00 V2.1 describes a 64-bit
+one-time programmable application register, which needs a separately authorized
+irreversible-operation gate like DS2430A's before any lock. GX28EC20 V1.5 advertises
+2.5–5.5 V at -40 to +85 degrees Celsius, unlike DS28EC20's two windows. Order-code
+suffixes such as `-2D`, `-AD`, `-ADTW` and `-2DD` (GX2431 V7.4, GX28E07 V6.3) are
+unexplained; treat each as a separate unverified variant.
 
 ## Compatibility evidence
 

@@ -8,8 +8,15 @@ API. See [device scope](device-support.md) for candidates and primary sources.
 Each profile identifies manufacturer, silicon part/revision, source-document
 revision, ROM-family expectations and permitted operations. The 64-bit ROM selects
 a device on the bus; its family byte does not prove exact silicon or capacity.
-Family `0x2D` spans DS2431, DS28E07 and DS28E54. Family `0x23` includes DS2433,
-DS24B33 and TMF0008; `0x43` includes DS28EC20 and TMF0020.
+Family `0x2D` spans DS2431, DS28E07 and DS28E54; GXCAS documents it for GX2431/GX2431D
+and GX28E07, which is candidate family evidence, not command compatibility. Family `0x23`
+includes DS2433, DS24B33 and TMF0008; `0x43` includes DS28EC20 and TMF0020. Family `0x0B`
+covers DS2505 and GXCAS GX2505, whose programming voltages differ: GX2505 V2.0 specifies
+7–8 V at 10 mA and a +8.0 V absolute maximum on any pin (pp. 4, 23), while DS2505's
+recorded 11.5–12 V pulse was not re-verified in the 2026-12-16 audit. No read-only
+distinction between them is documented, so a family-`0x0B` part never receives a
+programming pulse unless its exact identity is caller-declared and every participant on
+the line tolerates the configured voltage.
 
 Use explicit caller selection or documented, read-only identification with a stated
 confidence. An uncertain profile cannot enable writes. Discovery must not modify

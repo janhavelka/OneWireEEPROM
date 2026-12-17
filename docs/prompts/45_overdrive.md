@@ -28,6 +28,14 @@ contract.
   any required fast reset and explicit reselection. Derive which other attached devices could
   remain in overdrive. Cover the standard reset for dual-speed parts and the distinct
   overdrive-only path.
+- Apply the speed windows of the DS2431, DS24B33, DS28EC20, DS28E04-100 and DS28E54. In
+  overdrive a reset low time of at most 80 µs keeps overdrive, at least 480 µs returns to
+  standard speed, and strictly between 80 and 480 µs resets the device at undetermined speed.
+  A DS28E04-100 needs at least 504 µs for a standard reset at `VPUP` ≤ 4.5 V, and the DS24B33
+  reset maximum depends on the preceding recovery. Intersect every applicable minimum and
+  maximum with the backend's timing uncertainty; apply no universal recovery width. Use the
+  distinct overdrive-only path where required. When the observed or guaranteed duration is not
+  wholly inside one window, invalidate speed and selection and require a full standard reset.
 - Verify timing and supply compatibility for the entire permitted population. Require
   capability checks for the active backend. A standard-speed scan cannot certify absence of
   overdrive-only parts. Record unsupported backend combinations separately.
@@ -41,6 +49,11 @@ access.
 Trace standard and fast slots, direct overdrive-only entry, mixed-speed peers, absent
 presence, interrupted switching, clock wrap and incompatible supply windows. Prove a failed
 transition cannot authorize the next write.
+
+Test overdrive resets at 80 µs and 480 µs, a stretched reset anywhere in 81–479 µs, a
+duration whose uncertainty spans a window edge and a 480 µs return with a DS28E04-100 at
+4.5 V. Check that an inconclusive duration invalidates speed and selection before further
+traffic and that the DS28E04-100 case is rejected before the reset.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

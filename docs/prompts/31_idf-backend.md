@@ -31,13 +31,35 @@ evidence, examples/README.md and docs/tooling-plan.md.
   masking, upstream contention, timeout and terminal buffer cleanup. Prove the final-slot
   handoff and uninterrupted hold for each advertised programming capability. Disable
   programming wherever that guarantee is missing.
+- Bound the ESP32 timing hazards on every slot, reset and hold path: placement of
+  timing-critical code and data while the flash cache is disabled, the interrupt and ISR
+  cache-safety configuration of the pinned SDK, RMT symbol refill latency where RMT is used,
+  CPU frequency changes under power management and flash activity on any other CPU core.
+  Option names differ between ESP-IDF versions, so use the pinned SDK's names. Inspect the
+  build objects wherever placement is relied on. IRAM placement and a power-management lock
+  are not mandatory where an equivalent bound is proven. Loaded timing remains a separate
+  measurement.
+- Before accepting even a read-only backend, derive or capture its actual reset and slot
+  waveform bounds and intersect them with every admitted profile's conditional limits. Reject
+  an incompatible combination before traffic, for example the 2 µs write-1 low reported for the
+  `espressif/onewire_bus` 1.1.2 RMT path against the DS24B33's 5 µs minimum, or a reset
+  shorter than 504 µs with a DS28E04-100 at `VPUP` ≤ 4.5 V. Recheck the pinned component and
+  datasheets before fixing numeric fixtures.
+- Gate the backend on conformance for lock acquisition, every internal SDK wait, peripheral
+  quiescence after a timeout, cancellation and terminal release of borrowed buffers. Never
+  report a timeout or cancellation while hardware can still access caller storage. Reject SDK
+  paths with unbounded internal waits, such as an indefinite semaphore take, unless their
+  preconditions and termination are independently bounded.
 
 ## Verification and exit criteria
 
 Link the ESP32-S3 example and a separate application from the distributed component with one
 provider. Check S2, P4 and S31 individually under supported pinned SDKs. Record unavailable
 targets separately. Exercise missing power, failed detection and expired deadlines before
-dispatch. A clean link cannot establish electrical timing or hardware qualification.
+dispatch. Exhaust the budget after dispatch at lock acquisition and at each internal wait, and
+check that borrowed buffers are released only after the peripheral is quiescent. Reject the
+write-1 low and DS28E04-100 reset mismatches above before traffic. A clean link cannot
+establish electrical timing or hardware qualification.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

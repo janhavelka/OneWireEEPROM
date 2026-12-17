@@ -14,25 +14,33 @@ progress and explicit evidence of incomplete discovery.
 
 ## Source audit
 
-Review the ROM search flowcharts from stage 3, `src/RomId.cpp`, `include/OneWireEEPROM/Crc.h`
-and the all-zero example in `tests/README.md`.
+Review [ADI AN187](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
+`include/OneWireEEPROM/Crc.h` and the all-zero example in `tests/README.md`.
 
 ## Complete implementation work
 
-- Track the last discrepancy and branch direction per search. Consume each bit and its
-  complement before choosing the branch. Bound passes, elapsed time and storage. Handle
-  vanished responders without looping.
-- Check ROM integrity and retain unknown families as observations. Distinguish a repeated
-  search result from physically identical ROMs that the wire cannot resolve.
+- Implement the AN187 search behavior: last discrepancy, last family discrepancy and the
+  last-device flag, with one-based bit indexes in which a last discrepancy of zero means no
+  pending branch. Another internal representation is acceptable if it passes the same
+  boundary tests. Consume each bit and its complement before choosing the branch. Bound
+  passes, elapsed time and storage. Handle vanished responders without looping. Family target
+  and skip setup and hardware triplet acceleration are optional.
+- Distinguish normal Search ROM (F0h) from Conditional Search (ECh), which stage 47 needs for
+  the DS28E04-100. Admit ECh only where a profile documents it. Never resume or report a
+  conditional result as a complete inventory.
+- Check ROM integrity and retain unknown families as observations. Repeated search output
+  cannot prove physical uniqueness, because the wire cannot resolve physically identical ROMs.
+  Never report discovery as proof that a ROM is unique.
 - Return a valid count and completeness flag. Treat buffer exhaustion or a topology change as
   incomplete.
 - Test each bit and complement pair. Distinguish a shared prefix, a discrepancy and no
   participants. Retain the raw ROM for diagnostics even when its ordinary CRC fails. Keep a
   profile-specific validation path for the DS28E04-100 exception in stage 47. Never make an
   invalid or unresolved observation selectable for mutation.
-- Bind any resumable cursor to its bus, speed and generation. Give an exact-fit result a
-  complete flag only after the final branch is known. A scan is an observation over time,
-  without an atomic topology guarantee.
+- Bind any resumable cursor to its bus, speed, generation, search command and any filter.
+  Give an exact-fit result a complete flag only after the final branch is known. A scan is an
+  observation over time, without an atomic topology guarantee.
 
 ## Verification and exit criteria
 
@@ -43,6 +51,11 @@ mathematical CRC passes.
 Test zero, one and several responders sharing long prefixes, a discrepancy near each end,
 invalid CRC, all-zero data, duplicate output, disappearing devices and capacity one short.
 Prove discovery emits no memory commands.
+
+Test the AN187 boundaries: discrepancies at bits 1 and 64, the zero last-discrepancy sentinel,
+the last family discrepancy and the last-device flag after the final branch. Refuse a
+conditional cursor resumed as a normal search. Simulate two identical ROMs with distinct
+storage and check that discovery never claims the ROM is unique.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

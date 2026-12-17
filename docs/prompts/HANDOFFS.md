@@ -69,7 +69,7 @@ Reopen affected consumers if their selected evidence changes.
 | 56 | `hil-observation` | Qualify read access only for each available exact part and backend combination. |
 | 57 | `hil-programming` | Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary scratch region. |
 | 58 | `hil-extended` | Qualify an optional part or mode independently for the exact profile and backend under test. |
-| 59 | `audit-hardware` | Check the read-only campaign and every later physical result available for this revision. |
+| 59 | `audit-hardware` | Review every completed physical campaign among 56, 57 and 58 for this revision and list the campaigns that are absent. |
 | 60 | `documentation` | Give a firmware author an accurate first-use path for the verified subset. |
 | 61 | `ci-final` | Check the exact combined revision including all currently enabled optional profiles. |
 | 62 | `final-independent-audit` | Close the engineering review for the actual subset and state what remains unqualified. |

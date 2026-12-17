@@ -5,8 +5,9 @@ EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
-CRC-16 and ROM-ID helpers. Memory discovery, chip reads/writes, platform transports
-and TEDS codecs are planned. No chip driver or physical board is qualified yet.
+CRC-16 and ROM-ID helpers. Memory discovery, chip reads/writes and platform
+transports are planned. TEDS codecs belong to the separate
+[TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
 ## Implementation plan
 

@@ -26,6 +26,10 @@ example, version and deployment paths in SOURCE_MAP.md.
 - Define a reproducible host test entry point that discovers registered suites, fails on zero
   executed tests and runs in CI. Keep SDK and bench forecasts separate. Verify all examples
   and public Doxygen against the shipped headers as they land.
+- Add a Doxyfile for the public headers that warns on undocumented members and enum values
+  and fails on warnings, as the sibling libraries do. Document the command and record the
+  Doxygen version. Warnings cannot establish that comments are correct; keep example
+  compilation and declaration review.
 
 ## Verification and exit criteria
 

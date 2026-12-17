@@ -19,6 +19,12 @@ budget, backup and power capability for each selected part.
 
 ## Complete implementation work
 
+- Before any mutation, expand each test vector's caller span to every physical unit it can
+  program or leave uncertain under the exact profile, including programming units, recovery
+  and restoration. Require that physical-risk span inside the authorized, backed-up scratch
+  region and cycle budget, and reject a cross-boundary vector before mutation when this cannot
+  be shown. Record caller span and physical-risk span separately in the authorization and
+  capture evidence.
 - Capture the original bytes and adjacent units. Test a bounded changed row, partial update,
   cross-unit change and unchanged update. Measure final slot, power hold, readback and bus
   release. Restore and verify permitted bytes after an unambiguous successful session.
@@ -35,7 +41,8 @@ budget, backup and power capability for each selected part.
 
 Compare independent before, written and restored images and measured timing under stated
 conditions. Reject any neighbor change, unexplained result or missing capture. Never treat a
-successful write as a lifetime test.
+successful write as a lifetime test. Check that a vector whose physical-risk span leaves the
+scratch region or exceeds the remaining cycle budget is refused before mutation.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

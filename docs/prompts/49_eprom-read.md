@@ -27,6 +27,19 @@ rules in the references linked from docs/device-protocol-reference.md.
 - Provide physical and resolved views separately. Validate status storage, redirection and
   payload before trusting each hop. Keep the first known-good prefix and the exact failure
   location on traversal faults. Distinguish per-command CRC availability and address framing.
+- Gate data reads on each part's own minimum data-valid voltage at the device, not on
+  successful communication. DS2502 communicates from `VPUP` 2.5 V, but its EPROM data is
+  valid only at 2.8 V or higher (Rev 3/15 pp. 21–22, note 13); a matching device CRC does not
+  establish valid data below that level. DS2506 specifies `VPUP` 2.8–6.0 V and overdrive
+  timing only from −40 to +70 °C (062100 pp. 24–25). Require a declared device-end voltage
+  envelope and refuse reads outside it. Assign no such limit to DS2505 before its own source
+  review.
+- Page redirection is a TMEX software convention; the hardware makes no decisions based on
+  redirection bytes (DS2502 p. 5, DS2506 p. 5). Offer the resolved view only as an optional,
+  explicitly selected convention and keep raw physical access. Treat FFh as "not
+  redirected", not as a malformed destination. Report whether each hop's redirection byte
+  is write-protected where the part documents it (DS2506 status `020–03F`); an unprotected
+  byte can still change. Keep file-system policy above the driver.
 
 ## Verification and exit criteria
 
@@ -35,7 +48,9 @@ physical capacity and loss of the device while resolving the last hop.
 
 Test first and last pages for every capacity, corrupt redirection and payload CRCs separately,
 and inject cycles, invalid targets and sparse status holes. Assert read and discovery traces
-contain no programming pulse.
+contain no programming pulse. Test a DS2502 read refused below the declared 2.8 V data
+floor although communication succeeds, and an unprotected redirection byte reported as
+mutable.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

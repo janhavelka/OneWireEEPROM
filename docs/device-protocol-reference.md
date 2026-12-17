@@ -18,7 +18,7 @@ does not grant this repository permission to redistribute them under MIT.
 | DS24B33 / DS24B33A | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf), Rev 6, September 2024 | Complete; retain separate electrical/startup/reliability profiles |
 | DS2430A | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf), revision March 2026 | Complete; separate EEPROM, application-register and status commands |
 | DS2433 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf), October 2010 | Complete legacy document; cover still says preliminary and not recommended for new designs |
-| DS28E07 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf), Rev 7, April 2022 | Complete; revision byte, page controls, power and timing |
+| DS28E07 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf), Rev 7, April 2022 | Complete; page controls, power and timing; its revision-byte location conflicts with its Read Memory flowchart |
 | DS28EC20 / DS28EC20A | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf), Rev 10, January 2024 | Complete; block controls, two voltage/temperature windows, separate A variant |
 | DS28E04-100 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf), December 2011 | Complete; memory, address inputs, PIO and conditional-search behavior |
 | DS28E05 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E05.pdf), Rev 3, February 2017 | Complete; distinct two-byte programming protocol and overdrive-only interface |
@@ -28,7 +28,7 @@ does not grant this repository permission to redistribute them under MIT.
 | TMF0020 | [TI datasheet](https://www.ti.com/lit/ds/symlink/tmf0020.pdf), SLVSJQ4, May 2026 | Complete; 2,560-byte data area; do not inherit DS28EC20 controls |
 | TMF0064 | [TI datasheet](https://www.ti.com/lit/ds/symlink/tmf0064.pdf), SLVSJQ6A, June 2026 | Complete; 8,096-byte data area and separate status map |
 | DS2502 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf), March 2015 | Complete; add-only EPROM, status/redirection and high-voltage programming |
-| DS2505 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf), document stamp 071107 | Complete legacy document; 2,048-byte EPROM and status memory |
+| DS2505 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf), document stamp 071107 | Complete legacy document; 2,048-byte EPROM and status memory; not re-verified in the 2026-12-16 audit |
 | DS2506 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf), document stamp 062100 | Complete legacy document; 8,192-byte EPROM and status memory |
 | GX2431, including GX2431D | [GXCAS V7.3, distributor-hosted original](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf) | Complete 29-page manufacturer document; current V7.4 public download is abbreviated; see the [compatibility review](gx2431-compatibility.md) |
 
@@ -38,10 +38,13 @@ The public [GXE00 V2.1](https://www.gxcas.com/uploads/files/202509/GXE00_datashe
 [GX28E07 V6.3](https://www.gxcas.com/uploads/files/202509/GX28E07_datasheet_V6.3_20250919172537.pdf)
 and [GX28EC20 V1.5](https://www.gxcas.com/uploads/files/202509/GX28EC20_datasheet_V1.5_20250919172917.pdf)
 links identify documents to obtain in full. An abbreviated download or product
-name is insufficient to fill a command/register profile. GX2505 needs a confirmed
-complete manufacturer document as well; its [V2.0 public summary](https://www.gxcas.com/uploads/files/202509/GX2505_datasheet_V2.0_20250919172433.pdf)
-is the acquisition starting point. This inventory does not imply these devices
-implement ADI parts' commands unchanged.
+name is insufficient to fill a command/register profile. Besides the GX2505
+[V2.0 public summary](https://www.gxcas.com/uploads/files/202509/GX2505_datasheet_V2.0_20250919172433.pdf),
+a [full 33-page V2.0, July 2022](https://datasheet.lcsc.com/datasheet/pdf/9fb40127d52d6c74dfda2d4d2efe979c.pdf?productCode=C2980324)
+is distributor-hosted (LCSC C2980324). It gives family `0x0B`, shared with DS2505,
+and a 7–8 V programming window with a +8.0 V absolute maximum on any pin (pp. 4, 23);
+its manufacturer provenance still needs authentication. This inventory does not
+imply these devices implement ADI parts' commands unchanged.
 
 ## Memory regions
 
@@ -55,11 +58,11 @@ its programming unit, and neither is the TEDS logical record size.
 | Original DS24B33 / A | `0000–01FF` | 32 B / 32 B | Address/status verified copy; no DS2431-style page-protection register bank |
 | DS2433 | `0000–01FF` | 32 B / 32 B | Legacy 32-byte scratchpad protocol; electrical behavior differs from DS24B33 |
 | DS2430A | `00–1F` | 32 B / 32 B | Separate 8 B application register and status; one-byte addresses; EEPROM copy writes all 32 bytes |
-| DS28E07 | `0000–007F` | 32 B / 8 B | Page controls in register area; revision byte at `00FF` |
+| DS28E07 | `0000–007F` | 32 B / 8 B | Page controls in register area; the map lists a revision byte at `00FF` (Rev 7 pp. 8, 13), but Fig. 7b (p. 12) returns 1s from `0090`; unresolved |
 | DS28EC20 / A | `0000–09FF` | 32 B / 32 B | Control page starts `0A00`; protection covers eight data pages per block |
 | DS28E04-100 | `0000–01FF` | 32 B / 32 B | Control page `0200–021F`; volatile PIO registers `0220–0225` |
-| DS28E05 | `0000–006F` | 16 B / separate protocol | Administrative page starts `0070`; writes use two-byte segments, not the scratchpad-copy sequence |
-| DS2432 | `0000–007F` | 32 B / 8 B | Secret and control regions are separate; authenticated writes require a valid MAC |
+| DS28E05 | `0000–006F` | 16 B / separate protocol | Administrative page starts `0070`; writes use two-byte segments, not the scratchpad-copy sequence; protection nibbles are `0` open, `A` EPROM mode and any other value write-protected, permanent once non-zero (Rev 3 p. 7) |
+| DS2432 | 128 B (four 32 B pages); address map not in the abridged source | 32 B / 8 B | Secret and control regions are separate; authenticated writes require a valid MAC |
 | DS28E54 legacy area | `0000–007F` | 32 B / 8 B | Configuration at `0080–009F`; security regions require their own documented capabilities |
 | TMF0008 | `0000–03BF` | 32 B / 32 B | Status map `03C0–03D3`, including reserved byte; seven four-page protection blocks and one two-page block |
 | TMF0020 | `0000–09FF` | 32 B / 32 B | Status map `1FA0–1FC5`, including reserved addresses; ten protection bytes at `1FA0–1FA9`, not `0A00` |
@@ -92,18 +95,26 @@ The same byte can mean a different command at a different protocol level.
 | DS28E05 | Read Memory `F0`; Write Memory `55` | Page/segment parameter, two data bytes and release handshake; overdrive only |
 | DS2432 | Full memory/SHA-1 command source required before implementation | Copy authorization additionally requires a 160-bit MAC; the abridged source omits the memory-command specification |
 | DS28E54 | Legacy four-command subset plus separate security command family | Shared family `2D` does not expose all security storage through the legacy mapping |
-| DS2502 | Read Memory `F0`, Read Status `AA`, Read Data/Generate CRC `C3` | CRC-8 framing and EPROM-specific programming; no EEPROM copy operation |
-| DS2505 / DS2506 | Read Memory `F0`, Read Status `AA`, Extended Read Memory `A5` | CRC-16 framing, page redirection and EPROM-specific programming |
+| DS2502 | Read Memory `F0` (CRC-8 of command and address, data CRC-8 only at the end of memory), Read Status `AA` (CRC-8 at the end of the status field), Read Data/Generate CRC `C3` (CRC-8 per 32-byte page), Write Memory `0F`, Write Status `55` (Rev 3/15 pp. 10–13) | CRC-8 framing and EPROM-specific programming; no EEPROM copy operation; `0F`, `55` and `AA` reuse EEPROM scratchpad opcodes with different meanings |
+| DS2506 | Read Memory `F0` (CRC-16 only at the end of memory), Read Status `AA` (CRC-16 per 8-byte status page), Extended Read Memory `A5`, Write Memory `0F`, Write Status `55`; Speed Write `F3`/`F5` skip the CRC before the pulse and are prohibited by policy (062100 pp. 7–13) | CRC-16 framing, page redirection and EPROM-specific programming |
+| DS2505 | Read Memory `F0`, Read Status `AA`, Extended Read Memory `A5`; write commands not re-verified in the 2026-12-16 audit | Do not copy DS2506 framing without reviewing the DS2505 source |
 
 This command index is not a byte-complete implementation specification. Each
 implementation must extract argument order, valid lengths, status bits, CRC
 coverage and inversion, power handoff and completion behavior from its source.
 The [profile contract](device-profile-contract.md) defines the required record.
 
-For TMF0020/0064, the status table ends at reserved byte `1FC5`. The extended-read
-text names `1FC4` as its endpoint, while the flowchart tests against `1FC6`.
-Resolve the final partial-page behavior before exposing status reads that rely on
-it. Do not silently substitute the ordinary-read boundary.
+For all three TMF parts, Read Memory `F0` runs through the last status byte
+(TMF0008 `03D3`, TMF0020/0064 `1FC5`) and then returns 1s. Extended Read `A5` sends
+a CRC at a 32-byte page end, but the final status page is partial (TMF0008
+`03C0–03D3`, TMF0020/0064 `1FC0–1FC5`) and no CRC is documented for it. For
+TMF0020/0064 the extended-read text also names `1FC4` as its endpoint while the
+flowchart tests `1FC6`. Do not expose `A5` on the final partial status page. Base
+protection decisions only on documented, non-reserved status fields read with `F0`
+under the [evidence rules](prompts/EVIDENCE.md). TI's text says an out-of-range
+address loses its six most significant bits, which conflicts with the flowcharts'
+`TA ≥ 1FC6` rule. Treat out-of-range behavior, including the undocumented TMF0020
+range `0A00–1F9F`, as unresolved and check every returned address.
 
 ## Cross-device details that require explicit handling
 
@@ -129,14 +140,22 @@ their `A5` framing differs from DS28EC20/TMF extended reads.
 **Identity.** Family `23` covers different capacities and technologies; family `2D`
 covers multiple manufacturers and security variants. Use an explicit profile or
 documented read-only identification. A family byte alone cannot authorize writes.
+DS28E54 Rev 2 (p. 10) documents bit 7 of `008E` as a flavor bit: 1 on DS28E54 and 0
+on DS2431/DS28E07. Those datasheets list `008E` only as reserved, and nothing is
+documented for other `2D` manufacturers. A set bit can therefore only support
+rejecting a DS28E54 selected as another part; a clear bit never identifies DS2431 or
+DS28E07. Reading it from an ambiguous device needs a separately reviewed read-only
+identification operation.
 DS28E04-100 also needs a special ROM-validation rule: its factory CRC assumes all
 seven external address inputs are high. Validate that fixed portion with those
 bits normalized and check the received external address separately; an ordinary
 CRC over the unmodified ROM bytes is insufficient.
 
 **EPROM.** DS2502/5/6 programming requires 11.5–12 V and only changes bits in the
-permitted direction. Keep it a separate optional capability, with legacy reading
-implemented first. It must never be reached through an ordinary EEPROM write.
+permitted direction. GX2505 shares DS2505's family `0x0B` but is rated +8.0 V absolute
+maximum, so the family code never selects the pulse voltage. Keep it a separate
+optional capability, with legacy reading implemented first. It must never be reached
+through an ordinary EEPROM write.
 
 ## Companion application notes and reader evidence
 
@@ -149,7 +168,7 @@ implemented first. It must never be reached through an ordinary EEPROM write.
 | [ADI Class 1 MMI circuit](https://www.analog.com/en/resources/technical-articles/ieee-14514-class-1-mmi-smart-transducer-digital-driver-circuit.html) | Shared analog/digital frontend requirements |
 | [TI family overview](https://www.ti.com/lit/pdf/SLAT160) | Scope of TMF single-wire FRAM; individual datasheets control the limits |
 | [PCB signal-conditioner manual](https://www.pcb.com/contentstore/docs/PCB_Corporate/Electronics/Products/Manuals/483C50_477A06.pdf) | Concrete TEDS page and application-register transfers supported by that reader |
-| [MMF TEDS storage note](https://mmf.de/wp-content/uploads/2023/08/an11e-teds.pdf) | Manufacturer examples of actual DS2430A/DS2431 TEDS placement |
+| [MMF TEDS storage note](https://mmf.de/wp-content/uploads/documents/an11e-teds.pdf) | Manufacturer examples of actual DS2430A/DS2431 TEDS placement |
 
 Reader documents establish only their named models and described operations. A
 library profile, successful CRC check, or matching command list does not certify

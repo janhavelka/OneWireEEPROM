@@ -21,14 +21,26 @@ timeout and teardown.
 - Review every reachable wait from acquisition to callback completion and buffer release.
   Recompute the maximum sequential delays, scheduling margins, masked interrupt intervals and
   upstream occupancy. Compare the result with exposed bounds, including shortest and longest
-  supported tick conversions.
+  supported tick conversions. Recheck the stage 31 conformance gate: lock acquisition and
+  every internal SDK wait are bounded, the peripheral is quiescent after a timeout, and no
+  timeout or cancellation is reported while hardware can still access caller storage.
 - Confirm no end, cancellation, disconnect, late interrupt or peer operation can preempt an
   admitted powered hold or touch an expired buffer. Verify disabled and faulty connector
   inputs cannot establish chip identity. Narrow advertised capabilities where bounds are
   missing.
-- Rebuild the example and independent ESP-IDF consumer from the reviewed distribution. Inspect
-  the final source selection and map for the intended backend and exactly one core. Compare
-  actual console handling with native runner transcripts using controlled inputs.
+- Check each ESP32 timing hazard against the pinned SDK and configuration: code and data
+  placement while the flash cache is disabled, interrupt and ISR cache-safety options under the
+  pinned SDK's names, RMT symbol refill latency where RMT is used, CPU frequency changes under
+  power management and flash activity on any other CPU core. Inspect the build objects wherever
+  placement is relied on. Accept an equivalent proven bound in place of IRAM placement or a
+  power-management lock. Leave loaded timing to measurement.
+- Recompute the backend's actual reset and slot waveform bounds and intersect them with every
+  admitted profile's conditional limits, including for read-only use. Confirm incompatible
+  combinations are rejected before traffic.
+- Rebuild the example and independent ESP-IDF consumer from the stage 29 distribution
+  inherited through stage 31. Inspect the final source selection and map for the intended
+  backend and exactly one core. Compare actual console handling with native runner
+  transcripts using controlled inputs.
 
 ## Verification and exit criteria
 
