@@ -5,16 +5,17 @@ large for a direct fix. Run them before [stage 1](../1_ecosystem-core-audit.md).
 They correct the plan, its contracts and its checkers. They do not execute a
 numbered stage and leave stage progress untouched.
 
-## Packages
+## Running the packages
 
-| ID | Package | Requires | Status |
-| --- | --- | --- | --- |
-| [P1](P1_decisions.md) | Owner decisions and execution policy | — | NOT_STARTED |
-| [P2](P2_silicon-electrical.md) | Silicon, programming-voltage and electrical contracts | P1 | NOT_STARTED |
-| [P3](P3_transport-backends.md) | Transport contract, real masters and backends | P1 | NOT_STARTED |
-| [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | NOT_STARTED |
-| [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | NOT_STARTED |
-| [P6](P6_teds-consumers.md) | TEDS and firmware consumer alignment | P1 | NOT_STARTED |
+Check [package progress](PROGRESS.md) before starting. P1 requires owner
+decisions. If any are pending, resolve them in the [decision register](../../decisions.md#p1-owner-review)
+before resuming P1. Every other package depends on P1.
+
+Once the decisions are recorded, select `docs/prompts/pre` in AgentCore
+and use **Only the next prompt** to finish P1. Check its result before
+queuing P2–P6. The six original files run in order from
+P1 through P6. The parent [sequence](../SEQUENCE.json) and its checker
+cover the numbered stages after these packages.
 
 P3, P4 and P5 can add stages and edit the same sequence and checker. Run those
 changes one at a time in that order. P2 and P6 edit different files and may run
@@ -39,8 +40,8 @@ decisions and must not reopen them.
   cite revision and page. Never write an unverified value. Mark DS2505, the
   GX2505 document and the other unresolved interpretations as open until a
   primary source settles them.
-- Keep stage IDs stable. Add new stages with new IDs from 63 and place them in
-  array order in [SEQUENCE.json](../SEQUENCE.json). Update the prompt, sequence,
+- Keep stage IDs stable. Give new stages IDs above the current maximum and
+  place them in [SEQUENCE.json](../SEQUENCE.json) in execution order. Update the prompt, sequence,
   index, handoffs, progress, coverage and package list together.
 - Run `python3 scripts/check_promptset.py --next`,
   `python3 scripts/test_check_promptset.py`, `python3 scripts/check_repository.py`
@@ -48,8 +49,12 @@ decisions and must not reopen them.
   Run the native build and tests after a code change.
 - Add every new tracked file to `export.include` in
   [library.json](../../../library.json) unless P1 changes the package policy.
-- Commit one package at a time. Set its status here to `COMPLETE`, or to
-  `PARTIAL` with the open item. Mark the matching rows in the audit record.
+- Update the [package table](PROGRESS.md) and matching audit rows. Mark
+  unfinished work `PARTIAL` and identify the open item.
+- In AgentCore, leave Git operations to the runner. Keep the active prompt
+  files, project instructions and agent settings unchanged. Record any
+  required changes to those inputs for separate review. For a manual run,
+  follow the repository Git workflow and commit one package at a time.
 - A package is complete when its exit conditions hold on the committed tree.
   A recorded decision without the matching change is not complete.
 

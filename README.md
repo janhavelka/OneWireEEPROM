@@ -13,7 +13,9 @@ transports are planned. TEDS codecs belong to the separate
 
 [Start or resume](docs/prompts/START_HERE.md) · [Ordered prompts](docs/prompts/README.md) · [Progress](docs/prompts/PROGRESS.md) · [Requirement coverage](docs/prompts/FULL_COVERAGE.md)
 
-Run `python3 scripts/check_promptset.py --next` to validate the plan and find the next candidate.
+Start with the [six pre-prompts](docs/prompts/pre/README.md) and check
+[package progress](docs/prompts/pre/PROGRESS.md). After P1–P6, run
+`python3 scripts/check_promptset.py --next` to find the next numbered stage.
 
 ## Direction
 
