@@ -19,6 +19,9 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
 
 ## Complete implementation work
 
+- Use the [OWE-D023 target](SILICON.md#programming-master). Exercise the
+  last slot, part-specific interval origin, a stalled caller and bounded
+  release in a fake. A passing simulation cannot qualify the board.
 - Validate available power, activation latency, guaranteed hold time and remaining budget
   before authorizing a final slot. Require the backend to perform the timed handoff without a
   scheduling gap.

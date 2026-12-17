@@ -60,21 +60,36 @@ write-byte callback followed by a delayed GPIO change may not satisfy the chip's
 programming-power transition. Class 1 TEDS analog/digital switching is an additional
 port capability, not a different CRC algorithm.
 
+## Admission and recovery
+
+The [lifecycle contract](prompts/CONVENTIONS.md#ownership-and-hot-plug-behavior)
+defines owner-driven detection, passive diagnostics and explicit recovery.
+An OFFLINE driver refuses ordinary I/O before touching the wire. Recovery
+resets a shared resource, so every selection on that wire becomes invalid.
+A recovered connection does not settle a pending write.
+
+The first [programming target](prompts/SILICON.md#programming-master)
+requires board support and measured timing. Keep power capability separate
+from read capability and from authorization to change data.
+
 ## Write contract
 
 1. Validate profile, region, bounds, protection, bus/power capability and available
    deadline before changing anything. Use subtraction-based bounds checks to avoid
    overflowing address plus length.
-2. Divide work at the actual programming unit. Read/merge unaffected bytes where
-   the chip requires full-row programming. Do not assume EEPROM page size is its
-   scratchpad or copy granularity.
+2. Determine the physical extent from both silicon rules and the
+   [chosen profile policy](device-profile-contract.md#first-two-profiles).
+   Authorize and preserve every affected neighbor. Original DS24B33 edits
+   deliberately use a whole page even when a shorter transfer is legal.
 3. Write and read the scratchpad, checking the exact returned data, address, flags
    and CRC coverage before issuing the authorized copy command.
 4. Hold bus ownership and programming power through the chip's non-interruptible
    copy interval. Cancellation stops new work; it does not truncate that interval.
-5. Read back committed data when the device permits it. Report verified progress
+5. Require profile-specific completion evidence and readback where available.
+   Original DS24B33 needs alternating completion and a full page comparison.
+   Report verified progress
    and any region whose outcome remains uncertain. Do not automatically replay an
-   uncertain irreversible command.
+   uncertain mutation.
 
 For scratchpad/copy protocols, failure before the copy command means that unit was
 not programmed. Other programming mechanisms need their own phase model. After a copy

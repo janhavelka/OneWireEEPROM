@@ -63,8 +63,12 @@ the [protocol reference](../../device-protocol-reference.md), stages 3, 9, 12,
    its physical-risk span (whole programming units and recovery units)
    separately from the caller span. Apply the same rule to stage 57 scratch
    authorization.
-8. **Policies from P1.** Apply decisions 7 (DS24B33 partial copies) and 8
-   (DS2431 EPROM-mode preconditioning) to stages 18–23 and 20.
+8. Apply [OWE-D026, D027 and D031](../../decisions.md#p1-engineering-decisions)
+   across stages 14, 18–25 and associated traces. Keep the original
+   DS24B33 full-page edit policy separate from the chip's legal partial
+   protocol. Verify DS2431 prior programming and independent authorization.
+   Reject ambiguous profile memory commands. Extend these checks to the
+   relevant negative tests and update any contradictory decision references.
 9. **Open source interpretations.** Record each as an open question with the
    document needed to settle it: DS28E07 `0x00FF` revision byte, TMF terminal
    status framing and the TMF >5 ms hard reset, GX2431 protected-page copy and

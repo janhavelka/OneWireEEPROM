@@ -21,6 +21,33 @@ in [foundation verification](foundation-verification.md). Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 
+## Bench authorization
+
+OWE-D022 requires a private owner grant before opening a device or bench.
+Bind it to a campaign, board and revision, physical units, wire route, all
+participants, firmware, permitted ranges and limits. Name the expiry and
+revocation method. Keep the original and bind the local interpretation to
+its digest. Publish only a redacted scope, results and non-identifying
+reference. Keep grants and unit identifiers out of Git and logs.
+
+- Grant discovery, flashing, observation, ordinary programming, restoration
+  and irreversible operations separately. An observation grant never
+  permits a test write. Require fresh explicit approval for each permanent
+  action, including a change to an EPROM-emulation or lock byte.
+- Recheck validity before opening, after any change and before each possible
+  mutation. Reuse an unexpired matching grant only within its scope.
+  Unknown identity, expired or revoked scope, insufficient budget or a
+  replacement blocks new work. Finish mandatory safe release of a hold
+  already in progress.
+- Reserve per-unit cycles and authorized scratch ranges for the entire
+  physical effect, including preparation, possible recovery and restoration.
+  Charge uncertain attempts. Keep a verified backup and record outcomes
+  separately. Reconciliation after interruption needs fresh authority.
+- Test missing, changed, revoked and exhausted grants with offline fixtures
+  before using equipment. No build, successful read or earlier test grants
+  permission. Driver bench results cover only the tested setup. TEDS and
+  SensorCore qualify their own consumers (OWE-D030).
+
 ## Chip test plan
 
 Use an injected fake transport to record reset, selection, commands, bytes,

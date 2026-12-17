@@ -17,8 +17,9 @@ git diff --cached --check
 ~~~
 
 On Windows, where `python3` may be only a Store alias, run the same scripts with
-`python` and record its version. Verify both working and staged changes. Check every intended package path in
-`library.json` against the actual files, including new reports. Test packaging
+`python` and record its version. Check working changes
+and any staged changes. Check `library.json` against the actual files and
+the [active export policy](COMMON.md#checkpoint-and-resume-rules). Test packaging
 from an isolated checkout with an untracked sentinel. Compare the expected
 members and contents, then build a separate client using only the distribution.
 Verify version and license consistency, portable headers, public documentation
@@ -52,6 +53,18 @@ and job commands. Use the managed PlatformIO installation. On Windows prefer
 `scripts/pio.cmd` when available. Record missing tools and exact commands for
 reproduction. Do not silently drop a required test or lower an acceptance bar.
 
+## Backend builds
+
+Use [OWE-D023–D025](../decisions.md#p1-engineering-decisions) for stages
+29, 31 and 32. Record SDK commit, board, compiler, configuration and
+dependency revisions per job. Build the default core without any SDK.
+Compile ESP32-S3 first, then S2 and P4 where supported on ESP-IDF v6.0.1
+and v6.1.1. Report S31 preview and unavailable combinations separately.
+Use PlatformIO Core 6.1.19 and [pioarduino 55.03.311](https://github.com/pioarduino/platform-espressif32/releases/tag/55.03.311)
+for the S3 DevKitC-1 and S2 Saola-1 environments. This Arduino platform
+uses ESP-IDF 5.5.5. Count neither Arduino build as a native IDF 6.x build.
+A linked backend proves no physical timing or programming capability.
+
 ## Remote CI and release readiness
 
 Preserve automatic triggers, required checks and hooks. Batch deliberate remote
@@ -59,9 +72,12 @@ runs at CI checkpoints, material integration changes and revised candidates.
 Reuse an applicable run for the same SHA. Keep hardware access, private fixtures
 and restricted material out of public runners.
 
-1. **Verify the candidate.** Run affected local checks, commit and push the
-   candidate under the AGENTS.md Git workflow, then identify the exact remote SHA and matching
-   workflow. Inspect each required job to a terminal result. Record the SHA,
+1. **Verify the candidate.** Run affected local checks. In a manual
+   session commit and push the candidate under the AGENTS.md Git workflow.
+   In AgentCore, record the base, diff and local evidence, leaving remote
+   checks pending. The runner owns commits and pushes. After the push the
+   lead verifies the exact SHA outside the worker. In either case identify
+   the matching workflow. Inspect each required job to a terminal result. Record the SHA,
    job links, versions, test counts and failures. Fix confirmed defects and
    repeat for the corrected SHA. A pending, canceled, skipped or unavailable
    job cannot count as a pass. If access is missing, keep the remote checkpoint

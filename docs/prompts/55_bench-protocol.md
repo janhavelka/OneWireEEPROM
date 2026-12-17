@@ -19,6 +19,10 @@ board-specific capability descriptions.
 
 ## Complete implementation work
 
+- Enforce [bench authorization](../verification.md#bench-authorization).
+  Test the grant check offline before allowing a physical campaign.
+  Recheck expiry, revocation and replacement. Redact private identifiers.
+  Report only the tested driver setup, with no consumer qualification.
 - Add a bench worksheet and a dry-run plan for reset/presence, read and write slots, voltage,
   peak load, final-slot transition, power hold and release. Separate logic timing from analog
   voltage/current evidence.

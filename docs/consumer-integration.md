@@ -54,6 +54,21 @@ An adapter can wrap a driver and return a binding. One small object may suffice.
 Borrowed callback contexts and buffers must remain valid for the documented
 operation lifetime.
 
+## Blank state and bench ownership
+
+Under [OWE-D029 and D030](decisions.md#p1-engineering-decisions) the driver
+reports the documented erased value for the exact profile, or unknown,
+along with its source and available read evidence. The TEDS adapter owns
+repeated-read comparison and the definition of a logically blank image.
+Neither a high line nor an all-FF read establishes that state. Only the
+product owner can authorize initialization. Keep TEDS ordering, durable
+reconciliation and calibration admission outside this driver.
+
+Stages 55–57 measure only the named driver setup. TEDS owns its adapter
+campaign with a pinned driver version. SensorCore qualifies its own
+electrical arrangement and workload. See the [TEDS decisions](https://github.com/janhavelka/TEDS/blob/2779d8ee62ebaf9fee71341602e74aa1eab4cbd9/docs/decisions.md)
+D054, D056 and D058.
+
 ## Firmware ownership and behavior
 
 Use one serialized owner per physical 1-Wire bus. Ports may share an executor while

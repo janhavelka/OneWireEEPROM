@@ -19,6 +19,9 @@ Read the original stage 3 DS2431 tables, `docs/verification.md`,
 
 ## Complete implementation work
 
+- Challenge the [OWE-D027 preconditions](../device-profile-contract.md#first-two-profiles).
+  A matching read without programming history, stale authority or a missing
+  row must never reach the irreversible command.
 - Reconstruct a partial edit straddling a page and a control change from first principles.
   Compare every address, field, CRC range, authorization and power interval with captured
   traces.

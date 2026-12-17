@@ -42,11 +42,17 @@ ESP32 transport and its CI checks through the [source map](../SOURCE_MAP.md).
 4. **Programming-capable backend (A041).** Name the master and assist chosen
    in P1 in stages 31 and 32, gate stage 57 on an audited programming-capable
    backend, and state the read-only outcome otherwise.
-5. **SDK and packaging (A045, A049).** Apply P1 decisions 5 and 6 to stages
-   2, 29, 31, 32, 36–38: SDK versions, PlatformIO platform pin, boards,
-   `idf_component.yml`, vendored dependencies and the package location of the
-   backends. Keep `C:\esp\idf.cmd <version>` style local commands out of public
-   text; describe the pinned version instead.
+5. A045, A049, A119. Implement [OWE-D024 and D025](../../decisions.md#p1-engineering-decisions)
+   in stages 29, 31, 32, 36 and 38. Pin the SDK and Arduino matrix,
+   backend location, dependency policy and component registration. Keep
+   machine-specific commands out of public docs. In this package migrate
+   the current library.json export inventory, checker, tests and shared
+   instructions together, including COMMON.md, VERIFICATION.md and the
+   report index. Separate repository completeness from packed
+   contents. Test missing source and leaked private or developer files,
+   packed membership and an isolated client. Keep core builds SDK-free.
+   Apply the boundary to present files and specify the remaining backend
+   build checks in the stages that introduce those backends.
 6. **ESP32 structural checks (A044).** Add CI checks for the placement of
    timing-critical code, a build with power management enabled and the
    interrupt configuration of the pinned SDK, following AT21CS11's checks

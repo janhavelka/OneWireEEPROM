@@ -13,11 +13,11 @@ from TEDS, which asks that they become links (TEDS-D056).
 
 ## Read first
 
-Stage 35, [consumer integration](../../consumer-integration.md), the TEDS
-documents and decisions at the [pinned revision](../SOURCE_MAP.md)
-(TEDS-D037, D038, D054–D057; recheck later decisions such as D058 once
-published), the TEDS pre-promptset package P6, and the P1 decisions 6, 10 and
-11. Consumer repositories are read-only; record their revisions.
+Read stage 35, the [consumer contract](../../consumer-integration.md),
+the [source map](../SOURCE_MAP.md) and its pinned TEDS revision. Check
+TEDS-D037, D054–D057 and D058, which refines D038, plus the TEDS P6
+package and [OWE-D029 and D030](../../decisions.md#p1-engineering-decisions).
+Inspect consumer repositories read-only and record their revisions.
 
 ## Work
 
@@ -31,9 +31,12 @@ published), the TEDS pre-promptset package P6, and the P1 decisions 6, 10 and
    TEDS page maps onto four DS2431 rows and one DS24B33 page. Test record
    failure, budget exhaustion, replacement and uncertain dispatch. Reference
    the TEDS ordering and lock ownership; do not implement format policy here.
-3. **Blank-state split (A112).** Apply P1 decision 10 to stages 16, 22, 26 and
-   35 and to the consumer documentation.
-4. **Bench evidence (A114).** Apply P1 decision 11 to stages 55–59.
+3. A112. Apply [OWE-D029](../../consumer-integration.md#blank-state-and-bench-ownership)
+   to stages 10, 16, 22, 26 and 35. Keep logical blank detection in the
+   TEDS adapter and initialization authority with the product.
+4. A114. Apply OWE-D030 to stages 55–59. Keep each consumer's evidence
+   separate. For A119 check the OWE-D025 boundary against TEDS. If P3
+   has not landed, leave the packed-client tests with P3.
 5. **Format documents (A115).** Reduce `teds-memory-budget.md`, `teds-scope.md`,
    `teds-standards-catalog.md` and `standards-and-conformance.md` to short pages
    that keep the chip facts and link a pinned TEDS revision. Prune

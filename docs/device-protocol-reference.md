@@ -144,8 +144,8 @@ DS28E54 Rev 2 (p. 10) documents bit 7 of `008E` as a flavor bit: 1 on DS28E54 an
 on DS2431/DS28E07. Those datasheets list `008E` only as reserved, and nothing is
 documented for other `2D` manufacturers. A set bit can therefore only support
 rejecting a DS28E54 selected as another part; a clear bit never identifies DS2431 or
-DS28E07. Reading it from an ambiguous device needs a separately reviewed read-only
-identification operation.
+DS28E07. Do not probe address `008E` on an ambiguous device. OWE-D031 allows ROM
+inventory only until the profile is resolved.
 DS28E04-100 also needs a special ROM-validation rule: its factory CRC assumes all
 seven external address inputs are high. Validate that fixed portion with those
 bits normalized and check the received external address separately; an ordinary

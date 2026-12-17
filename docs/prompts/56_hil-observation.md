@@ -20,6 +20,10 @@ touching the bus.
 
 ## Complete implementation work
 
+- Enforce [bench authorization](../verification.md#bench-authorization).
+  Verify that observation cannot trigger programming or restoration.
+  Recheck expiry, revocation and replacement. Redact private identifiers.
+  Report only the tested driver setup, with no consumer qualification.
 - Confirm wiring and target scope, then capture boot, reset, presence, ROM search and ordinary
   reads. Compare repeated captures, page boundaries and known contents. Verify two devices
   sharing a port where available.

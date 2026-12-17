@@ -18,11 +18,11 @@ distinction between them is documented, so a family-`0x0B` part never receives a
 programming pulse unless its exact identity is caller-declared and every participant on
 the line tolerates the configured voltage.
 
-Use explicit caller selection or documented, read-only identification with a stated
-confidence. An uncertain profile cannot enable writes. Discovery must not modify
-memory, protection, secrets or counters. Do not infer capacity through writes or
-assume an out-of-range read has a universal meaning. Bounded common-subset reads
-need their own documented compatibility basis.
+Require a caller-declared exact profile or a documented identification
+operation safe for every candidate. Until resolved, allow ROM inventory
+only. Reject common-subset memory reads as well as writes (OWE-D031).
+Discovery must not modify memory, protection, secrets or counters. Do not
+infer capacity through writes or assume a universal out-of-range response.
 
 ## Profile properties
 
@@ -41,6 +41,26 @@ Record these independently:
 
 The profile maps silicon behavior. It does not interpret TEDS, assign sensor
 channels, validate calibration or decide whether a device's lifetime is adequate.
+
+## First two profiles
+
+- **Original DS24B33 (OWE-D026).** The driver chooses a full-page edit
+  policy, following [ADI's guidance for unreliable links](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html).
+  Preflight every affected 32-byte page, including neighboring bytes,
+  authority, wear and time. Obtain a corroborated preimage before staging,
+  merge the request and verify the whole page. Require the write CRC,
+  returned address, flags, ending offset and staged data. Require both the
+  completion pattern and full readback. A shorter transfer ending at
+  offset 31 can also return CRC, but is outside the chosen edit path.
+  See [Rev 6, pp. 9–10, 20](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=10).
+- **DS2431 (OWE-D027).** [Rev 16, pp. 7–8](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=8)
+  requires prior programming to FFh for EPROM emulation. Require a separate
+  authorized preparation of all four 8-byte rows with verified copies,
+  including equal rows. Bind evidence to the exact page, device and
+  generation. Verify all 32 bytes again immediately before the separately
+  authorized irreversible transition. Invalidate evidence on intervening
+  changes or uncertainty. Without that proof leave the transition disabled.
+  Never erase or lock implicitly.
 
 ## Write behavior
 

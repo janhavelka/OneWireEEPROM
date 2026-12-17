@@ -19,6 +19,9 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
 
 ## Complete implementation work
 
+- Apply [OWE-D028](CONVENTIONS.md#ownership-and-hot-plug-behavior). A reset
+  attempt invalidates transient selections for every device on that wire.
+  Exercise a failed reset with two bound devices and an unaffected second wire.
 - Implement Match ROM with the entire ID in bus order. Define a bounded targeted presence
   check using search participation. A successful transmit alone gives no response evidence.
 - Bind selection evidence to the session, current bus generation and observed device. Drop it

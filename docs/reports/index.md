@@ -29,8 +29,8 @@ form with `PARTIAL`, `BLOCKED`, `COMPLETE` or `CLOSED` in place of `STATUS`.
 STATUS [report](../reports/prompt_N.md)
 ~~~
 
-Create `docs/reports/prompt_N.md` and add it to `library.json` under
-`export.include`. Start the file with the heading below. List all declared
+Create `docs/reports/prompt_N.md`. Follow the current [inventory rule](../prompts/COMMON.md#checkpoint-and-resume-rules)
+for packaging. Start the file with the heading below. List all declared
 `produces` IDs in sequence order, each in backticks and separated by a comma
 and space. Use only one ID if there is only one output. Describe missing
 outputs in the body. Use `PASS`, `FAIL`, `BLOCKED` or `NOT RUN` for `RESULT`.

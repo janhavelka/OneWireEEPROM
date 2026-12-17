@@ -19,6 +19,9 @@ actual DS2431 and DS24B33 traces.
 
 ## Complete implementation work
 
+- Exercise the [first two profile policies](../device-profile-contract.md#first-two-profiles)
+  with the same one-byte request. Verify the different physical extents,
+  permission checks and refusal of implicit irreversible operations.
 - Build a deterministic matrix covering each callback boundary from lease acquisition through
   cleanup. Vary clock wrap, cancellation, malformed results, unplug, same-family replacement
   and lost power. Include a lost completion report after a successful simulated copy.

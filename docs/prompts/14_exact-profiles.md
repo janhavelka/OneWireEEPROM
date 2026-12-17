@@ -19,6 +19,10 @@ collisions and revision distinctions in `docs/device-support.md`.
 
 ## Complete implementation work
 
+- Under [OWE-D031](../device-profile-contract.md#exact-identity-and-bounded-access)
+  keep ambiguous devices visible in ROM inventory. Reject memory access
+  before issuing any memory command, including an identification read at
+  008Eh on an ambiguous 2Dh device. Test colliding families 23h and 2Dh.
 - Create typed profile IDs with manufacturer, revision applicability, region permissions,
   address order, page, scratchpad, copy granularity, timing and power evidence. Separate
   reported silicon facts from available driver operations.

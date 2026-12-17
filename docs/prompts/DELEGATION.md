@@ -9,8 +9,13 @@ Use separate build directories for concurrent tests.
 
 ## Audit stages
 
-Start at least two independent reviewers in parallel. Each reads the original
-prompts in scope and inspects the actual artifacts before comparing findings.
+Under [OWE-D021](../decisions.md#p1-engineering-decisions) start at least
+two reviewers concurrently. Each is a different person or fresh agent
+session that did not author the work. Give them the same original sources,
+revision and diff without the author's verdict or each other's notes.
+Collect each result before comparing them. Use only reviewers permitted
+to see the material. No external service is required. The runner's own
+single audit cannot stand in for these two independent scopes.
 
 1. **Source and requirements review.** Reconstruct expected behavior from
    primary sources and derive a test expectation independently of production code.

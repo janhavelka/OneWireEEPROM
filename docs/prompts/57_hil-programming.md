@@ -19,6 +19,10 @@ budget, backup and power capability for each selected part.
 
 ## Complete implementation work
 
+- Enforce [bench authorization](../verification.md#bench-authorization).
+  Reserve cycles for all exposed units, uncertainty and restoration.
+  Recheck expiry, revocation and replacement. Redact private identifiers.
+  Report only the tested driver setup, with no consumer qualification.
 - Before any mutation, expand each test vector's caller span to every physical unit it can
   program or leave uncertain under the exact profile, including programming units, recovery
   and restoration. Require that physical-risk span inside the authorized, backed-up scratch

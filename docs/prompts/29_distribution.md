@@ -18,6 +18,10 @@ generation in SOURCE_MAP.md.
 
 ## Complete implementation work
 
+- Use [OWE-D025](../decisions.md#p1-engineering-decisions). Inspect the
+  actual packed members. Build an isolated client with no checkout on the
+  include path, first portable only, then each optional backend in its own
+  supported build. Reject leaked developer files or auto-compiled SDK code.
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
   `check` using the 24Cxx command names. Its parser accepts only `X.Y.Z`: define a
   version grammar that keeps the `0.1.0-dev.1` prerelease and the `onewireeeprom`

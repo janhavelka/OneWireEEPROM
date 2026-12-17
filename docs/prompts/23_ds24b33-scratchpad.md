@@ -19,9 +19,10 @@ side effects. Check `include/OneWireEEPROM/Crc.h`.
 
 ## Complete implementation work
 
-- Split at 32-byte scratchpad boundaries. Establish valid starting offsets and copy extent
-  from the source. Preserve bytes outside each requested range and perform any required memory
-  reads before staging.
+- For original DS24B33 edits apply [OWE-D026](../device-profile-contract.md#first-two-profiles).
+  Split at 32-byte boundaries. Authorize the entire affected page, obtain
+  a corroborated preimage and merge caller bytes before staging the whole
+  page at offset zero. Refuse insufficient scope before staging.
 - Validate TA1, TA2, ending offset, status flags, returned payload and the exact CRC coverage
   and availability for each transfer length.
 - Invalidate staged evidence after an intervening Read Memory or loss of the reserved session.
@@ -29,16 +30,17 @@ side effects. Check `include/OneWireEEPROM/Crc.h`.
 - For a partial edit, obtain a trustworthy preimage of the entire affected page before
   staging. Check the returned address against the unmasked request. Require the exact ending
   offset, clear PF and AA and the documented fixed bit. Reject a masked or mismatched address.
-- Only consume Write Scratchpad CRC-16 when the transfer reaches offset 31. Read Scratchpad
-  returns no trailing CRC on this device. Read through the scratchpad end, verifying the
-  staged range without assuming values for the unstaged tail. Copy only the requested start
-  through the verified ending offset.
+- Require the Write Scratchpad CRC-16 through offset 31, then read back the
+  address, flags and all staged bytes. Read Scratchpad has no trailing CRC.
+  Authorize only the verified complete page. Distinguish the driver policy
+  from the device's shorter legal transfers (Rev 6, pp. 9–10, 20).
 
 ## Verification and exit criteria
 
-Exercise writes ending at offsets 30 and 31, a stale unstaged tail, an altered high address
-byte, a wrong ending offset and a valid one-byte copy at offset 31. Fail a trace that clocks a
-fictitious read CRC.
+Exercise protocol fixtures ending at offsets 30 and 31. Only the latter
+offers a write CRC, including a one-byte transfer starting at 31. Reject
+stale tails, altered high address bits and a fictitious read CRC. For an
+ordinary one-byte edit verify full-page staging and neighbor preservation.
 
 Exercise every starting offset, one-byte edits, full pages, page crossings and the final
 address. Inject stale staging, short packets, CRC faults and wrong authorization bytes. Prove

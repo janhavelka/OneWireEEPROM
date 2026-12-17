@@ -34,7 +34,7 @@ The [report format](../reports/index.md) explains how to resume.
 
 The [16 December 2026 audit](../audit-2026-12-16.md) rechecked this baseline
 against datasheets, sibling libraries and consumers. Its
-[pre-promptset](pre/README.md) owns the corrections that need decisions.
+[pre-promptset](pre/README.md) implements the [accepted decisions](../decisions.md#p1-engineering-decisions) and tracks remaining corrections.
 
 These tests verify planning and scheduling. They cannot establish that a report
 is truthful, that the chip implementation works, or that a physical fixture

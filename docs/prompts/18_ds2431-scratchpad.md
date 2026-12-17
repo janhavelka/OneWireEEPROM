@@ -19,6 +19,9 @@ and `tests/README.md`.
 
 ## Complete implementation work
 
+- Track evidence for each explicitly programmed preconditioning row under
+  [OWE-D027](../device-profile-contract.md#first-two-profiles). Scratchpad
+  verification alone cannot prove that a page was programmed.
 - Read and merge untouched bytes when the caller edits only part of a row. Check the entire
   request and protection state before staging. Keep scratch storage bounded.
 - Send the aligned address and complete row. Check returned TA1, TA2, ending offset, partial

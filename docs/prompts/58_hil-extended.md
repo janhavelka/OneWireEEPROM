@@ -20,6 +20,10 @@ backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
 
+- Enforce [bench authorization](../verification.md#bench-authorization).
+  Keep extended profiles and every irreversible operation separately scoped.
+  Recheck expiry, revocation and replacement. Redact private identifiers.
+  Report only the tested driver setup, with no consumer qualification.
 - Create one qualification row per exact part, bus mode and environment. Begin
   with passive identification, boundaries and disallowed-command checks. Test supported normal
   storage only within the bench grant.

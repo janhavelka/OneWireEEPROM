@@ -18,6 +18,10 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
 
 ## Complete implementation work
 
+- Follow the [build matrix](VERIFICATION.md#backend-builds) and
+  [programming target](SILICON.md#programming-master). Verify both pinned PlatformIO board environments and the bundled SDK.
+  Demonstrate the opt-in boundary. Missing assist or release evidence
+  must leave programming unavailable even if a consumer compiles.
 - Provide `examples/01_basic_bringup_cli` and `examples/02_multi_device_cli` using the shared
   console and board-supplied resources. Exercise two ROMs sharing a wire and two independent
   lines under one owner. Reuse an existing optional backend where compatible. Record

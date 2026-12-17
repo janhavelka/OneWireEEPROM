@@ -19,6 +19,12 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
 
 ## Complete implementation work
 
+- Apply [OWE-D028 and D032](CONVENTIONS.md#ownership-and-hot-plug-behavior).
+  Test OFFLINE refusal with zero wire activity, neutral probes on absence
+  and fault, and explicit recovery after confirmed power release. Invalidate
+  selections across the wire, verify the target and generations before READY
+  and preserve uncertain writes across recovery. Check that getSettings()
+  returns an independent snapshot without I/O or health changes.
 - Implement bus-silent bind, explicit initialize, combined begin, read-only probe, recover and
   end. Reject invalid configuration changes without disturbing the current binding. Retain the
   configured ROM and profile through temporary absence. Recheck the binding epoch and targeted

@@ -21,6 +21,10 @@ between consumer layouts for their owners.
 
 ## Complete implementation work
 
+- Check [OWE-D029 and D030](../consumer-integration.md#blank-state-and-bench-ownership)
+  with unknown erased value, incomplete reads, contradictory samples and
+  an idle-high line. No driver status may authorize initialization.
+  Keep adapter and product qualification evidence distinct.
 - Deliver a native C++17 owner example with exact region, profile, ROM, binding epoch,
   connection and configuration generations, deadline, verified progress and error mapping. Run
   it from a clean source distribution against the reusable test fixture for both original

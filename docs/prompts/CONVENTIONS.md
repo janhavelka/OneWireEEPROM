@@ -21,7 +21,36 @@ caller-owned buffers and concise Doxygen for lifetime and failure guarantees.
 At stage 26 test both exact profiles against native fixtures before treating
 the API as settled. Preserve the existing public helpers.
 
+## Status and settings
+
+OWE-D032 selects the [24Cxx status factory](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Status.h#L108-L114)
+and the passive snapshot convention of MB85RC and TMP1x2. Use
+`Status::Ok()` and `Status::Error(Err, const char* message, int32_t detail = 0)`.
+Use messages with static lifetime. Preserve phase, counts and uncertain
+effects in the detailed result. Return `SettingsSnapshot getSettings() const`
+by value, including availability and the relevant generations. No bus
+traffic, health change or mutable borrowed state. Check both profiles
+before freezing these choices at stage 26.
+
 ## Ownership and hot-plug behavior
+
+OWE-D028 separates a probe result from the driver's health. The owner
+schedules bounded, target-specific probes and distinguishes confirmed
+absence from a line fault or an inconclusive observation. On absence or
+replacement advance the connection generation, invalidate old results
+and permissions and retain the configured ROM for a later explicit check.
+An inconclusive result cannot authorize use. A probe changes no health
+counter and cannot restore READY.
+
+OFFLINE rejects ordinary reads and writes before bus traffic. Passive
+diagnostics and teardown remain available. Allow explicit probe and
+recovery only when safe. Under a bounded exclusive wire lease, confirm
+programming power is released, invalidate selections across that wire
+before attempting a reset, and account for speed changes. Recheck the
+binding, targeted ROM, profile and generations before restoring READY.
+A failed or ambiguous reset leaves selections invalid. A presence pulse
+alone is insufficient. Preserve outstanding write uncertainty across
+recovery and never replay a mutation.
 
 - Keep one physical bus binding epoch. A wire reset clears transient selection
   for that wire. An absent device can retain its configured ROM and profile.

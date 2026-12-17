@@ -10,7 +10,8 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
 1. Read [AGENTS.md](../../AGENTS.md), the [decisions](../decisions.md),
    [requirements](../requirements.md), [architecture](../architecture.md), the
    original stage prompt and its shared contracts. Inspect the branch, HEAD,
-   upstream and local changes. Preserve concurrent work. Fast-forward only when safe.
+   upstream and local changes. Preserve concurrent work. Leave synchronization to
+   AgentCore during runner sessions. In manual sessions fast-forward only when safe.
 2. Run `python3 scripts/check_promptset.py --next`. Check [progress](PROGRESS.md)
    and the [reports](../reports/index.md). Work in array order among eligible
    stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
@@ -51,10 +52,11 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
 
 Keep `NOT_STARTED` until work begins. Record every started stage, including
 an immediate stop, in the [report and index format](../reports/index.md).
-Update its [progress row](PROGRESS.md) in the same change. Add each intended
-package file, including the report, to `library.json` under `export.include`
-by exact path. Keep restricted sources, private inputs and local build
-products outside the public package.
+Update its [progress row](PROGRESS.md) in the same change. Until P3 migrates the
+export checks, include each report by exact path in `library.json`.
+After migration keep reports in Git outside the consumer package under
+[OWE-D025](../decisions.md#p1-engineering-decisions). Keep restricted
+sources, private inputs and local build products out of both.
 
 | Status | Meaning |
 | --- | --- |
@@ -82,14 +84,14 @@ history and repeat the invalidated tests before restoring completion.
 
 ## Ownership
 
-Keep the existing branch unless directed otherwise. The lead reviews working
+Keep the existing branch unless directed otherwise. In AgentCore the runner
+owns all Git writes. In a manual session the lead reviews working
 and staged diffs, then commits and pushes each verified, scoped chunk under the
 [AGENTS.md Git workflow](../../AGENTS.md#git-workflow) (OWE-D020). Verify upstream
 status and identify any unsynced commit. Never force-push, modify sibling
 projects, retire the promptset, tag or publish through these prompts.
 
-Use identified hardware only within the authorized scope. Verify the board,
-route, participants, permitted operations and applicable limits before access
-and after replacement. Reuse existing applicable authorization. A serial port,
-a successful build or an earlier report alone grants no permission to flash,
-program memory or change irreversible state.
+Use the [bench authorization rules](../verification.md#bench-authorization)
+for every physical action, including discovery. Keep the grant private.
+A missing grant blocks only the affected hardware steps. Document the
+gap and continue independent offline checks.

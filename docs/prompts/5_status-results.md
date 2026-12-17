@@ -19,6 +19,9 @@ Compare `AT21CS11/include/AT21CS/Status.h`, `24Cxx/include/EEPROM24Cxx/Types.h` 
 
 ## Complete implementation work
 
+- Use the [OWE-D032 factories](CONVENTIONS.md#status-and-settings). Compile
+  calls with default and explicit detail. Test message lifetime, detail
+  preservation and success predicates against the public header.
 - Implement scoped `Err`, `Status{code, detail, msg}`, static messages, `ok()`, `is()`,
   `Ok()`, `Error()` and readable enum names. Preserve `onewireeeprom`, existing CRC and ROM
   helpers and the original backend detail, phase and index.

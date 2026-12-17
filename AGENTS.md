@@ -29,6 +29,13 @@ source of project guidance; `CLAUDE.md` imports it.
 
 ## Git workflow
 
+In AgentCore sessions the runner alone owns fetch, synchronization,
+staging, commits and pushes. That exception takes precedence over manual
+Git steps in this repository. Leave the reviewed changes in place and
+report local results against the base and diff. The lead verifies the
+exact pushed SHA outside the worker. Keep required CI gates open until
+then. In manual sessions perform the Git steps below directly.
+
 - Before editing, inspect status, branch, HEAD, configured remote and upstream.
   Fetch and check incoming changes; fast-forward only when safe.
 - Keep the whole promptset on its existing branch. Do not create a branch or
@@ -99,6 +106,14 @@ when actually available. Do not write dummy tests or weaken checks to pass.
 
 Keep documentation concise, link sources and state remaining material limitations.
 Draft emails; send them only when explicitly instructed.
+
+## Review and bench access
+
+For numbered audits follow [OWE-D021](docs/prompts/DELEGATION.md). Keep
+the two reviewers independent of the author and each other. A runner's
+single audit does not replace the two required scopes. Apply the
+[private grant rules](docs/verification.md#bench-authorization) before
+bench access. This repository grants no physical permissions.
 
 ## Numbered implementation work
 

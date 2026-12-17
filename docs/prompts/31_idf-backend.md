@@ -19,6 +19,10 @@ evidence, examples/README.md and docs/tooling-plan.md.
 
 ## Complete implementation work
 
+- Follow the [build matrix](VERIFICATION.md#backend-builds) and
+  [programming target](SILICON.md#programming-master). Test the ESP-IDF compatibility and consumer versions separately.
+  Demonstrate the opt-in boundary. Missing assist or release evidence
+  must leave programming unavailable even if a consumer compiles.
 - Implement an optional adapter outside the portable sources and a thin `examples/esp_idf`
   shell using the stage 30 engine. Support reset, presence, bidirectional slots, search,
   cancellation, bounded waits and line recovery. Keep the line idle after setup until

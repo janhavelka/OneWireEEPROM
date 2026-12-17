@@ -28,10 +28,15 @@ Trace the register programming restrictions from stage 3 and
   ordinary writes outside the control region.
 - Verify resulting state with fresh reads. Report already-applied, indeterminate and verified
   outcomes distinctly. Block replay after uncertain programming.
-- Before enabling EPROM emulation, verify all 32 bytes of the intended page are 0xFF. Refuse a
-  non-erased page without silently erasing it. Provide a separate opt-in one-way update that
-  rejects requested 0-to-1 changes and checks the device’s bitwise-AND staging behavior. Keep
-  the high-voltage EPROM path separate.
+- Follow [OWE-D027](../device-profile-contract.md#first-two-profiles).
+  Keep activation disabled unless a separate owner-authorized operation
+  programmed all four rows to FFh, recorded verified copies and freshly
+  verified the whole page. Charge equal rows too. Require separate authority
+  for the permanent change. Test a factory-looking all-FF page with no
+  history, stale evidence, an interrupted row and a changed generation.
+  Never erase silently. Once emulation is active, model the device AND
+  behavior and reject requested 0-to-1 changes. Keep high-voltage EPROM
+  programming separate.
 - Handle permitted user bytes only through a dedicated register-row edit with an independently
   checked preimage. Preserve factory and frozen fields. Respect page write protection and
   separately gate any supported refresh. Require all intended user and protection settings to

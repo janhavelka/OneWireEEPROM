@@ -24,6 +24,11 @@ workflow and the stages P3 added.
 
 ## Work
 
+Preserve the [OWE-D025](../../decisions.md#p1-engineering-decisions)
+split introduced by P3. Check all developer inputs in the checkout
+independently of the consumer archive. Test missing required files in
+each inventory and leakage of developer files into the archive.
+
 1. **Capability states (A067).** Define per capability: code path bounded,
    target linked, bench admitted (with the P1 authorization record), measured
    and qualified. Stage 31 sets at most "target linked" for programming;

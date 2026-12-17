@@ -19,6 +19,11 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
 
 ## Complete implementation work
 
+- Apply [OWE-D026](../device-profile-contract.md#first-two-profiles) to
+  the full physical extent before initiating a copy. Account for caller
+  bytes separately from page wear. Test a refused neighboring range,
+  cross-page edits and corrupted adjacent bytes despite a matching result
+  for the requested subrange.
 - Check the remaining deadline, activation timing and available programming supply for each
   copy. Use the exact returned authorization and never insert a memory read between verified
   staging and copy.

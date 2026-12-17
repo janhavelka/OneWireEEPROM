@@ -55,8 +55,8 @@ MB85RC at their pinned revisions, read-only. The parity review in the
 9. **Source map (A080) and conventions (A101).** Add the sibling files stages
    tell executors to inspect: HIL runners, Doxyfiles, `idf_component.yml`, CI
    workflows, package checkers, the IRAM check, IRREVERSIBLE_OPERATIONS.md and
-   RELEASE_CHECKLIST.md, each at its pinned revision. Leave the Status factory
-   and settings getter to stages 5 and 15 unless P1 chose one.
+   RELEASE_CHECKLIST.md at the pinned revision. Verify [OWE-D032](../../decisions.md#p1-engineering-decisions)
+   in stages 5 and 15 and document the peers that use a different signature.
 
 ## Verify and exit
 
