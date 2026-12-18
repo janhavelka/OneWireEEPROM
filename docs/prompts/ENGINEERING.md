@@ -61,14 +61,21 @@ These are candidates for the contract. No row grants a capability.
 | RMT | [Espressif 1.1.2, lines 22–49, 95–135, 313–318 and 373–503](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L22) | Check symbol timing, refill, mutex, queue and TX waits. No copy hook in that callback table. |
 | UART | [ADI, 10 Sep 2002, Figs. 1–10](https://www.analog.com/en/resources/technical-articles/using-a-uart-to-implement-a-1wire-bus-master.html) | Bound baud error, echo decoding, framing faults and turnaround. No assist inferred from TX completion. |
 | DS2482-100 | [Rev 11 pp. 6–9](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=7) | Check configuration, status and triplet. External switch control alone lacks a release deadline. |
-| DS2482-800 | [Rev 6 pp. 6–10, 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) | Arbitrate one master and configuration across eight channels. Check channel readback before traffic. |
+| DS2482-800 | [Rev 6 pp. 6–10, 12, 19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) | Arbitrate one master and configuration across eight channels. Check channel readback before traffic. |
 | DS2484 | [Rev 3 pp. 6–10](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2484.pdf#page=8) | Recompute adjustable timings. Invalidate stale port and power settings. |
 | DS2480B | [Apr 2015 pp. 7–8, 18–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2480B.pdf#page=18) | Separate finite and host-terminated modes. Require per-bit evidence for a triplet. Evaluate timed pull-up and external programming supply separately. |
 
 For the three I²C bridges, preserve single-bit result, triplet second
 bit and actual direction (SBR, TSB, DIR). Compare with [AN187 v1.1,
 Tables 1–3](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html).
-Their host-ended strong pull-up alone cannot meet D033. Reject host-only
+For command 78h, samples 00 select the requested bit, 01 force zero,
+10 force one and 11 still emit a one despite no responders. DIR updates
+at the second sample. Confirm the whole command finished before accepting
+the result. See [DS2482-100 Rev 11 p. 14](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=14),
+[DS2482-800 Rev 6 p. 15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=15)
+and [DS2484 Rev 3 p. 18](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2484.pdf#page=18).
+
+The bridges' host-ended strong pull-up alone cannot meet D033. Reject host-only
 shutoff on every master. All listed configurations lack an admitted
 [D035 pulse path](SILICON.md#add-only-programming), including DS2480B.
 
@@ -81,7 +88,7 @@ Apply two independent tests to every proposed operation.
    before traffic. Include command writes during a read. Reject a nominal
    pass with one endpoint outside. Negative fixtures include the RMT
    2 µs write-one against original DS24B33 Rev 6 p. 3 (5 µs minimum)
-   and 500 µs reset against DS28E04-100 p. 3 at 4.5 V (504 µs minimum).
+   and 500 µs reset against DS28E04-100 Rev 12/11 p. 3 at 4.5 V (504 µs minimum).
 2. Sum acquisition, contention, sequential SDK waits, hold, abort and
    cleanup under one deadline. Include tick rounding, fixed timeouts
    and queue depth. Challenge the RMT indefinite mutex take and fixed

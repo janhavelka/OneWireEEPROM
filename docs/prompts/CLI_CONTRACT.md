@@ -33,11 +33,18 @@ Keep a connector hint, bus-wide reset presence and targeted ROM response
 distinct. Never infer the write target from enumeration order.
 
 Freeze a versioned machine format for stage 33. A handshake identifies the
-firmware build, boot, session, capabilities and protocol version. Each request
-carries a sequence number. Each accepted request has one terminal record tied
+firmware build, boot, session, capabilities and protocol version. Include
+the [compiled selection](CONVENTIONS.md#static-profile-selection) and
+the supported operations per exact profile, backend and speed. For
+memory requests require the exact combination in both the runner and
+command processor. Reject missing or stale combinations before reset.
+Keep ROM inventory available under profile ambiguity. Never infer
+authority from an advertised capability.
+
+Each request carries a sequence number. Each accepted request has one terminal record tied
 to that session and sequence. Include the following where applicable.
 
-- Route, ROM, exact profile, connection and configuration generations.
+- Route, ROM, exact profile, backend, speed, connection and configuration generations.
 - Requested range, exposed physical units, status, protocol phase, original detail and cleanup outcome.
 - Accepted, completed, verified and skipped counts, physical copy attempts,
   first mismatch and uncertain range. Mark unavailable evidence explicitly.

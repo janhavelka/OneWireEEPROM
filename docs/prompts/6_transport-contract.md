@@ -54,7 +54,10 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
   voltage and verify delay with uncertainty. Separate arm, disarm,
   single trigger, observed return and verify-ready states. Report unsent,
   sent or possibly sent, duration bounds and release evidence separately.
-  Exclude copy assist and all traffic during pulse or unsafe return.
+  Exclude copy assist throughout. While armed permit only the reserved
+  trigger or disarm. Block traffic and resets across the shared master
+  until confirmed disarm without a trigger or verified safe return and
+  elapsed verify delay after a possible pulse.
   Neither an ordinary copy callback nor a voltage argument can enable it.
 
 ## Verification and exit criteria

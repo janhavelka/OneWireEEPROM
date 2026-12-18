@@ -20,6 +20,10 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Crc.h", "include/OneWireEEPROM/OneWireEEPROM.h",
     "include/OneWireEEPROM/RomId.h", "src/Crc.cpp", "src/RomId.cpp",
 }
+# PlatformIO Core 6.1.19 appends these root names to the filters even
+# with an explicit include list. Check the checkout before making a copy.
+EXTRA_DEFAULTS = {"library.properties", "module.json", "package.json",
+                  "platform.json", "README", "README.rst"}
 
 
 def check_members(names, label):
@@ -34,10 +38,18 @@ def check_members(names, label):
 
 
 def validate_exports(root, package):
+    if not isinstance(package, dict):
+        raise ValueError("library.json: expected a manifest object")
+    if package.get("dependencies") or package.get("scripts"):
+        raise ValueError("library.json: unexpected core dependencies or install scripts")
     export = package.get("export")
     if not isinstance(export, dict) or set(export) != {"include"}:
         raise ValueError("export: use only an exact include list")
     check_members(export["include"], "export")
+    for name in sorted(EXTRA_DEFAULTS):
+        path = root / name
+        if path.exists() or path.is_symlink():
+            raise ValueError(f"unlisted PlatformIO default export: {name}")
     for name in sorted(CONSUMER_FILES):
         path = root / name
         if not path.is_file() or path.resolve() != root.resolve() / name:
@@ -70,6 +82,7 @@ def verify_archive(root, archive, destination):
 
 def prepare_client(output, offline):
     import platformio
+    from platformio.package.pack import PackagePacker
 
     package = json.loads((ROOT / "library.json").read_text(encoding="utf-8"),
                          object_pairs_hook=unique_keys)
@@ -77,6 +90,8 @@ def prepare_client(output, offline):
     version = platformio.__version__
     if version != "6.1.19":
         raise ValueError(f"expected PlatformIO Core 6.1.19, got {version}")
+    if set(PackagePacker.INCLUDE_DEFAULT) - CONSUMER_FILES != EXTRA_DEFAULTS:
+        raise ValueError("PlatformIO default exports differ from reviewed inventory")
     output.mkdir(parents=True)
     archive = output / "library.tar.gz"
     dirty = output / "dirty"
@@ -91,15 +106,15 @@ def prepare_client(output, offline):
         (dirty / name).write_bytes(b"synthetic sentinel\n")
     if offline:
         # Exercise the same export filters without the CLI's online SPDX lookup.
-        from platformio.package.pack import PackagePacker
-
         print("Offline packer only. PlatformIO CLI manifest validation NOT RUN.")
         PackagePacker(str(dirty)).create_tarball(str(dirty), str(archive), package)
     else:
         subprocess.run([sys.executable, "-m", "platformio", "pkg", "pack",
                         str(dirty), "-o", str(archive)], check=True)
     client = output / "client"
-    shutil.copytree(ROOT / "tests" / "package_client", client)
+    client.mkdir()
+    for name in ("CMakeLists.txt", "main.cpp"):
+        shutil.copyfile(ROOT / "tests" / "package_client" / name, client / name)
     verify_archive(ROOT, archive, client / "OneWireEEPROM")
     print(f"PASS: PlatformIO {version}, {len(CONSUMER_FILES)} members match. Client in {client}")
 

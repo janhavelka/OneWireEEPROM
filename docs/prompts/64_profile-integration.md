@@ -31,6 +31,10 @@ producer and revision separately.
   and replay and both example shells where present. Regenerate packages
   and use the exact selection in native and target builds. Track missing
   firmware evidence by backend. Leave fast-mode routing to [65](65_overdrive-integration.md).
+  For an overdrive-only part such as [DS28E05](46_ds28e05.md), test
+  profile integration with the stage 45 simulator. Until 65 supplies
+  an applicable backend, require firmware to refuse every operation on
+  that profile before reset. Never fall back to standard speed.
 - Preserve read-only and privilege boundaries. Keep locks, secrets, OTP
   and pulses out of the console. For 50 verify isolation of the simulator
   and absence of physical or packaged programming routes. Do not enable

@@ -20,9 +20,12 @@ backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
 
-- Match each optional profile to its completed producer and [64](64_profile-integration.md)
-  row. For any overdrive trial require 45, [65](65_overdrive-integration.md)
-  and an independent 54 **pass for that integration**. Require the exact
+- Require a completed integration and an independent 54 **pass for that
+  integration**. Match each optional profile to its completed producer
+  and [64](64_profile-integration.md) row. Every overdrive trial also
+  needs completed 45 and [65](65_overdrive-integration.md) evidence.
+  Baseline overdrive needs no optional profile. A review of portable
+  code alone leaves 58 blocked. Require the exact
   operation, speed, profile revision, backend and image in both 54 and the
   applicable 36 or 37 verdict. For writes require a programming verdict
   naming the assist, autonomous release proof, local read qualification

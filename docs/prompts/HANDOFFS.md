@@ -9,6 +9,11 @@ For a “one of” group, verify the selected producer and record its actual out
 and revision in the report. The unconditional Consumes list excludes alternatives.
 Reopen affected consumers if their selected evidence changes.
 
+For [58](58_hil-extended.md), verify the integrated rows behind the
+stage 54 verdict in addition to the applicable backend review. Require
+64 for optional profiles, 65 for overdrive and both for an optional
+profile in overdrive. A scheduler suggestion alone grants no access.
+
 | Stage | Produced IDs | Usable output and boundary |
 | --- | --- | --- |
 | 1 | `ecosystem-core-audit` | Choose the smallest familiar API that preserves the current portable foundation. |

@@ -71,7 +71,8 @@ def must_fail(reason, function, *args, **kwargs):
 
 
 def check_exports(base):
-    package = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))
+    package = json.loads((ROOT / "library.json").read_text(encoding="utf-8"),
+                         object_pairs_hook=unique_keys)
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
     for name in set(paths) | set(REQUIRED):
@@ -93,6 +94,10 @@ def check_exports(base):
     extra.unlink()
     must_fail("duplicate JSON key export", json.loads, '{"export": {}, "export": {}}',
               object_pairs_hook=unique_keys)
+    must_fail("expected a manifest object", validate_exports, base, [])
+    for field in ("dependencies", "scripts"):
+        must_fail("unexpected core dependencies or install scripts", validate_exports,
+                  base, {**package, field: {"unreviewed": "fixture"}})
     must_fail("exact include list", validate_exports, base,
               {"export": {"include": paths, "exclude": ["src/**"]}})
     must_fail("duplicate member", validate_exports, base, {"export": {"include": paths * 2}})
@@ -114,11 +119,29 @@ def check_exports(base):
 
     (base / "private.txt").write_bytes(b"synthetic sentinel")
     out = base / "unpacked"
+    # These bypass the include list in PlatformIO. A filtered copy alone
+    # could pass while a direct pack of the same checkout leaks the file.
+    for name in ("README", "README.rst", "library.properties", "module.json",
+                 "package.json", "platform.json"):
+        (base / name).write_bytes(b"synthetic sentinel")
+        must_fail(f"unlisted PlatformIO default export: {name}", validate_exports, base, package)
+        must_fail(f"unexpected ['{name}']", verify_archive, ROOT, pack(paths + [name]), out)
+        (base / name).unlink()
     for name in ("private.txt", developer, "tests/test_crc_rom.cpp"):
         must_fail(f"unexpected ['{name}']", verify_archive, ROOT, pack(paths + [name]), out)
     must_fail("archive: duplicate member", verify_archive, ROOT, pack(paths * 2), out)
     must_fail("archive: missing ['src/Crc.cpp']", verify_archive, ROOT,
               pack([p for p in paths if p != "src/Crc.cpp"]), out)
+    archive = base / "link.tar.gz"
+    with tarfile.open(archive, "w:gz") as packed:
+        link = tarfile.TarInfo("src/Crc.cpp")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "../private.txt"
+        packed.addfile(link)
+        for name in paths:
+            if name != link.name:
+                packed.add(base / name, arcname=name)
+    must_fail("archive: invalid type or size: src/Crc.cpp", verify_archive, ROOT, archive, out)
     verify_archive(ROOT, pack(paths), out)
     validate_exports(out, package)
     source = base / "src/Crc.cpp"
@@ -296,6 +319,7 @@ def main():
         profiles = [40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53]
         scenario(53, [], 64)
         incomplete(64, profiles)
+        scenario(53, [n for n in profiles if n != 40] + [45], 64)
         scenario(53, profiles, 65)
         scenario(65, profiles + [64], 54)
         scenario(65, profiles + [64, 65], 54)
@@ -311,6 +335,8 @@ def main():
         scenario(56, [37], 57)
         incomplete(57, [56])
         incomplete(58, [54])
+        incomplete(58, [36, 37, 56, 57])
+        scenario(57, profiles + [64], 58)
         scenario(57, [45, 46, 65], 58)
         scenario(58, [56, 57], 59)
         scenario(61, [38, 61], 62)

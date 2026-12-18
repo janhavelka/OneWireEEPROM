@@ -121,9 +121,12 @@ def main() -> int:
         validate_exports(ROOT, package)
     except (OSError, ValueError) as error:
         errors.append(f"package: {error}")
+    if not isinstance(package, dict):
+        package = {}
     if package.get("name") != "OneWireEEPROM" or package.get("license") != "MIT":
         errors.append("library.json: unexpected package name/license")
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", package.get("version", "")):
+    version = package.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
         errors.append("library.json: missing/invalid version")
     if package.get("build") != {"includeDir": "include", "srcDir": "src"}:
         errors.append("library.json: source/header layout mismatch")

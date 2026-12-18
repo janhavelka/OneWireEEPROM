@@ -34,9 +34,11 @@ Review `tests/README.md`, `tests/test_crc_rom.cpp`, `CMakeLists.txt` and the fai
 - Add a [bridge profile](ENGINEERING.md#master-conformance) with two or
   more lines on one DS2482-800-like master, one channel selector, shared
   speed/APU/assist, busy polling and an independent upstream lease.
-  Model SBR, TSB and DIR, off/armed/active/uncertain assist and both
-  reset scopes. Give the autonomous shutoff a clock independent of
-  caller progress. Include a host-only release variant for refusal.
+  Model SBR, TSB and DIR updates separately from busy clearing, including
+  the third slot on 11. Model off/armed/active/uncertain assist and both
+  reset scopes. Reject the bridge's host-only release. Add a synthetic
+  external cutoff with a clock independent of caller progress for the
+  positive hold tests.
 
 ## Verification and exit criteria
 

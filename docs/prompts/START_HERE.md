@@ -21,7 +21,8 @@ Execute every eligible unfinished prompt in array order. Require all depends_on
 entries and at least one requires_any entry when that list is present.
 Use concurrent independent reviewers for audit stages. Reread the full prompt,
 fix confirmed gaps and verify the integrated changes. Update each report,
-index, progress row and package inventory together. Keep the existing branch
+index, progress row and repository inventory together. Update the consumer
+export only for shipped files. Keep the existing branch
 and follow the Git and CI checkpoint rules. Preserve other work. Record exact
 blockers, proceed with independent stages and revisit new evidence. Stop when
 no selected work can advance. Report tested revisions and remaining gates.

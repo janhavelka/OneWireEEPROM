@@ -24,11 +24,13 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
   Register and pack `backends/esp32/arduino` separately. Check bundled
   SDK configuration, core-only and opt-in clients with offline dependencies.
 - Evaluate the ESP32-S3 open-drain GPIO master with a separately switched
-  3.3 V board PFET bypass for DS2431 and original DS24B33. Apply the
-  [stage 12 state machine](12_programming-power.md), autonomous cutoff
-  and both [master conformance tests](ENGINEERING.md#master-conformance)
-  independently on this SDK. Without assist evidence remain read-only
-  where reads pass. Require 37 review, then 56–57 for baseline
+  3.3 V board PFET bypass for DS2431 and original DS24B33. Repeat both
+  [master conformance tests](ENGINEERING.md#master-conformance) on this
+  SDK even for reads. Implement the opt-in board hook and [stage 12
+  state machine](12_programming-power.md) where the backend can guarantee
+  autonomous cutoff. Exercise an absent hook, caller stall and failed
+  disarm. Without assist evidence remain read-only where reads pass.
+  Require 37 review, then 56–57 for baseline
   standard-speed qualification. Route overdrive through 65, independent
   review in 54 and qualification in 58.
 - Provide `examples/01_basic_bringup_cli` and `examples/02_multi_device_cli` using the shared

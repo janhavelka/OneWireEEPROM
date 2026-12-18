@@ -24,10 +24,12 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
   for that device.
 - Record missing evidence separately for each part. Do not select an ADI implementation by
   name similarity or infer the protocol from a catalogue summary.
-- Determine whether a device requires a reviewed overdrive path or the isolated add-only
-  programming capability before enabling the corresponding operation. Keep such traffic
-  disabled until the relevant stage 45 or 50 contract exists and the candidate’s own evidence
-  confirms compatibility. Preserve independent read-only work.
+- Preserve independent read-only work. For overdrive require this exact
+  profile's [integration in 64](64_profile-integration.md), [backend
+  integration in 65](65_overdrive-integration.md) and [independent review
+  in 54](54_audit-extensions.md) before any stage 58 trial. Stage 45 alone
+  enables no traffic. [Stage 50](50_eprom-program.md) provides simulation
+  only. Keep physical add-only programming disabled.
 - Apply [D035](SILICON.md#add-only-programming) and [Q019–Q020](../open-questions.md#silicon-questions).
   Keep both 0Bh paths disabled pending authentication and complete bounds.
   Never share a programming path. Require caller-declared exact identity,

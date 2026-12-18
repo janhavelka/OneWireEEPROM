@@ -60,8 +60,10 @@ datasheets.
 
 Offer a qualifying copy backend without pulse capability, the wrong
 voltage path and a stale reservation. Require zero arms and triggers.
-Inject abort after arming and failed disarm. Release a reservation
-only on proof of no trigger. Lose the trigger acknowledgement, stall
+Inject abort after arming and failed disarm. Reject a second trigger,
+competing channel, copy assist or reset while armed or unsafe. On failed
+disarm quarantine the master and preserve possible exposure. Release an
+unused reservation only on proof of no trigger. Lose the trigger acknowledgement, stall
 the caller and check independent cutoff. For a sent or possibly sent
 pulse keep the full worst-case debit across restart. On uncertain trigger
 or failed return require uncertainty, no correction and no verified credit.

@@ -62,6 +62,9 @@ even if a later bypass covers the rest of the hold. Test a valid
 handoff and reject every unrelated slot while armed.
 Freeze caller time before and after the trigger. Observe the independent
 timer, earliest allowed end and latest release without host intervention.
+Expire an unused arm on that clock and reject a delayed final slot.
+Require proof the slot was unsent before treating expiry as a clean abort.
+If dispatch raced expiry, preserve the full hold for a possible trigger.
 Inject failed disarm, unsolicited bridge reset and lost trigger status.
 Verify quarantine across both channels. Charge exposure and retain
 uncertainty for every affected unit.

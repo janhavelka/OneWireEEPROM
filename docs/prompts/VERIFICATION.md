@@ -21,9 +21,10 @@ On Windows, where `python3` may be only a Store alias, run the same scripts with
 and any staged changes. Check developer inventory separately from the
 [consumer export list](COMMON.md#checkpoint-and-resume-rules). For
 package or consumer changes use Python with PlatformIO Core 6.1.19
-and a fresh output directory. The packer prepares a dirty disposable
-copy with sentinels. Check every member and byte before building the
-independent client from the archive alone.
+and a fresh output directory. The [package checker](../../scripts/check_package.py)
+rejects extra root files that PlatformIO would add automatically, then
+prepares a dirty disposable copy with sentinels. Check every member
+and byte before building the independent client from the archive alone.
 
 ~~~sh
 python3 scripts/check_package.py build-package
@@ -69,7 +70,7 @@ reproduction. Do not silently drop a required test or lower an acceptance bar.
 ## Backend builds
 
 Use [OWE-D023–D025](../decisions.md#p1-engineering-decisions) for stages
-29, 31–32, 36–38, 65 and 61. Record SDK commit, board, compiler, configuration and
+29, 31–32, 36–38, 64–65 and 61. Record SDK commit, board, compiler, configuration and
 dependency revisions per job. Build the default core without any SDK.
 Compile ESP32-S3 first, then S2 and P4 where supported on ESP-IDF v6.0.1
 ([8c19b15](https://github.com/espressif/esp-idf/tree/8c19b156084a0753687347cca1f5355782893533), compatibility)
@@ -83,8 +84,13 @@ A linked backend proves no physical timing or programming capability.
 Stage 29 preserves the portable root `idf_component_register` and
 `library.json` source selection. Use local components with explicit
 paths and dependencies. No registry resolution or automatic download.
-Stage 31 adds a separate `backends/esp32/idf` component requiring the
-core, with private SDK dependencies. Stage 32 adds an opt-in
+For stage 31 place the unpacked core under `OneWireEEPROM` and add it to
+`EXTRA_COMPONENT_DIRS`. Add `backends/esp32/idf` only for opt-in clients.
+Register that component with `REQUIRES OneWireEEPROM` and name the SDK
+components used only by the implementation in `PRIV_REQUIRES`. Check
+registration against the [v6.0.1](https://docs.espressif.com/projects/esp-idf/en/v6.0.1/esp32s3/api-guides/build-system.html)
+and [v6.1.1](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/api-guides/build-system.html)
+build guides. Stage 32 adds an opt-in
 `backends/esp32/arduino` library with its own source list. Keep any shared
 implementation under `backends/esp32` and select exactly one provider.
 Ship supported targets and their build files explicitly. Require no
@@ -101,8 +107,9 @@ Use the [AT21CS11 comparison](SOURCE_MAP.md#esp32-comparison).
 
 1. Link the unpacked core alone and each explicit adapter separately.
    Check compile inputs and link map for exactly one core, the intended
-   backend and no fallback to the checkout. Run both default and
-   `CONFIG_PM_ENABLE=y` IDF builds. Verify generated configuration,
+   backend and no fallback to the checkout. Run the default IDF build
+   and cover both PM disabled and `CONFIG_PM_ENABLE=y` with distinct
+   configurations. Verify generated configuration,
    effective CPU clock, tick rate and optimization against the job.
    Check the actual bundled Arduino SDK separately. A fixed SDK build
    cannot stand in for the missing PM variant.
@@ -145,7 +152,7 @@ and restricted material out of public runners.
    job cannot count as a pass. If access is missing, keep the remote checkpoint
    blocked and continue independent local review.
 2. **Verify the delivered revision.** Record the candidate evidence in the
-   report and update the index, progress and package inventory. If this creates
+   report and update the index, progress and repository inventory. If this creates
    another commit, the report still describes the tested candidate. Recheck
    the delivered SHA separately. Reports must never change consumer contents.
    Give its hash and exact run results in the final handoff. No additional

@@ -28,8 +28,10 @@ dependent operations disabled. No numbered stage or bench campaign ran.
 [63](../63_master-mapping.md) precedes API settlement. [64](../64_profile-integration.md)
 and [65](../65_overdrive-integration.md) supply optional integrations for
 review in 54. The [package checks](../VERIFICATION.md#plan-documentation-and-package-inventory)
-separate developer inventory from the portable archive. Local archive and
-client tests passed offline. Full CLI and pushed-revision CI remain open.
+separate developer inventory from the portable archive, including
+PlatformIO's automatic additions. The [follow-up review](../../reports/pre/P3.md#follow-up-review)
+checked triplet completion, power failures and exact integration prerequisites.
+Local archive and client tests passed offline. Full CLI and pushed-revision CI remain open.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

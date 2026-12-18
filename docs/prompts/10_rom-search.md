@@ -30,6 +30,10 @@ version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
   against the [slot path](ENGINEERING.md#master-conformance). Test all four
   pairs and both preferences. At a discrepancy require the requested branch,
   otherwise require the forced branch or stop for no participants.
+  On 11 stop the slot path after the two samples. Account for the
+  [bridge's third slot](ENGINEERING.md#master-conformance) without
+  crediting a branch or sending another bit. Inject busy status with
+  plausible DIR and prove that it cannot establish completion.
   Reject stale or inconsistent status, timeout and channel change without
   advancing the cursor or replaying a possibly emitted branch.
 - Distinguish normal Search ROM (F0h) from Conditional Search (ECh), which stage 47 needs for

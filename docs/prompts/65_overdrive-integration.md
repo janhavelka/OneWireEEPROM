@@ -16,8 +16,9 @@ Connect the stage 45 transitions to each supported profile and backend without e
 
 Check [speed limits](SILICON.md#reset-speed-and-startup-limits),
 the [master mapping](63_master-mapping.md), actual stage 45 traces,
-pinned backend sources and exact profile tables. Use [64](64_profile-integration.md)
-for each optional profile. The two baseline parts can proceed independently.
+pinned backend sources and exact profile tables. Require completed
+[64](64_profile-integration.md) evidence for each selected optional
+profile. The two baseline parts can proceed independently.
 
 ## Complete implementation work
 

@@ -26,9 +26,10 @@ evidence, examples/README.md and docs/tooling-plan.md.
   and opt-in clients with offline dependencies.
 - First candidate for DS2431 and original DS24B33 is the ESP32-S3
   open-drain GPIO master with a separately switched board PFET bypass
-  at 3.3 V. Require the [stage 12 state machine](12_programming-power.md)
-  and independent timed shutoff. Keep reads subject to their own bounds.
-  Without assist evidence remain read-only. Require 36 review, then 56–57
+  at 3.3 V. Implement the opt-in board hook and [stage 12 state machine](12_programming-power.md)
+  where the backend can guarantee independent timed shutoff. Test with
+  the hook absent, a stalled caller and a failed disarm. Without assist
+  evidence remain read-only where reads pass. Require 36 review, then 56–57
   for baseline standard-speed qualification. Route overdrive through
   65, independent review in 54 and qualification in 58.
 - Implement an optional adapter outside the portable sources and a thin `examples/esp_idf`
