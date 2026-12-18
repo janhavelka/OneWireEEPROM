@@ -30,7 +30,7 @@ Read the original stage 3 DS2431 tables, `docs/verification.md`,
   ranges.
 - Review public naming, synchronous behavior and error detail against the sibling evidence.
   Repair confirmed issues with focused regressions.
-- Reproduce the complete erased-page precondition, emulated one-way edits and final copy-lock
+- Reproduce the complete D027 page preparation, emulated one-way edits and final copy-lock
   ordering. Challenge the evidence for preserved bytes and the timing origin independently of
   the simulator. Check owner-visible counts for rejected, attempted and uncertain units.
 
@@ -42,8 +42,10 @@ one disagreeing read, a changed binding and a partial-row grant. Audit
 D031 with zero memory commands under ambiguity and check that no probe
 interrupts staging. Use the [read and risk rules](EVIDENCE.md).
 
-Distinguish a legitimate erased full image, a lost target with a responding peer and a
-transient bad preimage. Verify loss of completion cannot be disguised by matching readback.
+Distinguish a verified all-FF capture, a lost target with a responding peer and a
+transient bad preimage. Under [D029](../consumer-integration.md#blank-state-and-bench-ownership)
+the bytes alone establish neither blank state nor preparation history.
+Verify loss of completion cannot be disguised by matching readback.
 
 Run a boundary sweep over all valid offsets and sizes plus one-past-end cases. Show that each
 tampered scratchpad field prevents copy and a post-copy timeout retains uncertainty. Rerun the

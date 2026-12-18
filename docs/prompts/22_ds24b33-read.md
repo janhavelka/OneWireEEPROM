@@ -42,10 +42,13 @@ as one of the reads.
 
 Under [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
 report an erased byte only with an exact original-part citation, otherwise
-unknown. Compare a complete 512-byte all-FF image with a short transfer
-and idle-high data after target loss. Test counts, participation, integrity
-and generations independently of that metadata. Return no logical blank
-verdict or initialization authority.
+unknown. [Rev 6 pp. 8, 12–13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=12)
+do not establish an erased value. Compare a complete 512-byte all-FF image
+with a short transfer and idle-high data after target loss. Test counts,
+participation, integrity and generations independently of that metadata.
+Never claim a payload CRC for Read Memory. Return no logical blank verdict
+or initialization authority.
+
 Test a read of 0x0200 cannot alias address zero and an interrupted read cannot
 leave a valid copy token.
 

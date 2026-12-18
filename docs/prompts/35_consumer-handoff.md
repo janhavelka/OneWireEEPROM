@@ -37,11 +37,13 @@ and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by
   unit queries, `readOnce`, `writeOnce` and `verifyOnce`. For a supplied
   32-byte page show four aligned DS2431 rows at offsets 0, 8, 16 and 24
   or one full original DS24B33 page under D026. Preflight all exposures,
-  even repeated temporary writes. Save the pending binding, full original
-  and immutable approved images and ordered plan durably before mutation.
+  including both page 0 steps. Refuse a stale preimage under the same ROM.
+  Save the pending binding, full original and immutable approved images
+  and ordered plan durably before mutation.
 - Before each possible copy recheck authority and budget, durably record
   the attempt ID, phase, complete range and possible debit, wait for
-  acknowledgement, then revalidate target, generations and deadline.
+  acknowledgement, then revalidate target, generations, authorization,
+  cancellation, power, protection, budget and deadline before dispatch.
   Call `writeOnce` for that unit only. Trace persistence outside every
   non-interruptible interval. Hold the lease through verification. Persist
   outcome, uncertainty, progress and cleanup before advancing. Preserve
@@ -51,15 +53,18 @@ and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by
   and 3 alone, preflight and verify temporary 0, 2, 3 and final 0 in
   sequence. Compare final 0 with temporary 0 for skip decisions. Match
   each full page to its planned bytes before advancing and the entire
-  approved image before closure. Leave checksum decisions,
-  format validation and editing to TEDS. Report lock state or unknown
+  approved image before closure. Simulate the external validation result
+  at each required boundary. TEDS owns temporary checksum invalidation,
+  validation and editing. Report lock state or unknown
   only where supported. TEDS-D037 leaves irreversible commands solely
   with a separately authorized owner after verification. Never lock here.
 - Adapt MB85RC `resumeVerifiedWrite` as a separately authorized,
   read-only reconciliation after safe release. Reject stale IDs and
   changed bindings. Check current contents with fresh profile evidence.
   Even a match cannot resolve missing completion evidence. Keep the
-  original failure and prove zero copies, including on mismatch.
+  original failure and prove zero copies, including on mismatch. Keep
+  [D036 recovery](../device-profile-contract.md#interrupted-copy-recovery)
+  separate from this path and from ordinary single-unit helpers.
 
 - Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity), including the exact owner example, and record its fingerprints.
 
@@ -92,17 +97,30 @@ and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by
 Run both geometries with the packaged fixture in host CI.
 
 - Assert zero mutations on initial save failure or loss of its acknowledgement,
-  insufficient aggregate budget or denial of either page 0 step. Check
-  a single changed page has no extra page 0 step and an equal image has
-  no debit. Verify separate attempts on a repeated changed unit.
-- Fail the record before each unit, exhaust its budget or replace the
-  target during persistence. Require no dispatch of that or later units.
-  Retain earlier verified progress. Distinguish proven unsent from
-  uncertain dispatch and preserve the original error.
+  insufficient aggregate budget, stale preimage, unsupported order or
+  denial of either page 0 step. Check that a single changed page has no
+  extra page 0 step and an equal image has no debit. Verify separate
+  attempts on a repeated changed unit.
+- Fail the record or lose its acknowledgement before each unit. Exhaust
+  budget, revoke authority, expire the deadline or replace the target
+  during persistence. Require no dispatch of that or later units.
+  Retain earlier verified progress and the original error. Restart once
+  with durable proof the trigger was unsent and once with only the attempt
+  record. Charge zero copies in the first case and one possible copy in
+  the second, even if the simulator observed no dispatch.
+- Change a byte of the temporary page or reject external validation of
+  that page. Neither case may reach page 2. Reject a changed neighbor
+  or failed final validation even if all individual copies succeeded.
 - Lose acknowledgement during copy, fail the outcome save or final close,
   then restart from durable data alone. Require no replay, retain possible
-  debits and block admission even with matching bytes. Test missing and
-  unreadable records. No trace may enter storage during staging or hold.
+  debits and block admission even with matching bytes. Missing expected
+  or unreadable records must block every potentially affected port.
+  Trace durable acknowledgement before staging and result storage only
+  after synchronous return, including hold and cleanup failures.
+- Reconcile against the exact original, exact approved and neither image.
+  Require fresh authority, a stable full readback, applicable external
+  checks and resolved chip effects before durable closure of either exact
+  outcome. Refuse closure on a torn image or unresolved dispatch.
 
 Test guard-window refusal, failed pull-up, stale results after replacement, timeout during a
 powered hold and failed cleanup. Show the read-only example emits no programming commands.

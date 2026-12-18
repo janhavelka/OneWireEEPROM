@@ -68,7 +68,7 @@ path implements, including an unchanged page and a mixed changed and unchanged r
 Stage 27 owns the update tests that mix changed and unchanged DS24B33 pages.
 
 Test a lost pattern with matching bytes, a correct pattern with corruption outside the edited
-span, target loss during erased-page verification and a generation change during the powered
+span, target loss during all-FF page verification and a generation change during the powered
 interval. Simulate an interrupted copy and independent recovery without converting the
 original result into success.
 

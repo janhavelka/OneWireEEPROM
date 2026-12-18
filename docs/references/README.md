@@ -2,8 +2,9 @@
 
 The [source register](sources.json) records chip and transport references.
 Its `teds_sources` link points to the [TEDS format register](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/references/sources.json).
-Update that pin and all four format pages together after review. The checker
-compares their links offline. Verify the paths in the selected Git tree.
+Update that pin, the four format pages, question referrals and consumer
+and chip references together after review. The checker compares their
+links offline. Verify paths and anchors in the selected Git tree.
 Use the following Markdown form to cite a register entry. The repository
 checker verifies each citation against the register.
 
@@ -19,8 +20,8 @@ checker verifies each citation against the register.
 | [Memory budgets](../teds-memory-budget.md) and [scope](../teds-scope.md) | Chip capacity, adapter boundary and links to TEDS |
 | [Catalogue](../teds-standards-catalog.md) and [conformance](../standards-and-conformance.md) | TEDS edition, access and evidence records |
 
-Review date: 2026-12-14. Links may later serve revised documents: implementation must
-record the actual edition/revision it uses.
+The [P6 review](../reports/pre/P6.md) separated the registers on 2026-12-18.
+Links may later serve revised documents. Record the actual edition used.
 
 ## Code and normative material
 
@@ -39,8 +40,8 @@ Using the extracted portable library requires no packaging tools.
 
 TEDS records normative access and rights in its
 [acquisition gates](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/teds-standards-catalog.md#acquisition-and-release-gates).
-Public downloadability does
-not establish redistribution rights. Store restricted PDFs and proprietary images
+Public downloadability does not establish redistribution rights.
+Store restricted PDFs and proprietary images
 outside the public tree; .reference-cache is ignored for local research.
 
 Full public manufacturer datasheets are linked for the established ADI and TI

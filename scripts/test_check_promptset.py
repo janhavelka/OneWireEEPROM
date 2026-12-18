@@ -16,8 +16,9 @@ from check_package import validate_exports, verify_archive
 from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate)
-from check_repository import (REQUIRED, TEDS_PAGES, check_inventory, check_portable_includes,
-                              check_sources, check_teds_links, prose, source_references, valid_version)
+from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory,
+                              check_portable_includes, check_sources, check_teds_links,
+                              prose, source_references, valid_version)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -88,7 +89,8 @@ def check_exports(base):
     package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
-    for name in (*TEDS_PAGES, "docs/references/sources.json", "docs/reports/pre/P6.md"):
+    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/reports/pre/P6.md")
+    for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
     for name in set(paths) | set(REQUIRED):
@@ -152,7 +154,7 @@ def check_exports(base):
         must_fail("PACKAGE_MEMBERS", verify_archive, ROOT, pack(paths + [name]), out,
                   detail=f"unexpected ['{name}']")
         (base / name).unlink()
-    for name in ("private.txt", developer, "tests/test_crc_rom.cpp", "AGENTS.md",
+    for name in (*handoff_files, "private.txt", developer, "tests/test_crc_rom.cpp", "AGENTS.md",
                  "docs/prompts/SEQUENCE.json", "docs/reports/index.md"):
         must_fail("PACKAGE_MEMBERS", verify_archive, ROOT, pack(paths + [name]), out,
                   detail=f"unexpected ['{name}']")
@@ -223,18 +225,25 @@ def check_repository_rules(base):
     backend.write_text("#include <driver/gpio.h>\n", encoding="utf-8")
     check_portable_includes(base)
 
-    register = decode_json((ROOT / "docs/references/sources.json").read_text(encoding="utf-8"))
+    register = decode_json((ROOT / SOURCE_REGISTER).read_text(encoding="utf-8"))
     check_teds_links(ROOT, register)
     moving = re.sub(r"/blob/[^/]+/", "/blob/main/", register["teds_sources"])
     must_fail("TEDS_PIN", check_teds_links, ROOT, {**register, "teds_sources": moving})
-    (base / "docs").mkdir()
-    for name in TEDS_PAGES:
+    for name in TEDS_LINKS:
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
-    for name in TEDS_PAGES:
+    prefix = register["teds_sources"].removesuffix(SOURCE_REGISTER)
+    for name, targets in TEDS_LINKS.items():
         page = base / name
         original = page.read_text(encoding="utf-8")
-        page.write_text(re.sub(r"/blob/[^/]+/", "/blob/main/", original), encoding="utf-8")
-        must_fail("TEDS_LINK", check_teds_links, base, register, detail=name)
+        for target in targets:
+            pinned = prefix + target
+            # Break just one reference. A fenced example cannot repair a missing link.
+            wrong = re.sub(r"/blob/[^/]+/", "/blob/main/", pinned)
+            page.write_text(original.replace(pinned, wrong) + f"~~~\n[example]({pinned})\n~~~\n",
+                            encoding="utf-8")
+            must_fail("TEDS_LINK", check_teds_links, base, register,
+                      detail=f"{name}: missing pinned TEDS link to {target}")
         page.write_text(original, encoding="utf-8")
     identity = register["sources"][0]["id"]
     check_sources(register, source_references("fixture.md", prose(f"[source:{identity}]\n~~~\n[source:ID]\n~~~")))

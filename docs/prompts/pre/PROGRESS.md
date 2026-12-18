@@ -52,8 +52,9 @@ checks. Stage 1 still owns the per-feature comparison.
 ## P6 outcome
 
 The [owner handoff](../../consumer-integration.md#durable-handoff-by-physical-unit)
-and consumer checklist cover both original profiles. TEDS owns the linked
-format sources. The [external follow-up](../../reports/pre/P6.md#teds-follow-up)
+and consumer checklist cover both original profiles. The follow-up review
+clarified restart and reconciliation tests and checked the pinned referrals.
+TEDS owns the linked format sources. The [external follow-up](../../reports/pre/P6.md#teds-follow-up)
 does not gate stage 1. No numbered stage ran.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
