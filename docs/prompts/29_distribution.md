@@ -36,7 +36,10 @@ generation in SOURCE_MAP.md.
   source identity rules](CONVENTIONS.md#version-and-source-identity).
   Preserve `0.1.0-dev.1` and the `onewireeeprom` namespace. Test stable,
   prerelease, stale, missing and malformed versions. Commit the generated
-  `Version.h`. Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
+  `Version.h`. Check the Doxygen project number, build system metadata,
+  release notes and any component manifest against the same full version.
+  Test stale metadata independently of a stale header.
+- Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
   [conventions](CONVENTIONS.md), with arguments, missing installation and exit codes
   handled explicitly.
 - Define one portable source inventory and compare CMake, ESP-IDF component and PlatformIO

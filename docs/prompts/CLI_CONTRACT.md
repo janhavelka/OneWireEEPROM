@@ -43,7 +43,9 @@ Keep ROM inventory available under profile ambiguity. Never infer
 authority from an advertised capability.
 
 Each request carries a sequence number. Each accepted request has one terminal record tied
-to that session and sequence. Include the following where applicable.
+to that session and sequence. Use these identifiers for the framing role of
+24Cxx `hilmark`. Echoed user text cannot establish completion.
+Include the following where applicable.
 
 - Route, ROM, exact profile, backend, speed, connection and configuration generations.
 - Requested range, exposed physical units, status, protocol phase, original detail and cleanup outcome.
@@ -70,24 +72,37 @@ Record units, bounds, availability and counter epochs in the catalogue.
 - `xfer_stats` reports physical attempts by operation (including reads,
   probes and programming attempts), byte counts, failures and elapsed
   time separately from logical calls and health. `xfer_assert` compares
-  exact totals and per-kind counts with no I/O or state change. Report
+  exact totals and per-kind counts with no bus I/O or state change. Report
   mismatches as failures. `xfer_reset` resets only a local display
-  baseline while idle, outside a campaign. Never clear health, wear or evidence. Mark counter saturation
-  and refuse assertions across counter epochs, saturation or missing observations.
+  baseline while idle, outside a campaign. Never clear health, wear or
+  evidence. Mark counter saturation and refuse assertions across counter
+  epochs, saturation or missing observations.
 - `console` reports connection, RX and TX byte counts, observable RX
   overflows, dropped TX bytes, write timeouts, formatting truncation,
-  queue occupancy and high-water mark. `heap`
+  queue occupancy and high-water mark. Distinguish an unobservable
+  receive loss from a measured zero. Bound work under backpressure.
+  Never let blocked output extend a deadline or delay safe release. `heap`
   reports free, minimum-ever free and largest free block in bytes for a
   named memory pool. Use shell callbacks only. Missing measurements are
   unavailable, never synthesized zeros. Keep these commands bus-silent.
 - Expose passive settings, geometry, limits, health, progress and last
   errors. Include active and staged settings, ROM and supported profile
-  and speed listings. Distinguish configured identity from observed bytes.
+  and speed listings. Offer private raw ROM and decoded fields with CRC
+  status. Distinguish configured identity from observed bytes. Never
+  infer a manufacturer or exact part from a family code.
   Bind configuration changes to an idle owner, invalidate stale
-  generations and require explicit initialization. Include discover,
+  generations and require explicit initialization. Allow checked timeout,
+  transfer limit and health threshold settings within the reviewed bounds.
+  Reject unbounded deadlines and overrides of profile timing. Include discover,
   targeted probe, shutdown and cancellation. Escape untrusted bytes in
   bounded hex, text and printable-string searches. Keep raw text out of
   machine framing. Support bounded verbosity and color in human mode.
+- Support automatic polling and explicit `job` steps by request ID.
+  A step admits at most one complete unit after whole-request preflight.
+  Pause only at a safe boundary with bounded lease retention. Continue
+  enforcing the original deadline, cancellation and authorization while
+  paused. Never pause a hold, retry a copy or let a late step revive a
+  terminal job. Retain its result for passive inspection.
 - `crc` reads one checked range through stage 27 CRC32. `selftest` reads
   **all ordinary memory** in address order, reports coverage, byte count,
   health and CRC32. Refuse an incomplete map or insufficient permission.

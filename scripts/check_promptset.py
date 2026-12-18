@@ -127,29 +127,55 @@ def check_parity(matrix, claims):
     # These peer entry points need individual dispositions even if all are
     # omitted. Coverage by area or by stage alone cannot detect their loss.
     comparisons = {"readCurrentAddress", "enterSleep", "wp", "waitUntilReady"}
+    # Mandatory features must retain their own producer, even if another
+    # row still lists that stage. Reviews check the behavior of each route.
+    required = {
+        "Helpers": ({"27"}, {"fill", "fillVerify", "writeVerify", "update", "updateByte",
+                             "crc32Update", "crc32"}),
+        "CLI": ({"30"}, {"xfer_stats", "xfer_assert", "xfer_reset", "console", "heap",
+                         "stress", "watch", "selftest", "crc", "protection", "lock"}),
+        "Tests": ({"33", "55", "56", "59"}, {"soak"}),
+    }
+    compared, assigned = set(), set()
     seen, owners, covered, reviews = set(), set(), set(), set()
     require("PARITY_ROW", all(line.startswith("|") and line.endswith("|")
                               for line in matrix.splitlines() if "|" in line),
             "PARITY.md: incomplete table row")
-    for row in rows(matrix, r"(?!Area$|---$).*"):
-        require("PARITY_ROW", len(row) == 5 and all(row) and row[0] in areas
+    table = list(rows(matrix, r".*"))
+    header = ["Area", "Peer features", "Decision", "Stages", "Adaptation, test or reason"]
+    require("PARITY_ROW", table[:2] == [header, ["---"] * len(header)],
+            "PARITY.md: missing or invalid table header")
+    for row in table[2:]:
+        require("PARITY_ROW", len(row) == len(header) and all(row) and row[0] in areas
                 and not placeholder(row[1]) and not placeholder(row[4])
                 and row[2] in {"adopt", "adapt", "omit"} and row[1] not in seen,
                 f"PARITY.md: invalid or duplicate feature row {row}")
-        symbols = comparisons.intersection(re.findall(r"`([A-Za-z]+)`", row[1]))
-        require("PARITY_COMPARISON", len(symbols) <= 1,
-                f"PARITY.md: give each of {sorted(symbols)} a separate disposition")
-        comparisons.difference_update(symbols)
+        symbols = set(re.findall(r"`(\w+)`", row[1]))
+        entries = comparisons & symbols
+        require("PARITY_COMPARISON", len(entries) <= 1 and entries.isdisjoint(compared),
+                f"PARITY.md: give each of {sorted(entries)} one separate disposition")
+        compared.update(entries)
         stages = [n.strip() for n in row[3].split(",")]
         require("PARITY_OWNER", set(stages) <= expected and len(stages) == len(set(stages)),
                 f"PARITY.md: invalid OWE-R014 owners for {row[1]}")
+        if row[0] in required:
+            producers, features = required[row[0]]
+            matched = features & symbols
+            if matched:
+                require("PARITY_FEATURE", matched.isdisjoint(assigned) and row[2] != "omit"
+                        and producers.issubset(stages),
+                        f"PARITY.md: {sorted(matched)} need one assignment to {sorted(producers)}")
+                assigned.update(matched)
         seen.add(row[1])
         owners.update(stages)
         covered.add(row[0])
         if row[0] == "Review":
             reviews.update(stages)
     require("PARITY_AREAS", covered == areas, "PARITY.md: incomplete feature areas")
-    require("PARITY_COMPARISON", not comparisons, f"PARITY.md: missing {sorted(comparisons)}")
+    require("PARITY_COMPARISON", comparisons == compared, f"PARITY.md: missing {sorted(comparisons - compared)}")
+    for area, (producers, features) in required.items():
+        require("PARITY_FEATURE", features <= assigned,
+                f"PARITY.md: {area} missing {sorted(features - assigned)} at stages {sorted(producers)}")
     require("PARITY_COVERAGE", owners == expected and set(map(str, PARITY_REVIEWS | {1})) <= reviews,
             "PARITY.md: OWE-R014 producers or reviews missing")
 

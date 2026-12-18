@@ -38,6 +38,11 @@ example, version and deployment paths in SOURCE_MAP.md.
   using Doxygen 1.13.2. Register positive and negative checks in CI,
   document the command and record the version. Keep example compilation
   and declaration review separate from warning checks.
+- Adapt the [AT21CS11 production and 24Cxx reference guards](SOURCE_MAP.md#tooling-and-project-files)
+  to the host checks. Detect unfinished production stubs and check the
+  paths and hashes of inventoried local source material offline. Exercise
+  a stub, a missing file and a changed digest with synthetic inputs.
+  Keep restricted documents private and report unavailable evidence.
 
 ## Verification and exit criteria
 

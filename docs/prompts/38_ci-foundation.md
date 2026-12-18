@@ -33,8 +33,9 @@ changing jobs.
 - Record job URLs, toolchains and which profiles linked. Keep unavailable target paths
   explicit. Trigger only when needed and authorized.
 - Verify the stage 2 [Doxygen 1.13.2 job](VERIFICATION.md#public-api-documentation)
-  against the public header inventory. Reproduce failure for an undocumented
-  member and enum value independently. Check
+  against the public header and guide inventories. Reproduce failure for
+  an undocumented member, enum value and parameter independently.
+  Recheck the production and reference guards, then check
   generated version drift, relocated package consumers and the
   complete host entry point, including prompt regression tests. Include actual packed
   PlatformIO and SDK consumers once available. Keep each unavailable target open.

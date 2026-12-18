@@ -24,12 +24,15 @@ docs/architecture.md and include/OneWireEEPROM at the checked-out revision.
   Trace initialization, discovery, geometry, byte and block access,
   verification, errors and recovery. Justify every omission individually,
   including current-address reads, sleep, the write-protect pin and ACK polling.
-- Identify the sibling template repository and revision from the source
-  evidence. If no separate template is established, name the pinned peer
-  trees used as the baseline and record the gap. Explain each deviation
+- Compare the [historical TMP1x2 scaffold used by 24Cxx](SOURCE_MAP.md#tooling-and-project-files)
+  and the three pinned memory trees. Record which repository and revision
+  support each template convention. Explain each deviation
   in formatting and editor files, ownership and contribution
   policy, security, ignores, reference material, manifests and build layout.
   Do not import personal settings, ownership assignments or restricted files.
+- Register the matrix in the checkout inventory and test that it stays
+  out of consumer packages. Require a producer and acceptance case for
+  each applicable feature even if the corresponding stage is optional.
 - Trace one read and a failed multi-unit write per peer. Record which methods perform traffic,
   the lifetime of borrowed storage and what reset invalidates. Check the existing CRC and ROM
   helpers as public compatibility inputs.

@@ -82,8 +82,10 @@ to report 1.13.2, then run `doxygen Doxyfile`
 from the root locally and in CI. Use this minimum configuration.
 
 ```ini
-INPUT                  = include
-FILE_PATTERNS          = *.h *.hpp
+INPUT                  = include README.md CHANGELOG.md SECURITY.md examples/README.md
+USE_MDFILE_AS_MAINPAGE = README.md
+IMPLICIT_DIR_DOCS      = NO
+FILE_PATTERNS          = *.h *.hpp *.md
 RECURSIVE              = YES
 OUTPUT_DIRECTORY       = build/doxygen
 GENERATE_HTML          = YES
@@ -101,8 +103,11 @@ WARN_AS_ERROR          = FAIL_ON_WARNINGS
 ```
 
 Document files and namespaces. Compare input and generated declarations
-with all installed public headers. Extend patterns and paths for each
-new suffix or opt-in public tree. In disposable copies individually
+with all installed public headers. Keep the examples README as a linked
+page and test the link from the main page. Extend patterns and paths for
+each new suffix, opt-in public tree and user guide as delivered. Check
+contributor and planning links separately with the repository checker.
+Exclude private evidence. In disposable copies individually
 remove documentation from a public member, an enum value and a parameter.
 Require the matching warning and nonzero exit each time. Verify clean
 generation again in 38 and 61. Keep generated output out of source packages.

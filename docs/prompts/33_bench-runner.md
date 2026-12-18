@@ -20,16 +20,22 @@ console grammar at its delivered revision.
 
 - Implement the [read-only soak](ASSURANCE.md#read-only-soak) with a
   predeclared duration, workload, failure thresholds and heap and console
-  telemetry. Keep dry-run and replay port-free. Reject write soaks here
-  even with ordinary maintenance permission. Deliver deterministic fake-clock
+  telemetry. Keep dry-run and replay port-free. Reject write soaks in
+  this mode regardless of permission. Deliver deterministic fake-clock
   fixtures for completion, cancellation, overrun, lost data, counter reset,
   revocation and forbidden writes. Prove zero programming and restoration.
+  Test the separate programming campaign gates offline. Reject a write
+  soak with ordinary scratch permission alone or an insufficient cycle
+  reservation for even one unit.
 - Adapt the [HIL tools](SOURCE_MAP.md#tooling-and-project-files) with
   bounded benchmarks, scripted procedures, timeout sweeps and negative
   guards on the native fake. Check declared firmware, framework, capacity
   and transfer limits against the handshake. Keep timestamped transcripts
-  and checkpointed machine records private. Generate redacted Markdown
-  summaries. Test interruption, stale evidence and an explicit live-run
+  and checkpointed machine records private. Bind the plan, baseline digest,
+  runner revision and effective options to each run. Reject duplicate
+  fields, contradictory transfer evidence and missing finalization.
+  Report per-command timing and the slowest operation. Generate redacted
+  Markdown summaries. Test interruption, stale evidence and an explicit live-run
   requirement that rejects dry runs. Never open a port, reset or flash
   hardware as a side effect of planning or replay.
 

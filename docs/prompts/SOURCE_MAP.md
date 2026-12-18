@@ -41,8 +41,16 @@ the docs and CI choices, 29 compares source selection and version tools,
 already linked above applies only where placement is relied on. The
 AT21CS11 pin has no `tools/hil_runner.py`. Use the other two runners.
 
+For the template comparison, [24Cxx provenance](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/docs/provenance.md)
+identifies the [historical TMP1x2 scaffold](https://github.com/janhavelka/TMP1x2/tree/a3e567456160079124843aea5ad3ae4738474b6c)
+for its build, version tool and terminal styling. Compare that tree separately
+from the later TMP1x2 API pin above. Check the [24Cxx comparison](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/docs/library-comparison.md)
+against the actual commands and collectors. Its older peer revisions do
+not replace these pins.
+
 **AT21CS11**
 
+- [tools/check_no_production_placeholders.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_no_production_placeholders.py), [examples/esp_idf/basic/main/GenerateBuildIdentity.cmake](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/esp_idf/basic/main/GenerateBuildIdentity.cmake)
 - [Doxyfile](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/idf_component.yml)
 - [CMakeLists.txt](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/CMakeLists.txt), [library.json](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/library.json), [platformio.ini](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/platformio.ini)
 - [scripts/generate_version.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/scripts/generate_version.py), [include/AT21CS/Version.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/Version.h), [examples/01_basic_bringup_cli/main.cpp](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/01_basic_bringup_cli/main.cpp)
@@ -53,6 +61,7 @@ AT21CS11 pin has no `tools/hil_runner.py`. Use the other two runners.
 
 **24Cxx**
 
+- [tools/check_reference_archive.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/check_reference_archive.py), [examples/esp_idf/basic/version_metadata.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/examples/esp_idf/basic/version_metadata.py), [platformio-pins.ini](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/platformio-pins.ini)
 - [tools/hil_bench.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_bench.py), [tools/hil_flash.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_flash.py), [tools/test_hil_runner.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/test_hil_runner.py)
 - [Doxyfile](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/idf_component.yml)
 - [CMakeLists.txt](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/CMakeLists.txt), [library.json](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/library.json), [platformio.ini](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/platformio.ini)
@@ -64,6 +73,7 @@ AT21CS11 pin has no `tools/hil_runner.py`. Use the other two runners.
 
 **MB85RC**
 
+- [tools/test_hil_health_snapshot.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/test_hil_health_snapshot.py), [docs/DEVICE_REFERENCE.md](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/docs/DEVICE_REFERENCE.md)
 - [tools/check_cli_contract.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/check_cli_contract.py), [tools/check_core_timing_guard.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/check_core_timing_guard.py), [tools/check_idf_example_contract.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/check_idf_example_contract.py)
 - [Doxyfile](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/idf_component.yml)
 - [CMakeLists.txt](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/CMakeLists.txt), [library.json](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/library.json), [platformio.ini](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/platformio.ini)

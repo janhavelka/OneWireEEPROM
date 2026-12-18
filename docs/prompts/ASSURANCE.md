@@ -55,10 +55,12 @@ dispatch. Include exact build, setup, target, grants by private reference,
 approved ordinary ranges and expected fixture contents, duration, cadence,
 sample count, per-command timeout, total deadline, byte and storage caps.
 Require finite positive bounds, enough time for final checks and a
-monotonic clock. Schedule samples at fixed offsets from the start of
-the measurement interval. Reject inconsistent counts, infeasible plans
-and unsafe arithmetic offline. Preflight and final checks consume the
-overall budget but do not count toward the soak duration.
+monotonic clock. Schedule sample `i` at `start + i * cadence` for every
+integer `i >= 0` with `i * cadence < duration`. Keep monitoring through
+the end of the interval even if the last sample finishes early.
+Reject inconsistent counts, infeasible plans and unsafe arithmetic
+offline. Preflight and final checks consume the overall budget but do
+not count toward the soak duration.
 
 1. Require a passing functional preflight and current authority for all
    ordinary memory and the telemetry workload. Compare the complete
@@ -74,12 +76,13 @@ overall budget but do not count toward the soak duration.
 2. Set lower bounds in bytes for free heap and the largest free block,
    plus a maximum drop from initial free bytes for this build and load.
    Check free and low-water readings against the floor in the same pool.
-   Bound queue occupancy and high-water mark. Compare cumulative loss
-   counters with the preflight baseline. Reject resets, wrap, saturation
-   and unobservable intervals. Declare maximum sample lateness
-   and acceptable timing margins. Equality at an
-   inclusive limit passes. Missing, inconsistent or unobservable required
-   telemetry prevents a pass.
+   Bound queue occupancy and high-water mark. Reconcile physical attempt
+   deltas with the trace and expected workload. Compare cumulative loss
+   and transfer failure counters with the preflight baseline, including
+   final checks. Reject resets, wrap, saturation and unobservable
+   intervals. Declare maximum sample lateness and acceptable timing
+   margins. Equality at an inclusive limit passes. Missing,
+   inconsistent or unobservable required telemetry prevents a pass.
 3. Allow zero failed reads, mismatches, missed samples, deadline breaches,
    lost or truncated console data, unexpected attempts, reboots, reconnects
    or mutations. Stop on the first violation, cancellation, stale identity,
@@ -91,8 +94,7 @@ overall budget but do not count toward the soak duration.
 
 Dry-run the plan without opening a port at 55. Execute only an admitted
 observation at 56 or its independent extension at 58. Review each at 59.
-A write soak is outside
-this mode and grant. It needs a separate programming campaign under 57
+A write soak needs a separate programming campaign under 57
 or 58 with explicit soak authority, bounded workload and per-unit cycle
 budget including backup, recovery and restoration provisions.
 

@@ -45,8 +45,9 @@ validation and Linux sanitizers remain open for the pushed revision.
 
 The [OWE-R014 matrix](../PARITY.md) assigns peer features and checks to
 numbered stages. D042 and D043 cover helpers, diagnostics, soak evidence,
-documentation and source identity. The [P5 review](../../reports/pre/P5.md)
-records local checks. Stage 1 still owns the per-feature comparison.
+documentation and source identity. The [follow-up review](../../reports/pre/P5.md#follow-up-review)
+traced the template source and tested the parity and documentation
+checks. Stage 1 still owns the per-feature comparison.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

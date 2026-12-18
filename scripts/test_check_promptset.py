@@ -396,6 +396,7 @@ def main():
         coverage = folder / "FULL_COVERAGE.md"
         reject(coverage, "R001 | ", "R001 | 999, ", "COVERAGE_OWNERS")
         parity = folder / "PARITY.md"
+        reject(parity, "| Area | Peer features |", "| Area |", "PARITY_ROW", detail="header")
         reject(parity, "| omit | 1 |", "| defer | 1 |", "PARITY_ROW")
         reject(parity, "| omit | 1 |", "| omit | 999 |", "PARITY_OWNER")
         reject(parity, "| Release |", "| Packaging |", "PARITY_AREAS")
@@ -405,7 +406,16 @@ def main():
         for symbol in ("readCurrentAddress", "enterSleep", "wp", "waitUntilReady"):
             omission = next(line for line in matrix if f"`{symbol}`" in line)
             reject(parity, omission, "", "PARITY_COMPARISON", detail=symbol)
+        for symbol in ("fillVerify", "updateByte", "crc32", "xfer_assert", "console", "lock", "selftest"):
+            reject(parity, f"`{symbol}`", "", "PARITY_FEATURE", detail=symbol)
+        reject(parity, "| 33, 55, 56, 57, 58, 59 |", "| 55, 56, 57, 58, 59 |",
+               "PARITY_FEATURE", detail="soak")
+        reject(parity, "| adapt | 27, 34 |", "| omit | 27, 34 |", "PARITY_FEATURE", detail="fill")
+        reject(parity, "`crc32Update`", "`fill` and `crc32Update`", "PARITY_FEATURE", detail="fill")
         omission = next(line for line in matrix if "| omit |" in line)
+        duplicate = omission.replace("pointer tracking", "implicit position")
+        reject(parity, omission, omission + "\n" + duplicate, "PARITY_COMPARISON", detail="readCurrentAddress")
+        reject(parity, "`enterSleep`", "`enterSleep` and `wp`", "PARITY_COMPARISON", detail="wp")
         reject(parity, omission, omission.rsplit("|", 2)[0] + "| |", "PARITY_ROW")
         reject(parity, omission, omission.rsplit("|", 2)[0] + "| TODO |", "PARITY_ROW")
         reject(parity, omission, omission.rstrip("|"), "PARITY_ROW")

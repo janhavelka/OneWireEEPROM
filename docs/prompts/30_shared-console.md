@@ -26,6 +26,8 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
   behind exact-target maintenance, whole-unit checks and cycle reservations.
   Test counts, failed assertions, overflow, console loss, absent heap hooks,
   unsupported locks, CRC vectors, incomplete reads, stop limits and cancellation.
+  Exercise manual and automatic job steps, expiry while paused, stale IDs
+  and output backpressure during a mandatory hold on the fake transport.
   Trace each read route and deny unauthorized mutations through every alias.
 
 - Implement the bounded [CLI parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance) alongside the parser. Run them in native and sanitizer CI.

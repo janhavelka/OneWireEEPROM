@@ -35,7 +35,8 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   preparation or DS24B33 interrupted-copy recovery.
 - Ship the helpers as public C++17 APIs via the umbrella header. Keep
   codecs and range utilities in `MemoryHelpers.h` outside command framing.
-  Supply overflow-safe range, unit start and remaining-length queries.
+  Supply overflow-safe range, unit start and remaining-length queries
+  bounded by both the physical unit and the ordinary region.
   Preflight the complete ordinary range before traffic. Use bounded
   storage and the same verified transfer path for every I/O helper.
   Carry one absolute deadline through all chunks, checks and cleanup.
@@ -44,7 +45,10 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   Report programming and readback separately. Never issue an extra copy
   for verification. Typed writes use this same write policy. Budget a
   possible copy per exposed unit even for equal input. `updateByte` is
-  a one-byte `update` and skips only on corroborated equality. No helper
+  a one-byte `update`. For all ordinary helpers, skip every unit whose
+  complete intended image equals the corroborated preimage. Never skip
+  on uncertain evidence.
+  Charge each attempted unit, including uncertain copies. No helper
   may disable verification or retry a possible mutation.
 - Provide pure buffer `crc32Update` and `crc32` helpers. Use them to stream
   range `crc32` over ascending ordinary bytes with the 24Cxx
@@ -66,9 +70,10 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
 For each helper on both profiles compare the detailed result and bus trace
 with explicit operations. Cover rejected bounds, deadline expiry between
 units, partial reads, failed cleanup and unchanged output sentinels. Check
-fill edges and preserved neighbors, changed and equal `updateByte`, exact
-copy counts, mismatches and lost completion for every mutator. Assert zero
-copies for all read routes. Check CRC32 of ASCII `123456789` against
+fill edges and preserved neighbors, changed and equal `updateByte`, zero
+copies for equal units, one per changed unit on success, mismatches
+and lost completion for every mutator. Assert zero copies for all read
+routes. Check CRC32 of ASCII `123456789` against
 `0xCBF43926` across chunk splits for buffer and device inputs. Test the
 empty range and a failed final chunk. Test independent byte vectors in both
 orders at unaligned and cross-unit offsets, integer extrema, boolean
