@@ -18,6 +18,8 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
 
 ## Complete implementation work
 
+- Own the pinned PlatformIO/Arduino jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each delivered backend combination in the [capability ledger](ASSURANCE.md#capability-ledger), up to target linked.
+
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
   [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)
   for PlatformIO Core 6.1.19, pioarduino 55.03.311 and both board IDs.

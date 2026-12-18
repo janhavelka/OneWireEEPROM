@@ -6,14 +6,13 @@ This does not fetch links, check normative compliance or qualify hardware.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from check_package import validate_exports
-from check_promptset import unique_keys, validate as validate_promptset
+from check_package import code_files, validate_exports
+from check_promptset import CheckError, SHARED, decode_json, require, validate as validate_promptset
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__", "managed_components"}
@@ -30,6 +29,7 @@ REQUIRED = (
     "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
     "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
     "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
+    "docs/reports/pre/P4.md", "docs/prompts/ASSURANCE.md", "docs/prompts/SEQUENCE.json",
     "docs/device-protocol-reference.md", "docs/gx2431-compatibility.md", "docs/open-questions.md",
     "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
@@ -37,14 +37,62 @@ REQUIRED = (
     "docs/teds-scope.md", "docs/standards-and-conformance.md",
     "docs/consumer-integration.md", "docs/roadmap.md", "docs/verification.md",
     "docs/foundation-verification.md", "docs/references/sources.json",
-)
+) + tuple(f"docs/prompts/{name}.md" for name in SHARED)
+FRAMEWORK_HEADER = re.compile(
+    r"(?:^|/)(?:arduino(?:\.h|/)|esp_[^/]*|esp32(?:s[0-9]+|p[0-9]+)?/|freertos/|"
+    r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|onewire_bus)/|"
+    r"(?:sdkconfig|esp|nvs|wire|onewire|hardwareserial)\.h$)", re.I)
+# Exact (checkout path, include spelling) entries need a review reference and rationale.
+# SDK includes belong in the opt-in backends, which are outside this portable scan.
+FRAMEWORK_EXCEPTIONS = {}
+SOURCE_ID = r"[A-Z0-9][A-Z0-9-]*"
+SOURCE_REGISTER = "docs/references/sources.json"
 
 
 def check_inventory(root):
     """The numbered stages and their reports are checked by validate_promptset."""
     for name in REQUIRED:
         if not (root / name).is_file():
-            raise ValueError(f"missing required file: {name}")
+            raise CheckError("CHECKOUT_FILE", f"missing required file: {name}")
+
+
+def check_portable_includes(root):
+    seen_exceptions = set()
+    tokens = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+    for folder in ("include", "src"):
+        for path in code_files(root, folder):
+            name = path.relative_to(root).as_posix()
+            text = path.read_text(encoding="utf-8").replace("\\\n", "")
+            text = tokens.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if m[0].startswith("/")
+                              else m[0], text)
+            for header in re.findall(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^">]+)[">]', text, re.M):
+                if FRAMEWORK_HEADER.search(header.replace("\\", "/")):
+                    exception = (name, header)
+                    require("FRAMEWORK_INCLUDE", FRAMEWORK_EXCEPTIONS.get(exception),
+                            f"{name}: framework include in portable core: {header}")
+                    seen_exceptions.add(exception)
+    require("FRAMEWORK_EXCEPTION", seen_exceptions == FRAMEWORK_EXCEPTIONS.keys(),
+            "remove unused framework include exceptions")
+
+
+def check_sources(register, references):
+    require("SOURCE_SCHEMA", isinstance(register, dict) and type(register.get("schema_version")) is int
+            and register["schema_version"] == 1, "source register: expected schema_version 1")
+    sources = register.get("sources")
+    require("SOURCE_EMPTY", isinstance(sources, list) and sources, "source register: expected nonempty sources")
+    seen = set()
+    for source in sources:
+        identity = source.get("id") if isinstance(source, dict) else None
+        require("SOURCE_ID", isinstance(identity, str) and re.fullmatch(SOURCE_ID, identity)
+                and identity not in seen, "source register: missing/invalid/duplicate source ID")
+        seen.add(identity)
+        url = source.get("url")
+        require("SOURCE_URL", isinstance(url, str) and url.startswith("https://") and urlsplit(url).hostname,
+                f"source {identity}: expected HTTPS URL")
+        require("SOURCE_DETAILS", all(isinstance(source.get(key), str) and source[key].strip()
+                                     for key in ("use", "edition")), f"source {identity}: missing scope/edition")
+    for label, identity in references:
+        require("SOURCE_REFERENCE", identity in seen, f"{label}: unknown source ID {identity}")
 
 
 def files():
@@ -79,31 +127,34 @@ def main() -> int:
     except (OSError, ValueError) as error:
         errors.append(f"promptset: {error}")
     links = 0
+    references = []
     try:
         check_inventory(ROOT)
     except ValueError as error:
         errors.append(str(error))
     documents = {}
     for path in files():
-        if path.suffix not in {".md", ".json", ".h", ".cpp", ".py", ".yml"}:
+        if path.suffix not in {".md", ".json", ".h", ".hpp", ".c", ".cpp", ".py", ".yml"}:
             continue
         label = path.relative_to(ROOT).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
-            errors.append(f"{label}: {exc}")
+            errors.append(f"[REPO_FILE] {label}: {exc}")
             continue
         if not text.endswith("\n"):
-            errors.append(f"{label}: missing final newline")
+            errors.append(f"[REPO_NEWLINE] {label}: missing final newline")
         if any(line.rstrip() != line for line in text.splitlines()):
-            errors.append(f"{label}: trailing whitespace")
+            errors.append(f"[REPO_WHITESPACE] {label}: trailing whitespace")
         if path.suffix == ".json":
             try:
-                documents[label] = json.loads(text, object_pairs_hook=unique_keys)
+                documents[label] = decode_json(text)
             except ValueError as exc:
                 errors.append(f"{label}: {exc}")
         if path.suffix == ".md":
-            for match in re.finditer(r"\[[^\]\n]+\]\(([^\s)]+)\)", prose(text)):
+            markdown = prose(text)
+            references.extend((label, identity) for identity in re.findall(r"\[source:([^]\s]+)\]", markdown))
+            for match in re.finditer(r"\[[^\]\n]+\]\(([^\s)]+)\)", markdown):
                 target = match[1]
                 parsed = urlsplit(target)
                 if parsed.scheme or parsed.netloc or not parsed.path:
@@ -111,10 +162,12 @@ def main() -> int:
                 links += 1
                 resolved = (path.parent / unquote(parsed.path)).resolve()
                 if not resolved.is_relative_to(ROOT) or not resolved.exists():
-                    errors.append(f"{label}: missing/outside local target: {target}")
-        if path.suffix in {".h", ".cpp"} and label.startswith(("include/", "src/")):
-            if re.search(r'#\s*include\s*[<"](?:Arduino|esp_|freertos/)', text):
-                errors.append(f"{label}: framework include in portable core")
+                    errors.append(f"[REPO_LINK] {label}: missing/outside local target: {target}")
+
+    try:
+        check_portable_includes(ROOT)
+    except (CheckError, OSError, UnicodeError) as error:
+        errors.append(str(error))
 
     package = documents.get("library.json", {})
     try:
@@ -124,34 +177,25 @@ def main() -> int:
     if not isinstance(package, dict):
         package = {}
     if package.get("name") != "OneWireEEPROM" or package.get("license") != "MIT":
-        errors.append("library.json: unexpected package name/license")
+        errors.append("[PACKAGE_IDENTITY] library.json: unexpected package name/license")
     version = package.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
-        errors.append("library.json: missing/invalid version")
+        errors.append("[PACKAGE_VERSION] library.json: missing/invalid version")
     if package.get("build") != {"includeDir": "include", "srcDir": "src"}:
-        errors.append("library.json: source/header layout mismatch")
-    sources = documents.get("docs/references/sources.json", {})
-    if sources.get("schema_version") != 1:
-        errors.append("source register: expected schema_version 1")
-    seen = set()
-    for source in sources.get("sources", []):
-        identity = source.get("id")
-        if not identity or identity in seen:
-            errors.append("source register: missing/duplicate source ID")
-        seen.add(identity)
-        if not source.get("url", "").startswith("https://"):
-            errors.append(f"source {identity}: expected HTTPS URL")
-        if not source.get("use") or not source.get("edition"):
-            errors.append(f"source {identity}: missing scope/edition")
+        errors.append("[PACKAGE_LAYOUT] library.json: source/header layout mismatch")
+    try:
+        check_sources(documents.get(SOURCE_REGISTER), references)
+    except CheckError as error:
+        errors.append(str(error))
 
     for name, prefix in (("decisions", "OWE-D"), ("requirements", "OWE-R"), ("open-questions", "OWE-Q")):
         path = ROOT / "docs" / f"{name}.md"
         if not path.exists():
-            errors.append(f"missing {name} register")
+            errors.append(f"[REGISTER_MISSING] missing {name} register")
             continue
         ids = re.findall(r"^\| (" + prefix + r"\d+) \|", path.read_text(encoding="utf-8"), re.MULTILINE)
         if not ids or len(ids) != len(set(ids)):
-            errors.append(f"{name}: missing/duplicate register IDs")
+            errors.append(f"[REGISTER_IDS] {name}: missing/duplicate register IDs")
 
     for error in errors:
         print(f"ERROR: {error}", file=sys.stderr)

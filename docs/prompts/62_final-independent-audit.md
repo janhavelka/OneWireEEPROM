@@ -18,6 +18,8 @@ rows. Trace every claimed device to its own evidence.
 
 ## Complete implementation work
 
+- Independently regenerate and verify the [candidate archive](VERIFICATION.md#candidate-archive-identity) and verify stage 61 metadata for a release-ready verdict. Require review 36 or 37 for each advertised backend as applicable. Limit a partial verdict to the evidenced advertised scope and list the remaining claims as open.
+
 - Independently inspect transport cleanup, profile selection, mutation outcomes, public
   conventions, adapter boundaries and package claims. Repair confirmed issues, then repeat
   applicable earlier checks including stage 61 for changed inputs.

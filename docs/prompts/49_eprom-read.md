@@ -19,6 +19,8 @@ rules in the references linked from docs/device-protocol-reference.md.
 
 ## Complete implementation work
 
+- Register bounded [redirection parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance) in native and sanitizer CI.
+
 - Separate DS2502 CRC-8 processing from DS2505 and DS2506 CRC-16 framing. Validate redirection
   information independently from the data it selects.
 - Implement bounded traversal with caller-owned state, explicit hop limits and errors for

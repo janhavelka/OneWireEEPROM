@@ -74,10 +74,19 @@ profile in overdrive. A scheduler suggestion alone grants no access.
 | 65 | `overdrive-integration` | Connect the stage 45 transitions to each supported profile and backend without enabling other combinations. |
 | 54 | `audit-extensions` | Review every available extension against the portable core. Reopen this audit when an additional profile or capability becomes eligible. |
 | 55 | `bench-protocol` | Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the core. |
-| 56 | `hil-observation` | Qualify read access only for each available exact part and backend combination. |
+| 56 | `hil-observation` | Measure read access for each available exact part and backend combination for independent review. |
 | 57 | `hil-programming` | Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary scratch region. |
-| 58 | `hil-extended` | Qualify an optional part or mode independently for the exact profile and backend under test. |
+| 58 | `hil-extended` | Measure each optional part or mode for independent review of the exact profile and backend under test. |
 | 59 | `audit-hardware` | Review every completed physical campaign among 56, 57 and 58 for this revision and list the campaigns that are absent. |
 | 60 | `documentation` | Give a firmware author an accurate first-use path for the verified subset. |
 | 61 | `ci-final` | Check the exact combined revision including all currently enabled optional profiles. |
 | 62 | `final-independent-audit` | Close the engineering review for the actual subset and state what remains unqualified. |
+
+Use the [structured evidence record](../reports/index.md#structured-evidence)
+to bind handoffs to exact revisions. Distribution at 29 supplies the
+[repack procedure](VERIFICATION.md#candidate-archive-identity) used by
+34, 35, 61 and 62. The bench protocol at 55 supplies the versioned
+[capture and replay interface](ASSURANCE.md#capture-and-replay) for 56–59.
+The advertised scope from 60 feeds 61 and 62 along with the matching
+extension, campaign and backend reviews. Owner retirements at 44 document
+excluded scope.

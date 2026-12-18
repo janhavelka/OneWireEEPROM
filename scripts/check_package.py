@@ -2,6 +2,7 @@
 """Verify the PlatformIO archive and prepare a standalone CMake client."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tarfile
 
-from check_promptset import unique_keys
+from check_promptset import CheckError, decode_json
 
 ROOT = Path(__file__).resolve().parents[1]
 # The manifest describes what to pack. Review this independent expectation
@@ -24,74 +25,85 @@ CONSUMER_FILES = {
 # with an explicit include list. Check the checkout before making a copy.
 EXTRA_DEFAULTS = {"library.properties", "module.json", "package.json",
                   "platform.json", "README", "README.rst"}
+CODE_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".h++", ".inc", ".ipp", ".tpp",
+                 ".c", ".cpp", ".cc", ".cxx", ".c++", ".ixx", ".s", ".asm"}
+
+
+def code_files(root, folder):
+    for path in sorted((root / folder).rglob("*")):
+        if path.is_file() and (folder == "include" or path.suffix.lower() in CODE_SUFFIXES):
+            yield path
 
 
 def check_members(names, label):
     if not isinstance(names, list) or not all(isinstance(s, str) for s in names):
-        raise ValueError(f"{label}: expected a file list")
+        raise CheckError("PACKAGE_LIST", f"{label}: expected a file list")
     actual = set(names)
     if len(actual) != len(names):
-        raise ValueError(f"{label}: duplicate member")
+        raise CheckError("PACKAGE_DUPLICATE", f"{label}: duplicate member")
     if actual != CONSUMER_FILES:
-        raise ValueError(f"{label}: missing {sorted(CONSUMER_FILES - actual)}, "
+        raise CheckError("PACKAGE_MEMBERS", f"{label}: missing {sorted(CONSUMER_FILES - actual)}, "
                          f"unexpected {sorted(actual - CONSUMER_FILES)}")
 
 
 def validate_exports(root, package):
     if not isinstance(package, dict):
-        raise ValueError("library.json: expected a manifest object")
+        raise CheckError("PACKAGE_MANIFEST", "library.json: expected a manifest object")
     if package.get("dependencies") or package.get("scripts"):
-        raise ValueError("library.json: unexpected core dependencies or install scripts")
+        raise CheckError("PACKAGE_DEPENDENCY", "library.json: unexpected core dependencies or install scripts")
     export = package.get("export")
     if not isinstance(export, dict) or set(export) != {"include"}:
-        raise ValueError("export: use only an exact include list")
+        raise CheckError("PACKAGE_FILTER", "export: use only an exact include list without exclusions")
     check_members(export["include"], "export")
     for name in sorted(EXTRA_DEFAULTS):
         path = root / name
         if path.exists() or path.is_symlink():
-            raise ValueError(f"unlisted PlatformIO default export: {name}")
+            raise CheckError("PACKAGE_DEFAULT", f"unlisted PlatformIO default export: {name}")
     for name in sorted(CONSUMER_FILES):
         path = root / name
         if not path.is_file() or path.resolve() != root.resolve() / name:
-            raise ValueError(f"unsafe or missing export: {name}")
-    for folder in ("include", "src"):
-        for path in (root / folder).rglob("*"):
-            if path.is_file() and path.suffix.lower() in {
-                    ".h", ".hpp", ".hh", ".hxx", ".inc", ".ipp", ".tpp", ".c", ".cpp", ".cc", ".cxx"}:
-                name = path.relative_to(root).as_posix()
-                if name not in CONSUMER_FILES:
-                    raise ValueError(f"unlisted portable file: {name}")
+            raise CheckError("PACKAGE_FILE", f"unsafe or missing export: {name}")
+    for folder in ("include", "src", "backends"):
+        for path in code_files(root, folder):
+            name = path.relative_to(root).as_posix()
+            if name not in CONSUMER_FILES:
+                raise CheckError("PACKAGE_UNLISTED", f"unlisted production file: {name}")
 
 
 def verify_archive(root, archive, destination):
     """Write only reviewed regular files, never archive paths or links."""
+    contents = {}
     with tarfile.open(archive, "r:gz") as packed:
         check_members(packed.getnames(), "archive")
         for member in packed.getmembers():
             source = root / member.name
             if not member.isfile() or member.size != source.stat().st_size:
-                raise ValueError(f"archive: invalid type or size: {member.name}")
+                raise CheckError("ARCHIVE_TYPE_SIZE", f"archive: invalid type or size: {member.name}")
             data = packed.extractfile(member).read()
             if data != source.read_bytes():
-                raise ValueError(f"archive: content mismatch: {member.name}")
+                raise CheckError("ARCHIVE_CONTENT", f"archive: content mismatch: {member.name}")
+            contents[member.name] = hashlib.sha256(data).hexdigest()
             output = destination / member.name
             output.parent.mkdir(parents=True, exist_ok=True)
             with output.open("xb") as stream:
                 stream.write(data)
+    canonical = json.dumps(contents, sort_keys=True, separators=(",", ":"))
+    members = json.dumps(sorted(contents), separators=(",", ":"))
+    return {"members_sha256": hashlib.sha256(members.encode("ascii")).hexdigest(),
+            "contents_sha256": hashlib.sha256(canonical.encode("ascii")).hexdigest()}
 
 
 def prepare_client(output, offline):
     import platformio
     from platformio.package.pack import PackagePacker
 
-    package = json.loads((ROOT / "library.json").read_text(encoding="utf-8"),
-                         object_pairs_hook=unique_keys)
+    package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     version = platformio.__version__
     if version != "6.1.19":
-        raise ValueError(f"expected PlatformIO Core 6.1.19, got {version}")
+        raise CheckError("PACKER_VERSION", f"expected PlatformIO Core 6.1.19, got {version}")
     if set(PackagePacker.INCLUDE_DEFAULT) - CONSUMER_FILES != EXTRA_DEFAULTS:
-        raise ValueError("PlatformIO default exports differ from reviewed inventory")
+        raise CheckError("PACKER_DEFAULTS", "PlatformIO default exports differ from reviewed inventory")
     output.mkdir(parents=True)
     archive = output / "library.tar.gz"
     dirty = output / "dirty"
@@ -115,7 +127,8 @@ def prepare_client(output, offline):
     client.mkdir()
     for name in ("CMakeLists.txt", "main.cpp"):
         shutil.copyfile(ROOT / "tests" / "package_client" / name, client / name)
-    verify_archive(ROOT, archive, client / "OneWireEEPROM")
+    identity = verify_archive(ROOT, archive, client / "OneWireEEPROM")
+    (output / "archive-identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
     print(f"PASS: PlatformIO {version}, {len(CONSUMER_FILES)} members match. Client in {client}")
 
 

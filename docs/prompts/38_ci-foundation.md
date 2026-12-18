@@ -18,6 +18,8 @@ changing jobs.
 
 ## Complete implementation work
 
+- Reconcile all [owned jobs](VERIFICATION.md#ci-ownership) through the foundation, including conditional SDKs, size evidence, analyzer and parser checks. Check each outcome at the exact candidate SHA.
+
 - Reconcile the [D024 matrix](VERIFICATION.md#backend-builds) and
   [structural CI](VERIFICATION.md#structural-ci) from 31–32. Require
   separate SDK-free and opt-in jobs, clean offline component selection,

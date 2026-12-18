@@ -19,6 +19,8 @@ actual DS2431 and DS24B33 traces.
 
 ## Complete implementation work
 
+- Own the sanitizer CI coverage for all cross-profile fault cases. Extend the existing sanitizer job and keep reduced cases in the native suite.
+
 - Exercise the [first two profile policies](../device-profile-contract.md#first-two-profiles)
   with the same one-byte request. Verify the different physical extents,
   permission checks and refusal of implicit irreversible operations.

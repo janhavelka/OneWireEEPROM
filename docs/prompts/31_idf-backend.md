@@ -19,6 +19,8 @@ evidence, examples/README.md and docs/tooling-plan.md.
 
 ## Complete implementation work
 
+- Own the pinned ESP-IDF jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each read and programming combination in the [capability ledger](ASSURANCE.md#capability-ledger). Programming reaches at most target linked here.
+
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
   [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)
   for ESP-IDF v6.0.1 and v6.1.1, including PM-on and interrupt checks.

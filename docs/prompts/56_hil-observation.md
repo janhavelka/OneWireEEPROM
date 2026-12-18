@@ -8,7 +8,8 @@ Consumes: `master-mapping`, `bench-protocol`.
 
 ## Objective and boundaries
 
-Qualify read access only for each available exact part and backend combination.
+Measure read access for each available exact part and backend combination
+for independent review.
 
 [Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R003, OWE-R008, OWE-R009, OWE-R011, OWE-R012
 
@@ -19,6 +20,8 @@ each physical specimen. Require an identified fixture and a reviewed linked bina
 touching the bus.
 
 ## Complete implementation work
+
+- Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence and record exact measured rows and their limits.
 
 - Recheck the [63 mapping](63_master-mapping.md) and 55 worksheet
   against the exact stage 33 runner, linked image, profile, speed,

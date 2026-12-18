@@ -19,6 +19,8 @@ the actual transport, search and reservation code.
 
 ## Complete implementation work
 
+- Apply the [capability ledger](ASSURANCE.md#capability-ledger) to reviewed code paths and refusal conditions.
+
 - Trace ownership from first callback through every error exit. Reconstruct one multidrop
   search and one powered transfer independently of the simulator. Check units, bounds, stale
   generations and cancellation.

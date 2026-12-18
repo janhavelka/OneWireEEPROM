@@ -20,6 +20,8 @@ budget, backup and power capability for each selected part.
 
 ## Complete implementation work
 
+- Require [bench admitted](ASSURANCE.md#capability-ledger) per programming row and correlate each operation with [validated captures](ASSURANCE.md#capture-and-replay). A missing hardware power guarantee keeps programming disabled.
+
 - Require the same standard-speed combination observed in 56 **and**
   an explicit programming verdict from its matching 36 or 37 audit.
   Check the [D023 ESP32-S3 open-drain master and switched 3.3 V board PFET](SILICON.md#programming-master),

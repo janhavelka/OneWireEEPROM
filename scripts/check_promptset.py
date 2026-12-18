@@ -2,9 +2,13 @@
 """Check prompt metadata and suggest the next stage. No stage is executed."""
 
 import argparse
+from datetime import date
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 
 SHARED = (
@@ -18,17 +22,70 @@ SECTIONS = (
 )
 REQUIREMENT = r"(?:OWE|TEDS)-R[0-9]{3}"
 STATES = {"NOT_STARTED", "PARTIAL", "BLOCKED", "COMPLETE", "CLOSED"}
+RESULTS = {"PASS", "NOT RUN", "BLOCKED", "FAIL"}
+EXTENSIONS = {40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 64, 65}
+CAMPAIGNS = {56, 57, 58}
+BACKENDS = {31, 32}
+SCOPE_PRODUCERS = EXTENSIONS | CAMPAIGNS | BACKENDS
+REVIEW_INPUTS = {36: {31}, 37: {32}, 44: {40, 41, 42, 43},
+                 54: EXTENSIONS, 59: CAMPAIGNS}
+CLAIM_AUDIT = {31: 36, 32: 37, **dict.fromkeys(EXTENSIONS, 54),
+               **dict.fromkeys(CAMPAIGNS, 59)}
+ARCHIVE_STAGES = {29, 34, 35, 61, 62}
+CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner"}
 
 
-def require(condition, message):
+def require(code, condition, message):
     if not condition:
-        raise ValueError(message)
+        raise CheckError(code, message)
+
+
+class CheckError(ValueError):
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(f"[{code}] {message}")
+
+
+def decode_json(text):
+    try:
+        return json.loads(text, object_pairs_hook=unique_keys)
+    except json.JSONDecodeError as error:
+        raise CheckError("JSON_SYNTAX", str(error)) from error
+
+
+def git_commits(root):
+    git = shutil.which("git")
+    if git is None:
+        return None
+
+    def run(*args):
+        return subprocess.run([git, "--no-replace-objects", "-C", str(root), *args],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    result = run("rev-parse", "--show-toplevel")
+    if result.returncode or Path(result.stdout.strip()).resolve() != root.resolve():
+        require("GIT_CONTEXT", not (root / ".git").exists(), result.stderr.strip())
+        return None
+
+    @lru_cache(maxsize=None)
+    def is_commit(revision):
+        result = run("cat-file", "-t", revision)
+        return result.returncode == 0 and result.stdout.strip() == "commit"
+
+    return is_commit
+
+
+def check_revision(revision, context, is_commit):
+    require("REVISION_FORMAT", isinstance(revision, str) and
+            re.fullmatch(r"[a-f0-9]{40}", revision), f"{context}: revision must be a full SHA")
+    require("REVISION_OBJECT", is_commit is None or is_commit(revision),
+            f"{context}: {revision} is not a local Git commit")
 
 
 def unique_keys(pairs):
     result = {}
     for key, value in pairs:
-        require(key not in result, f"duplicate JSON key {key}")
+        require("JSON_DUPLICATE", key not in result, f"duplicate JSON key {key}")
         result[key] = value
     return result
 
@@ -45,64 +102,242 @@ def check_coverage(docs, coverage, claims):
     requirements = (docs / "requirements.md").read_text(encoding="utf-8")
     expected = {}
     for row in rows(requirements, REQUIREMENT):
-        require(len(row) == 3 and row[0] not in expected, f"invalid requirement {row[0]}")
+        require("REQUIREMENT_ROW", len(row) == 3 and row[0] not in expected, f"invalid requirement {row[0]}")
         expected[row[0]] = " ".join(row[1:])
     seen = set()
     for row in rows(coverage, REQUIREMENT):
         key = row[0]
-        require(key not in seen and len(row) == 3, f"duplicate or invalid row {key}")
+        require("COVERAGE_ROW", key not in seen and len(row) == 3, f"duplicate or invalid row {key}")
         owners = [s.strip() for s in row[1].split(",")]
-        require(owners == [n for n, items in claims.items() if key in items], f"{key}: invalid owners")
-        require(row[2] == expected.get(key), f"{key}: obligation or evidence drift")
+        require("COVERAGE_OWNERS", owners == [n for n, items in claims.items() if key in items], f"{key}: invalid owners")
+        require("COVERAGE_DRIFT", row[2] == expected.get(key), f"{key}: obligation or evidence drift")
         seen.add(key)
-    require(set().union(*claims.values()) == set(expected), "prompt requirement inventory differs")
-    require(expected and seen == set(expected), "FULL_COVERAGE.md differs from the register")
+    require("REQUIREMENT_INVENTORY", set().union(*claims.values()) == set(expected), "prompt requirement inventory differs")
+    require("COVERAGE_INVENTORY", expected and seen == set(expected), "FULL_COVERAGE.md differs from the register")
+
+
+def stage_range(label, ids, code, context):
+    match = re.fullmatch(r"([1-9]\d*)(?:[–-]([1-9]\d*))?", label)
+    require(code, match, f"{context}: invalid stage range {label}")
+    start = int(match[1])
+    end = int(match[2] or match[1])
+    require(code, start <= end <= max(ids) and all(n in ids for n in range(start, end + 1)),
+            f"{context}: unknown or reversed stage range {label}")
+    return list(range(start, end + 1))
+
+
+def check_stage_references(folder, shared, stages):
+    names = {stage["id"]: stage["file"] for stage in stages}
+    covered = []
+    for row in rows(shared["COVERAGE"], r"\d.*"):
+        require("PATH_ROW", len(row) == 2 and row[1], f"COVERAGE.md: invalid row {row[0]}")
+        covered.extend(stage_range(row[0], names, "PATH_RANGE", "COVERAGE.md"))
+    require("PATH_ORDER", covered == list(names), "COVERAGE.md: ranges must cover the sequence once in order")
+    documents = {f"{key}.md": value for key, value in shared.items()}
+    documents.update({name: (folder / name).read_text(encoding="utf-8") for name in names.values()})
+    for name, body in documents.items():
+        for label, target in re.findall(
+                r"\[([^\]\n]+)\]\((?:\.\./prompts/)?(\d+_[\w-]+\.md)(?:#[^)]*)?\)", body):
+            number = int(target.split("_", 1)[0])
+            require("STAGE_REFERENCE", names.get(number) == target and
+                    (not label.isdecimal() or int(label) == number),
+                    f"{name}: invalid stage link [{label}]({target})")
+        for label in re.findall(r"\b(?:stages?|prompts?)\s+(\d+(?:[–-]\d+)?)(?![\d–-]|\.\d)",
+                                body, re.I):
+            stage_range(label, names, "STAGE_REFERENCE", name)
 
 
 def nonempty_sections(text, headings, name):
     parts = re.split(r"^## (.+)$", text, flags=re.M)
     sections = dict(zip(parts[1::2], parts[2::2]))
+    require("SECTION_DUPLICATE", len(sections) == len(parts[1::2]), f"{name}: repeated section")
     for heading in headings:
-        require(sections.get(heading, "").strip(), f"{name}: empty or missing {heading}")
+        require("SECTION_EMPTY", sections.get(heading, "").strip(), f"{name}: empty or missing {heading}")
     return sections
 
 
-def check_report(docs, stage, cell, indexed):
+def check_report(docs, stage, cell, indexed, is_commit, template):
     n = stage["id"]
     filename = f"prompt_{n}.md"
     path = docs / "reports" / filename
     if cell == "NOT_STARTED":
-        require(not path.exists() and n not in indexed, f"{n}: unexpected report")
-        return cell
+        require("REPORT_UNEXPECTED", not path.exists() and n not in indexed, f"{n}: unexpected report")
+        return cell, None
     state = cell.split()[0]
-    require(state in STATES - {"NOT_STARTED"} and
+    require("PROGRESS_STATUS", state in STATES - {"NOT_STARTED"} and
             cell == f"{state} [report](../reports/{filename})", f"{n}: invalid progress status or link")
-    require(path.is_file(), f"{n}: missing stage report")
+    require("REPORT_MISSING", path.is_file(), f"{n}: missing stage report")
     text = path.read_text(encoding="utf-8")
-    require(text.splitlines()[:1] == [f"# Prompt {n} — {stage['title']}"], f"{n}: report title")
+    require("REPORT_TITLE", text.splitlines()[:1] == [f"# Prompt {n} — {stage['title']}"], f"{n}: report title")
     header = text.split("\n## ", 1)[0]
     pairs = list(rows(header, r"Stage|Status|Revision|Outputs|Checks"))
-    require(len(pairs) == 5 and all(len(r) == 2 for r in pairs), f"{n}: report fields")
+    require("REPORT_FIELDS", len(pairs) == 5 and all(len(r) == 2 for r in pairs), f"{n}: report fields")
     fields = dict(pairs)
     revision = fields.get("Revision", "")
-    require(fields.get("Stage") == str(n) and fields.get("Status") == state and
+    require("REPORT_IDENTITY", fields.get("Stage") == str(n) and fields.get("Status") == state and
             fields.get("Outputs") == artifacts(stage["produces"]), f"{n}: report identity")
-    require(re.fullmatch(r"[a-f0-9]{40}", revision), f"{n}: revision must be a full SHA")
+    check_revision(revision, filename, is_commit)
     checks = fields.get("Checks")
-    require(checks in {"PASS", "NOT RUN", "BLOCKED", "FAIL"} and
+    require("REPORT_CHECKS", checks in RESULTS and
             (state != "COMPLETE" or checks == "PASS"), f"{n}: checks do not support status")
-    sections = ["Evidence", "Review", "Next action"]
+    sections = ["Evidence", "Review", "Next action", "Evidence record"]
     if state == "CLOSED":
         sections.append("Owner decision")
-    nonempty_sections(text, sections, filename)
-    require(indexed.get(n) == [str(n), f"[report]({filename})", revision, state],
+    parts = nonempty_sections(text, sections, filename)
+    for heading in sections:
+        body = " ".join(parts[heading].split())
+        require("REPORT_TEMPLATE", not any(instruction in body for instruction in template.get(heading, ())),
+                f"{filename}: unreplaced {heading} instructions")
+    require("REPORT_INDEX", indexed.get(n) == [str(n), f"[report]({filename})", revision, state],
             f"{n}: report index mismatch")
-    return state
+    fenced = re.fullmatch(r"\s*~~~json\n(.*?)\n~~~\s*", parts["Evidence record"], re.S)
+    require("EVIDENCE_RECORD", fenced, f"{filename}: expected one fenced JSON evidence record")
+    record = decode_json(fenced[1])
+    require("EVIDENCE_RECORD", isinstance(record, dict) and
+            set(record) == {"alternative", "inputs", "reopened", "evidence", "scope", "archive", "ci", "verdict"},
+            f"{filename}: invalid evidence record fields")
+    require("EVIDENCE_ITEMS", isinstance(record["evidence"], list) and record["evidence"] and
+            all(isinstance(item, dict) and set(item) == {"reference", "result"} and
+                isinstance(item["reference"], str) and item["reference"].strip() and
+                isinstance(item["result"], str) and item["result"] in RESULTS
+                for item in record["evidence"]) and
+            (state != "COMPLETE" or any(item["result"] == "PASS" for item in record["evidence"])),
+            f"{filename}: evidence needs concrete references and results")
+    archive = record["archive"]
+    if archive is not None or (n in ARCHIVE_STAGES and state == "COMPLETE"):
+        require("ARCHIVE_IDENTITY", n in ARCHIVE_STAGES and isinstance(archive, dict) and
+                set(archive) == {"candidate", "members_sha256", "contents_sha256"} and
+                archive["candidate"] == revision and all(
+                    isinstance(archive[key], str) and re.fullmatch(r"[a-f0-9]{64}", archive[key])
+                    for key in ("members_sha256", "contents_sha256")),
+                f"{filename}: archive identity must describe the report candidate")
+    verdict = record["verdict"]
+    require("PRODUCT_VERDICT", (verdict is None and (state != "COMPLETE" or n != 62)) or
+            (n == 62 and state == "COMPLETE" and verdict in ("partial", "release-ready")),
+            f"{filename}: final review must give a partial or release-ready product verdict")
+    ci = record["ci"]
+    require("CI_RECORD", isinstance(ci, dict) and (not ci or n in {38, 61}) and
+            all(isinstance(job, dict) and set(job) == {"revision", "result", "url"} and
+                job["revision"] == revision and
+                job["result"] in ("success", "failure", "cancelled", "pending", "skipped", "unavailable") and
+                isinstance(job["url"], str) and (job["url"].startswith("https://") or
+                                                 job["result"] == "unavailable" and not job["url"])
+                for job in ci.values()),
+            f"{filename}: record exact candidate job results and links")
+    if n in {38, 61} and state == "COMPLETE":
+        require("CI_TERMINAL", CI_JOBS <= ci.keys() and all(job["result"] == "success" for job in ci.values()),
+                f"{filename}: required CI jobs must report terminal success")
+    return state, {**record, "revision": revision}
+
+
+def report_instructions(index):
+    instructions = {}
+    for sample in re.findall(r"^~~~markdown\n(.*?)^~~~$", index, re.M | re.S):
+        parts = re.split(r"^## (.+)$", sample, flags=re.M)
+        for heading, body in zip(parts[1::2], parts[2::2]):
+            instructions[heading] = [" ".join(p.split()) for p in body.strip().split("\n\n") if p.strip()]
+    return instructions
+
+
+def check_report_inputs(stage, state, report, statuses, reports, is_commit):
+    n = stage["id"]
+    choices = stage.get("requires_any", [])
+    selected = report["alternative"]
+    require("REPORT_ALTERNATIVE", (selected is None and (not choices or state == "CLOSED")) or
+            (type(selected) is int and selected in choices and state != "CLOSED"),
+            f"{n}: record one declared alternative for started work")
+
+    reopened = report["reopened"]
+    if reopened is not None:
+        require("REPORT_REOPENED", state in {"PARTIAL", "BLOCKED"} and
+                isinstance(reopened, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reopened),
+                f"{n}: reopened work must be PARTIAL or BLOCKED and carry a date")
+        try:
+            date.fromisoformat(reopened)
+        except ValueError as error:
+            raise CheckError("REPORT_REOPENED", f"{n}: invalid reopening date") from error
+
+    inputs = report["inputs"]
+    retired = stage.get("requires_resolved", [])
+    required = stage["depends_on"] + retired + ([selected] if selected is not None else [])
+    if state == "CLOSED":
+        required = []
+    require("REPORT_INPUTS", isinstance(inputs, dict) and set(inputs) == {str(d) for d in required},
+            f"{n}: input revisions must identify the required and selected producers")
+    for d in required:
+        accepted = {"COMPLETE", "CLOSED"} if d in retired else {"COMPLETE"}
+        history = reopened is not None and (statuses[d] == "CLOSED" or
+                   statuses[d] in {"PARTIAL", "BLOCKED"} and reports[d]["reopened"] is not None)
+        require("PREREQUISITE", statuses[d] in accepted or history, f"{n}: incomplete prerequisite {d}")
+        check_revision(inputs[str(d)], f"{n}: input {d}", is_commit)
+        require("INPUT_STALE", reopened is not None or inputs[str(d)] == reports[d]["revision"],
+                f"{n}: input {d} revision differs from the current producer")
+
+
+def check_scopes(stage, state, report, statuses, reports, is_commit):
+    n = stage["id"]
+    scope = report["scope"]
+    require("SCOPE_FORMAT", isinstance(scope, dict) and all(
+        re.fullmatch(r"[1-9]\d*:[a-z0-9][a-z0-9._/-]*", key) for key in scope),
+        f"{n}: scope keys must identify a producer and exact configuration")
+    for key, revision in scope.items():
+        check_revision(revision, f"{n}: scope {key}", is_commit)
+    if state == "CLOSED":
+        require("SCOPE_MEMBERS", not scope, f"{n}: a retired stage supplies no scope")
+        return
+    if n in SCOPE_PRODUCERS:
+        require("SCOPE_MEMBERS", (scope or state != "COMPLETE") and all(
+            key.startswith(f"{n}:") and rev == report["revision"] for key, rev in scope.items()),
+            f"{n}: record each delivered scope at the producing revision")
+        return
+    if n in REVIEW_INPUTS or n in {60, 61, 62}:
+        allowed = REVIEW_INPUTS.get(n, SCOPE_PRODUCERS)
+        current = {key: revision for d in allowed if statuses.get(d) == "COMPLETE"
+                   for key, revision in reports[d]["scope"].items()}
+        if report["reopened"] is None:
+            require("SCOPE_STALE", all(key in current and current[key] == revision
+                                      for key, revision in scope.items()),
+                    f"{n}: scope must match current completed producer revisions")
+        if state == "COMPLETE" and n in REVIEW_INPUTS:
+            require("SCOPE_INCOMPLETE", scope == current,
+                    f"{n}: review must cover every completed input scope")
+        if state == "COMPLETE" and n in {61, 62}:
+            require("CLAIM_SCOPE", scope == reports[60]["scope"],
+                    f"{n}: check the full advertised scope from stage 60")
+            for key, revision in scope.items():
+                audit = CLAIM_AUDIT[int(key.split(":")[0])]
+                require("CLAIM_AUDIT", statuses[audit] == "COMPLETE" and
+                        reports[audit]["scope"].get(key) == revision,
+                        f"{n}: {key} at {revision} requires matching completed review {audit}")
+        if n == 62 and report["verdict"] == "release-ready":
+            require("RELEASE_CI", statuses[38] == statuses[61] == "COMPLETE" and
+                    reports[61]["revision"] == report["revision"],
+                    "62: release readiness requires passing CI on the exact candidate")
+            require("RELEASE_ARCHIVE", report["archive"] == reports[61]["archive"],
+                    "62: the regenerated archive must match the CI candidate")
+    else:
+        require("SCOPE_MEMBERS", not scope, f"{n}: this stage has no conditional scope")
+
+
+def check_target_jobs(n, report, statuses, reports):
+    if n == 38:
+        scope = [key for d in BACKENDS if statuses[d] == "COMPLETE" for key in reports[d]["scope"]]
+    else:
+        scope = report["scope"]
+    prefixes = {"31": "idf", "32": "arduino"}
+    jobs = set()
+    for key in scope:
+        producer, config = key.split(":", 1)
+        if producer in prefixes:
+            jobs.add(f"{prefixes[producer]}/{config}")
+    missing = jobs - report["ci"].keys()
+    require("CI_TARGET_SCOPE", not missing, f"{n}: required backend jobs missing: {sorted(missing)}")
 
 
 def available(stage, status):
     alternatives = stage.get("requires_any", [])
     return (all(status[d] == "COMPLETE" for d in stage["depends_on"]) and
+            all(status[d] in {"COMPLETE", "CLOSED"} for d in stage.get("requires_resolved", [])) and
             (not alternatives or any(status[d] == "COMPLETE" for d in alternatives)))
 
 
@@ -110,6 +345,8 @@ def requirement_label(stage):
     required = ", ".join(map(str, stage["depends_on"])) or "—"
     if "requires_any" in stage:
         required += " + one of " + ", ".join(map(str, stage["requires_any"]))
+    if "requires_resolved" in stage:
+        required += " + resolved " + ", ".join(map(str, stage["requires_resolved"]))
     return required
 
 
@@ -121,10 +358,10 @@ def check_stage(folder, stage, links):
     name = stage["file"]
     text = (folder / name).read_text(encoding="utf-8")
     lines = text.splitlines()
-    require(lines and lines[0] == f"# {stage['id']} — {stage['title']}", f"{name}: title")
-    require(f"Phase: **{stage['phase']}**. Type: **{stage['kind']}**." in text, f"{name}: phase/type")
-    require(tuple(s[3:] for s in lines if s.startswith("## ")) == SECTIONS, f"{name}: sections")
-    require(f"docs/reports/prompt_{stage['id']}.md" in text, f"{name}: missing report path")
+    require("PROMPT_TITLE", lines and lines[0] == f"# {stage['id']} — {stage['title']}", f"{name}: title")
+    require("PROMPT_PHASE", f"Phase: **{stage['phase']}**. Type: **{stage['kind']}**." in text, f"{name}: phase/type")
+    require("PROMPT_SECTIONS", tuple(s[3:] for s in lines if s.startswith("## ")) == SECTIONS, f"{name}: sections")
+    require("PROMPT_REPORT_PATH", f"docs/reports/prompt_{stage['id']}.md" in text, f"{name}: missing report path")
     fields = {
         "Prerequisites": ", ".join(links[d] for d in stage["depends_on"]) or "None",
         "Produces": artifacts(stage["produces"]),
@@ -132,17 +369,21 @@ def check_stage(folder, stage, links):
     }
     for label, value in fields.items():
         declarations = [s for s in lines if s.startswith(label + ":")]
-        require(declarations == [f"{label}: {value}."], f"{name}: {label} differs from manifest")
+        require("PROMPT_DECLARATION", declarations == [f"{label}: {value}."], f"{name}: {label} differs from manifest")
 
     choices = [s for s in lines if s.startswith("One of:")]
     alternatives = stage.get("requires_any", [])
     expected = "One of: " + ", ".join(links[d] for d in alternatives) + "."
-    require(choices == ([expected] if alternatives else []), f"{name}: alternative prerequisites")
+    require("PROMPT_ALTERNATIVES", choices == ([expected] if alternatives else []), f"{name}: alternative prerequisites")
+    resolved = stage.get("requires_resolved", [])
+    expected = "Resolved: " + ", ".join(links[d] for d in resolved) + "."
+    require("PROMPT_RESOLVED", [s for s in lines if s.startswith("Resolved:")] ==
+            ([expected] if resolved else []), f"{name}: resolved prerequisites")
     parts = nonempty_sections(text, SECTIONS, name)
     objective = parts[SECTIONS[0]].strip()
     description, sep, tokens = objective.partition("[Requirements](FULL_COVERAGE.md) · ")
     keys = tokens.strip().split(", ")
-    require(description.strip() and sep and len(keys) == len(set(keys)) and
+    require("PROMPT_REQUIREMENTS", description.strip() and sep and len(keys) == len(set(keys)) and
             all(re.fullmatch(REQUIREMENT, key) for key in keys), f"{name}: invalid requirements")
     return set(keys), " ".join(description.split())
 
@@ -152,83 +393,99 @@ def validate(root):
     folder = docs / "prompts"
     shared = {key: (folder / f"{key}.md").read_text(encoding="utf-8") for key in SHARED}
     for key, text in shared.items():
-        require(text.strip(), f"{key}.md is empty")
-    manifest = json.loads((folder / "SEQUENCE.json").read_text(encoding="utf-8"),
-                          object_pairs_hook=unique_keys)
-    require(isinstance(manifest, dict) and type(manifest.get("version")) is int
+        require("SHARED_EMPTY", text.strip(), f"{key}.md is empty")
+    manifest = decode_json((folder / "SEQUENCE.json").read_text(encoding="utf-8"))
+    require("MANIFEST_VERSION", isinstance(manifest, dict) and type(manifest.get("version")) is int
             and manifest["version"] == 2, "expected SEQUENCE.json version 2")
     for key in ("scope", "execution_order", "state"):
-        require(isinstance(manifest.get(key), str) and manifest[key].strip(), f"missing {key}")
+        require("MANIFEST_FIELD", isinstance(manifest.get(key), str) and manifest[key].strip(), f"missing {key}")
     stages = manifest.get("prompts")
-    require(isinstance(stages, list) and stages, "missing or empty prompts array")
+    require("MANIFEST_STAGES", isinstance(stages, list) and stages, "missing or empty prompts array")
     index = list(rows(shared["README"], r"[0-9]+"))
     handoffs = list(rows(shared["HANDOFFS"], r"[0-9]+"))
     progress = list(rows(shared["PROGRESS"], r"\[[0-9]+\]\(.+\)"))
     for name, table in (("README", index), ("HANDOFFS", handoffs), ("PROGRESS", progress)):
-        require(len(table) == len(stages), f"{name}.md: expected {len(stages)} stage rows")
+        require("TABLE_COUNT", len(table) == len(stages), f"{name}.md: expected {len(stages)} stage rows")
 
     reports = (docs / "reports" / "index.md").read_text(encoding="utf-8")
     indexed = {}
     for row in rows(reports, r"[0-9]+"):
         number = int(row[0])
-        require(number not in indexed, f"{number}: duplicate report index row")
+        require("REPORT_INDEX_DUPLICATE", number not in indexed, f"{number}: duplicate report index row")
         indexed[number] = row
-    links, ancestors, producers, status, claims = {}, {}, {}, {}, {}
+    links, ancestors, producers, status, claims, records = {}, {}, {}, {}, {}, {}
     stages_by_id = {}
+    is_commit = git_commits(root)
+    template = report_instructions(reports)
     for i, stage in enumerate(stages):
-        require(isinstance(stage, dict), f"invalid stage at position {i + 1}")
+        require("STAGE_OBJECT", isinstance(stage, dict), f"invalid stage at position {i + 1}")
         n = stage.get("id")
-        require(type(n) is int and n > 0 and n not in links, f"invalid or duplicate stage ID {n}")
+        require("STAGE_ID", type(n) is int and n > 0 and n not in links, f"invalid or duplicate stage ID {n}")
         for field in ("file", "title", "phase", "kind"):
-            require(isinstance(stage.get(field), str) and stage[field].strip(), f"{n}: invalid {field}")
+            require("STAGE_FIELD", isinstance(stage.get(field), str) and stage[field].strip(), f"{n}: invalid {field}")
         name, title, kind = stage["file"], stage["title"], stage["kind"]
-        require(re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name), f"{n}: invalid filename")
-        require(kind in {"software", "physical", "ci", "audit"}, f"{n}: invalid kind")
+        require("STAGE_FILENAME", re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name), f"{n}: invalid filename")
+        require("STAGE_KIND", kind in {"software", "physical", "ci", "audit"}, f"{n}: invalid kind")
         deps = stage.get("depends_on")
-        require(isinstance(deps, list) and all(type(d) is int and d in links for d in deps)
+        require("DEPENDENCIES", isinstance(deps, list) and all(type(d) is int and d in links for d in deps)
                 and len(set(deps)) == len(deps), f"{n}: dependencies must be unique earlier IDs")
         if "requires_any" in stage:
             choices = stage["requires_any"]
-            require(isinstance(choices, list) and choices and
+            require("ALTERNATIVES", isinstance(choices, list) and choices and
                     all(type(d) is int and d in links and d not in deps for d in choices)
                     and len(choices) == len(set(choices)), f"{n}: invalid alternatives")
+        if "requires_resolved" in stage:
+            resolved = stage["requires_resolved"]
+            require("RESOLVED_DEPENDENCIES", n == 44 and isinstance(resolved, list) and
+                    resolved == [40, 41, 42, 43] and all(d in links and d not in deps for d in resolved)
+                    and not stage.get("requires_any"),
+                    f"{n}: only the conventional EEPROM audit accepts owner retirements")
+        require("RESOLVED_DEPENDENCIES", n != 44 or "requires_resolved" in stage,
+                "44: missing resolved extension prerequisites")
         # Only unconditional predecessors may supply unconditional artifacts.
         ancestors[n] = set(deps).union(*(ancestors[d] for d in deps))
         for field in ("produces", "consumes"):
             names = stage.get(field)
-            require(isinstance(names, list) and all(isinstance(v, str) and
+            require("ARTIFACT_FIELD", isinstance(names, list) and all(isinstance(v, str) and
                     re.fullmatch(r"[a-z][a-z0-9-]*", v) for v in names)
                     and len(names) == len(set(names)), f"{n}: invalid {field}")
-        require(stage["produces"], f"{n}: missing outputs")
+        require("OUTPUTS_EMPTY", stage["produces"], f"{n}: missing outputs")
         for item in stage["consumes"]:
-            require(producers.get(item) in ancestors[n], f"{n}: no reachable producer of {item}")
+            require("ARTIFACT_UNREACHABLE", producers.get(item) in ancestors[n], f"{n}: no reachable producer of {item}")
         for item in stage["produces"]:
-            require(item not in producers, f"{n}: duplicate producer of {item}")
+            require("ARTIFACT_DUPLICATE", item not in producers, f"{n}: duplicate producer of {item}")
             producers[item] = n
-        require(all(set(stages_by_id[d]["produces"]) & set(stage["consumes"]) for d in deps),
+        require("HANDOFF_INPUT", all(set(stages_by_id[d]["produces"]) & set(stage["consumes"]) for d in deps),
                 f"{n}: required handoff missing from inputs")
         stages_by_id[n] = stage
         claims[str(n)], objective = check_stage(folder, stage, links)
         links[n] = f"[{n}]({name})"
         expected = [str(n), f"[{title}]({name})", requirement_label(stage), kind]
-        require(index[i] == expected, f"{n}: README.md index mismatch")
+        require("INDEX_ROW", index[i] == expected, f"{n}: README.md index mismatch")
         handoff = handoffs[i]
-        require(len(handoff) == 3 and handoff[:2] == [str(n), artifacts(stage["produces"])]
+        require("HANDOFF_ROW", len(handoff) == 3 and handoff[:2] == [str(n), artifacts(stage["produces"])]
                 and " ".join(handoff[2].split()) == objective, f"{n}: HANDOFFS.md mismatch")
         row = progress[i]
-        require(len(row) == 3 and row[:2] == [links[n], title] and row[2], f"{n}: PROGRESS.md mismatch")
-        status[n] = check_report(docs, stage, row[2], indexed)
-        if status[n] == "COMPLETE":
-            require(available(stage, status), f"{n}: incomplete prerequisite")
+        require("PROGRESS_ROW", len(row) == 3 and row[:2] == [links[n], title] and row[2], f"{n}: PROGRESS.md mismatch")
+        status[n], records[n] = check_report(docs, stage, row[2], indexed, is_commit, template)
+        if records[n] is not None:
+            check_report_inputs(stage, status[n], records[n], status, records, is_commit)
 
-    require(list(indexed) == [n for n in links if status[n] != "NOT_STARTED"],
+    require("REPORT_INDEX_ORDER", list(indexed) == [n for n in links if status[n] != "NOT_STARTED"],
             "report index must follow sequence order")
     actual_reports = {p.name for p in (docs / "reports").glob("prompt_*.md")}
-    require(actual_reports == {f"prompt_{n}.md" for n in indexed}, "unexpected stage report")
+    require("REPORT_FILE_INVENTORY", actual_reports == {f"prompt_{n}.md" for n in indexed}, "unexpected stage report")
     disk = {p.name for p in folder.glob("[0-9]*.md")}
     expected_files = {s["file"] for s in stages}
-    require(disk == expected_files, f"stage file inventory differs: {sorted(disk ^ expected_files)}")
+    require("STAGE_FILE_INVENTORY", disk == expected_files, f"stage file inventory differs: {sorted(disk ^ expected_files)}")
     check_coverage(docs, shared["FULL_COVERAGE"], claims)
+    check_stage_references(folder, shared, stages)
+    for stage in stages:
+        n = stage["id"]
+        if records[n] is not None:
+            check_scopes(stage, status[n], records[n], status, records, is_commit)
+            if status[n] == "COMPLETE" and n in {38, 61}:
+                check_target_jobs(n, records[n], status, records)
     return stages, status
 
 
@@ -239,8 +496,11 @@ def main():
     args = parser.parse_args()
     try:
         stages, status = validate(args.root)
-    except (OSError, ValueError) as error:
+    except CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    except (OSError, UnicodeError) as error:
+        print(f"ERROR: [PLAN_FILE] {error}", file=sys.stderr)
         return 1
     print(f"PASS: {len(stages)} stages, dependencies, handoffs, progress and requirement coverage")
     if args.next:

@@ -19,6 +19,8 @@ instrument settings and the signed-off experiment scope.
 
 ## Complete implementation work
 
+- Record each reviewed campaign and revision in the [evidence record](../reports/index.md#structured-evidence). Record qualification only for exact rows whose captured measurements and margins passed review.
+
 - Independently decode ROMs, commands, observed voltage and timing envelopes. Verify that
   fixture conditions and firmware identity match each claim. Check mutation counts and backup
   evidence for writes.

@@ -5,7 +5,7 @@
 | [P1](P1_decisions.md) | Owner decisions and execution policy | — | COMPLETE [report](../../reports/pre/P1.md) |
 | [P2](P2_silicon-electrical.md) | Silicon, programming-voltage and electrical contracts | P1 | COMPLETE [report](../../reports/pre/P2.md) |
 | [P3](P3_transport-backends.md) | Transport contract, real masters and backends | P1 | COMPLETE [report](../../reports/pre/P3.md) |
-| [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | NOT_STARTED |
+| [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | COMPLETE [report](../../reports/pre/P4.md) |
 | [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | NOT_STARTED |
 | [P6](P6_teds-consumers.md) | TEDS and firmware consumer alignment | P1 | NOT_STARTED |
 

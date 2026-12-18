@@ -18,6 +18,8 @@ generation in SOURCE_MAP.md.
 
 ## Complete implementation work
 
+- Own CI for packed and independent consumers. Deliver the [reproducible candidate packaging procedure](VERIFICATION.md#candidate-archive-identity) with the exact source inventory and client commands.
+
 - Use [OWE-D025](../decisions.md#p1-engineering-decisions). Inspect the
   actual packed members. Build an isolated client with no checkout on the
   include path. Keep the default SDK-free. Preserve the [local component

@@ -18,6 +18,8 @@ console grammar at its delivered revision.
 
 ## Complete implementation work
 
+- Own host runner and replay CI. Add the bounded [runner parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance), including invalid session and sequence inputs.
+
 - Compare the [static selection](CONVENTIONS.md#static-profile-selection),
   backend, speed and per-operation capabilities in the handshake with
   the campaign request. Reject absent, stale or mismatched combinations

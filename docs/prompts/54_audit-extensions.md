@@ -20,6 +20,8 @@ primary tables. Identify unavailable features explicitly before assigning covera
 
 ## Complete implementation work
 
+- Record each reviewed producer, exact scope and revision in the [evidence record](../reports/index.md#structured-evidence). Reopen when a completed scope is added or changes.
+
 - Independently repeat the [selection matrix](CONVENTIONS.md#static-profile-selection).
   Require the exact producer and [64 integration](64_profile-integration.md)
   for each optional profile claim. For **every** overdrive claim, including

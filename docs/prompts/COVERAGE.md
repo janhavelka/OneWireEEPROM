@@ -9,7 +9,7 @@
 | 63 | Map real masters to transport requirements before settlement |
 | 26 | Independent API review and static profile selection |
 | 27–39 | Memory helpers, package, shared console, SDK adapters, replay runner and first handoff |
-| 40–44 | DS2430A, DS2433, DS24B33A, DS28E07, DS28EC20 and A revision |
+| 40–44 | DS2430A, DS2433, DS24B33A, DS28E07, DS28EC20 and A revision, with review of completed and owner-retired scope |
 | 45–53 | Overdrive primitives, further EEPROMs, FRAM, EPROM, authenticated and alternate silicon |
 | 64 | Integrate each optional profile into builds, examples, console, runner and packages |
 | 65 | Integrate overdrive for each supported profile and backend |

@@ -19,6 +19,8 @@ board-specific capability descriptions.
 
 ## Complete implementation work
 
+- Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay), schema, offline validator and synthetic fixtures. Hand off the format version and validator command to the campaigns.
+
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Test the grant check offline before allowing a physical campaign.
   Recheck expiry, revocation and replacement. Redact private identifiers.

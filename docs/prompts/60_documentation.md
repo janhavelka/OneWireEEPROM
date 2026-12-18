@@ -18,6 +18,8 @@ and current verification records. Include optional work only when present.
 
 ## Complete implementation work
 
+- Publish the exact advertised scope in the report's [structured evidence](../reports/index.md#structured-evidence). Keep planned, measured and qualified capability separate in the [ledger](ASSURANCE.md#capability-ledger).
+
 - Provide compile-tested examples for a single sensor, multidrop discovery, memory size
   selection, bounded read, maintenance write and replacement. Document migration from I²C and
   AT21CS, intentional differences and profile selection.

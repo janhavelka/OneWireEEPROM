@@ -18,6 +18,8 @@ after 38.
 
 ## Complete implementation work
 
+- Regenerate and verify the [candidate archive](VERIFICATION.md#candidate-archive-identity). Reconcile the [CI matrix](VERIFICATION.md#ci-ownership) and require review 36 for every advertised ESP-IDF row and 37 for every advertised Arduino row at the matching producer revision. Deliver [release-candidate metadata](ASSURANCE.md#parser-and-build-assurance).
+
 - Repeat the [stage 54 selection matrix](CONVENTIONS.md#static-profile-selection)
   for each enabled integration from 64 and 65, including isolated packages,
   examples and applicable target jobs. Check matching independent reviews

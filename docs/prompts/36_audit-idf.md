@@ -18,6 +18,8 @@ timeout and teardown.
 
 ## Complete implementation work
 
+- Record the exact reviewed stage 31 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
+
 - Rebuild the [pinned IDF matrix](VERIFICATION.md#backend-builds)
   including default and PM-enabled clients. Independently break and rerun
   the [structural checks](VERIFICATION.md#structural-ci). Verify local

@@ -39,6 +39,20 @@ CI requires the full CLI check. Keep SDK builds separate.
 Verify version and license consistency, portable headers, public documentation
 and example commands. Run the documented API documentation checks once available.
 
+### Candidate archive identity
+
+Stage 29 delivers the packaging and isolated-client procedure. Run it at
+29, 34, 35, 61 and 62 from the exact candidate checkout with a fresh output
+directory, using the commands above. Confirm the checkout's consumer inputs
+match the tested commit, or record the exact tested diff for local work.
+Record the candidate SHA, packer version and archive and client check
+results. The packer writes `archive-identity.json` with SHA-256 fingerprints
+of the sorted member names and the sorted mapping of names to hashes of
+unpacked bytes. Both use compact JSON with ASCII escaping. Archive order,
+timestamps and compression metadata do not affect those fingerprints.
+Record both in the [report](../reports/index.md#structured-evidence) and
+repeat the pack and isolated build after candidate inputs change.
+
 ## Native code and consumers
 
 Use clean build directories for changed toolchains, flags or package modes.
@@ -55,6 +69,33 @@ Check the registered tests and actual assertion behavior in Release builds.
 Register new native, CLI, replay and negative tests in the relevant host suite
 and CI as they land. Run the updated suite after additions. A zero-test build
 cannot establish coverage.
+
+## CI ownership
+
+The stage that adds a check owns its CI registration and first exact-SHA
+result. Earlier producers register new tests in the existing native suite
+as they land. Optional producers extend the jobs for their enabled scope.
+
+| Producer | Owned coverage |
+| --- | --- |
+| 5–24, 27 and 63 | Native Release tests for portable APIs, evidence, replayable faults and compile checks |
+| 25 | Cross-profile faults under ASan and UBSan in `sanitizer` |
+| 28 | Strict Release external consumer and `native-debug` tests, GCC analysis and sanitizer client coverage |
+| 29 | Source archive membership, version and standalone consumers in `package` and applicable package jobs |
+| 30 | CLI and its deterministic parser regressions in native and sanitizer jobs |
+| 31 | ESP-IDF jobs with structural checks and per-target sizes |
+| 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |
+| 33 | Runner framing, replay and bounded parser regressions in the host and sanitizer suites |
+| 35 | Packaged owner example through the isolated client |
+| 40–43, 45–53, 64–65 | Selected and disabled configurations, including redirection fuzzing in 49 and applicable target variants |
+| 55 | Capture schema, correlation and synthetic replay in host CI |
+| 60 | Documentation, version and compile-tested examples |
+| 38 and 61 | Reconcile all applicable producers, exact revisions, jobs, test counts, artifacts and gaps |
+
+Audit owners rerun the producer's relevant jobs and challenge their evidence.
+Physical stages record bench results separately. An advertised SDK build
+needs both the applicable job and the matching independent review. Pending,
+canceled, failed, skipped or unavailable jobs leave the applicable CI gate open.
 
 Stage 29 checks the host archive, version and source inventory with a clean
 client. Use stages 31 and 32 for ESP-IDF and Arduino/PlatformIO builds.

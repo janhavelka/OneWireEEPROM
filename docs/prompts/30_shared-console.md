@@ -18,6 +18,8 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 ## Complete implementation work
 
+- Implement the bounded [CLI parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance) alongside the parser. Run them in native and sanitizer CI.
+
 - Read the [stage 26 registry](CONVENTIONS.md#static-profile-selection).
   Bind help, routing and machine capabilities to the same selection.
   Test a disabled profile and mode with no traffic. Publish the exact

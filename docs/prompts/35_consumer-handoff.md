@@ -21,6 +21,8 @@ between consumer layouts for their owners.
 
 ## Complete implementation work
 
+- Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity), including the exact owner example, and record its fingerprints.
+
 - Check [OWE-D029 and D030](../consumer-integration.md#blank-state-and-bench-ownership)
   with unknown erased value, incomplete reads, contradictory samples and
   an idle-high line. No driver status may authorize initialization.

@@ -2,6 +2,12 @@
 
 The [source register](sources.json) records primary references, versions and their
 role. Use the following original engineering notes with the linked source documents.
+Use the following Markdown form to cite a register entry. The repository
+checker verifies each citation against the register.
+
+~~~markdown
+[source:ID]
+~~~
 
 | Document | Contents |
 | --- | --- |

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "scope": "Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence",
-  "execution_order": "Use array order. Require every depends_on ID plus at least one requires_any ID if present. Verify matching evidence. Keep blocked work open and continue independent stages.",
+  "execution_order": "Use array order. Require every depends_on ID plus at least one requires_any ID if present. Stage 44 accepts completed or owner-retired dispositions for requires_resolved. Verify matching evidence. Keep blocked work open and continue independent stages.",
   "state": "See PROGRESS.md for stage status. This sequence extends the existing foundation.",
   "prompts": [
     {
@@ -789,19 +789,20 @@
       "phase": "Independent review",
       "kind": "audit",
       "depends_on": [
-        40,
-        41,
-        42,
-        43
+        26
       ],
       "produces": [
         "audit-conventional"
       ],
       "consumes": [
-        "ds2430a",
-        "family-23-eeprom",
-        "ds28e07",
-        "ds28ec20"
+        "audit-core",
+        "profile-selection"
+      ],
+      "requires_resolved": [
+        40,
+        41,
+        42,
+        43
       ]
     },
     {

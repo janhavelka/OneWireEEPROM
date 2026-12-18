@@ -1,9 +1,10 @@
 # 44 — Audit conventional EEPROM extensions against the original profiles
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [40](40_ds2430a.md), [41](41_family-23-eeprom.md), [42](42_ds28e07.md), [43](43_ds28ec20.md).
+Prerequisites: [26](26_audit-core.md).
+Resolved: [40](40_ds2430a.md), [41](41_family-23-eeprom.md), [42](42_ds28e07.md), [43](43_ds28ec20.md).
 Produces: `audit-conventional`.
-Consumes: `ds2430a`, `family-23-eeprom`, `ds28e07`, `ds28ec20`.
+Consumes: `audit-core`, `profile-selection`.
 
 ## Objective and boundaries
 
@@ -18,6 +19,8 @@ Reread prompts 40–43 and docs/device-profile-contract.md. Compare the exact pr
 and tables with the generated command traces, including original DS2431 and DS24B33.
 
 ## Complete implementation work
+
+- Start after all four extension dispositions are resolved. Review each completed extension at its recorded revision; record each retired extension's owner decision and exclude its capabilities. A retirement opens this audit only and supplies no implementation handoff. If all are retired, verify the baseline and the retirement decisions.
 
 - Review profile selection, region boundaries and protection in one pass. In a separate pass
   examine power, cancellation, verification and read side effects.

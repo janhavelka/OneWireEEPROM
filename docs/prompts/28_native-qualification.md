@@ -18,6 +18,8 @@ evidence report.
 
 ## Complete implementation work
 
+- Own the Debug native and strict Release external-client CI checks. Register the client and failures under the sanitizer job too.
+
 - Build an external CMake client with public include paths only. Add table-driven diagnostic
   and mutation cases for every public ordinary-memory route. Use the stage 7 fixture
   separately from the production target. On a shared bus replace one device while preserving a

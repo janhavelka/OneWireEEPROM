@@ -18,6 +18,8 @@ traces. Inspect the actual exported headers.
 
 ## Complete implementation work
 
+- Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity) before testing the stage 27 API. Record member and content fingerprints and rebuild the isolated client.
+
 - Compile the same caller scenario against explicit operations and shortcuts. Compare verified
   progress, errors and side effects. Trace every mutating console path to its profile gate.
 - Inspect packaging and example ownership for accidental SDK dependencies, sibling includes,

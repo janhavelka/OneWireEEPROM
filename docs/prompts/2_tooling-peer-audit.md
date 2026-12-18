@@ -18,6 +18,8 @@ example, version and deployment paths in SOURCE_MAP.md.
 
 ## Complete implementation work
 
+- Establish the [CI ownership matrix](VERIFICATION.md#ci-ownership), including strict warnings, Debug, sanitizers and the selected GCC analyzer. Record gaps and their producing stages.
+
 - Run the existing native tests and offline example. Inventory registration of sources,
   external consumers, version generation, platform wrappers, diagnostic commands and release
   checks in docs/tooling-plan.md.

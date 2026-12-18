@@ -17,7 +17,9 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
    stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
    present, at least one ID from that flat list must also be `COMPLETE`.
    Record which alternative supplied the evidence. Other alternatives keep
-   their own status and scope.
+   their own status and scope. Stage 44 alone uses `requires_resolved` to
+   accept an owner retirement as a documented disposition. Only completed
+   extension inputs supply implementation evidence.
 3. Verify [handoffs](HANDOFFS.md) by opening the producer prompts, reports,
    files and tests at the recorded revisions. Check each consumed artifact
    against the current tree. Record paths and any changes since review.
@@ -71,8 +73,8 @@ Keep restricted sources, private inputs and local build products out of both.
 
 A partial product verdict is allowed in a completed audit if the assigned
 review passed and the missing product evidence is explicit. No review supplies
-missing implementation, physical or CI evidence. Only `COMPLETE` satisfies a
-dependency.
+missing implementation, physical or CI evidence. Only `COMPLETE` supplies an
+implementation handoff.
 
 On resume, revisit earlier blocked items against new evidence. If ready, change
 the row, report and index together to `PARTIAL` before continuing. In whole-set
@@ -84,7 +86,12 @@ If evidence becomes stale, reopen the producer and every affected downstream
 stage transitively as `PARTIAL` or `BLOCKED` in one consistent update. Include
 reviews, package and CI results, conditional consumers and final claims.
 Check whether an alternative still covers the actual inputs. Retain dated
-history and repeat the invalidated tests before restoring completion.
+history and repeat the invalidated tests before restoring completion. In the
+[structured record](../reports/index.md#structured-evidence), set the reopening
+date and retain previously accepted input revisions while an affected
+producer is reopened. Clear the date and record current inputs when checks
+resume against a complete handoff. New work requires eligible prerequisites.
+An owner may record a retirement at any time without claiming that work began.
 
 ## Ownership
 

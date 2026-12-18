@@ -88,6 +88,14 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D037 | Planned contract | Use [static profile selection](prompts/CONVENTIONS.md#static-profile-selection). Keep optional IDs stable and off by default. Compile-time inclusion, backend support, electrical qualification and authorization are independent. |
 | OWE-D038 | Planned contract | Require [master conformance](prompts/ENGINEERING.md#master-conformance) before API settlement and repeat it for each actual backend and mode. Serialize shared masters. D023 and D033 require autonomous release. D035 needs its own pulse interface. |
 
+## P4 assurance rules
+
+| ID | Status | Decision and basis |
+| --- | --- | --- |
+| OWE-D039 | Planned contract | Advance [capability states](prompts/ASSURANCE.md#capability-ledger) per exact configuration. A backend link does not confer electrical evidence or authority. Require correlated [captures](prompts/ASSURANCE.md#capture-and-replay) before using measured results. |
+| OWE-D040 | Accepted | Use [structured reports](reports/index.md#structured-evidence) to bind inputs, selected alternatives, archive identity and advertised claims to their producers and independent reviews. Stage 44 can reconcile a retired extension as a disposition. |
+| OWE-D041 | Accepted | Assign [CI ownership](prompts/VERIFICATION.md#ci-ownership) to producers. Use strict conversion warnings, GCC analysis and native sanitizers. Reconcile all applicable jobs and archive identity on the release candidate before any release-ready verdict. |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

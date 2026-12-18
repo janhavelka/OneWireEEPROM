@@ -18,6 +18,8 @@ completed firmware reviews. Record unavailable target evidence separately.
 
 ## Complete implementation work
 
+- Keep the local audit status separate from the product verdict. Name delivered and absent backend scope and identify any matching review already available.
+
 - Create a claim matrix per chip and operation. Split implemented, host tested, target built,
   measured and reader-tested evidence. Identify any missing behavior and repair first-profile
   software regressions.

@@ -26,6 +26,7 @@ The table is a work plan. See [progress](PROGRESS.md) for execution status.
 | [COVERAGE.md](COVERAGE.md) | Implementation paths |
 | [FULL_COVERAGE.md](FULL_COVERAGE.md) | Requirement ownership |
 | [VERIFICATION.md](VERIFICATION.md) | Commands and evidence levels |
+| [ASSURANCE.md](ASSURANCE.md) | Capability states, capture replay and build assurance |
 | [CLI_CONTRACT.md](CLI_CONTRACT.md) | Command behavior and side effects |
 | [DELEGATION.md](DELEGATION.md) | Ownership and independent review |
 
@@ -34,7 +35,9 @@ The table is a work plan. See [progress](PROGRESS.md) for execution status.
 Use array order, including inserted IDs. The Requires column lists mandatory
 predecessors. A “one of” group needs one completed alternative **in addition**
 to the mandatory entries. Check the actual selected capability, evidence and
-external conditions in the prompt. See the [audit record](AUDIT.md).
+external conditions in the prompt. The resolved inputs at 44 require a
+completed report or an owner retirement for each extension. See the
+[audit record](AUDIT.md).
 
 
 | # | Complete task | Requires | Type |
@@ -83,7 +86,7 @@ external conditions in the prompt. See the [audit record](AUDIT.md).
 | 41 | [Distinguish DS2433 and DS24B33A from original DS24B33](41_family-23-eeprom.md) | 26 | software |
 | 42 | [Implement DS28E07 data and protection rules](42_ds28e07.md) | 26 | software |
 | 43 | [Implement DS28EC20 and DS28EC20A block protection and extended reads](43_ds28ec20.md) | 26 | software |
-| 44 | [Audit conventional EEPROM extensions against the original profiles](44_audit-conventional.md) | 40, 41, 42, 43 | audit |
+| 44 | [Audit conventional EEPROM extensions against the original profiles](44_audit-conventional.md) | 26 + resolved 40, 41, 42, 43 | audit |
 | 45 | [Implement bounded overdrive entry and recovery](45_overdrive.md) | 26 | software |
 | 46 | [Implement DS28E05 overdrive segment programming](46_ds28e05.md) | 45 | software |
 | 47 | [Handle DS28E04-100 address inputs and isolate PIO commands](47_ds28e04-100.md) | 26 | software |

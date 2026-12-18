@@ -8,8 +8,8 @@ Consumes: `audit-extensions`, `bench-protocol`.
 
 ## Objective and boundaries
 
-Qualify an optional part or mode independently for the exact profile and backend
-under test.
+Measure each optional part or mode for independent review of the exact profile
+and backend under test.
 
 [Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R013
 
@@ -19,6 +19,8 @@ Require the implemented profile or mode, its source, tests and review from 40–
 backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
+
+- Use [bench admission and capture replay](ASSURANCE.md) for each reviewed extension and record exact measured rows.
 
 - Require a completed integration and an independent 54 **pass for that
   integration**. Match each optional profile to its completed producer

@@ -18,6 +18,8 @@ startup path.
 
 ## Complete implementation work
 
+- Record the exact reviewed stage 32 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
+
 - Independently break and repeat the [structural checks](VERIFICATION.md#structural-ci)
   for both pinned boards and the bundled SDK. Check offline opt-in
   registration and rerun [master conformance](ENGINEERING.md#master-conformance).

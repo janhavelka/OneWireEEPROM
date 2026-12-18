@@ -19,6 +19,8 @@ COMMON.md, SEQUENCE.json, PROGRESS.md and HANDOFFS.md in docs/prompts.
 Recheck blocked items and the actual predecessor artifacts before resuming.
 Execute every eligible unfinished prompt in array order. Require all depends_on
 entries and at least one requires_any entry when that list is present.
+For stage 44, require a completed report or owner retirement for every
+requires_resolved entry. Use only completed extensions as implementation inputs.
 Use concurrent independent reviewers for audit stages. Reread the full prompt,
 fix confirmed gaps and verify the integrated changes. Update each report,
 index, progress row and repository inventory together. Update the consumer
