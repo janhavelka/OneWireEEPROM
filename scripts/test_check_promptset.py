@@ -244,6 +244,12 @@ def check_repository_rules(base):
                             encoding="utf-8")
             must_fail("TEDS_LINK", check_teds_links, base, register,
                       detail=f"{name}: missing pinned TEDS link to {target}")
+            if name in {"docs/open-questions.md", "docs/prompts/SOURCE_MAP.md"}:
+                # The right URL elsewhere cannot replace a referral in its own row or section.
+                page.write_text(original.replace(pinned, wrong) + f"\n## Other references\n\n[other]({pinned})\n",
+                                encoding="utf-8")
+                must_fail("TEDS_LINK", check_teds_links, base, register,
+                          detail=f"{name}: missing pinned TEDS link to {target}")
         page.write_text(original, encoding="utf-8")
     identity = register["sources"][0]["id"]
     check_sources(register, source_references("fixture.md", prose(f"[source:{identity}]\n~~~\n[source:ID]\n~~~")))

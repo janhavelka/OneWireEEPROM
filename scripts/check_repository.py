@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__", "managed_components"}
 SOURCE_REGISTER = "docs/references/sources.json"
 TEDS_GATES = "docs/teds-standards-catalog.md#acquisition-and-release-gates"
+TEDS_QUESTIONS = {
+    TEDS_GATES: "OWE-Q003",
+    "docs/teds-memory-budget.md": "OWE-Q012",
+}
 # Current handoff links only. Historical comparison pins remain independent.
 TEDS_LINKS = {
     "docs/teds-memory-budget.md": ("docs/teds-memory-budget.md",),
@@ -26,12 +30,17 @@ TEDS_LINKS = {
     "docs/standards-and-conformance.md": ("docs/standards-and-conformance.md", "docs/references/README.md"),
     "docs/references/README.md": (SOURCE_REGISTER, TEDS_GATES),
     "docs/device-protocol-reference.md": (SOURCE_REGISTER,),
-    "docs/open-questions.md": (TEDS_GATES, "docs/teds-memory-budget.md"),
+    "docs/open-questions.md": tuple(TEDS_QUESTIONS),
+    "docs/prompts/SOURCE_MAP.md": (
+        "docs/reader-api.md", "docs/prompts/39_storage-contract.md",
+        "docs/prompts/42_onewire-write.md", "docs/prompts/69_extension-recovery.md",
+    ),
     "docs/consumer-integration.md": (
         "docs/prompts/39_storage-contract.md", "docs/consumer-integration.md#identity-and-write-safety",
         "docs/decisions.md", "docs/prompts/69_extension-recovery.md",
     ),
 }
+SHARED_DOCS = tuple(f"docs/prompts/{name}.md" for name in SHARED)
 REQUIRED = (
     "README.md", "AGENTS.md", "LICENSE", "library.json", "CMakeLists.txt",
     "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md",
@@ -51,7 +60,7 @@ REQUIRED = (
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
     "docs/device-support.md", "docs/device-profile-contract.md",
     "docs/roadmap.md", "docs/verification.md", "docs/foundation-verification.md", SOURCE_REGISTER,
-) + tuple(TEDS_LINKS) + tuple(f"docs/prompts/{name}.md" for name in SHARED)
+) + SHARED_DOCS + tuple(name for name in TEDS_LINKS if name not in SHARED_DOCS)
 FRAMEWORK_HEADER = re.compile(
     r"(?:^|/)(?:arduino|esp_|esp32(?:[a-z]\d+)?[-/]|nvs_|onewire_bus|freertos[./]|"
     r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|esp-idf|tinyusb|mbedtls)/|"
@@ -133,8 +142,16 @@ def check_teds_links(root, register):
     require("TEDS_PIN", match, "expected a pinned TEDS source register")
     for name, targets in TEDS_LINKS.items():
         markdown = prose((root / name).read_text(encoding="utf-8"))
-        links = re.findall(r"\[[^\]\n]+\]\(([^\s)]+)\)", markdown)
+        if name == "docs/prompts/SOURCE_MAP.md":
+            # The initial comparison above this section has its own historical pin.
+            markdown = markdown.partition("\n## Consumer comparison\n")[2].split("\n## ", 1)[0]
         for target in targets:
+            scope = markdown
+            if name == "docs/open-questions.md":
+                question = TEDS_QUESTIONS[target]
+                scope = next((line for line in markdown.splitlines()
+                              if re.match(rf"^\|\s*{question}\s*\|", line)), "")
+            links = re.findall(r"\[[^\]\n]+\]\(([^\s)]+)\)", scope)
             require("TEDS_LINK", match[1] + target in links, f"{name}: missing pinned TEDS link to {target}")
 
 

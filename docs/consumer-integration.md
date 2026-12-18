@@ -118,7 +118,11 @@ For an aligned 32-byte TEDS page at physical byte B, use the driver's
    whole unit range and possible wear debit. Wait for durable acknowledgement
    before calling `writeOnce` for exactly that unit. After the wait and
    before dispatch recheck the complete binding, generations, authority,
-   cancellation, protection, power, time and reserved budget.
+   cancellation, protection, power, time and reserved budget. Confirm
+   the full unit still matches the preimage expected at this step with
+   [D034 evidence](prompts/EVIDENCE.md#read-integrity-and-preservation).
+   For a repeated unit use its last verified image. Refuse drift even
+   if the ROM and generations still match.
    No logging callback, yield or extra probe inside staging, authorization,
    powered hold or cleanup. Keep the lease through verification.
 3. Before advancing, persist the actual outcome, verified progress,
@@ -136,14 +140,16 @@ On restart treat an attempt without a durable outcome as possibly issued.
 Missing expected or unreadable records block all potentially affected ports.
 For reconciliation require fresh authority, the original target and binding,
 a complete readback in one fresh stable generation and applicable integrity
-and format checks. Close only after resolving chip effects and recording an
+and format checks. Only the driver can resolve chip-specific uncertainty.
+Close only after resolving chip effects and recording an
 exact original or approved outcome. Matching bytes cannot supply lost
 completion evidence. TEDS owns any restored-blank classification.
 
 Any [chip recovery](device-profile-contract.md#interrupted-copy-recovery)
 or restoration needs separate authority. Before mutation durably append
 the fresh preimage, approved recovery bytes and ordered plan to the pending
-record. Preserve both original images and all previous attempts. Repeat
+record. Give each new driver request its own ID linked to that operation.
+Preserve both original images and all previous attempts. Repeat
 preflight and per-attempt recording, even for identical data. Ordinary
 `writeOnce` cannot perform D036 recovery or reset its attempt limit.
 
@@ -210,10 +216,11 @@ proposed first-party extension commit state with the
 [TEDS extension plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md).
 The off-device record needs the per-unit evidence above. The proposed
 first and last block transitions affect the same intended image if
-provisioned through that adapter. The layout is not frozen, and TEDS
-reserves no on-media marker. Do not assume the field fits or can follow
-the page order. The driver neither reserves bytes nor interprets commit
-state. See the [owner follow-up](reports/pre/P6.md#teds-follow-up)
+provisioned through that adapter. TEDS expects a committed extension on
+update but reserves no on-media marker. The owners must show how the
+field fits the selected format and write order before enabling this path.
+The driver neither reserves bytes nor interprets commit state.
+See the [owner follow-up](reports/pre/P6.md#teds-follow-up)
 for the separate blank-part prerequisite.
 
 ### FieldCore
@@ -243,10 +250,11 @@ planned. An external adoption gap limits the corresponding claim only.
 
 | Consumer | Required driver capability and adoption evidence |
 | --- | --- |
-| TEDS host | Reviewed commit and real driver on a fake transport. Test bounded reads on both originals with ROM selection, exact counts, replacement and cancellation (TEDS 40). Separately verify powered writes and durable attempts (42), multidrop per-ROM reads (68) and optional DS2430A status, register and memory reads (72). Use one provider per build (56). |
-| TEDS bench | Actual driver tag resolved to the host-tested commit. TEDS tests Class 2 bridge reads (62), Class 1 mode switching and safe release (64), node loss and replacement (65). Scratch maintenance (63) needs separate programming evidence and permission. TEDS owns independent reader tests and campaign review (66). |
-| SensorCore reads | Reviewed tag with both original profiles, discovery, ROM CRC, bounded scheduling, read-only binding and fake tests. Verify selected and omitted native and ESP-IDF products. Join a tagged TEDS adapter on the same driver revision. Qualify the actual port and acquisition workload. |
-| SensorCore provisioning | Separately require verified scratchpad programming and fake write tests for both profiles, applicable protection, board power evidence, interruption tests and layout agreement. SensorCore owns enrollment, maintenance authorization and independent editor round trips. |
+| TEDS host | Test the real driver on its fake transport at one reviewed commit. Require bounded reads on both originals with ROM selection, exact counts, repeated captures, replacement, cancellation and safe release (TEDS 40). Check each enabled path at that commit, including powered writes on both profiles (42), per-ROM region reads (68) and separate DS2430A status, application register and memory reads (72). Verify one provider per integrated build (56). |
+| TEDS bench | Resolve the actual driver tag to the host-tested commit. Use stage 40 tests for Class 2 bridge reads (62) and Class 1 owner-controlled mode changes (64), and stage 68 tests for node loss and replacement (65). Scratch maintenance (63) needs separate permission and stage 42 tests for per-unit attempts, power hold, readback, uncertainty and recovery. TEDS owns independent reader tests and campaign review (66). |
+| SensorCore port | Reviewed driver tag with both original profiles, discovery, ROM CRC and bounded reads. Test the read-only owner without TEDS, including fake transport contention, power lifetime and cancellation (143). Record the selected board and backend. |
+| SensorCore discovery | Join the tagged TEDS read adapter to the same driver revision (144). Reject stale generations on replacement. Verify selected and omitted native and ESP-IDF products. Qualify the actual port and acquisition workload separately. |
+| SensorCore provisioning | Separately require verified scratchpad programming and fake write tests for both profiles, applicable protection, board power evidence, interruption tests and layout agreement (145). The tagged TEDS adapter must support verified maintenance. SensorCore owns enrollment, maintenance authorization and independent editor round trips. |
 | FieldCore | Exact release or commit in the source manifest. Verify generated PlatformIO builds with and without the selected binding, bounded reads and any separately enabled writes on the product setup. |
 | MachineCore | Pin the reviewed local profile and backend. Verify reads, generation checks and any authorized maintenance outside control deadlines on that setup. Remote-only clients consume fresh owner results without a local driver. |
 

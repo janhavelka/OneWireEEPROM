@@ -2,8 +2,9 @@
 
 The [source register](sources.json) records chip and transport references.
 Its `teds_sources` link points to the [TEDS format register](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/references/sources.json).
-Update that pin, the four format pages, question referrals and consumer
-and chip references together after review. The checker compares their
+Update that pin, the four format pages, question referrals, consumer
+and chip references and [current comparison](../prompts/SOURCE_MAP.md#consumer-comparison)
+together after review. Preserve historical pins. The checker compares
 links offline. Verify paths and anchors in the selected Git tree.
 Use the following Markdown form to cite a register entry. The repository
 checker verifies each citation against the register.

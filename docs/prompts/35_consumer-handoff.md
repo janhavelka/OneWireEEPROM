@@ -44,6 +44,9 @@ and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by
   the attempt ID, phase, complete range and possible debit, wait for
   acknowledgement, then revalidate target, generations, authorization,
   cancellation, power, protection, budget and deadline before dispatch.
+  Under the lease, corroborate the expected full unit for this step
+  with [D034 reads](EVIDENCE.md#read-integrity-and-preservation) after
+  the wait. Budget both persistence and rechecks in the original deadline.
   Call `writeOnce` for that unit only. Trace persistence outside every
   non-interruptible interval. Hold the lease through verification. Persist
   outcome, uncertainty, progress and cleanup before advancing. Preserve
@@ -103,7 +106,9 @@ Run both geometries with the packaged fixture in host CI.
   attempts on a repeated changed unit.
 - Fail the record or lose its acknowledgement before each unit. Exhaust
   budget, revoke authority, expire the deadline or replace the target
-  during persistence. Require no dispatch of that or later units.
+  during persistence. Also change a neighbor during the wait without a
+  generation change, including on temporary page 0 before its final edit.
+  Require no dispatch of that or later units.
   Retain earlier verified progress and the original error. Restart once
   with durable proof the trigger was unsent and once with only the attempt
   record. Charge zero copies in the first case and one possible copy in
@@ -113,7 +118,9 @@ Run both geometries with the packaged fixture in host CI.
   or failed final validation even if all individual copies succeeded.
 - Lose acknowledgement during copy, fail the outcome save or final close,
   then restart from durable data alone. Require no replay, retain possible
-  debits and block admission even with matching bytes. Missing expected
+  debits and block admission even with matching bytes. Cover a single
+  changed page with exact approved bytes and a torn multi-page image
+  that passes simulated external validation. Missing expected
   or unreadable records must block every potentially affected port.
   Trace durable acknowledgement before staging and result storage only
   after synchronous return, including hold and cleanup failures.

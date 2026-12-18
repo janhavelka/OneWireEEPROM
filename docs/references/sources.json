@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "review_date": "2026-12-18",
+  "review_date": "2026-12-19",
   "teds_sources": "https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/references/sources.json",
   "sources": [
     {
@@ -41,9 +41,9 @@
       "id": "ADI-CLASS1",
       "type": "manufacturer_application_note",
       "title": "IEEE 1451.4 Class 1 MMI smart transducer digital driver circuit",
-      "edition": "Public article",
+      "edition": "April 26, 2011",
       "url": "https://www.analog.com/en/resources/technical-articles/ieee-14514-class-1-mmi-smart-transducer-digital-driver-circuit.html",
-      "use": "Class 1 electrical boundary and family-code scope"
+      "use": "Class 1 circuit example and family-code discussion near Figure 4"
     },
     {
       "id": "DS2430A",
