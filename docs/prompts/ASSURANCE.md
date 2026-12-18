@@ -47,6 +47,43 @@ from an earlier boot or operation. Include one valid round trip and a
 timing decision that fails once uncertainty is included. Stages 56–59 use
 this interface for measurement and review.
 
+## Read-only soak
+
+Stage 33 implements a bounded observation mode using the [diagnostic
+commands](CLI_CONTRACT.md#diagnostic-commands). Freeze the plan before
+dispatch. Include exact build, setup, target, grants by private reference,
+approved ordinary ranges and expected fixture contents, duration, cadence,
+sample count, per-command timeout, total deadline, byte and storage caps.
+Require finite positive bounds, enough time for final checks and a
+monotonic clock. Reject infeasible plans and unsafe arithmetic offline.
+
+1. Require a passing functional preflight and current authority for all
+   ordinary memory and the telemetry workload. Compare the complete
+   ordinary-memory image with the reference before and after the soak.
+   Each scheduled sample compares a rotating addressed read and whole
+   ordinary-memory CRC32 to that baseline. Capture timestamps, identity,
+   sequence, transfer counts, status, heap and console telemetry before,
+   during and after. Keep raw bytes private. Never retry a missed sample.
+2. Set lower bounds in bytes for free heap and the largest free block,
+   plus a maximum drop from initial free bytes for this build and load. Check free and
+   low-water readings, queue bounds and counter continuity. Declare
+   maximum sample lateness and acceptable timing margins. Equality at an
+   inclusive limit passes. Missing, inconsistent or unobservable required
+   telemetry prevents a pass.
+3. Allow zero failed reads, mismatches, missed samples, deadline breaches,
+   lost or truncated console data, unexpected attempts, reboots, reconnects
+   or mutations. Stop on the first violation, cancellation, stale identity,
+   expiry or revocation. Never reconnect to finish a run. Require the full
+   declared duration, workload, trace coverage and final checks for PASS.
+   Preserve the first failure and distinguish rejection, failed limits and
+   inconclusive or incomplete evidence in records and exit codes.
+
+Dry-run the plan without opening a port at 55. Execute only an admitted
+observation at 56. Review independently at 59. A write soak is outside
+this mode and grant. It needs a separate programming campaign under 57
+or 58 with explicit soak authority, bounded workload and per-unit cycle
+budget including backup, recovery and restoration provisions.
+
 ## Parser and build assurance
 
 Stages 30, 33 and 49 own bounded fuzz regressions for the CLI, runner

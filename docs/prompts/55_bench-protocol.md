@@ -10,7 +10,7 @@ Consumes: `bench-runner`, `consumer-handoff`.
 Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the
 core.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R008, OWE-R011, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R008, OWE-R011, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -18,6 +18,12 @@ Inspect docs/verification.md, docs/first-profile-evidence.md, the runner and the
 board-specific capability descriptions.
 
 ## Complete implementation work
+
+- Dry-run the [stage 33 read-only soak](ASSURANCE.md#read-only-soak)
+  offline with synthetic samples. Freeze the fixture workload, duration,
+  counts, exact thresholds and telemetry requirements in the worksheet.
+  Test each threshold at and beyond its limit, missing telemetry, an
+  incomplete run and a disguised write. Confirm no port opens.
 
 - Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay), schema, offline validator and synthetic fixtures. Hand off the format version and validator command to the campaigns.
 

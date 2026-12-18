@@ -9,7 +9,7 @@ Consumes: `audit-core`, `distribution`, `shared-console`.
 
 Deliver an independent PlatformIO path with the same public commands and results.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R008, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R008, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,10 @@ Audit the peer PlatformIO definitions, TMP1x2/scripts/pio.cmd and actual selecte
 Arduino-ESP32 transport source. Check whether an existing backend can be shared privately.
 
 ## Complete implementation work
+
+- Bind the [heap and console callbacks](CLI_CONTRACT.md#diagnostic-commands)
+  in both Arduino shells. Test unavailable metrics, queue pressure and
+  dropped output with the same machine records as the native engine.
 
 - Own the pinned PlatformIO/Arduino jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each delivered backend combination in the [capability ledger](ASSURANCE.md#capability-ledger), up to target linked.
 

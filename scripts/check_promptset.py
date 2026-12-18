@@ -13,7 +13,7 @@ import sys
 
 SHARED = (
     "START_HERE", "README", "COMMON", "SOURCE_MAP", "SILICON", "EVIDENCE",
-    "CONVENTIONS", "ENGINEERING", "FULL_COVERAGE", "COVERAGE", "VERIFICATION",
+    "CONVENTIONS", "ENGINEERING", "FULL_COVERAGE", "COVERAGE", "VERIFICATION", "PARITY",
     "AUDIT", "ASSURANCE", "CLI_CONTRACT", "DELEGATION", "PROGRESS", "HANDOFFS",
 )
 SECTIONS = (
@@ -116,6 +116,29 @@ def check_coverage(docs, coverage, claims):
         seen.add(key)
     require("REQUIREMENT_INVENTORY", set().union(*claims.values()) == set(expected), "prompt requirement inventory differs")
     require("COVERAGE_INVENTORY", expected and seen == set(expected), "FULL_COVERAGE.md differs from the register")
+
+
+def check_parity(matrix, claims):
+    """Check plan ownership. The three reviews assess feature equivalence."""
+    areas = {"API", "Helpers", "CLI", "Examples", "Tests", "Documentation",
+             "Tooling", "CI", "Packaging", "Release", "Review"}
+    expected = {n for n, items in claims.items() if "OWE-R014" in items}
+    seen, owners, covered, reviews = set(), set(), set(), set()
+    for row in rows(matrix, r"(?!Area$|---$).*"):
+        require("PARITY_ROW", len(row) == 5 and all(row) and row[0] in areas
+                and row[2] in {"adopt", "adapt", "omit"} and row[1] not in seen,
+                f"PARITY.md: invalid or duplicate feature row {row}")
+        stages = [n.strip() for n in row[3].split(",")]
+        require("PARITY_OWNER", set(stages) <= expected and len(stages) == len(set(stages)),
+                f"PARITY.md: invalid OWE-R014 owners for {row[1]}")
+        seen.add(row[1])
+        owners.update(stages)
+        covered.add(row[0])
+        if row[0] == "Review":
+            reviews.update(stages)
+    require("PARITY_AREAS", covered == areas, "PARITY.md: incomplete feature areas")
+    require("PARITY_COVERAGE", owners == expected and {"1", "26", "39", "62"} <= reviews,
+            "PARITY.md: OWE-R014 producers or reviews missing")
 
 
 def stage_range(label, ids, code, context):
@@ -592,6 +615,7 @@ def validate(root):
     expected_files = {s["file"] for s in stages}
     require("STAGE_FILE_INVENTORY", disk == expected_files, f"stage file inventory differs: {sorted(disk ^ expected_files)}")
     check_coverage(docs, shared["FULL_COVERAGE"], claims)
+    check_parity(shared["PARITY"], claims)
     check_stage_references(folder, shared, stages, reports)
     for stage in stages:
         n = stage["id"]

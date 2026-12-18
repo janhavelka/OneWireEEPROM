@@ -2,14 +2,14 @@
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Ecosystem and evidence**. Type: **software**.
 Prerequisites: None.
-Produces: `ecosystem-core-audit`.
+Produces: `ecosystem-core-audit`, `sibling-parity`.
 Consumes: None.
 
 ## Objective and boundaries
 
-Choose the smallest familiar API that preserves the current portable foundation.
+Map all sibling features to the plan and preserve the portable foundation.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R007, OWE-R009, OWE-R010, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R007, OWE-R009, OWE-R010, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -18,20 +18,28 @@ docs/architecture.md and include/OneWireEEPROM at the checked-out revision.
 
 ## Complete implementation work
 
-- Produce docs/peer-api.md with an operation-by-operation adopt, adapt or omit table for
-  initialization, discovery, geometry, byte and block access, verification, errors and
-  recovery.
+- Produce `docs/peer-api.md` as the OWE-R014 adopt, adapt or omit table
+  under [PARITY.md](PARITY.md). Cover public API, helpers, CLI, examples,
+  tests, documentation, tooling, CI, packaging and release for each peer.
+  Trace initialization, discovery, geometry, byte and block access,
+  verification, errors and recovery. Justify every omission individually,
+  including current-address reads, sleep, the write-protect pin and ACK polling.
+- Compare the sibling repository templates file by file. Record deviations
+  and reasons for formatting and editor files, ownership and contribution
+  policy, security, ignores, reference material, manifests and build layout.
+  Do not import personal settings, ownership assignments or restricted files.
 - Trace one read and a failed multi-unit write per peer. Record which methods perform traffic,
   the lifetime of borrowed storage and what reset invalidates. Check the existing CRC and ROM
   helpers as public compatibility inputs.
-- Resolve the synchronous driver versus optional owner jobs explicitly. Keep the three peers
-  read-only.
+- Map cooperative requests to the stage 35 owner example over the
+  synchronous API. Keep the three peers read-only.
 
 ## Verification and exit criteria
 
 Record each inspected SHA and header symbol. Walk through two ROMs sharing one bus, two
 independent buses and a timeout after Copy Scratchpad. Identify exactly where AT21CS and I²C
-semantics cease to apply.
+semantics cease to apply. Reconcile all three trees against the table
+in both directions. Hand the matrix to 2 and require rechecks at 26, 39 and 62.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

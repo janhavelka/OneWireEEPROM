@@ -6,7 +6,7 @@
 | [P2](P2_silicon-electrical.md) | Silicon, programming-voltage and electrical contracts | P1 | COMPLETE [report](../../reports/pre/P2.md) |
 | [P3](P3_transport-backends.md) | Transport contract, real masters and backends | P1 | COMPLETE [report](../../reports/pre/P3.md) |
 | [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | COMPLETE [report](../../reports/pre/P4.md) |
-| [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | NOT_STARTED |
+| [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | COMPLETE [report](../../reports/pre/P5.md) |
 | [P6](P6_teds-consumers.md) | TEDS and firmware consumer alignment | P1 | NOT_STARTED |
 
 ## P1 outcome
@@ -40,6 +40,13 @@ producer revisions, conditional approvals, CI ownership, candidate archive
 identity and independent developer inventories. Capture replay and parser
 regressions belong to the stages that deliver those interfaces. Full CLI
 validation and Linux sanitizers remain open for the pushed revision.
+
+## P5 outcome
+
+The [OWE-R014 matrix](../PARITY.md) assigns peer features and checks to
+numbered stages. D042 and D043 cover helpers, diagnostics, soak evidence,
+documentation and source identity. The [P5 review](../../reports/pre/P5.md)
+records local checks. Stage 1 still owns the per-feature comparison.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

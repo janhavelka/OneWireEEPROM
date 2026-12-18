@@ -9,7 +9,7 @@ Consumes: `audit-core`, `memory-convenience`.
 
 Make host verification reproducible outside the library source tree.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012, OWE-R014
 
 ## Source audit
 

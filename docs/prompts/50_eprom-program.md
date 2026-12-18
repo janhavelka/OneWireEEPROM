@@ -10,7 +10,7 @@ Consumes: `eprom-read`.
 Implement a separately selected irreversible programming capability using only a simulated
 programming transport for this stage.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -19,6 +19,11 @@ transitions and verification sequences in docs/device-protocol-reference.md and 
 datasheets.
 
 ## Complete implementation work
+
+- Extend `docs/irreversible-operations.md` with the per-part add-only
+  data, status and redirection rules, D035 exposure ledger, correction
+  limits and disabled operations. Cite the source pages and refusal tests.
+  Label all programming simulation-only. Provide no live pulse recipe.
 
 - Implement only the simulator for the [stage 6 pulse contract](6_transport-contract.md).
   Model voltage-specific admission, reservation, arm, pre-delay, single

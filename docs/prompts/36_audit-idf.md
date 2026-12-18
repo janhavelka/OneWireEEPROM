@@ -9,7 +9,7 @@ Consumes: `idf-backend`, `bench-runner`.
 
 Establish what the ESP-IDF transport can guarantee before a bench session.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R008, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R008, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,10 @@ Trace the exact SDK and peripheral code behind reset, TX/RX completion, timing, 
 timeout and teardown.
 
 ## Complete implementation work
+
+- Compare the ESP-IDF [diagnostics](CLI_CONTRACT.md#diagnostic-commands)
+  with native transcripts. Verify heap units, loss reporting and refusal
+  of an incomplete soak record. Rebuild the packed integration guide's client.
 
 - Record the exact reviewed stage 31 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
 

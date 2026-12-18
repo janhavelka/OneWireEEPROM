@@ -11,7 +11,7 @@ Consumes: `master-mapping`, `bench-protocol`.
 Measure read access for each available exact part and backend combination
 for independent review.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R003, OWE-R008, OWE-R009, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R003, OWE-R008, OWE-R009, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -20,6 +20,12 @@ each physical specimen. Require an identified fixture and a reviewed linked bina
 touching the bus.
 
 ## Complete implementation work
+
+- After admission and successful functional reads run the [read-only soak](ASSURANCE.md#read-only-soak)
+  from 55 under the current observation grant. Compare initial and final
+  images and retain the scheduled samples, heap and console records,
+  duration, stop reason and evaluated limits for 59. Report a missing or
+  incomplete run explicitly. No write soak under observation authority.
 
 - Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence and record exact measured rows and their limits.
 

@@ -10,18 +10,21 @@ Consumes: `audit-foundations`.
 Design the smallest internal vocabulary that explains a failed synchronous call and its effect
 on memory. Keep the public API provisional under OWE-D014.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R007, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R007, OWE-R012, OWE-R014
 
 ## Source audit
 
-Compare `AT21CS11/include/AT21CS/Status.h`, `24Cxx/include/EEPROM24Cxx/Types.h` and
+Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
 `MB85RC/include/MB85RC/Status.h` with `docs/device-profile-contract.md`.
 
 ## Complete implementation work
 
-- Use the [OWE-D032 factories](CONVENTIONS.md#status-and-settings). Compile
-  calls with default and explicit detail. Test message lifetime, detail
-  preservation and success predicates against the public header.
+- Check the [OWE-D032 factories](CONVENTIONS.md#status-and-settings)
+  against the pinned signatures. Compile `Status::Ok()` and
+  `Status::Error(Err, const char* message, int32_t detail = 0)` from
+  a public client. Check the exact function types, default zero and
+  explicit negative detail, static message lifetime, `ok()` and `is()`.
+  Reject accidental substitution of the AT21CS11 detail-only form.
 - Implement scoped `Err`, `Status{code, detail, msg}`, static messages, `ok()`, `is()`,
   `Ok()`, `Error()` and readable enum names. Preserve `onewireeeprom`, existing CRC and ROM
   helpers and the original backend detail, phase and index.

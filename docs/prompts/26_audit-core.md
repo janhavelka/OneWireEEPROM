@@ -3,14 +3,14 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [13](13_audit-bus.md), [21](21_audit-ds2431.md), [22](22_ds24b33-read.md), [23](23_ds24b33-scratchpad.md), [24](24_ds24b33-program.md), [25](25_cross-profile-faults.md), [63](63_master-mapping.md).
 Produces: `audit-core`, `profile-selection`.
-Consumes: `audit-bus`, `audit-ds2431`, `ds24b33-read`, `ds24b33-scratchpad`, `ds24b33-program`, `cross-profile-faults`, `master-mapping`.
+Consumes: `audit-bus`, `audit-ds2431`, `ds24b33-read`, `ds24b33-scratchpad`, `ds24b33-program`, `cross-profile-faults`, `master-mapping`, `sibling-parity`.
 
 ## Objective and boundaries
 
 Use independent native evidence to decide whether both exact profiles satisfy OWE-D014. Review
 the portable contract without requiring a physical board.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -18,6 +18,11 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 `docs/consumer-integration.md` and the sibling sources from stage 1.
 
 ## Complete implementation work
+
+- Recheck the [OWE-R014 matrix](PARITY.md) in `docs/peer-api.md` against
+  the two-profile client. Verify the exact D032 factory and const snapshot
+  on both. Resolve core gaps before settlement and retain a named producer
+  and test for each later feature.
 
 - Independently verify the [stage 63 matrix](63_master-mapping.md) against
   the callback inventory, both profiles and the stage 13 refusal tests.

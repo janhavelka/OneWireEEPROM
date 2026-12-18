@@ -30,3 +30,50 @@ for default and PM builds, symbol presence, object sections, undefined
 references and final ELF inspection. Use the [backend checks](VERIFICATION.md#backend-builds)
 for our targets. Derive our own symbols, sections and bounds. Do not copy
 the peer's bit order, ACK, timing or default source layout.
+
+## Tooling and project files
+
+Inspect these files at the same pins as the API table. Use the actual
+declarations for [D032](CONVENTIONS.md#status-and-settings) and compare
+the three memory libraries' root inventories for stage 1. Stage 2 checks
+the docs and CI choices, 29 compares source selection and version tools,
+31–32 compare firmware and 33 compares HIL safeguards. The IRAM check
+already linked above applies only where placement is relied on. The
+AT21CS11 pin has no `tools/hil_runner.py`. Use the other two runners.
+
+**AT21CS11**
+
+- [Doxyfile](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/idf_component.yml)
+- [CMakeLists.txt](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/CMakeLists.txt), [library.json](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/library.json), [platformio.ini](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/platformio.ini)
+- [scripts/generate_version.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/scripts/generate_version.py), [include/AT21CS/Version.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/Version.h), [examples/01_basic_bringup_cli/main.cpp](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/01_basic_bringup_cli/main.cpp)
+- [examples/02_multi_device_cli/main.cpp](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/02_multi_device_cli/main.cpp), [examples/esp_idf/basic/main/main.cpp](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/esp_idf/basic/main/main.cpp), [tools/check_package.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_package.py)
+- [tools/check_esp32_iram_sections.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_esp32_iram_sections.py), [tools/check_core_timing_guard.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_core_timing_guard.py), [tools/check_docs.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_docs.py)
+- [tools/check_idf_example_contract.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_idf_example_contract.py), [tools/check_cli_contract.py](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_cli_contract.py), [test/COVERAGE_MATRIX.md](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/test/COVERAGE_MATRIX.md)
+- [SECURITY.md](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/SECURITY.md), [docs/ESP_IDF.md](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/docs/ESP_IDF.md), [docs/IRREVERSIBLE_OPERATIONS.md](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/docs/IRREVERSIBLE_OPERATIONS.md)
+
+**24Cxx**
+
+- [Doxyfile](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/idf_component.yml)
+- [CMakeLists.txt](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/CMakeLists.txt), [library.json](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/library.json), [platformio.ini](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/platformio.ini)
+- [scripts/generate_version.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/scripts/generate_version.py), [include/EEPROM24Cxx/Status.h](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Status.h), [include/EEPROM24Cxx/Version.h](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Version.h)
+- [examples/01_basic_bringup_cli/main.cpp](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/examples/01_basic_bringup_cli/main.cpp), [examples/esp_idf/basic/main/main.cpp](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/examples/esp_idf/basic/main/main.cpp), [examples/common/TransportDiagnostics.h](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/examples/common/TransportDiagnostics.h)
+- [tools/check_package_contents.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/check_package_contents.py), [tools/check_contracts.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/check_contracts.py), [tools/hil_runner.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_runner.py)
+- [tools/hil_guards.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_guards.py), [tools/hil_identity.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_identity.py), [tools/hil_artifacts.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/hil_artifacts.py)
+- [tools/test_cli_transcript.py](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/tools/test_cli_transcript.py), [docs/field-helpers.md](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/docs/field-helpers.md), [docs/hardware-validation.md](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/docs/hardware-validation.md)
+
+**MB85RC**
+
+- [Doxyfile](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/Doxyfile), [.github/workflows/ci.yml](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/.github/workflows/ci.yml), [idf_component.yml](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/idf_component.yml)
+- [CMakeLists.txt](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/CMakeLists.txt), [library.json](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/library.json), [platformio.ini](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/platformio.ini)
+- [scripts/generate_version.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/scripts/generate_version.py), [include/MB85RC/Version.h](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/include/MB85RC/Version.h), [examples/01_basic_bringup_cli/main.cpp](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/examples/01_basic_bringup_cli/main.cpp)
+- [examples/espidf_basic/main/main.cpp](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/examples/espidf_basic/main/main.cpp), [examples/common/DiagnosticCore.h](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/examples/common/DiagnosticCore.h), [tools/check_package_contents.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/check_package_contents.py)
+- [tools/check_metadata_consistency.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/check_metadata_consistency.py), [tools/hil_runner.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/hil_runner.py), [tools/test_hil_runner.py](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/tools/test_hil_runner.py)
+- [SECURITY.md](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/SECURITY.md), [docs/IDF_PORT.md](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/docs/IDF_PORT.md), [docs/RELEASE_CHECKLIST.md](https://github.com/janhavelka/MB85RC/blob/af1aba71d72eb39742d0beac8a0cc5ed73a462d9/docs/RELEASE_CHECKLIST.md)
+
+**TMP1x2**
+
+- [include/TMP1x2/TMP1x2.h](https://github.com/janhavelka/TMP1x2/blob/0d5b1ab0858db48cb7ce5210097498e2b95461ca/include/TMP1x2/TMP1x2.h)
+
+**TMP11x**
+
+- [include/TMP11x/Status.h](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/include/TMP11x/Status.h), [include/TMP11x/TMP11x.h](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/include/TMP11x/TMP11x.h)

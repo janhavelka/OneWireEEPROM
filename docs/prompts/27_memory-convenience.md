@@ -10,12 +10,12 @@ Consumes: `audit-core`.
 Expose the useful 24Cxx and MB85RC convenience operations through the same verified transfer
 path.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R012, OWE-R014
 
 ## Source audit
 
-Compare 24Cxx BlockingMemory.h and MemoryHelpers.h, MB85RC.h and docs/peer-api.md with the
-accepted synchronous driver.
+Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
+`BlockingMemory.h` and `MemoryHelpers.h` and MB85RC `MB85RC.h` and `TypedMemory.h`.
 
 ## Complete implementation work
 
@@ -31,11 +31,44 @@ accepted synchronous driver.
   preserving or skipping. Reject ambiguous memory access and conflicting
   second reads. Verify a helper cannot enter or replace explicit DS2431
   preparation or DS24B33 interrupted-copy recovery.
-- Keep fill, typed value conversion and checksums outside the command engine. Implement the
-  supported subset explicitly with documented byte order, fixed widths, alignment and behavior
-  on failed reads. Do not depend on structure padding or host byte order.
+- Ship the helpers as public C++17 APIs via the umbrella header. Keep
+  codecs and range utilities in `MemoryHelpers.h` outside command framing.
+  Supply overflow-safe range, unit start and remaining-length queries.
+  Preflight the complete ordinary range before traffic. Use bounded
+  storage and the same verified transfer path for every I/O helper.
+  Carry one absolute deadline through all chunks, checks and cleanup.
+- `fill` repeats one byte over the requested range. `writeVerify` and
+  `fillVerify` expose the same mandatory verification as `write` and `fill`.
+  Report programming and readback separately. Never issue an extra copy
+  for verification. Typed writes use this same write policy. Budget a
+  possible copy per exposed unit even for equal input. `updateByte` is
+  a one-byte `update` and skips only on corroborated equality. No helper
+  may disable verification or retry a possible mutation.
+- Stream range `crc32` over ascending ordinary bytes with the 24Cxx
+  MemoryHelpers.h reflected polynomial `0xEDB88320`, initial state and
+  final XOR `0xFFFFFFFF`. Finalize once. The empty range returns zero
+  without traffic. Keep this application checksum separate from wire CRCs.
+- Supply typed reads, writes and byte codecs for bool (write 0/1, read
+  nonzero as true), signed two's-complement and unsigned 8/16/32/64-bit
+  integers and IEEE 754 binary32 and binary64. Require explicit little-
+  and big-endian forms for each multibyte type. Use byte shifts and
+  bit-preserving copies without alignment, padding or host-order assumptions.
+  Refuse unsupported float representations before traffic, leaving the
+  integer API available. Publish byte, scalar and CRC outputs only on
+  complete success including cleanup. Leave them unchanged on failure.
+  Block reads retain only the documented valid prefix.
 
 ## Verification and exit criteria
+
+For each helper on both profiles compare the detailed result and bus trace
+with explicit operations. Cover rejected bounds, deadline expiry between
+units, partial reads, failed cleanup and unchanged output sentinels. Check
+fill edges and preserved neighbors, changed and equal `updateByte`, exact
+copy counts, mismatches and lost completion for every mutator. Assert zero
+copies for all read routes. Check CRC32 of ASCII `123456789` against
+`0xCBF43926` across chunk splits. Test independent byte vectors in both
+orders at unaligned and cross-unit offsets, integer extrema, boolean
+normalization, signed zero, infinity, NaN bits and unsupported float formats.
 
 Test first and last bytes, zero length, an oversized single-unit request, a protected
 neighbor, overlap, unaligned values and loss after two verified units. Exercise changed and

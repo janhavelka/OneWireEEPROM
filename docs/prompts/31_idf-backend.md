@@ -10,7 +10,7 @@ Consumes: `audit-core`, `distribution`, `shared-console`.
 Deliver the first target backend outside portable sources, using an application-selected
 board.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R006, OWE-R008, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R006, OWE-R008, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -18,6 +18,12 @@ Check the actual pinned ESP-IDF driver and peripheral implementation, the profil
 evidence, examples/README.md and docs/tooling-plan.md.
 
 ## Complete implementation work
+
+- Write and pack `docs/esp-idf.md` with the reviewed SDK matrix, local
+  component paths, opt-in build, resource ownership, board configuration,
+  timing and power limits and safe bring-up. Build the documented client
+  from the unpacked distribution. Bind the [heap and console callbacks](CLI_CONTRACT.md#diagnostic-commands)
+  in the ESP-IDF shell and test unavailable metrics and output loss.
 
 - Own the pinned ESP-IDF jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each read and programming combination in the [capability ledger](ASSURANCE.md#capability-ledger). Programming reaches at most target linked here.
 

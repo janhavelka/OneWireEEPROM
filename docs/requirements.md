@@ -19,6 +19,7 @@ record and the [device catalogue](device-support.md).
 | OWE-R011 | Device support and consumer hardware qualification remain separately selectable. | Explicit selected-product profiles and support matrix. |
 | OWE-R012 | Failures, timeouts, retries and buffer/instance lifetimes are documented and bounded. | API review and cancellation/deadline/ownership tests. |
 | OWE-R013 | Standards, template, platform and reader claims name editions/revisions and evidence. | Reviewed conformance and interoperability records. |
+| OWE-R014 | Cover every AT21CS11, 24Cxx and MB85RC feature under OWE-D019, adapting it to 1-Wire. Omit only for documented protocol or safety reasons. | Stage 1 inventories each pinned feature, disposition, reason, owner and test. Independent reviews at 26, 39 and 62 reconcile each row with candidate evidence and open gaps. |
 
 Do not treat CRC validity as calibration validity, sensor authenticity, silicon
 identification or evidence of presence. Do not infer bus power capability from a

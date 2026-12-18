@@ -17,14 +17,18 @@ from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECI
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate)
 from check_repository import (REQUIRED, check_inventory, check_portable_includes, check_sources,
-                              prose, source_references)
+                              prose, source_references, valid_version)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
+def fixture_outputs(stage):
+    return ", ".join(f"`{item}`" for item in stage["produces"])
+
+
 def report_text(stage, state, record, revision):
-    outputs = ", ".join(f"`{item}`" for item in stage["produces"])
+    outputs = fixture_outputs(stage)
     checks = {"COMPLETE": "PASS", "BLOCKED": "BLOCKED", "CLOSED": "NOT RUN"}.get(state, "FAIL")
     owner = "\n## Owner decision\n\nSynthetic retirement decision for this test.\n" if state == "CLOSED" else ""
     return f"""# Prompt {stage['id']} — {stage['title']}
@@ -180,6 +184,13 @@ def check_exports(base):
 
 def check_repository_rules(base):
     base.mkdir()
+    for version in ("0.1.0-dev.1", "0.1.0", "12.34.56-rc-1.0.01a"):
+        if not valid_version(version):
+            raise RuntimeError(f"rejected valid version {version}")
+    for version in (None, 1, "", "1.2", "v1.2.3", "01.2.3", "1.2.3-", "1.2.3-rc..1",
+                    "1.2.3-rc.", "1.2.3-rc.01", "1.2.3+sha", "1.2.3 ", "1.2.３"):
+        if valid_version(version):
+            raise RuntimeError(f"accepted invalid version {version!r}")
     fixtures = {"src/Portable.c": "<driver/rmt_tx.h>",
                 "include/Portable.hpp": '"sdkconfig.h"',
                 "src/Portable.cpp": "<FreeRTOS/FreeRTOS.h>",
@@ -376,6 +387,15 @@ def main():
         reject(handoffs, f"`{first['produces'][0]}`", "`wrong-handoff`", "HANDOFF_ROW")
         coverage = folder / "FULL_COVERAGE.md"
         reject(coverage, "R001 | ", "R001 | 999, ", "COVERAGE_OWNERS")
+        parity = folder / "PARITY.md"
+        reject(parity, "| omit | 1 |", "| defer | 1 |", "PARITY_ROW")
+        reject(parity, "| omit | 1 |", "| omit | 999 |", "PARITY_OWNER")
+        reject(parity, "| Release |", "| Packaging |", "PARITY_AREAS")
+        reject(parity, "| 1, 4, 26, 39, 62 |", "| 1, 4, 39, 62 |", "PARITY_COVERAGE")
+        reject(parity, "| 20, 40, 50, 51, 65 |", "| 20, 40, 50, 51 |", "PARITY_COVERAGE")
+        omission = next(line for line in parity.read_text(encoding="utf-8").splitlines()
+                        if "| omit |" in line)
+        reject(parity, omission, omission.rsplit("|", 2)[0] + "| |", "PARITY_ROW")
         paths = folder / "COVERAGE.md"
         reject(paths, "| 1–4 |", "| 4–1 |", "PATH_RANGE")
         reject(paths, "| 1–4 |", "| 1–3 |", "PATH_ORDER")
@@ -424,7 +444,7 @@ def main():
         reject(report, "## Review\n", "## Review\n\nPrior review details.\n\n## Review\n",
                "SECTION_DUPLICATE")
         template = report_instructions(index_template)["Evidence"][0]
-        reject(report, f"Synthetic fixture for \x60{first['produces'][0]}\x60 in a temporary directory.",
+        reject(report, f"Synthetic fixture for {fixture_outputs(first)} in a temporary directory.",
                template, "REPORT_TEMPLATE")
         reject(report, '"result": "PASS"', '"result": "NOT RUN"', "EVIDENCE_ITEMS")
         reject(report, "fixture.log with named results", "TODO", "EVIDENCE_ITEMS")

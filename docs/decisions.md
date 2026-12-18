@@ -47,7 +47,7 @@ hardware and make no claim of implementation or qualification. The
 | OWE-D029 | Accepted | Report profile-specific erased-value evidence or unknown and the actual read evidence. The optional TEDS adapter compares reads and decides logical blank state. The product owner decides initialization. | [TEDS-D054][teds-p1]. An idle-high line, erased bytes and a blank image have different meanings. |
 | OWE-D030 | Accepted | Qualify only the exact OneWireEEPROM bench setup tested. TEDS and SensorCore own their workloads, fixtures and qualification. | [TEDS-D056][teds-p1] places adapter bench firmware in TEDS. A driver measurement alone cannot qualify a consumer. |
 | OWE-D031 | Accepted | Permit ROM inventory under ambiguity. Require an exact profile before memory access. Omit a common-subset memory read API. | [Profile contract](device-profile-contract.md). Shared family codes cannot establish opcode safety, capacity or read side effects. |
-| OWE-D032 | Accepted | Adopt `Status::Ok()`, `Status::Error(Err, const char* message, int32_t detail = 0)`, `ok()`, `is()` and a passive `SettingsSnapshot getSettings() const` by value. | [24Cxx][peer-status] and [MB85RC][peer-health] use this convention. AT21CS11 uses a different parameter order and snapshot name. Verify against both target profiles before freezing at stage 26. |
+| OWE-D032 | Accepted | Adopt `Status::Ok()`, `Status::Error(Err, const char* message, int32_t detail = 0)`, `ok()`, `is()` and a passive `SettingsSnapshot getSettings() const` by value. | [24Cxx][peer-status] and [MB85RC][peer-health] use this convention. [AT21CS11](prompts/CONVENTIONS.md#status-and-settings) derives the message internally and uses `snapshot()`. Verify against both target profiles before freezing at stage 26. |
 
 [peer-grant]: https://github.com/janhavelka/TMP11x/blob/c34476c35cea26ea13027cfcaaef3bdaedc6ace0/docs/testing.md#L141-L160
 [peer-status]: https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Status.h#L108-L114
@@ -95,6 +95,13 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D039 | Planned contract | Advance [capability states](prompts/ASSURANCE.md#capability-ledger) per exact configuration. A backend link does not confer electrical evidence or authority. Require correlated [captures](prompts/ASSURANCE.md#capture-and-replay) before using measured results. |
 | OWE-D040 | Accepted | Use [structured reports](reports/index.md#structured-evidence) to bind inputs, selected alternatives, archive identity and advertised claims to their producers and independent reviews. Stage 44 can reconcile a retired extension as a disposition. |
 | OWE-D041 | Accepted | Assign [CI ownership](prompts/VERIFICATION.md#ci-ownership) to producers. Use strict conversion warnings, GCC analysis and native sanitizers. Reconcile all applicable jobs and archive identity on the release candidate before any release-ready verdict. |
+
+## P5 parity rules
+
+| ID | Status | Decision and basis |
+| --- | --- | --- |
+| OWE-D042 | Planned contract | Apply D019 through the [OWE-R014 matrix](prompts/PARITY.md). Ship [typed and range helpers](prompts/27_memory-convenience.md) on the verified path. Keep [diagnostics](prompts/CLI_CONTRACT.md#diagnostic-commands) and [soak](prompts/ASSURANCE.md#read-only-soak) in examples and host tools. |
+| OWE-D043 | Planned contract | Pin [Doxygen 1.13.2](prompts/VERIFICATION.md#public-api-documentation) following 24Cxx. Keep the [manifest prerelease and full package source revision](prompts/CONVENTIONS.md#version-and-source-identity) separate so two candidates remain distinguishable without consumer Git access. |
 
 ## Consequences
 

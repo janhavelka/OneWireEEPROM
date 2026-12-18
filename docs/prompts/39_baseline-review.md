@@ -3,20 +3,25 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [34](34_audit-software.md), [35](35_consumer-handoff.md).
 Produces: `baseline-review`.
-Consumes: `audit-software`, `consumer-handoff`.
+Consumes: `audit-software`, `consumer-handoff`, `sibling-parity`.
 
 ## Objective and boundaries
 
 Give a scoped verdict on the two original parts while other profiles remain independent.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013, OWE-R014
 
 ## Source audit
 
-Compare OWE-R001 through OWE-R013 against the candidate revision, package, traces and any
+Compare OWE-R001 through OWE-R014 against the candidate revision, package, traces and any
 completed firmware reviews. Record unavailable target evidence separately.
 
 ## Complete implementation work
+
+- Recheck every [parity matrix](PARITY.md) row in `docs/peer-api.md`.
+  Reproduce baseline helper, CLI, runner and package evidence from 34–35,
+  compare available firmware reviews and justify omissions against the pins.
+  List outstanding SDK, soak, documentation and release work by owner.
 
 - Keep the local audit status separate from the product verdict. Record
   all delivered backend rows and revisions in the [evidence record](../reports/index.md#conditional-scope).

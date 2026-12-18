@@ -10,7 +10,7 @@ Consumes: `audit-core`.
 Implement each documented subset independently. Keep security features disabled wherever the
 complete authoritative source or permission is missing.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -19,6 +19,12 @@ docs/device-protocol-reference.md. Require the complete DS2432 command source an
 security guide for their respective protected functions.
 
 ## Complete implementation work
+
+- Extend `docs/irreversible-operations.md` separately for DS2432 and
+  DS28E54. Distinguish legacy access from provisioning, secrets and locks.
+  Cite permitted source locators, missing evidence, separate authority,
+  redaction, interrupted outcomes and synthetic tests. Leave unsupported
+  operations disabled and exclude sensitive material.
 
 - Implement the documented DS28E54 legacy area separately. Gate DS2432 transactions and each
   authenticated operation by its own evidence, power requirements and independent known-answer

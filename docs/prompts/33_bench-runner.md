@@ -9,7 +9,7 @@ Consumes: `native-qualification`, `shared-console`, `profile-selection`.
 
 Make board evidence reproducible without assuming access to a physical sensor.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -18,12 +18,21 @@ console grammar at its delivered revision.
 
 ## Complete implementation work
 
+- Implement the [read-only soak](ASSURANCE.md#read-only-soak) with a
+  predeclared duration, workload, failure thresholds and heap and console
+  telemetry. Keep dry-run and replay port-free. Reject write soaks here
+  even with ordinary maintenance permission. Deliver deterministic fake-clock
+  fixtures for completion, cancellation, overrun, lost data, counter reset,
+  revocation and forbidden writes. Prove zero programming and restoration.
+
 - Own host runner and replay CI. Add the bounded [runner parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance), including invalid session and sequence inputs.
 
 - Compare the [static selection](CONVENTIONS.md#static-profile-selection),
   backend, speed and per-operation capabilities in the handshake with
   the campaign request. Reject absent, stale or mismatched combinations
-  before dispatch. Supply positive and refusal replay fixtures to 64–65.
+  before dispatch. Reject an unverified source or a different commit
+  with the same version for live use. Supply positive and refusal replay
+  fixtures to 64–65.
 
 - Implement a host runner with explicit port, target, time budget, capability negotiation and
   per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate

@@ -9,7 +9,7 @@ Consumes: `ci-foundation`, `documentation`.
 
 Check the exact combined revision including all currently enabled optional profiles.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,11 @@ Review workflows, delivered examples and the selected feature matrix. Reconcile 
 after 38.
 
 ## Complete implementation work
+
+- Exercise the stage 60 release checklist against the exact candidate.
+  Repeat the stage 29 two-revision identity test and strict Doxygen job,
+  check packaged user guides and exclude the developer checklist.
+  Report outstanding items without tagging or publishing.
 
 - Regenerate and verify the [candidate archive](VERIFICATION.md#candidate-archive-identity). Reconcile the [CI matrix](VERIFICATION.md#ci-ownership) and require review 36 for every advertised ESP-IDF row and 37 for every advertised Arduino row at the matching producer revision. Deliver [release-candidate metadata](ASSURANCE.md#parser-and-build-assurance).
 

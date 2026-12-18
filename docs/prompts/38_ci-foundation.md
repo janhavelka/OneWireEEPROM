@@ -9,7 +9,7 @@ Consumes: `audit-software`, `consumer-handoff`.
 
 Establish a repeatable exact-commit check for the portable driver and every enabled consumer.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -32,7 +32,9 @@ changing jobs.
   dependencies, and isolate board tests from generic hosted runners.
 - Record job URLs, toolchains and which profiles linked. Keep unavailable target paths
   explicit. Trigger only when needed and authorized.
-- Run the stage 2 strict Doxygen check as a job with a pinned Doxygen version. Check
+- Verify the stage 2 [Doxygen 1.13.2 job](VERIFICATION.md#public-api-documentation)
+  against the public header inventory. Reproduce failure for an undocumented
+  member and enum value independently. Check
   generated version drift, relocated package consumers and the
   complete host entry point, including prompt regression tests. Include actual packed
   PlatformIO and SDK consumers once available. Keep each unavailable target open.

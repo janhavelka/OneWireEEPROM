@@ -9,7 +9,7 @@ Consumes: `memory-convenience`, `profile-selection`.
 
 Share parsing, command policy and output across firmware shells and native tests.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R002, OWE-R007, OWE-R008, OWE-R009, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -18,12 +18,24 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 ## Complete implementation work
 
+- Implement the [diagnostic commands](CLI_CONTRACT.md#diagnostic-commands).
+  Include passive transfer counters and assertions (`xfer_stats`, `xfer_assert`),
+  console-loss counters, shell heap reporting, bounded read-only `stress`
+  and `watch`, whole-memory read `selftest` with CRC32, range `crc` and
+  read-only protection and lock queries. Keep mutating demos and benchmarks
+  behind exact-target maintenance, whole-unit checks and cycle reservations.
+  Test counts, failed assertions, overflow, console loss, absent heap hooks,
+  unsupported locks, CRC vectors, incomplete reads, stop limits and cancellation.
+  Trace each read route and deny unauthorized mutations through every alias.
+
 - Implement the bounded [CLI parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance) alongside the parser. Run them in native and sanitizer CI.
 
 - Read the [stage 26 registry](CONVENTIONS.md#static-profile-selection).
   Bind help, routing and machine capabilities to the same selection.
   Test a disabled profile and mode with no traffic. Publish the exact
-  handshake for 33, 64 and 65.
+  handshake for 33, 64 and 65. Inject the [version and source identity](CONVENTIONS.md#version-and-source-identity)
+  from the shell. Use two synthetic revisions with the same prerelease
+  for native tests. Stages 31 and 32 bind the actual stage 29 fields.
 
 - Implement `examples/common` with a single bounded command catalogue for help, identity,
   status, enumeration, selection, profile, read, verify and authorized maintenance. Use the

@@ -29,7 +29,7 @@ REQUIRED = (
     "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
     "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
     "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
-    "docs/reports/pre/P4.md", "docs/prompts/SEQUENCE.json",
+    "docs/reports/pre/P4.md", "docs/reports/pre/P5.md", "docs/prompts/SEQUENCE.json",
     "docs/device-protocol-reference.md", "docs/gx2431-compatibility.md", "docs/open-questions.md",
     "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
@@ -48,6 +48,19 @@ FRAMEWORK_HEADER = re.compile(
 FRAMEWORK_EXCEPTIONS = {}
 SOURCE_ID = r"[A-Z0-9][A-Z0-9-]*"
 SOURCE_REGISTER = "docs/references/sources.json"
+
+
+def valid_version(value):
+    """Manifest grammar in CONVENTIONS.md. Source identity is separate."""
+    if not isinstance(value, str):
+        return False
+    core, separator, suffix = value.partition("-")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", core):
+        return False
+    if separator and not re.fullmatch(r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*", suffix):
+        return False
+    return all(not (part.isdigit() and len(part) > 1 and part.startswith("0"))
+               for part in core.split(".") + suffix.split("."))
 
 
 def check_inventory(root):
@@ -198,8 +211,7 @@ def main() -> int:
         package = {}
     if package.get("name") != "OneWireEEPROM" or package.get("license") != "MIT":
         errors.append("[PACKAGE_IDENTITY] library.json: unexpected package name/license")
-    version = package.get("version")
-    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
+    if not valid_version(package.get("version")):
         errors.append("[PACKAGE_VERSION] library.json: missing/invalid version")
     if package.get("build") != {"includeDir": "include", "srcDir": "src"}:
         errors.append("[PACKAGE_LAYOUT] library.json: source/header layout mismatch")

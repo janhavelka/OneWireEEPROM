@@ -9,7 +9,7 @@ Consumes: `memory-convenience`, `native-qualification`, `distribution`, `shared-
 
 Check the first release candidate independently of board and SDK availability.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R004, OWE-R006, OWE-R007, OWE-R008, OWE-R010, OWE-R012, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R004, OWE-R006, OWE-R007, OWE-R008, OWE-R010, OWE-R012, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,10 @@ Re-read the peer API matrix, convenience layer, archive policy and first two pro
 traces. Inspect the actual exported headers.
 
 ## Complete implementation work
+
+- Use the [parity inventory](PARITY.md) to check every stage 27 helper
+  and stage 30 diagnostic. Reproduce the runner's soak threshold failures
+  offline. Record uncovered routes explicitly.
 
 - Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity) before testing the stage 27 API. Record member and content fingerprints and rebuild the isolated client.
 

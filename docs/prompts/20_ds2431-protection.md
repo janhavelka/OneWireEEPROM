@@ -10,7 +10,7 @@ Consumes: `ds2431-program`.
 Provide explicit, separately authorized DS2431 protection operations in software. Exercise all
 permanent transitions on simulated devices only.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R009, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -19,6 +19,15 @@ Trace the register programming restrictions from stage 3 and
 `AT21CS11/include/AT21CS/AT21CS.h`.
 
 ## Complete implementation work
+
+- Create `docs/irreversible-operations.md` for DS2431. Compare the
+  [AT21CS11 guide](SOURCE_MAP.md#tooling-and-project-files). For each
+  permanent operation cite primary revision and pages, exact target,
+  affected bytes and permissions, preflight, separate grants, order,
+  exposure, verification and ambiguous outcomes. Include D027 preparation
+  versus activation, final copy lock, refusal tests and no replay.
+  Keep examples simulation-only. Maintain this user guide and its tests
+  with every later irreversible feature. Stage 60 verifies its export.
 
 - Define separate typed requests for each substantiated permanent page or lock transition.
   Require explicit intent tied to the exact device, observed controls and intended effect.

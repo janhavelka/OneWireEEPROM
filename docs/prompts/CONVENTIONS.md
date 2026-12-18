@@ -32,6 +32,15 @@ by value, including availability and the relevant generations. No bus
 traffic, health change or mutable borrowed state. Check both profiles
 before freezing these choices at stage 26.
 
+At the [source map pins](SOURCE_MAP.md), 24Cxx also offers
+`settingsSnapshot()` and `getSettingsSnapshot()`. MB85RC also has an
+output-parameter overload. TMP1x2 forwards `getSettings()` to
+`getSettingsSnapshot()`. TMP11x uses `getSettingsSnapshot() const noexcept`
+and marks the message-first factory `noexcept`. AT21CS11 instead uses
+`Error(Err, int32_t detail = 0)`, derives the message with `toString`
+and calls its passive getter `snapshot() const`. Check the chosen
+signatures at 5 and 15 without importing these alternate spellings.
+
 ## Ownership and hot-plug behavior
 
 OWE-D028 separates a probe result from the driver's health. The owner
@@ -76,12 +85,37 @@ prefix. Preserve the primary and cleanup results even when byte counts are full.
 ## Tooling
 
 Adopt the command names of the [24Cxx version generator](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/scripts/generate_version.py).
-Its parser accepts only `X.Y.Z` and emits another namespace, so stage 29 defines
-the version grammar for the prerelease `library.json` version. Follow the
+Its parser accepts only `X.Y.Z` and emits another namespace. Apply the
+[version contract](#version-and-source-identity) instead. Follow the
 [TMP11x Windows wrapper](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/scripts/pio.cmd), which uses the managed PlatformIO
 installation that `PLATFORMIO_CORE_DIR` selects and otherwise the user-profile
 default. Record the executable and version. Report an unavailable installation
 for the affected build. Native checks can proceed independently.
+
+## Version and source identity
+
+Stage 29 uses `library.json` as the only version authority. Accept
+`MAJOR.MINOR.PATCH` with an optional `-PRERELEASE`. Core numbers are
+ASCII decimal. Prerelease identifiers are nonempty dot-separated
+strings of ASCII letters, digits and hyphens. No numeric component or
+numeric identifier has a leading zero except `0`. Reject whitespace,
+prefixes, empty identifiers and `+` build metadata. Preserve every byte
+of `0.1.0-dev.1` in the generated `onewireeeprom` version string, package,
+build metadata, CLI and runner. Check that release and prerelease differ.
+
+Use package-time source identity. Keep `Version.h` deterministic and
+committed without a self-referential hash. When packing a candidate,
+derive the full 40-hex source commit from the verified producer checkout
+and check every selected input against it. Generate a separate
+`SourceRevision.h` in the disposable package tree only, replacing an
+explicit `unverified` checkout placeholder. Independently validate the
+exact expected bytes of that member against the producer commit. Include
+it in member, content and install checks. Ignore untracked sentinels.
+Never label modified consumer inputs with a clean commit. Keep a local
+diff build unverified and ineligible for qualification. No timestamps,
+branch names or consumer-side Git lookup. Include both version and
+revision in the compiled client and firmware handshake. Reject a stale
+or unverified identity for a bench campaign.
 
 ## Static profile selection
 

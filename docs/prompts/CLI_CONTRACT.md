@@ -34,6 +34,7 @@ distinct. Never infer the write target from enumeration order.
 
 Freeze a versioned machine format for stage 33. A handshake identifies the
 firmware build, boot, session, capabilities and protocol version. Include
+the [version and source commit](CONVENTIONS.md#version-and-source-identity),
 the [compiled selection](CONVENTIONS.md#static-profile-selection) and
 the supported operations per exact profile, backend and speed. For
 memory requests require the exact combination in both the runner and
@@ -60,3 +61,48 @@ the test-only transport. Cover two ROMs sharing a wire, two independent lines
 and one device removed while the other still answers. Stages 36 and 37 check
 the firmware shells separately. Keep permission, backup persistence and per-unit
 wear accounting with the owner or host.
+
+## Diagnostic commands
+
+Stage 30 shares these semantics across plain, ANSI and machine modes.
+Record units, bounds, availability and counter epochs in the catalogue.
+
+- `xfer_stats` reports physical attempts by operation (including reads,
+  probes and programming attempts), byte counts, failures and elapsed
+  time separately from logical calls and health. `xfer_assert` compares
+  exact totals and per-kind counts with no I/O or state change. Report
+  mismatches as failures. `xfer_reset` resets only a local display
+  baseline while idle, outside a campaign. Never clear health, wear or evidence. Mark counter saturation
+  and refuse assertions across counter epochs, saturation or missing observations.
+- `console` reports connection, observable RX overflows, dropped TX,
+  formatting truncation, queue occupancy and high-water mark. `heap`
+  reports free, minimum-ever free and largest free block in bytes for a
+  named memory pool. Use shell callbacks only. Missing measurements are
+  unavailable, never synthesized zeros. Keep these commands bus-silent.
+- Expose passive settings, geometry, limits, health, progress and last
+  errors. Bind configuration changes to an idle owner, invalidate stale
+  generations and require explicit initialization. Include discover,
+  targeted probe, shutdown and cancellation. Escape untrusted bytes in
+  bounded hex, text and string views. Keep raw text out of machine framing.
+- `crc` reads one checked range through stage 27 CRC32. `selftest` reads
+  **all ordinary memory** in address order, reports coverage, byte count,
+  health and CRC32. Refuse an incomplete map or insufficient permission.
+  Exclude control, reserved and secret regions. A partial read, changed
+  generation or cleanup failure cannot yield a valid checksum or pass.
+- `protection` and `lock` are read-only queries using only documented safe
+  status fields and [control evidence](EVIDENCE.md#read-integrity-and-preservation).
+  Require the exact supported target. Refuse unsupported queries before
+  traffic and report inconclusive state explicitly. No security dumps.
+- `stress` rotates paired comparisons through approved ordinary ranges.
+  `watch` samples one fixed range. Require finite positive count and
+  interval, bounded total bytes and output, one absolute deadline and
+  cancellation. Stop on first fault, disagreement in stress, target
+  change or loss of authority. Report rounds, bytes, timing and first
+  failure. Neither command can program, recover or restore.
+- Restrict write, fill, verified update, typed and transfer demos, mixed
+  stress and seeded random benchmarks to explicit maintenance requests.
+  Predeclare a finite operation list, intended bytes, deadline and maximum
+  attempts. Apply the update and scratch gates above at **both** endpoints
+  for every mutation, including any independently authorized restoration.
+  Require a durable verified backup and per-unit reservation before dispatch.
+  No interactive confirmation, benchmark or alias supplies authority.

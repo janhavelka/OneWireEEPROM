@@ -3,13 +3,13 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Ecosystem and evidence**. Type: **software**.
 Prerequisites: [1](1_ecosystem-core-audit.md).
 Produces: `tooling-peer-audit`.
-Consumes: `ecosystem-core-audit`.
+Consumes: `ecosystem-core-audit`, `sibling-parity`.
 
 ## Objective and boundaries
 
 Produce a reproducible baseline and a concrete tooling plan before adding features.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R011, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R011, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -30,10 +30,14 @@ example, version and deployment paths in SOURCE_MAP.md.
 - Define a reproducible host test entry point that discovers registered suites, fails on zero
   executed tests and runs in CI. Keep SDK and bench forecasts separate. Verify all examples
   and public Doxygen against the shipped headers as they land.
-- Add a Doxyfile for the public headers that warns on undocumented members and enum values
-  and fails on warnings, as the sibling libraries do. Document the command and record the
-  Doxygen version. Warnings cannot establish that comments are correct; keep example
-  compilation and declaration review.
+- Add `SECURITY.md` with supported development scope, a verified private
+  reporting route, safe reproducer and redaction guidance. Check the
+  route before listing it. Exclude secrets, dumps and private identifiers.
+  Update the user-doc export and packed-client checks when adding it.
+- Add the [strict Doxyfile](VERIFICATION.md#public-api-documentation)
+  using Doxygen 1.13.2. Register positive and negative checks in CI,
+  document the command and record the version. Keep example compilation
+  and declaration review separate from warning checks.
 
 ## Verification and exit criteria
 

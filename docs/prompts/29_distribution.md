@@ -9,7 +9,7 @@ Consumes: `audit-core`, `profile-selection`.
 
 Make a clean consumer able to select the driver with the same version across build systems.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R010, OWE-R011, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -31,9 +31,10 @@ generation in SOURCE_MAP.md.
   sibling or registry fetch. Record how to repeat each packed-client
   check on a new revision.
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
-  `check` using the 24Cxx command names. Its parser accepts only `X.Y.Z`: define a
-  version grammar that keeps the `0.1.0-dev.1` prerelease and the `onewireeeprom`
-  namespace, and test stale, missing and malformed versions. Commit the generated
+  read-only `check` using the 24Cxx command names. Share the repository
+  checker's [version grammar and package-time source identity](CONVENTIONS.md#version-and-source-identity).
+  Preserve `0.1.0-dev.1` and the `onewireeeprom` namespace. Test stable,
+  prerelease, stale, missing and malformed versions. Commit the generated
   `Version.h`. Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
   [conventions](CONVENTIONS.md), with arguments, missing installation and exit codes
   handled explicitly.
@@ -47,6 +48,12 @@ generation in SOURCE_MAP.md.
   distribution, separate from the installed production target.
 
 ## Verification and exit criteria
+
+Pack two distinct fixture revisions with the same prerelease. Require
+different full source identities and contents fingerprints in extracted
+clients, and identical results on repacking the same revision. Reject a
+swapped revision header or modified input. Carry both fields through
+the stage 30 handshake and verify rejection of mismatches in 33.
 
 Build from the extracted archive and moved install prefix with the checkout hidden. A clean
 client needs no Python, Git, SDK or sibling repository. Corrupt a version, remove a required

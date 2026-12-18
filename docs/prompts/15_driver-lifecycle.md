@@ -10,7 +10,7 @@ Consumes: `exact-profiles`.
 Implement device lifetime against an externally owned Bus. Separate configured identity,
 observed presence, initialization and transport health.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R007, OWE-R008, OWE-R009, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R002, OWE-R007, OWE-R008, OWE-R009, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -23,8 +23,13 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
   Test OFFLINE refusal with zero wire activity, neutral probes on absence
   and fault, and explicit recovery after confirmed power release. Invalidate
   selections across the wire, verify the target and generations before READY
-  and preserve uncertain writes across recovery. Check that getSettings()
-  returns an independent snapshot without I/O or health changes.
+  and preserve uncertain writes across recovery.
+- Verify [D032](CONVENTIONS.md#status-and-settings) with a const client
+  and an exact member type check for `SettingsSnapshot getSettings() const`
+  by value. Compare the peer getters. Check availability and generations
+  before bind and after initialization, disconnect, rebind and end.
+  Retain an old snapshot across changes. Require no aliasing, I/O,
+  timestamp, counter or health changes from the getter.
 - Implement bus-silent bind, explicit initialize, combined begin, read-only probe, recover and
   end. Reject invalid configuration changes without disturbing the current binding. Retain the
   configured ROM and profile through temporary absence. Recheck the binding epoch and targeted

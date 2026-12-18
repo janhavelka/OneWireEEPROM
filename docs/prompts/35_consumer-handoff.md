@@ -9,7 +9,7 @@ Consumes: `audit-software`.
 
 Publish an exact consumer contract usable by the separate TEDS adapter and firmware owners.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R007, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R007, OWE-R010, OWE-R011, OWE-R012, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -20,6 +20,13 @@ marker; image layout and recovery records belong to the consumers. Record any co
 between consumer layouts for their owners.
 
 ## Complete implementation work
+
+- Adapt the peer request/poll API in the external owner example. Run
+  read, write, fill, verify and update jobs one admitted unit at a time
+  after whole-request preflight. Expose bounded progress by request ID,
+  cancel, timeout and exactly-once result retrieval. Test stale IDs,
+  cancellation during a hold, busy rejection and no automatic resume
+  after possible programming. Preserve the original deadline and evidence.
 
 - Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity), including the exact owner example, and record its fingerprints.
 

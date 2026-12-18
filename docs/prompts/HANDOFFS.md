@@ -16,7 +16,7 @@ profile in overdrive. A scheduler suggestion alone grants no access.
 
 | Stage | Produced IDs | Usable output and boundary |
 | --- | --- | --- |
-| 1 | `ecosystem-core-audit` | Choose the smallest familiar API that preserves the current portable foundation. |
+| 1 | `ecosystem-core-audit`, `sibling-parity` | Map all sibling features to the plan and preserve the portable foundation. |
 | 2 | `tooling-peer-audit` | Produce a reproducible baseline and a concrete tooling plan before adding features. |
 | 3 | `first-profile-evidence` | Resolve the first two parts from manufacturer documents, independently of other planned devices. |
 | 4 | `audit-foundations` | Check the initial engineering plan before any public API commitment. |

@@ -19,6 +19,7 @@ The table is a work plan. See [progress](PROGRESS.md) for execution status.
 | [PROGRESS.md](PROGRESS.md) | Current execution status |
 | [HANDOFFS.md](HANDOFFS.md) | Outputs and boundaries |
 | [SOURCE_MAP.md](SOURCE_MAP.md) | Pinned peer files and design precedents |
+| [PARITY.md](PARITY.md) | OWE-R014 minimum inventory, omissions and review gates |
 | [CONVENTIONS.md](CONVENTIONS.md) | Public API and build conventions |
 | [SILICON.md](SILICON.md) | Device profiles and physical storage boundaries |
 | [ENGINEERING.md](ENGINEERING.md) | Behavior and failure handling |

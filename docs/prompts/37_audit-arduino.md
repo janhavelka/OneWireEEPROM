@@ -9,7 +9,7 @@ Consumes: `arduino-backend`, `bench-runner`.
 
 Verify an Arduino consumer can inspect a sensor without implicit writes.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R007, OWE-R008, OWE-R011, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R006, OWE-R007, OWE-R008, OWE-R011, OWE-R012, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,10 @@ Inspect the actual PlatformIO package versions, backend configuration and the fi
 startup path.
 
 ## Complete implementation work
+
+- Check [diagnostics](CLI_CONTRACT.md#diagnostic-commands) in both Arduino
+  shells, including heap units, observable loss and refusal of incomplete
+  telemetry for soak qualification.
 
 - Record the exact reviewed stage 32 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
 

@@ -43,7 +43,9 @@ and example commands. Run the documented API documentation checks once available
 
 Stage 29 delivers the packaging and isolated-client procedure. Run it at
 29, 34, 35, 61 and 62 from the exact candidate checkout with a fresh output
-directory, using the commands above. Confirm the checkout's consumer inputs
+directory, using the commands above. From 29 verify the [source revision
+member](CONVENTIONS.md#version-and-source-identity) against the candidate
+before hashing the staged contents. Confirm the checkout's consumer inputs
 match the tested commit, or record the exact tested diff for local work.
 Record the candidate SHA, packer version and archive and client check
 results. The packer writes `archive-identity.json` with SHA-256 fingerprints
@@ -70,6 +72,41 @@ Register new native, CLI, replay and negative tests in the relevant host suite
 and CI as they land. Run the updated suite after additions. A zero-test build
 cannot establish coverage.
 
+## Public API documentation
+
+Stage 2 pins [Doxygen 1.13.2](https://github.com/doxygen/doxygen/releases/tag/Release_1_13_2)
+as in [24Cxx CI](SOURCE_MAP.md#tooling-and-project-files). Record and
+verify artifact provenance, checksum and license when provisioning.
+Create `build/doxygen` in a clean build tree. Require `doxygen --version`
+to report 1.13.2, then run `doxygen Doxyfile`
+from the root locally and in CI. Use this minimum configuration.
+
+```ini
+INPUT                  = include
+FILE_PATTERNS          = *.h *.hpp
+RECURSIVE              = YES
+OUTPUT_DIRECTORY       = build/doxygen
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_UNDOC_ENUM_VAL = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+```
+
+Document files and namespaces. Compare input and generated declarations
+with all installed public headers. Extend patterns and paths for each
+new suffix or opt-in public tree. In disposable copies individually
+remove documentation from a public member, an enum value and a parameter.
+Require the matching warning and nonzero exit each time. Verify clean
+generation again in 38 and 61. Keep generated output out of source packages.
+
 ## CI ownership
 
 The stage that adds a check owns its CI registration and first exact-SHA
@@ -87,10 +124,10 @@ as they land. Optional producers extend the jobs for their enabled scope.
 | 30 | CLI and its deterministic parser regressions in native and sanitizer jobs |
 | 31 | ESP-IDF jobs with structural checks and per-target sizes |
 | 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |
-| 33 | Host `runner` job for framing and replay, with bounded parser regressions under sanitizers |
+| 33 | Host `runner` job for framing, soak limits and replay, with bounded parser regressions under sanitizers |
 | 35 | Packaged owner example through the isolated client |
 | 40–43, 45–53, 64–65 | Selected and disabled configurations, including redirection fuzzing in 49 and applicable target variants |
-| 55 | Capture schema, correlation and synthetic replay in host CI |
+| 55 | Capture schema, correlation, soak dry run and synthetic replay in host CI |
 | 60 | Documentation, version and compile-tested examples |
 | 38 and 61 | Reconcile all applicable producers, exact revisions, jobs, test counts, artifacts and gaps |
 

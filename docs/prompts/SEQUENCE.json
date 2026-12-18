@@ -12,7 +12,8 @@
       "kind": "software",
       "depends_on": [],
       "produces": [
-        "ecosystem-core-audit"
+        "ecosystem-core-audit",
+        "sibling-parity"
       ],
       "consumes": []
     },
@@ -29,7 +30,8 @@
         "tooling-peer-audit"
       ],
       "consumes": [
-        "ecosystem-core-audit"
+        "ecosystem-core-audit",
+        "sibling-parity"
       ]
     },
     {
@@ -476,7 +478,8 @@
         "ds24b33-scratchpad",
         "ds24b33-program",
         "cross-profile-faults",
-        "master-mapping"
+        "master-mapping",
+        "sibling-parity"
       ]
     },
     {
@@ -715,7 +718,8 @@
       ],
       "consumes": [
         "audit-software",
-        "consumer-handoff"
+        "consumer-handoff",
+        "sibling-parity"
       ]
     },
     {
@@ -1202,7 +1206,8 @@
       ],
       "consumes": [
         "baseline-review",
-        "documentation"
+        "documentation",
+        "sibling-parity"
       ]
     }
   ]

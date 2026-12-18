@@ -9,7 +9,7 @@ Consumes: `consumer-handoff`.
 
 Give a firmware author an accurate first-use path for the verified subset.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R003, OWE-R007, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013
+[Requirements](FULL_COVERAGE.md) · OWE-R001, OWE-R003, OWE-R007, OWE-R009, OWE-R010, OWE-R011, OWE-R012, OWE-R013, OWE-R014
 
 ## Source audit
 
@@ -17,6 +17,19 @@ Check README.md, docs/device-support.md, docs/architecture.md, docs/consumer-int
 and current verification records. Include optional work only when present.
 
 ## Complete implementation work
+
+- Link `docs/irreversible-operations.md` from README and the integration
+  guide. Review DS2431 and all delivered extensions, including blocked
+  operations. Export it with `SECURITY.md` and the delivered `docs/esp-idf.md`
+  under D025. Check manifest and independent archive expectations, actual
+  members, extracted links and versioned examples. Keep developer files out.
+- Create `docs/release-checklist.md` in the checkout using the
+  [MB85RC comparison](SOURCE_MAP.md#tooling-and-project-files). Cover
+  revision and prerelease, generated files, license, change log, security
+  policy, API docs, packed clients, exact CI, matrix gaps, qualification
+  limits, private evidence and downstream pins. Name the evidence, owner
+  and outstanding gates per item for 61 and 62. The checklist authorizes
+  nothing, including hardware access, tags or publication.
 
 - Publish the exact advertised scope in the report's [structured evidence](../reports/index.md#structured-evidence). Keep planned, measured and qualified capability separate in the [ledger](ASSURANCE.md#capability-ledger).
 
