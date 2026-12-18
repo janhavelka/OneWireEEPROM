@@ -14,7 +14,7 @@ import sys
 SHARED = (
     "START_HERE", "README", "COMMON", "SOURCE_MAP", "SILICON", "EVIDENCE",
     "CONVENTIONS", "ENGINEERING", "FULL_COVERAGE", "COVERAGE", "VERIFICATION",
-    "AUDIT", "CLI_CONTRACT", "DELEGATION", "PROGRESS", "HANDOFFS",
+    "AUDIT", "ASSURANCE", "CLI_CONTRACT", "DELEGATION", "PROGRESS", "HANDOFFS",
 )
 SECTIONS = (
     "Objective and boundaries", "Source audit", "Complete implementation work",
@@ -27,12 +27,14 @@ EXTENSIONS = {40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 64, 65}
 CAMPAIGNS = {56, 57, 58}
 BACKENDS = {31, 32}
 SCOPE_PRODUCERS = EXTENSIONS | CAMPAIGNS | BACKENDS
-REVIEW_INPUTS = {36: {31}, 37: {32}, 44: {40, 41, 42, 43},
-                 54: EXTENSIONS, 59: CAMPAIGNS}
+REVIEW_INPUTS = {36: {31}, 37: {32}, 38: BACKENDS, 39: BACKENDS, 44: {40, 41, 42, 43},
+                 54: EXTENSIONS, 59: CAMPAIGNS, 62: SCOPE_PRODUCERS}
 CLAIM_AUDIT = {31: 36, 32: 37, **dict.fromkeys(EXTENSIONS, 54),
                **dict.fromkeys(CAMPAIGNS, 59)}
+SCOPED_DECISIONS = set(CLAIM_AUDIT.values()) | {44}
+SCOPE_KEY = re.compile(r"([1-9]\d*):[a-z0-9][a-z0-9._/-]*")
 ARCHIVE_STAGES = {29, 34, 35, 61, 62}
-CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner"}
+CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
 
 
 def require(code, condition, message):
@@ -117,7 +119,7 @@ def check_coverage(docs, coverage, claims):
 
 
 def stage_range(label, ids, code, context):
-    match = re.fullmatch(r"([1-9]\d*)(?:[–-]([1-9]\d*))?", label)
+    match = re.fullmatch(r"([1-9]\d*)(?:\s*(?:[–-]|to|through)\s*([1-9]\d*))?", label, re.I)
     require(code, match, f"{context}: invalid stage range {label}")
     start = int(match[1])
     end = int(match[2] or match[1])
@@ -126,25 +128,39 @@ def stage_range(label, ids, code, context):
     return list(range(start, end + 1))
 
 
-def check_stage_references(folder, shared, stages):
+def check_stage_references(folder, shared, stages, report_index):
     names = {stage["id"]: stage["file"] for stage in stages}
     covered = []
-    for row in rows(shared["COVERAGE"], r"\d.*"):
+    for row in rows(shared["COVERAGE"], r"(?!Stages$|---$).*"):
         require("PATH_ROW", len(row) == 2 and row[1], f"COVERAGE.md: invalid row {row[0]}")
         covered.extend(stage_range(row[0], names, "PATH_RANGE", "COVERAGE.md"))
     require("PATH_ORDER", covered == list(names), "COVERAGE.md: ranges must cover the sequence once in order")
     documents = {f"{key}.md": value for key, value in shared.items()}
+    documents["reports/index.md"] = report_index
     documents.update({name: (folder / name).read_text(encoding="utf-8") for name in names.values()})
+    documents.update({path.name: path.read_text(encoding="utf-8")
+                      for path in (folder.parent / "reports").glob("prompt_*.md")})
+    item = r"\d+(?:\s*(?:[–-]|to|through)\s*\d+)?(?![\w–-]|\.\d)"
+    separator = r"(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*/\s*)"
+    noun = r"(?:stage|prompt|review|audit|campaign|backend)s?"
+    references = re.compile(rf"\b{noun}\s+#?({item}(?:{separator}{item})*)", re.I)
     for name, body in documents.items():
         for label, target in re.findall(
-                r"\[([^\]\n]+)\]\((?:\.\./prompts/)?(\d+_[\w-]+\.md)(?:#[^)]*)?\)", body):
+                r"\[([^\]]+)\]\((?:\./|\.\./prompts/)?(\d+_[\w-]+\.md)(?:#[^)]*)?\)", body):
             number = int(target.split("_", 1)[0])
+            stated = re.match(rf"^(?:{noun}\s+)?#?(\d+)\b", label, re.I)
             require("STAGE_REFERENCE", names.get(number) == target and
-                    (not label.isdecimal() or int(label) == number),
+                    (not stated or int(stated[1]) == number),
                     f"{name}: invalid stage link [{label}]({target})")
-        for label in re.findall(r"\b(?:stages?|prompts?)\s+(\d+(?:[–-]\d+)?)(?![\d–-]|\.\d)",
-                                body, re.I):
-            stage_range(label, names, "STAGE_REFERENCE", name)
+        for group in references.findall(body):
+            for label in re.findall(item, group, re.I):
+                stage_range(label, names, "STAGE_REFERENCE", name)
+        for number in re.findall(r"\bprompt_(\d+)\.md\b", body):
+            stage_range(number, names, "STAGE_REFERENCE", name)
+    for name in ("VERIFICATION.md", "reports/index.md"):
+        for row in rows(documents[name], r"\d.*"):
+            for label in re.split(separator, row[0]):
+                stage_range(label, names, "STAGE_REFERENCE", name)
 
 
 def nonempty_sections(text, headings, name):
@@ -154,6 +170,10 @@ def nonempty_sections(text, headings, name):
     for heading in headings:
         require("SECTION_EMPTY", sections.get(heading, "").strip(), f"{name}: empty or missing {heading}")
     return sections
+
+
+def placeholder(text):
+    return text.strip().lower().strip(".") in {"", "todo", "tbd", "pending", "n/a", "placeholder"}
 
 
 def check_report(docs, stage, cell, indexed, is_commit, template):
@@ -186,19 +206,24 @@ def check_report(docs, stage, cell, indexed, is_commit, template):
     parts = nonempty_sections(text, sections, filename)
     for heading in sections:
         body = " ".join(parts[heading].split())
-        require("REPORT_TEMPLATE", not any(instruction in body for instruction in template.get(heading, ())),
+        require("REPORT_TEMPLATE", not placeholder(body) and
+                not any(instruction in body for instruction in template.get(heading, ())),
                 f"{filename}: unreplaced {heading} instructions")
     require("REPORT_INDEX", indexed.get(n) == [str(n), f"[report]({filename})", revision, state],
             f"{n}: report index mismatch")
     fenced = re.fullmatch(r"\s*~~~json\n(.*?)\n~~~\s*", parts["Evidence record"], re.S)
     require("EVIDENCE_RECORD", fenced, f"{filename}: expected one fenced JSON evidence record")
     record = decode_json(fenced[1])
-    require("EVIDENCE_RECORD", isinstance(record, dict) and
-            set(record) == {"alternative", "inputs", "reopened", "evidence", "scope", "archive", "ci", "verdict"},
+    fields = {"alternative", "inputs", "reopened", "evidence", "scope", "archive", "ci", "verdict"}
+    if n in SCOPED_DECISIONS:
+        fields.add("accepted")
+    if n in CAMPAIGNS | {64, 65}:
+        fields.add("uses")
+    require("EVIDENCE_RECORD", isinstance(record, dict) and set(record) == fields,
             f"{filename}: invalid evidence record fields")
     require("EVIDENCE_ITEMS", isinstance(record["evidence"], list) and record["evidence"] and
             all(isinstance(item, dict) and set(item) == {"reference", "result"} and
-                isinstance(item["reference"], str) and item["reference"].strip() and
+                isinstance(item["reference"], str) and not placeholder(item["reference"]) and
                 isinstance(item["result"], str) and item["result"] in RESULTS
                 for item in record["evidence"]) and
             (state != "COMPLETE" or any(item["result"] == "PASS" for item in record["evidence"])),
@@ -213,14 +238,15 @@ def check_report(docs, stage, cell, indexed, is_commit, template):
                 f"{filename}: archive identity must describe the report candidate")
     verdict = record["verdict"]
     require("PRODUCT_VERDICT", (verdict is None and (state != "COMPLETE" or n != 62)) or
-            (n == 62 and state == "COMPLETE" and verdict in ("partial", "release-ready")),
+            (verdict == "partial" and stage["kind"] == "audit" and state == "COMPLETE") or
+            (n == 62 and state == "COMPLETE" and verdict == "release-ready"),
             f"{filename}: final review must give a partial or release-ready product verdict")
     ci = record["ci"]
     require("CI_RECORD", isinstance(ci, dict) and (not ci or n in {38, 61}) and
             all(isinstance(job, dict) and set(job) == {"revision", "result", "url"} and
                 job["revision"] == revision and
                 job["result"] in ("success", "failure", "cancelled", "pending", "skipped", "unavailable") and
-                isinstance(job["url"], str) and (job["url"].startswith("https://") or
+                isinstance(job["url"], str) and (re.fullmatch(r"https://[^\s/]+/\S+", job["url"]) or
                                                  job["result"] == "unavailable" and not job["url"])
                 for job in ci.values()),
             f"{filename}: record exact candidate job results and links")
@@ -262,6 +288,9 @@ def check_report_inputs(stage, state, report, statuses, reports, is_commit):
     required = stage["depends_on"] + retired + ([selected] if selected is not None else [])
     if state == "CLOSED":
         required = []
+    elif "uses" in report and isinstance(inputs, dict):
+        # Multiple delivered rows can have different alternative producers.
+        required += [d for d in choices if d != selected and str(d) in inputs]
     require("REPORT_INPUTS", isinstance(inputs, dict) and set(inputs) == {str(d) for d in required},
             f"{n}: input revisions must identify the required and selected producers")
     for d in required:
@@ -274,14 +303,87 @@ def check_report_inputs(stage, state, report, statuses, reports, is_commit):
                 f"{n}: input {d} revision differs from the current producer")
 
 
+def scope_producer(key):
+    return int(key.split(":", 1)[0])
+
+
+def check_row_producers(stage, row, sources):
+    n = stage["id"]
+    producers = {scope_producer(k) for k in sources}
+    backends = [k for k in sources if scope_producer(k) in BACKENDS]
+    others = producers - BACKENDS
+    backend = backends[0] if len(backends) == 1 else None
+    if n == 64:
+        valid = len(producers) == 1 and producers <= set(stage["requires_any"])
+    elif n == 65:
+        valid = backend and others in ({45}, {45, 64})
+    elif n == 56:
+        valid = backend and backend.endswith("/read") and not others
+    elif n == 57:
+        valid = backend and backend.endswith("/program") and others == {56}
+    else:
+        valid = n == 58 and backend and others in ({64}, {65}, {64, 65})
+    require("ROW_INPUTS", valid, f"{n}: wrong producer combination for {row}")
+    return backend
+
+
+def check_row_inputs(stage, state, report, statuses, reports, is_commit):
+    """Keep integrations and campaigns tied to their specific conditional handoffs."""
+    n = stage["id"]
+    uses = report["uses"]
+    require("ROW_INPUTS", isinstance(uses, dict) and uses.keys() == report["scope"].keys(),
+            f"{n}: each delivered row needs its own inputs")
+    alternatives = set()
+    for row, sources in uses.items():
+        require("ROW_INPUTS", isinstance(sources, dict) and all(SCOPE_KEY.fullmatch(k) for k in sources),
+                f"{n}: invalid inputs for {row}")
+        backend = check_row_producers(stage, row, sources)
+        for key, revision in sources.items():
+            producer = scope_producer(key)
+            check_revision(revision, f"{row}: {key}", is_commit)
+            if producer in BACKENDS and n in CAMPAIGNS:
+                alternatives.add(CLAIM_AUDIT[producer])
+            elif producer in stage["requires_any"]:
+                alternatives.add(producer)
+            if report["reopened"] is not None:
+                continue
+            require("ROW_STALE", statuses[producer] == "COMPLETE" and
+                    reports[producer]["scope"].get(key) == revision,
+                    f"{n}: {row} requires current producer row {key}")
+            if n in CAMPAIGNS and producer != 56:
+                audit = CLAIM_AUDIT[producer]
+                require("ROW_REVIEW", statuses[audit] == "COMPLETE" and key in reports[audit]["accepted"],
+                        f"{n}: {row} requires acceptance of {key} in {audit}")
+            if producer in {56, 65}:
+                previous = reports[producer]["uses"][key]
+                expected = backend
+                if producer == 56:
+                    expected = expected.rsplit("/", 1)[0] + "/read"
+                require("ROW_BACKEND", expected in previous,
+                        f"{n}: {row} changed backend from {key}")
+                if producer == 65:
+                    require("ROW_PROFILE", {k for k in previous if scope_producer(k) == 64}
+                            == {k for k in sources if scope_producer(k) == 64},
+                            f"{n}: {row} changed optional profile from {key}")
+    recorded = {d for d in stage["requires_any"] if str(d) in report["inputs"]}
+    require("ROW_ALTERNATIVE", alternatives <= recorded and (state != "COMPLETE" or alternatives == recorded),
+            f"{n}: alternatives must match delivered rows")
+
+
 def check_scopes(stage, state, report, statuses, reports, is_commit):
     n = stage["id"]
     scope = report["scope"]
-    require("SCOPE_FORMAT", isinstance(scope, dict) and all(
-        re.fullmatch(r"[1-9]\d*:[a-z0-9][a-z0-9._/-]*", key) for key in scope),
+    require("SCOPE_FORMAT", isinstance(scope, dict) and all(SCOPE_KEY.fullmatch(key) for key in scope),
         f"{n}: scope keys must identify a producer and exact configuration")
     for key, revision in scope.items():
         check_revision(revision, f"{n}: scope {key}", is_commit)
+    accepted = report.get("accepted", [])
+    require("REVIEW_ACCEPTED", isinstance(accepted, list) and
+            all(isinstance(k, str) and k in scope for k in accepted) and
+            len(accepted) == len(set(accepted)) and (not accepted or state == "COMPLETE"),
+            f"{n}: accept only reviewed rows in a complete audit")
+    if "uses" in report:
+        check_row_inputs(stage, state, report, statuses, reports, is_commit)
     if state == "CLOSED":
         require("SCOPE_MEMBERS", not scope, f"{n}: a retired stage supplies no scope")
         return
@@ -289,9 +391,14 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         require("SCOPE_MEMBERS", (scope or state != "COMPLETE") and all(
             key.startswith(f"{n}:") and rev == report["revision"] for key, rev in scope.items()),
             f"{n}: record each delivered scope at the producing revision")
+        if n in BACKENDS:
+            require("BACKEND_OPERATION", all(k.endswith(("/read", "/program")) for k in scope),
+                    f"{n}: separate read and programming rows")
         return
-    if n in REVIEW_INPUTS or n in {60, 61, 62}:
+    if n in REVIEW_INPUTS or n in {60, 61}:
         allowed = REVIEW_INPUTS.get(n, SCOPE_PRODUCERS)
+        require("SCOPE_MEMBERS", all(scope_producer(key) in allowed for key in scope),
+                f"{n}: unrelated producer in scope")
         current = {key: revision for d in allowed if statuses.get(d) == "COMPLETE"
                    for key, revision in reports[d]["scope"].items()}
         if report["reopened"] is None:
@@ -301,14 +408,24 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         if state == "COMPLETE" and n in REVIEW_INPUTS:
             require("SCOPE_INCOMPLETE", scope == current,
                     f"{n}: review must cover every completed input scope")
+            for key in accepted:
+                # An integration cannot pass if this audit rejected its underlying work.
+                sources = reports[scope_producer(key)].get("uses", {}).get(key, {})
+                require("REVIEW_INPUT", all(s in accepted for s in sources if scope_producer(s) in allowed),
+                        f"{n}: unaccepted input of {key}")
         if state == "COMPLETE" and n in {61, 62}:
-            require("CLAIM_SCOPE", scope == reports[60]["scope"],
+            advertised = reports[60]["scope"]
+            require("CLAIM_SCOPE", advertised.items() <= scope.items() if n == 62 else scope == advertised,
                     f"{n}: check the full advertised scope from stage 60")
-            for key, revision in scope.items():
-                audit = CLAIM_AUDIT[int(key.split(":")[0])]
+            for key, revision in advertised.items():
+                producer = scope_producer(key)
+                audit = CLAIM_AUDIT[producer]
                 require("CLAIM_AUDIT", statuses[audit] == "COMPLETE" and
-                        reports[audit]["scope"].get(key) == revision,
-                        f"{n}: {key} at {revision} requires matching completed review {audit}")
+                        reports[audit]["scope"].get(key) == revision and key in reports[audit]["accepted"],
+                        f"{n}: {key} at {revision} requires acceptance in completed review {audit}")
+                sources = reports[producer].get("uses", {}).get(key, {})
+                require("CLAIM_INPUT", sources.keys() <= advertised.keys(),
+                        f"{n}: include the exact inputs of advertised row {key}")
         if n == 62 and report["verdict"] == "release-ready":
             require("RELEASE_CI", statuses[38] == statuses[61] == "COMPLETE" and
                     reports[61]["revision"] == report["revision"],
@@ -319,14 +436,10 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         require("SCOPE_MEMBERS", not scope, f"{n}: this stage has no conditional scope")
 
 
-def check_target_jobs(n, report, statuses, reports):
-    if n == 38:
-        scope = [key for d in BACKENDS if statuses[d] == "COMPLETE" for key in reports[d]["scope"]]
-    else:
-        scope = report["scope"]
+def check_target_jobs(n, report):
     prefixes = {"31": "idf", "32": "arduino"}
     jobs = set()
-    for key in scope:
+    for key in report["scope"]:
         producer, config = key.split(":", 1)
         if producer in prefixes:
             jobs.add(f"{prefixes[producer]}/{config}")
@@ -409,7 +522,7 @@ def validate(root):
 
     reports = (docs / "reports" / "index.md").read_text(encoding="utf-8")
     indexed = {}
-    for row in rows(reports, r"[0-9]+"):
+    for row in rows(reports.split("\n## ", 1)[0], r"[0-9]+"):
         number = int(row[0])
         require("REPORT_INDEX_DUPLICATE", number not in indexed, f"{number}: duplicate report index row")
         indexed[number] = row
@@ -437,7 +550,7 @@ def validate(root):
         if "requires_resolved" in stage:
             resolved = stage["requires_resolved"]
             require("RESOLVED_DEPENDENCIES", n == 44 and isinstance(resolved, list) and
-                    resolved == [40, 41, 42, 43] and all(d in links and d not in deps for d in resolved)
+                    resolved == [40, 41, 42, 43] and all(type(d) is int and d in links and d not in deps for d in resolved)
                     and not stage.get("requires_any"),
                     f"{n}: only the conventional EEPROM audit accepts owner retirements")
         require("RESOLVED_DEPENDENCIES", n != 44 or "requires_resolved" in stage,
@@ -479,13 +592,13 @@ def validate(root):
     expected_files = {s["file"] for s in stages}
     require("STAGE_FILE_INVENTORY", disk == expected_files, f"stage file inventory differs: {sorted(disk ^ expected_files)}")
     check_coverage(docs, shared["FULL_COVERAGE"], claims)
-    check_stage_references(folder, shared, stages)
+    check_stage_references(folder, shared, stages, reports)
     for stage in stages:
         n = stage["id"]
         if records[n] is not None:
             check_scopes(stage, status[n], records[n], status, records, is_commit)
             if status[n] == "COMPLETE" and n in {38, 61}:
-                check_target_jobs(n, records[n], status, records)
+                check_target_jobs(n, records[n])
     return stages, status
 
 
@@ -509,9 +622,11 @@ def main():
                 print("Next candidate: docs/prompts/" + stage["file"])
                 break
         else:
-            waiting = [str(n) for n, value in status.items() if value != "COMPLETE"]
+            waiting = [str(n) for n, value in status.items() if value not in {"COMPLETE", "CLOSED"}]
             if waiting:
                 print("Next candidate: none. Unresolved stages: " + ", ".join(waiting))
+            elif "CLOSED" in status.values():
+                print("Next candidate: none. All stages complete or owner-retired.")
             else:
                 print("Next candidate: none. All stages complete.")
     return 0

@@ -25,13 +25,14 @@ CONSUMER_FILES = {
 # with an explicit include list. Check the checkout before making a copy.
 EXTRA_DEFAULTS = {"library.properties", "module.json", "package.json",
                   "platform.json", "README", "README.rst"}
-CODE_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".h++", ".inc", ".ipp", ".tpp",
-                 ".c", ".cpp", ".cc", ".cxx", ".c++", ".ixx", ".s", ".asm"}
+CODE_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".h++", ".inc", ".ipp", ".tpp", ".inl",
+                 ".c", ".cpp", ".cc", ".cxx", ".c++", ".ixx", ".s", ".asm", ".ino"}
 
 
 def code_files(root, folder):
     for path in sorted((root / folder).rglob("*")):
-        if path.is_file() and (folder == "include" or path.suffix.lower() in CODE_SUFFIXES):
+        if path.is_file() and ("include" in path.relative_to(root).parts or
+                               path.suffix.lower() in CODE_SUFFIXES):
             yield path
 
 

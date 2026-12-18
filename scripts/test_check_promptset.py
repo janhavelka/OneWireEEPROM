@@ -9,13 +9,15 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from unittest.mock import patch
 from uuid import uuid4
 
 from check_package import validate_exports, verify_archive
-from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPE_PRODUCERS,
+from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
                              CheckError, available, check_revision, decode_json, git_commits,
-                             report_instructions)
-from check_repository import REQUIRED, check_inventory, check_portable_includes, check_sources
+                             report_instructions, validate)
+from check_repository import (REQUIRED, check_inventory, check_portable_includes, check_sources,
+                              prose, source_references)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -98,13 +100,15 @@ def check_exports(base):
         must_fail("PACKAGE_FILE", validate_exports, base, package, detail=name)
         shutil.copyfile(ROOT / name, base / name)
     for name in ("include/OneWireEEPROM/New.hpp", "include/OneWireEEPROM/Extensionless", "src/New.c",
-                 "backends/esp32/New.cpp"):
+                 "src/Detail.inl", "backends/esp32/New.cpp", "backends/esp32/include/Extensionless"):
         extra = base / name
         extra.parent.mkdir(parents=True, exist_ok=True)
         extra.touch()
         must_fail("PACKAGE_UNLISTED", validate_exports, base, package, detail=name)
         extra.unlink()
-    must_fail("JSON_DUPLICATE", decode_json, '{"export": {}, "export": {}}', detail="export")
+    for key in ("export", "include"):
+        manifest = json.dumps(package).replace(f'"{key}":', f'"{key}": [], "{key}":', 1)
+        must_fail("JSON_DUPLICATE", decode_json, manifest, detail=key)
     must_fail("PACKAGE_MANIFEST", validate_exports, base, [])
     for field in ("dependencies", "scripts"):
         must_fail("PACKAGE_DEPENDENCY", validate_exports,
@@ -180,7 +184,11 @@ def check_repository_rules(base):
                 "include/Portable.hpp": '"sdkconfig.h"',
                 "src/Portable.cpp": "<FreeRTOS/FreeRTOS.h>",
                 "include/Arduino.hpp": "<Arduino.h>",
-                "src/Idf.c": "<esp_timer.h>"}
+                "src/Idf.c": "<esp_timer.h>",
+                "src/Direct.c": "<FreeRTOS.h>",
+                "src/Firmware.hpp": "<esp32-hal-gpio.h>",
+                "src/Nvs.c": "<nvs_flash.h>",
+                "include/Bus.hpp": "<onewire_bus.h>"}
     for name, header in fixtures.items():
         path = base / name
         path.parent.mkdir(exist_ok=True)
@@ -189,6 +197,12 @@ def check_repository_rules(base):
         check_portable_includes(base)
         path.write_text(before + f"# /* directive */ include \\\n {header}\n", encoding="utf-8")
         must_fail("FRAMEWORK_INCLUDE", check_portable_includes, base, detail=name)
+        if name == "src/Portable.c":
+            with patch.dict("check_repository.FRAMEWORK_EXCEPTIONS",
+                            {(name, "driver/rmt_tx.h"): "Synthetic exception for this fixture only"}):
+                check_portable_includes(base)
+                path.write_text(before, encoding="utf-8")
+                must_fail("FRAMEWORK_EXCEPTION", check_portable_includes, base)
         path.unlink()
     backend = base / "backends" / "Private.c"
     backend.parent.mkdir()
@@ -197,9 +211,11 @@ def check_repository_rules(base):
 
     register = decode_json((ROOT / "docs/references/sources.json").read_text(encoding="utf-8"))
     identity = register["sources"][0]["id"]
-    check_sources(register, [("fixture.md", identity)])
+    check_sources(register, source_references("fixture.md", prose(f"[source:{identity}]\n~~~\n[source:ID]\n~~~")))
     must_fail("SOURCE_EMPTY", check_sources, {**register, "sources": []}, [])
-    must_fail("SOURCE_REFERENCE", check_sources, register, [("fixture.md", "MISSING-ID")])
+    for bad in ("MISSING-ID", "invalid ID", ""):
+        must_fail("SOURCE_REFERENCE", check_sources, register,
+                  source_references("fixture.md", f"[source:{bad}]"), detail="fixture.md")
 
 
 def check_git_revisions():
@@ -226,6 +242,9 @@ def main():
         reports.mkdir()
         index = reports / "index.md"
         index_template = (ROOT / "docs" / "reports" / "index.md").read_text(encoding="utf-8")
+        # A real checkpoint in the checkout must not enter the synthetic ledger.
+        ledger, remainder = index_template.split("\n## ", 1)
+        index_template = re.sub(r"^\|\s*\d+\s*\|.*\n", "", ledger, flags=re.M) + "\n## " + remainder
         progress = folder / "PROGRESS.md"
         manifest = folder / "SEQUENCE.json"
         original = manifest.read_text(encoding="utf-8")
@@ -266,6 +285,9 @@ def main():
             ledger = ["| Stage | Objective | Current state and evidence |", "| --- | --- | --- |"]
             table = []
             shipped = {n: {f"{n}:fixture": REVISION} for n in SCOPE_PRODUCERS if states.get(n) == "COMPLETE"}
+            for backend in (31, 32):
+                if backend in shipped:
+                    shipped[backend] = {f"{backend}:fixture/{op}": REVISION for op in ("read", "program")}
             for stage in stages:
                 n = stage["id"]
                 state = states.get(n, "NOT_STARTED")
@@ -282,8 +304,19 @@ def main():
                         required = required + [alternative]
                     scope = shipped.get(n, {}) if n not in REVIEW_INPUTS else {
                         key: value for d in REVIEW_INPUTS[n] for key, value in shipped.get(d, {}).items()}
-                    jobs = CI_JOBS | {job for d, job in ((31, "idf/fixture"), (32, "arduino/fixture"))
-                                      if n == 38 and d in shipped}
+                    sources = []
+                    if n == 64:
+                        sources = [alternative]
+                    elif n == 65:
+                        sources = [45, alternative]
+                    elif n in {56, 57, 58}:
+                        sources = [{36: 31, 37: 32}[alternative]]
+                        if n == 57:
+                            sources.append(56)
+                        elif n == 58:
+                            sources.append(64 if 64 in shipped else 65)
+                    jobs = CI_JOBS | {f"{prefix}/fixture/{op}" for d, prefix in ((31, "idf"), (32, "arduino"))
+                                      if n == 38 and d in shipped for op in ("read", "program")}
                     record = {
                         "alternative": alternative if state != "CLOSED" else None,
                         "inputs": {str(d): REVISION for d in required} if state != "CLOSED" else {},
@@ -298,6 +331,12 @@ def main():
                         if n in {38, 61} and state == "COMPLETE" else {},
                         "verdict": "partial" if n == 62 and state == "COMPLETE" else None,
                     }
+                    if n in SCOPED_DECISIONS:
+                        record["accepted"] = sorted(scope) if state == "COMPLETE" else []
+                    if sources:
+                        operation = "program" if n == 57 else "read"
+                        rows = [f"{d}:fixture/{operation}" if d in (31, 32) else f"{d}:fixture" for d in sources]
+                        record["uses"] = {key: dict.fromkeys(rows, REVISION) for key in record["scope"]}
                     record.update(edits.get(n, {}))
                     (reports / name).write_text(report_text(stage, state, record, REVISION), encoding="utf-8")
                 ledger.append(f"| [{n}]({stage['file']}) | {stage['title']} | {cell} |")
@@ -323,6 +362,10 @@ def main():
             reject(manifest, original, json.dumps(data), code)
 
         prompt = folder / first["file"]
+        contents = prompt.read_bytes()
+        prompt.unlink()
+        run("missing numbered developer input", code="PLAN_FILE", detail=prompt.name)
+        prompt.write_bytes(contents)
         reject(prompt, first["title"], "Wrong task", "PROMPT_TITLE")
         reject(prompt, "## Source audit", "## Wrong", "PROMPT_SECTIONS")
         work = prompt.read_text(encoding="utf-8").split("## Complete implementation work\n", 1)[1]
@@ -337,7 +380,12 @@ def main():
         reject(paths, "| 1–4 |", "| 4–1 |", "PATH_RANGE")
         reject(paths, "| 1–4 |", "| 1–3 |", "PATH_ORDER")
         reject(paths, "| 60–62 |", "| 60–999 |", "PATH_RANGE")
-        reject(prompt, "## Source audit", "## Source audit\n\nInspect stage 999.", "STAGE_REFERENCE")
+        reject(paths, "Reviews 39 and 62", "Reviews 39 and 999", "STAGE_REFERENCE")
+        for reference in ("stage 999", "stages 5 and 999", "prompts 3–4, 9 and 12–999",
+                          "stages 3 through 1", "prompt_999.md", "[stage 2](1_ecosystem-core-audit.md)"):
+            reject(prompt, "## Source audit", f"## Source audit\n\nInspect {reference}.", "STAGE_REFERENCE")
+        reject(folder / "ASSURANCE.md", "Stages 30, 33 and 49", "Stages 30, 33 and 99", "STAGE_REFERENCE")
+        reject(folder / "VERIFICATION.md", "| 25 |", "| 999 |", "STAGE_REFERENCE")
         reject(prompt, "## Source audit", "## Source audit\n\nInspect [1](2_tooling-peer-audit.md).",
                "STAGE_REFERENCE")
         for path, key, code in ((handoffs, str(first["id"]), "HANDOFF_ROW"),
@@ -350,6 +398,16 @@ def main():
         history({n: "COMPLETE"})
         run("completed first stage", candidate(second))
         report = reports / f"prompt_{n}.md"
+        # Use the real object database without creating or changing any Git metadata.
+        lookup = git_commits(ROOT)
+        if lookup is not None:
+            with patch("check_promptset.git_commits", return_value=lookup):
+                must_fail("REVISION_OBJECT", validate, base, detail=report.name)
+                actual = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+                for path in (index, report):
+                    path.write_text(path.read_text(encoding="utf-8").replace(REVISION, actual), encoding="utf-8")
+                validate(base)
+            history({n: "COMPLETE"})
         link = f"[report](../reports/{report.name})"
         reject(progress, f"COMPLETE {link}", "COMPLETE", "PROGRESS_STATUS")
         reject(progress, "COMPLETE ", "COMPLETE BLOCKED ", "PROGRESS_STATUS")
@@ -369,6 +427,9 @@ def main():
         reject(report, f"Synthetic fixture for \x60{first['produces'][0]}\x60 in a temporary directory.",
                template, "REPORT_TEMPLATE")
         reject(report, '"result": "PASS"', '"result": "NOT RUN"', "EVIDENCE_ITEMS")
+        reject(report, "fixture.log with named results", "TODO", "EVIDENCE_ITEMS")
+        reject(report, "Recheck the selected fixture before resuming the test.", "TBD", "REPORT_TEMPLATE")
+        reject(report, "## Evidence\n", "## Evidence\n\nSee stage 999.", "STAGE_REFERENCE")
         report.unlink()
         run("missing report", code="REPORT_MISSING")
 
@@ -387,6 +448,12 @@ def main():
         history({n: "PARTIAL", second["id"]: "PARTIAL"},
                 {n: {"reopened": "2026-12-18"}, second["id"]: {"reopened": "2026-12-18"}})
         run("reopened dependents retain prior revisions", candidate(first))
+        history({n: "PARTIAL", second["id"]: "COMPLETE"}, {n: {"reopened": "2026-12-18"}})
+        run("downstream completion survives reopening", code="PREREQUISITE", detail="2: incomplete prerequisite 1")
+        history({second["id"]: "PARTIAL"}, {second["id"]: {"reopened": "2026-12-18"}})
+        run("reopening cannot invent a producer", code="PREREQUISITE", detail="2: incomplete prerequisite 1")
+        history({n: "BLOCKED"}, {n: {"reopened": "2026-02-29"}})
+        run("impossible reopening date", code="REPORT_REOPENED")
         history({n: "COMPLETE", second["id"]: "COMPLETE"},
                 {second["id"]: {"inputs": {str(n): "f" * 40}}})
         run("stale completed input", code="INPUT_STALE")
@@ -419,8 +486,15 @@ def main():
             run(f"skip {blocked}", candidate(by_id[expected]))
 
         def incomplete(last, blocked):
-            history(through(last, blocked, invalid=last))
-            run(f"{last} without {blocked}", code="PREREQUISITE", detail=f"{last}: incomplete prerequisite")
+            states = through(last, blocked, invalid=last)
+            # Test entry to the stage without also inventing any delivered rows.
+            states[last] = "BLOCKED"
+            history(states)
+            stage = by_id[last]
+            dependency = next(d for d in stage["depends_on"] + stage.get("requires_resolved", [])
+                              + stage.get("requires_any", []) if d in blocked)
+            run(f"{last} without {blocked}", code="PREREQUISITE",
+                detail=f"{last}: incomplete prerequisite {dependency}")
 
         # Test both sides of the first alternative gate in isolation.
         alt_id = alternative["id"]
@@ -437,6 +511,11 @@ def main():
             detail=f"{alt_id}: incomplete prerequisite {selected}")
         history(through(44, retired=[40]))
         run("retired extension is resolved for audit 44", candidate(by_id[45]))
+        history(through(44, retired=[40, 41, 42, 43]))
+        run("all extensions retired at 44", candidate(by_id[45]))
+        incomplete(44, [41])
+        history(through(44, retired=[40]), {44: {"scope": {f"{d}:fixture": REVISION for d in range(40, 44)}}})
+        run("retirement cannot supply implementation evidence", code="SCOPE_STALE", detail="44:")
         scenario(25, [], 63)
         incomplete(63, [25])
         incomplete(26, [63])
@@ -470,21 +549,69 @@ def main():
         complete = through(62)
         history(complete)
         run("all finished with a partial product verdict", "Next candidate: none. All stages complete")
-        history(complete, {29: {"archive": None}})
-        run("archive-producing checkpoint without identity", code="ARCHIVE_IDENTITY")
-        for stage in (36, 37, 54, 59):
-            history(complete, {stage: {"scope": {}}})
+        history(through(62, retired=[41]))
+        run("retired work stays distinct from complete work", "Next candidate: none. All stages complete or owner-retired")
+        history(through(39, [38]), {39: {"verdict": "partial"}})
+        run("partial baseline verdict while CI is blocked", candidate(by_id[40]))
+        for stage in (29, 34, 35, 61, 62):
+            history(through(stage), {stage: {"archive": None}})
+            run(f"{stage} without candidate identity", code="ARCHIVE_IDENTITY", detail=f"prompt_{stage}.md")
+        history(through(34), {34: {"archive": {"candidate": "f" * 40, "members_sha256": "a" * 64,
+                                              "contents_sha256": "b" * 64}}})
+        run("archive from a previous candidate", code="ARCHIVE_IDENTITY", detail="prompt_34.md")
+        for stage in (36, 37, 38, 39, 44, 54, 59, 62):
+            empty = {"scope": {}, "accepted": []} if stage in SCOPED_DECISIONS else {"scope": {}}
+            history(through(stage), {stage: empty})
             run(f"missing reviewed scope at {stage}", code="SCOPE_INCOMPLETE", detail=f"{stage}:")
-        history(complete, {36: {"scope": {"31:fixture": "f" * 40}}})
+        backend = {"31:fixture/read": REVISION, "31:fixture/program": REVISION}
+        history(through(36), {36: {"scope": {**backend, "31:fixture/read": "f" * 40}}})
         run("stale backend review", code="SCOPE_STALE", detail="36:")
-        history(complete, {31: {"scope": {"31:fixture": REVISION, "31:new-configuration": REVISION}}})
+        history(through(36), {31: {"scope": {**backend, "31:new-configuration/read": REVISION}}})
         run("new backend configuration requires reopening its review", code="SCOPE_INCOMPLETE", detail="36:")
-        advertised = {"31:fixture": REVISION, "32:fixture": REVISION}
+        history(through(36), {36: {"accepted": ["32:fixture/read"]}})
+        run("acceptance outside the reviewed set", code="REVIEW_ACCEPTED", detail="36:")
+        accepted = [f"{d}:fixture" for d in REVIEW_INPUTS[54] if d != 45]
+        history(through(54), {54: {"accepted": accepted}})
+        run("overdrive integration despite rejected transitions", code="REVIEW_INPUT", detail="65:fixture")
+        history(through(57), {36: {"accepted": ["31:fixture/read"]}})
+        run("read-only approval used to program", code="ROW_REVIEW", detail="57:")
+        history(through(57), {57: {"alternative": 37, "inputs": {"56": REVISION, "37": REVISION},
+                                   "uses": {"57:fixture": {"56:fixture": REVISION, "32:fixture/program": REVISION}}}})
+        run("programming on another backend", code="ROW_BACKEND", detail="57:")
+        history(through(58), {58: {"uses": {"58:fixture": {"31:fixture/read": REVISION}}}})
+        run("extended campaign without an integration", code="ROW_INPUTS", detail="58:")
+        optional_fast = {"65:fixture": {"31:fixture/read": REVISION, "45:fixture": REVISION,
+                                        "64:fixture": REVISION}}
+        measured = {"31:fixture/read": REVISION, "65:fixture": REVISION}
+        history(through(58), {65: {"uses": optional_fast}, 58: {"uses": {"58:fixture": measured}}})
+        run("optional overdrive lacks its profile", code="ROW_PROFILE", detail="58:")
+        measured["64:fixture"] = REVISION
+        history(through(58), {65: {"uses": optional_fast}, 58: {"uses": {"58:fixture": measured}}})
+        run("optional overdrive uses both integrations", candidate(by_id[59]))
+        history(through(64), {64: {"uses": {"64:fixture": {"40:fixture": "e" * 40}}}})
+        run("integration based on a stale producer", code="ROW_STALE", detail="64:")
+        history(through(64), {64: {"uses": {"64:fixture": {"41:fixture": REVISION}}}})
+        run("integration with the wrong selected alternative", code="ROW_ALTERNATIVE", detail="64:")
+        rows = {"64:first": REVISION, "64:second": REVISION}
+        sources = {"64:first": {"40:fixture": REVISION}, "64:second": {"41:fixture": REVISION}}
+        selected = {str(d): REVISION for d in by_id[64]["depends_on"] + [40, 41]}
+        history(through(64), {64: {"scope": rows, "uses": sources, "inputs": selected}})
+        run("multiple profile producers are recorded independently", candidate(by_id[65]))
+        advertised = {"31:fixture/read": REVISION, "32:fixture/read": REVISION}
         ci = {job: {"revision": REVISION, "result": "success", "url": "https://example.invalid/job"}
-              for job in sorted(CI_JOBS | {"idf/fixture", "arduino/fixture"})}
-        claims = {60: {"scope": advertised}, 61: {"scope": advertised, "ci": ci}, 62: {"scope": advertised}}
+              for job in sorted(CI_JOBS | {"idf/fixture/read", "arduino/fixture/read", "idf/fixture/program"})}
+        claims = {60: {"scope": advertised}, 61: {"scope": advertised, "ci": ci}}
         history(complete, claims)
         run("both advertised backends covered", "Next candidate: none. All stages complete")
+        history(complete, {**claims, 62: {"verdict": "release-ready"}})
+        run("verified release candidate", "Next candidate: none. All stages complete")
+        history(through(62, [61]), {60: claims[60]})
+        run("local audit can finish while CI is blocked", "Next candidate: none. Unresolved stages: 61")
+        history(through(61), {**claims, 37: {"accepted": []}})
+        run("advertising a reviewed but rejected backend", code="CLAIM_AUDIT", detail="61:")
+        overdrive = {"65:fixture": REVISION, "45:fixture": REVISION}
+        history(through(61), {60: {"scope": overdrive}, 61: {"scope": overdrive}})
+        run("advertising an integration without its backend", code="CLAIM_INPUT", detail="61:")
         for missing in (36, 37):
             for final in (61, 62):
                 states = through(62, [missing, *([61] if final == 62 else [])])
@@ -494,8 +621,10 @@ def main():
                     detail=f"{final}:")
         history(complete, {**claims, 61: {"scope": advertised}})
         run("advertised backend lacks a target CI record", code="CI_TARGET_SCOPE")
-        history(complete, {38: {"ci": {job: ci[job] for job in sorted(CI_JOBS | {"idf/fixture"})}}})
+        history(through(38), {38: {"ci": ci}})
         run("foundation matrix omits a completed backend", code="CI_TARGET_SCOPE", detail="38:")
+        history(through(61), {61: {"ci": {job: ci[job] for job in CI_JOBS - {"doxygen"}}}})
+        run("mandatory documentation job missing", code="CI_TERMINAL", detail="prompt_61.md")
         for result in ("pending", "cancelled"):
             jobs = {**ci, "native": {**ci["native"], "result": result}}
             history(complete, {**claims, 61: {"scope": advertised, "ci": jobs}})

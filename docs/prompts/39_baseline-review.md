@@ -18,7 +18,9 @@ completed firmware reviews. Record unavailable target evidence separately.
 
 ## Complete implementation work
 
-- Keep the local audit status separate from the product verdict. Name delivered and absent backend scope and identify any matching review already available.
+- Keep the local audit status separate from the product verdict. Record
+  all delivered backend rows and revisions in the [evidence record](../reports/index.md#conditional-scope).
+  Identify missing backends and the status of each matching review.
 
 - Create a claim matrix per chip and operation. Split implemented, host tested, target built,
   measured and reader-tested evidence. Identify any missing behavior and repair first-profile

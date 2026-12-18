@@ -16,8 +16,8 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
    and the [reports](../reports/index.md). Work in array order among eligible
    stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
    present, at least one ID from that flat list must also be `COMPLETE`.
-   Record which alternative supplied the evidence. Other alternatives keep
-   their own status and scope. Stage 44 alone uses `requires_resolved` to
+   Record which alternative supplied the evidence for each delivered row.
+   Other alternatives keep their own status and scope. Stage 44 alone uses `requires_resolved` to
    accept an owner retirement as a documented disposition. Only completed
    extension inputs supply implementation evidence.
 3. Verify [handoffs](HANDOFFS.md) by opening the producer prompts, reports,
@@ -89,8 +89,9 @@ Check whether an alternative still covers the actual inputs. Retain dated
 history and repeat the invalidated tests before restoring completion. In the
 [structured record](../reports/index.md#structured-evidence), set the reopening
 date and retain previously accepted input revisions while an affected
-producer is reopened. Clear the date and record current inputs when checks
-resume against a complete handoff. New work requires eligible prerequisites.
+producer is reopened. Keep the date through retesting so downstream reports
+can identify an open producer. Clear it and record current inputs when
+restoring completion. New work requires eligible prerequisites.
 An owner may record a retirement at any time without claiming that work began.
 
 ## Ownership

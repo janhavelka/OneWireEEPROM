@@ -103,7 +103,10 @@ illustrate a blocked stage with no prerequisites.
 
 - `alternative` holds the selected `requires_any` ID as an integer, or
   null where no alternative applies. In `inputs`, map each unconditional
-  prerequisite and the selected alternative to its full commit SHA. Stage 44
+  prerequisite and the selected alternative to its full commit SHA.
+  Stages with `uses` list every alternative used in `inputs` and select
+  one of those IDs in `alternative`. Reviews 54 and 59 name the alternative
+  that opened the review and list all reviewed rows in `scope`. Stage 44
   also lists the resolved extensions, using the retirement report's revision
   for each owner-closed extension. An owner-closed report has empty inputs
   and a null alternative.
@@ -119,13 +122,10 @@ illustrate a blocked stage with no prerequisites.
   revision. Use lower-case identifiers with letters, digits, dot, underscore,
   slash or hyphen. Document how each ID resolves to the exact device, revision,
   mode, operation, backend, board and configuration as applicable. Stages
-  31–32, 40–43, 45–53, 56–58 and 64–65 record delivered rows. Reviews 36, 37,
-  44, 54 and 59 copy the rows they reviewed at their producing revisions,
-  covering all complete inputs in their review scope. Stage 60 lists exactly the
-  rows advertised in the docs and package. Stage 61 and 62 use the same list
-  and require matching completed reviews for those rows. Remove unsupported
-  claims from the advertised set and describe them in the partial verdict.
-  Leave `scope` empty where none applies.
+  31–32, 40–43, 45–53, 56–58 and 64–65 record delivered rows. Backend keys
+  end in `/read` or `/program`, with the same prefix for the same setup and
+  image. Leave `scope` empty where none applies. Apply the additional
+  [scope rules](#conditional-scope) below.
 - `archive` at 29, 34, 35, 61 and 62 is an object containing `candidate`,
   `members_sha256` and `contents_sha256` from the exact
   [candidate packaging procedure](../prompts/VERIFICATION.md#candidate-archive-identity).
@@ -134,15 +134,56 @@ illustrate a blocked stage with no prerequisites.
   `result` and `url`. Use the report candidate SHA and a link to the job.
   Results are `success`, `failure`, `cancelled`, `pending`, `skipped` or
   `unavailable`. Only terminal success counts, and unavailable jobs may have
-  an empty link. Include `native`, `native-debug`, `sanitizer`, `package`
-  and `runner` and all applicable SDK jobs. For completed SDK rows at 38
+  an empty link. Include `native`, `native-debug`, `sanitizer`, `package`,
+  `runner`, `doxygen` and all applicable SDK jobs. For completed SDK rows at 38
   and advertised SDK rows at 61 use `idf/<scope-id>` or `arduino/<scope-id>`
   as the required result key.
   Record every required variant and its link even when several contribute to
   the same scope. Use an empty object in other stages.
 - `verdict` at completed stage 62 is `partial` or `release-ready`. The latter
-  needs verified CI and the same regenerated archive as 61. Use null elsewhere.
+  needs verified CI and the same regenerated archive as 61. Other completed
+  audits may record a `partial` product verdict. Use null otherwise.
 
-The checker verifies report shape, claim coverage and locally available Git
-commit objects. Reviewers verify the artifact contents, test logs, links,
-physical evidence and authorization. Keep private details out of the report.
+### Conditional scope
+
+Copy all rows from complete producers in the indicated set, retaining their
+original revisions. Reopen affected reviews when rows change or arrive later.
+
+| Stage | Required scope |
+| --- | --- |
+| 36 and 37 | Backend 31 and 32 respectively |
+| 38 and 39 | Both available backends |
+| 44 | Completed conventional extensions in 40–43 |
+| 54 | Extensions in 40–43, 45–53 and both integrations 64–65 |
+| 59 | Campaigns 56–58 |
+| 60 and 61 | Exact advertised rows, including their supporting rows |
+| 62 | All delivered backend, extension, integration and campaign rows, including unadvertised work |
+
+Only 36, 37, 44, 54 and 59 add an `accepted` array of unique keys from
+their reviewed scope. Use an empty array until the audit completes. Accept
+a row only if its inputs reviewed in this audit also passed. Record refusals
+and unavailable evidence in prose. Both 61 and 62 check the claims
+in 60 against affirmative decisions from 36 or 37 for each backend, 54 for
+extensions and integrations, and 59 for campaigns. Exclude unsupported
+claims and record the gaps in the partial verdict.
+
+Only 64, 65 and 56–58 add a `uses` object. Map each delivered key to its
+own set of producer keys and full revisions, using the same format as
+`scope`. Use an empty object when no rows have been delivered.
+
+| Stage | Inputs per row |
+| --- | --- |
+| 64 | Exact profile producer from the alternatives |
+| 65 | Stage 45, one backend and the stage 64 integration for an optional profile |
+| 56 | One accepted backend read row |
+| 57 | Observation from 56 and the accepted programming row for that same setup and image |
+| 58 | One accepted backend and the integrations accepted by 54. Include 64 for optional profiles, 65 for overdrive and both for optional overdrive |
+
+For example, a stage 57 row maps to a stage 56 observation and a key such
+as `31:s3-build-a/ds2431/standard/program`. The observation must use
+`31:s3-build-a/ds2431/standard/read`. Record review 36 in `inputs`.
+
+The checker verifies report shape, claim coverage and Git commit objects
+in a checkout with history. Reviewers verify artifact contents, exact
+configuration, test logs, links, physical evidence and authorization.
+Keep private details out of the report.

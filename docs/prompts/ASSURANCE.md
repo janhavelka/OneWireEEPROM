@@ -56,8 +56,8 @@ timeout. Include truncated, oversized, malformed and well-formed inputs.
 Assert no traffic or mutation on rejected requests. Check redirection
 cycles and length bounds and runner session/sequence validation. Store
 minimized failures as named regressions and register the tests in the
-owning suite and sanitizer job. Stage 38 verifies registration and 61
-repeats it for all applicable selections.
+owning suite and sanitizer job. Stage 38 verifies CLI and runner registration.
+Stage 61 checks all applicable selections, including redirection.
 
 The `native-debug` job uses GCC `-fanalyzer` with diagnostics treated as
 errors. Record the compiler and analysis scope. Review any suppression

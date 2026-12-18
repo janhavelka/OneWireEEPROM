@@ -88,5 +88,7 @@ to bind handoffs to exact revisions. Distribution at 29 supplies the
 34, 35, 61 and 62. The bench protocol at 55 supplies the versioned
 [capture and replay interface](ASSURANCE.md#capture-and-replay) for 56–59.
 The advertised scope from 60 feeds 61 and 62 along with the matching
-extension, campaign and backend reviews. Owner retirements at 44 document
+extension, campaign and backend reviews. Record [per-row inputs and
+acceptance](../reports/index.md#conditional-scope) so an audit can finish
+while individual claims remain open. Owner retirements at 44 document
 excluded scope.

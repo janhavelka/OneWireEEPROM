@@ -29,7 +29,7 @@ REQUIRED = (
     "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
     "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
     "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
-    "docs/reports/pre/P4.md", "docs/prompts/ASSURANCE.md", "docs/prompts/SEQUENCE.json",
+    "docs/reports/pre/P4.md", "docs/prompts/SEQUENCE.json",
     "docs/device-protocol-reference.md", "docs/gx2431-compatibility.md", "docs/open-questions.md",
     "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
@@ -39,9 +39,10 @@ REQUIRED = (
     "docs/foundation-verification.md", "docs/references/sources.json",
 ) + tuple(f"docs/prompts/{name}.md" for name in SHARED)
 FRAMEWORK_HEADER = re.compile(
-    r"(?:^|/)(?:arduino(?:\.h|/)|esp_[^/]*|esp32(?:s[0-9]+|p[0-9]+)?/|freertos/|"
-    r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|onewire_bus)/|"
-    r"(?:sdkconfig|esp|nvs|wire|onewire|hardwareserial)\.h$)", re.I)
+    r"(?:^|/)(?:arduino|esp_|esp32(?:[a-z]\d+)?[-/]|nvs_|onewire_bus|freertos[./]|"
+    r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|esp-idf|tinyusb|mbedtls)/|"
+    r"(?:sdkconfig|esp|nvs|wire|spi|onewire|hardwareserial|wprogram|wstring|"
+    r"pins_arduino|freertosconfig|task|queue|semphr|portmacro|event_groups|stream_buffer)\.h$)", re.I)
 # Exact (checkout path, include spelling) entries need a review reference and rationale.
 # SDK includes belong in the opt-in backends, which are outside this portable scan.
 FRAMEWORK_EXCEPTIONS = {}
@@ -62,10 +63,10 @@ def check_portable_includes(root):
     for folder in ("include", "src"):
         for path in code_files(root, folder):
             name = path.relative_to(root).as_posix()
-            text = path.read_text(encoding="utf-8").replace("\\\n", "")
+            text = path.read_text(encoding="utf-8-sig").replace("\\\n", "")
             text = tokens.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if m[0].startswith("/")
                               else m[0], text)
-            for header in re.findall(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^">]+)[">]', text, re.M):
+            for header in re.findall(r'^[ \t]*#[ \t]*include(?:_next)?[ \t]*[<"]([^">\n]+)[">]', text, re.M):
                 if FRAMEWORK_HEADER.search(header.replace("\\", "/")):
                     exception = (name, header)
                     require("FRAMEWORK_INCLUDE", FRAMEWORK_EXCEPTIONS.get(exception),
@@ -87,12 +88,22 @@ def check_sources(register, references):
                 and identity not in seen, "source register: missing/invalid/duplicate source ID")
         seen.add(identity)
         url = source.get("url")
-        require("SOURCE_URL", isinstance(url, str) and url.startswith("https://") and urlsplit(url).hostname,
-                f"source {identity}: expected HTTPS URL")
+        try:
+            valid = isinstance(url, str) and url.startswith("https://") and urlsplit(url).hostname
+        except ValueError:
+            valid = False
+        require("SOURCE_URL", valid, f"source {identity}: expected HTTPS URL")
         require("SOURCE_DETAILS", all(isinstance(source.get(key), str) and source[key].strip()
                                      for key in ("use", "edition")), f"source {identity}: missing scope/edition")
     for label, identity in references:
         require("SOURCE_REFERENCE", identity in seen, f"{label}: unknown source ID {identity}")
+
+
+def source_references(label, markdown):
+    for identity in re.findall(r"\[source:([^\]\n]*)\]", markdown):
+        require("SOURCE_REFERENCE", re.fullmatch(SOURCE_ID, identity),
+                f"{label}: malformed source ID {identity!r}")
+        yield label, identity
 
 
 def files():
@@ -124,8 +135,10 @@ def main() -> int:
     errors = []
     try:
         validate_promptset(ROOT)
-    except (OSError, ValueError) as error:
+    except CheckError as error:
         errors.append(f"promptset: {error}")
+    except (OSError, UnicodeError) as error:
+        errors.append(f"[PLAN_FILE] {error}")
     links = 0
     references = []
     try:
@@ -153,10 +166,17 @@ def main() -> int:
                 errors.append(f"{label}: {exc}")
         if path.suffix == ".md":
             markdown = prose(text)
-            references.extend((label, identity) for identity in re.findall(r"\[source:([^]\s]+)\]", markdown))
+            try:
+                references.extend(source_references(label, markdown))
+            except CheckError as error:
+                errors.append(str(error))
             for match in re.finditer(r"\[[^\]\n]+\]\(([^\s)]+)\)", markdown):
                 target = match[1]
-                parsed = urlsplit(target)
+                try:
+                    parsed = urlsplit(target)
+                except ValueError:
+                    errors.append(f"[REPO_LINK] {label}: invalid URL: {target}")
+                    continue
                 if parsed.scheme or parsed.netloc or not parsed.path:
                     continue
                 links += 1

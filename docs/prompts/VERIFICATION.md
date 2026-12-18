@@ -78,14 +78,16 @@ as they land. Optional producers extend the jobs for their enabled scope.
 
 | Producer | Owned coverage |
 | --- | --- |
+| 2 | Register the host entry point and the pinned public API check in `doxygen` |
 | 5–24, 27 and 63 | Native Release tests for portable APIs, evidence, replayable faults and compile checks |
 | 25 | Cross-profile faults under ASan and UBSan in `sanitizer` |
+| 26 | Native two-profile consumer, registry and selection checks |
 | 28 | Strict Release external consumer and `native-debug` tests, GCC analysis and sanitizer client coverage |
 | 29 | Source archive membership, version and standalone consumers in `package` and applicable package jobs |
 | 30 | CLI and its deterministic parser regressions in native and sanitizer jobs |
 | 31 | ESP-IDF jobs with structural checks and per-target sizes |
 | 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |
-| 33 | Runner framing, replay and bounded parser regressions in the host and sanitizer suites |
+| 33 | Host `runner` job for framing and replay, with bounded parser regressions under sanitizers |
 | 35 | Packaged owner example through the isolated client |
 | 40–43, 45–53, 64–65 | Selected and disabled configurations, including redirection fuzzing in 49 and applicable target variants |
 | 55 | Capture schema, correlation and synthetic replay in host CI |
@@ -93,6 +95,9 @@ as they land. Optional producers extend the jobs for their enabled scope.
 | 38 and 61 | Reconcile all applicable producers, exact revisions, jobs, test counts, artifacts and gaps |
 
 Audit owners rerun the producer's relevant jobs and challenge their evidence.
+At 38 record every completed backend row and its revision. At 61 repeat the
+foundation jobs and include all applicable extensions and advertised targets.
+Map the actual jobs to the [CI record](../reports/index.md#structured-evidence).
 Physical stages record bench results separately. An advertised SDK build
 needs both the applicable job and the matching independent review. Pending,
 canceled, failed, skipped or unavailable jobs leave the applicable CI gate open.

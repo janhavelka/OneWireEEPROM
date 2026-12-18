@@ -27,8 +27,9 @@ traces. Inspect the actual exported headers.
 
 ## Verification and exit criteria
 
-Use stage 29’s native archive for the external client and negative packaging tests. Repeat a deliberately corrupted trace
-and a partial multi-row write. Flag any missing SDK or physical result independently.
+Use the newly packed candidate for the external client and negative packaging tests.
+Repeat a deliberately corrupted trace and a partial multi-row write. Flag any missing
+SDK or physical result independently.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

@@ -33,5 +33,13 @@ PlatformIO's automatic additions. The [follow-up review](../../reports/pre/P3.md
 checked triplet completion, power failures and exact integration prerequisites.
 Local archive and client tests passed offline. Full CLI and pushed-revision CI remain open.
 
+## P4 outcome
+
+The [P4 review](../../reports/pre/P4.md#follow-up-review) checked
+producer revisions, conditional approvals, CI ownership, candidate archive
+identity and independent developer inventories. Capture replay and parser
+regressions belong to the stages that deliver those interfaces. Full CLI
+validation and Linux sanitizers remain open for the pushed revision.
+
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.
