@@ -237,7 +237,11 @@ and restricted material out of public runners.
 2. **Verify the delivered revision.** Record the candidate evidence in the
    report and update the index, progress and repository inventory. If this creates
    another commit, the report still describes the tested candidate. Recheck
-   the delivered SHA separately. Reports must never change consumer contents.
+   the delivered SHA separately. Keep reports out of consumer inputs.
+   From 29 a repack of a report-only commit changes the generated source
+   revision and contents fingerprint. Reproduce the original candidate
+   from its recorded SHA for reviews. A new candidate requires fresh
+   archive and CI evidence even when only the revision member differs.
    Give its hash and exact run results in the final handoff. No additional
    commit is needed just to record that commit's own hash.
 

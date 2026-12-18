@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [27](27_memory-convenience.md), [28](28_native-qualification.md), [29](29_distribution.md), [30](30_shared-console.md), [33](33_bench-runner.md).
 Produces: `audit-software`.
-Consumes: `memory-convenience`, `native-qualification`, `distribution`, `shared-console`, `bench-runner`.
+Consumes: `memory-convenience`, `native-qualification`, `distribution`, `shared-console`, `bench-runner`, `sibling-parity`.
 
 ## Objective and boundaries
 
@@ -18,7 +18,7 @@ traces. Inspect the actual exported headers.
 
 ## Complete implementation work
 
-- Use the [parity inventory](PARITY.md) to check every stage 27 helper
+- Use `docs/peer-api.md` and the [parity inventory](PARITY.md) to check every stage 27 helper
   and stage 30 diagnostic. Reproduce the runner's soak threshold failures
   offline. Record uncovered routes explicitly.
 

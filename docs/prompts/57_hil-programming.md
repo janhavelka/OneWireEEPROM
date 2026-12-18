@@ -11,7 +11,7 @@ Consumes: `hil-observation`.
 Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary
 scratch region.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R011
+[Requirements](FULL_COVERAGE.md) · OWE-R004, OWE-R005, OWE-R006, OWE-R007, OWE-R008, OWE-R011, OWE-R014
 
 ## Source audit
 
@@ -19,6 +19,11 @@ Read the exact observation report and confirm programming permission, scratch ex
 budget, backup and power capability for each selected part.
 
 ## Complete implementation work
+
+- Keep any write soak separate from the [observation runner mode](ASSURANCE.md#read-only-soak).
+  Reject it without an explicit soak grant, finite workload, stop limits
+  and a per-unit cycle budget covering every possible attempt. Test
+  these refusals offline. Ordinary scratch permission alone is insufficient.
 
 - Require [bench admitted](ASSURANCE.md#capability-ledger) per programming row and correlate each operation with [validated captures](ASSURANCE.md#capture-and-replay). A missing hardware power guarantee keeps programming disabled.
 

@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [1](1_ecosystem-core-audit.md), [2](2_tooling-peer-audit.md), [3](3_first-profile-evidence.md).
 Produces: `audit-foundations`.
-Consumes: `ecosystem-core-audit`, `tooling-peer-audit`, `first-profile-evidence`.
+Consumes: `ecosystem-core-audit`, `tooling-peer-audit`, `first-profile-evidence`, `sibling-parity`.
 
 ## Objective and boundaries
 

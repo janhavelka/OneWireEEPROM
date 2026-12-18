@@ -13,8 +13,9 @@ Deliver an independent PlatformIO path with the same public commands and results
 
 ## Source audit
 
-Audit the peer PlatformIO definitions, TMP1x2/scripts/pio.cmd and actual selected
-Arduino-ESP32 transport source. Check whether an existing backend can be shared privately.
+Audit the peer PlatformIO definitions, the [TMP11x wrapper](CONVENTIONS.md#tooling)
+and the selected Arduino-ESP32 transport source. Check whether an existing
+backend can be shared privately.
 
 ## Complete implementation work
 

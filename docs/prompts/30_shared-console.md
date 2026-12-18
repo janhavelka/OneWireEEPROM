@@ -47,8 +47,9 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
   ANSI output out of machine records.
 - Separate passive state from bus activity. Bind every mutation to the exact target, extent,
   expected bytes, current session, generation and external authority. Reject duplicate or
-  stale mutation requests before I/O. Never expose a raw write bypass, OTP, lock, secret or
-  EPROM command.
+  stale mutation requests before I/O. Exclude raw write bypasses, OTP,
+  lock changes, secret access and EPROM programming. Test that the
+  read-only `lock` query rejects setters and cannot alter protection.
 
 ## Verification and exit criteria
 

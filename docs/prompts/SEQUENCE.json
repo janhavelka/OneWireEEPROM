@@ -67,7 +67,8 @@
       "consumes": [
         "ecosystem-core-audit",
         "tooling-peer-audit",
-        "first-profile-evidence"
+        "first-profile-evidence",
+        "sibling-parity"
       ]
     },
     {
@@ -495,7 +496,8 @@
         "memory-convenience"
       ],
       "consumes": [
-        "audit-core"
+        "audit-core",
+        "sibling-parity"
       ]
     },
     {
@@ -630,7 +632,8 @@
         "native-qualification",
         "distribution",
         "shared-console",
-        "bench-runner"
+        "bench-runner",
+        "sibling-parity"
       ]
     },
     {

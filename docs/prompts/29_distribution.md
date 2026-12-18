@@ -31,8 +31,9 @@ generation in SOURCE_MAP.md.
   sibling or registry fetch. Record how to repeat each packed-client
   check on a new revision.
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
-  read-only `check` using the 24Cxx command names. Share the repository
-  checker's [version grammar and package-time source identity](CONVENTIONS.md#version-and-source-identity).
+  read-only `check`, explicit `set` and `bump` using the 24Cxx command names.
+  Reuse the repository checker's grammar and apply the [version and package-time
+  source identity rules](CONVENTIONS.md#version-and-source-identity).
   Preserve `0.1.0-dev.1` and the `onewireeeprom` namespace. Test stable,
   prerelease, stale, missing and malformed versions. Commit the generated
   `Version.h`. Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
@@ -49,9 +50,12 @@ generation in SOURCE_MAP.md.
 
 ## Verification and exit criteria
 
-Pack two distinct fixture revisions with the same prerelease. Require
+Test every bump on a prerelease, explicit promotion with `set` and
+unchanged files on invalid input. Pack two distinct fixture commits with
+identical consumer inputs and the same prerelease. Require
 different full source identities and contents fingerprints in extracted
-clients, and identical results on repacking the same revision. Reject a
+clients, identical member lists and reproducible fingerprints on repack.
+Check the compiled identity against the independently selected SHA. Reject a
 swapped revision header or modified input. Carry both fields through
 the stage 30 handshake and verify rejection of mismatches in 33.
 

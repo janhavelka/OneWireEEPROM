@@ -33,23 +33,27 @@ A = AT21CS11, E = 24Cxx, M = MB85RC. Owners include verification stages.
 | --- | --- | --- | --- | --- |
 | API | A/E/M lifecycle, detection, identity, bus recovery and health | adapt | 5, 15, 26 | Check D028 and D032 with two exact profiles, replacement and ambiguous inventory. Preserve CRC and ROM clients. |
 | API | A security, ROM zones, freeze and speed, M high speed | adapt | 20, 40, 50, 51, 65 | Use only documented profile-specific regions and modes. Test independent authority, refused transitions and disabled paths. |
-| API | E/M geometry, byte, block, single transfer, detailed results and verification | adapt | 26, 27, 28 | Check actual unit boundaries, transfer limits, partial progress, mismatch, cleanup and uncertainty. |
+| API | E/M geometry, byte, block, `readOnce`, `writeOnce`, `verifyOnce`, detailed results and verification | adapt | 26, 27, 28 | Bound one physical unit with all required checks. Test transfer limits, partial progress, mismatch, cleanup and uncertainty. |
 | API | E/M cooperative requests, progress, poll, cancel, timeout and result retrieval | adapt | 35 | Demonstrate a bounded external owner job over verified synchronous units. Never split a required hold or resume an uncertain copy. |
-| API | E/M current-address reads and implicit wrap | omit | 1 | Implicit position or rollover defeats explicit range and target checks under R004 and R009. |
-| API | M sleep and wake | omit | 1 | No approved baseline sleep capability in the [profile contract](../device-profile-contract.md). Never substitute bus recovery for a private wake operation. Revisit per extension. |
-| API | E/M external write-protect pin | omit | 1 | Board wiring cannot establish chip protection or grant permission. Keep board interlocks with the owner. |
-| API | E ACK polling and ready wait | omit | 1 | Cannot substitute a bus response for profile-specific completion, hold and readback under D008. |
-| Helpers | E/M fill, verified writes and fills, E update, updateByte, ranges and CRC32 | adapt | 27, 34 | Compare traces to the explicit path, including equal skips and faults. |
+| API | M `resumeVerifiedWrite` | adapt | 35 | Require fresh authority for read-only reconciliation. Preserve the uncertain operation under D008 and D034. |
+| API | E/M `readCurrentAddress`, pointer tracking and wrap | omit | 1 | Implicit position or rollover defeats explicit range and target checks under R004 and R009. |
+| API | M `enterSleep` and wake | omit | 1 | No approved baseline sleep capability in the [profile contract](../device-profile-contract.md). Never substitute bus recovery for a private wake operation. Revisit per extension. |
+| CLI | E `wp` write-protect pin control, M external WP assumptions | omit | 1 | Board wiring cannot establish chip protection or grant permission. Keep board interlocks with the owner under D006. |
+| API | E `waitUntilReady` and ACK polling | omit | 1 | A bus response cannot replace profile-specific completion, hold and readback under D008. |
+| Helpers | E/M `fill`, `writeVerify`, `fillVerify`, E `update`, `updateByte`, range utilities, buffer and range CRC32 | adapt | 27, 34 | Compare traces to the explicit path, including equal skips and faults. |
 | Helpers | E/M typed memory and codecs | adapt | 27, 28 | Verify public fixed-width, boolean and floating-point vectors and failed output preservation. |
 | CLI | A/E/M help, build, lifecycle, diagnostics, configuration, memory inspection and protection queries | adapt | 30, 31, 32, 36, 37 | Check passive counters, assertions, console loss, heap and exact read routes against native transcripts. |
-| CLI | E/M stress, watch, self-test, transfer, typed, mixed and random scratch demos | adapt | 30, 33, 34 | Separate bounded read-only diagnostics from authorized maintenance. Test denial and backup retention. |
+| CLI | E paired stress, watch, read-only self-test, E/M range CRC and text searches | adapt | 30, 33, 34 | Check whole ordinary-memory coverage, stop limits and zero programming. |
+| CLI | M mutating stress and self-test, E/M read/write suite, transfer, typed, mixed and random scratch demos | adapt | 30, 33, 34 | Separate maintenance commands from read-only diagnostic names. Test denial and backup retention. |
 | CLI | E/M write and restore commands, A page writes and security inspection | adapt | 30 | No shortcut around D007, D022 or D034. Use authorized ordinary maintenance and read-only lock status. Exclude secret dumps and automatic restore to prevent disclosure and replay. |
 | Examples | A/E/M single-device bring-up, A multi-device, shared CLI and board configuration | adapt | 31, 32, 35, 60 | Compile both shells, shared and independent lines, offline owner and replacement cases. |
 | Tests | A/E/M fake transport, coverage, fault, consumer, command and transcript suites | adopt | 4, 28, 33, 34 | Require registered executable cases, independent traces, negative controls and public-only clients. |
-| Tests | E/M HIL, replay, soak, telemetry and wear accounting | adapt | 33, 55, 56, 59 | Recompute bounds and outcomes per setup. Keep programming outside observation. |
+| Tests | E/M HIL, replay, soak, telemetry and wear accounting | adapt | 33, 55, 56, 57, 58, 59 | Recompute bounds and outcomes per setup. Keep programming outside observation. Require separate authority and cycle reserves for write soaks. |
 | Documentation | A/E/M API, integration, migration, provenance, hardware validation and security policy | adapt | 2, 31, 60 | Strict Doxygen, link checks, evidence limits and compiled instructions. |
 | Documentation | A irreversible operations | adapt | 20, 40, 50, 51, 60 | Review each permanent effect, blocked operation and uncertain outcome against its tests. |
 | Tooling | A/E/M version generation, Windows wrapper, contract, timing and package guards | adapt | 2, 29, 30, 31, 32, 33 | Test prereleases, source identity, exit codes, parser regressions, structural and package failures. |
+| Tooling | E bench procedures, timeout sweeps and evidence guards, E/M transcripts and reports | adapt | 33, 55 | Check deadlines, explicit live-run requirements, private storage, interruption and redaction offline. |
+| Tooling | E standalone firmware flashing and dry run | adapt | 55 | Check the explicit target, image, port and separate flashing grant under D022. No automatic flash during observation. |
 | CI | A/E/M native, sanitizer, documentation, SDK, section and package jobs | adapt | 2, 38, 61 | Check producer registration, pinned dependencies and exact terminal results under D041. |
 | Packaging | A/E/M CMake, PlatformIO, component manifests, license and clean clients | adapt | 29, 31, 32, 61 | Compare actual packed bytes, local IDF registration and opt-in providers under D025. |
 | Release | A/E/M metadata and change history, M release checklist | adapt | 60, 61, 62 | Reconcile source, version, candidate, checks and qualification gaps. No publication authority. |

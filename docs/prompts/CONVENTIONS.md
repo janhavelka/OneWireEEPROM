@@ -32,9 +32,9 @@ by value, including availability and the relevant generations. No bus
 traffic, health change or mutable borrowed state. Check both profiles
 before freezing these choices at stage 26.
 
-At the [source map pins](SOURCE_MAP.md), 24Cxx also offers
-`settingsSnapshot()` and `getSettingsSnapshot()`. MB85RC also has an
-output-parameter overload. TMP1x2 forwards `getSettings()` to
+At the [source map pins](SOURCE_MAP.md), 24Cxx, MB85RC and TMP1x2 also
+offer `Status getSettings(SettingsSnapshot& out) const`. 24Cxx has
+`settingsSnapshot()` and `getSettingsSnapshot()`. TMP1x2 forwards `getSettings()` to
 `getSettingsSnapshot()`. TMP11x uses `getSettingsSnapshot() const noexcept`
 and marks the message-first factory `noexcept`. AT21CS11 instead uses
 `Error(Err, int32_t detail = 0)`, derives the message with `toString`
@@ -102,10 +102,14 @@ numeric identifier has a leading zero except `0`. Reject whitespace,
 prefixes, empty identifiers and `+` build metadata. Preserve every byte
 of `0.1.0-dev.1` in the generated `onewireeeprom` version string, package,
 build metadata, CLI and runner. Check that release and prerelease differ.
+Keep `sync` and `check` version-preserving. Allow explicit maintainer
+`set` with the full grammar and `bump patch|minor|major` with lower
+numbers reset to zero. Retain the prerelease on bump. Require explicit
+`set` to remove it. Builds and packaging never edit the version.
 
 Use package-time source identity. Keep `Version.h` deterministic and
 committed without a self-referential hash. When packing a candidate,
-derive the full 40-hex source commit from the verified producer checkout
+derive the full 40-hex lowercase source commit from the verified producer checkout
 and check every selected input against it. Generate a separate
 `SourceRevision.h` in the disposable package tree only, replacing an
 explicit `unverified` checkout placeholder. Independently validate the
@@ -114,8 +118,10 @@ it in member, content and install checks. Ignore untracked sentinels.
 Never label modified consumer inputs with a clean commit. Keep a local
 diff build unverified and ineligible for qualification. No timestamps,
 branch names or consumer-side Git lookup. Include both version and
-revision in the compiled client and firmware handshake. Reject a stale
-or unverified identity for a bench campaign.
+revision in the compiled client and firmware handshake. Use the same
+staged identity for native, ESP-IDF and PlatformIO packages. Reject a stale
+or unverified identity for a bench campaign. Check the exact firmware
+image and configuration separately, since builds can share a source commit.
 
 ## Static profile selection
 

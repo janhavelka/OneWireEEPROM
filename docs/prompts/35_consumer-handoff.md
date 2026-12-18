@@ -23,10 +23,19 @@ between consumer layouts for their owners.
 
 - Adapt the peer request/poll API in the external owner example. Run
   read, write, fill, verify and update jobs one admitted unit at a time
-  after whole-request preflight. Expose bounded progress by request ID,
+  after [whole-request preflight](EVIDENCE.md#mutation-evidence-by-physical-unit).
+  Retain the checked images and lease across a multi-unit mutation.
+  Bound time between polls and refuse admission without a scheduling
+  guarantee. Finish mandatory holds and cleanup within the synchronous
+  unit. Expose bounded progress by request ID,
   cancel, timeout and exactly-once result retrieval. Test stale IDs,
   cancellation during a hold, busy rejection and no automatic resume
   after possible programming. Preserve the original deadline and evidence.
+- Adapt MB85RC `resumeVerifiedWrite` as a separately authorized,
+  read-only reconciliation after safe release. Reject stale IDs and
+  changed bindings. Check current contents with fresh profile evidence.
+  Even a match cannot resolve missing completion evidence. Keep the
+  original failure and prove zero copies, including on mismatch.
 
 - Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity), including the exact owner example, and record its fingerprints.
 

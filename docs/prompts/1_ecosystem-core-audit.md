@@ -24,8 +24,10 @@ docs/architecture.md and include/OneWireEEPROM at the checked-out revision.
   Trace initialization, discovery, geometry, byte and block access,
   verification, errors and recovery. Justify every omission individually,
   including current-address reads, sleep, the write-protect pin and ACK polling.
-- Compare the sibling repository templates file by file. Record deviations
-  and reasons for formatting and editor files, ownership and contribution
+- Identify the sibling template repository and revision from the source
+  evidence. If no separate template is established, name the pinned peer
+  trees used as the baseline and record the gap. Explain each deviation
+  in formatting and editor files, ownership and contribution
   policy, security, ignores, reference material, manifests and build layout.
   Do not import personal settings, ownership assignments or restricted files.
 - Trace one read and a failed multi-unit write per peer. Record which methods perform traffic,
@@ -55,6 +57,6 @@ Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
 ## Checkpoint and report
 
 Write `docs/reports/prompt_1.md` with the tested revision, source references,
-delivered `ecosystem-core-audit` artifacts, checks and remaining evidence.
+delivered `ecosystem-core-audit`, `sibling-parity` artifacts, checks and remaining evidence.
 Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
 Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

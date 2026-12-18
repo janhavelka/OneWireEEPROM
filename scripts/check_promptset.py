@@ -35,6 +35,7 @@ SCOPED_DECISIONS = set(CLAIM_AUDIT.values()) | {44}
 SCOPE_KEY = re.compile(r"([1-9]\d*):[a-z0-9][a-z0-9._/-]*")
 ARCHIVE_STAGES = {29, 34, 35, 61, 62}
 CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
+PARITY_REVIEWS = {4, 26, 39, 62}
 
 
 def require(code, condition, message):
@@ -119,15 +120,26 @@ def check_coverage(docs, coverage, claims):
 
 
 def check_parity(matrix, claims):
-    """Check plan ownership. The three reviews assess feature equivalence."""
+    """Check plan ownership. Independent reviews assess feature equivalence."""
     areas = {"API", "Helpers", "CLI", "Examples", "Tests", "Documentation",
              "Tooling", "CI", "Packaging", "Release", "Review"}
     expected = {n for n, items in claims.items() if "OWE-R014" in items}
+    # These peer entry points need individual dispositions even if all are
+    # omitted. Coverage by area or by stage alone cannot detect their loss.
+    comparisons = {"readCurrentAddress", "enterSleep", "wp", "waitUntilReady"}
     seen, owners, covered, reviews = set(), set(), set(), set()
+    require("PARITY_ROW", all(line.startswith("|") and line.endswith("|")
+                              for line in matrix.splitlines() if "|" in line),
+            "PARITY.md: incomplete table row")
     for row in rows(matrix, r"(?!Area$|---$).*"):
         require("PARITY_ROW", len(row) == 5 and all(row) and row[0] in areas
+                and not placeholder(row[1]) and not placeholder(row[4])
                 and row[2] in {"adopt", "adapt", "omit"} and row[1] not in seen,
                 f"PARITY.md: invalid or duplicate feature row {row}")
+        symbols = comparisons.intersection(re.findall(r"`([A-Za-z]+)`", row[1]))
+        require("PARITY_COMPARISON", len(symbols) <= 1,
+                f"PARITY.md: give each of {sorted(symbols)} a separate disposition")
+        comparisons.difference_update(symbols)
         stages = [n.strip() for n in row[3].split(",")]
         require("PARITY_OWNER", set(stages) <= expected and len(stages) == len(set(stages)),
                 f"PARITY.md: invalid OWE-R014 owners for {row[1]}")
@@ -137,7 +149,8 @@ def check_parity(matrix, claims):
         if row[0] == "Review":
             reviews.update(stages)
     require("PARITY_AREAS", covered == areas, "PARITY.md: incomplete feature areas")
-    require("PARITY_COVERAGE", owners == expected and {"1", "26", "39", "62"} <= reviews,
+    require("PARITY_COMPARISON", not comparisons, f"PARITY.md: missing {sorted(comparisons)}")
+    require("PARITY_COVERAGE", owners == expected and set(map(str, PARITY_REVIEWS | {1})) <= reviews,
             "PARITY.md: OWE-R014 producers or reviews missing")
 
 
@@ -516,6 +529,8 @@ def check_stage(folder, stage, links):
     require("PROMPT_RESOLVED", [s for s in lines if s.startswith("Resolved:")] ==
             ([expected] if resolved else []), f"{name}: resolved prerequisites")
     parts = nonempty_sections(text, SECTIONS, name)
+    require("PROMPT_REPORT_OUTPUTS", fields["Produces"] in parts["Checkpoint and report"],
+            f"{name}: checkpoint must list all declared outputs")
     objective = parts[SECTIONS[0]].strip()
     description, sep, tokens = objective.partition("[Requirements](FULL_COVERAGE.md) · ")
     keys = tokens.strip().split(", ")
@@ -593,6 +608,9 @@ def validate(root):
             producers[item] = n
         require("HANDOFF_INPUT", all(set(stages_by_id[d]["produces"]) & set(stage["consumes"]) for d in deps),
                 f"{n}: required handoff missing from inputs")
+        if n in PARITY_REVIEWS | {2, 27, 34}:
+            require("PARITY_HANDOFF", producers.get("sibling-parity") == 1 and
+                    "sibling-parity" in stage["consumes"], f"{n}: missing stage 1 parity matrix")
         stages_by_id[n] = stage
         claims[str(n)], objective = check_stage(folder, stage, links)
         links[n] = f"[{n}]({name})"

@@ -24,6 +24,14 @@ console grammar at its delivered revision.
   even with ordinary maintenance permission. Deliver deterministic fake-clock
   fixtures for completion, cancellation, overrun, lost data, counter reset,
   revocation and forbidden writes. Prove zero programming and restoration.
+- Adapt the [HIL tools](SOURCE_MAP.md#tooling-and-project-files) with
+  bounded benchmarks, scripted procedures, timeout sweeps and negative
+  guards on the native fake. Check declared firmware, framework, capacity
+  and transfer limits against the handshake. Keep timestamped transcripts
+  and checkpointed machine records private. Generate redacted Markdown
+  summaries. Test interruption, stale evidence and an explicit live-run
+  requirement that rejects dry runs. Never open a port, reset or flash
+  hardware as a side effect of planning or replay.
 
 - Own host runner and replay CI. Add the bounded [runner parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance), including invalid session and sequence inputs.
 
@@ -38,7 +46,10 @@ console grammar at its delivered revision.
   per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate
   a complete correlated terminal result. Start in replay or observation mode and keep
   structured evidence with identifiable firmware versions and redacted public fixture IDs.
-- Restrict scratch tests to an authorized region of ordinary memory.
+- Restrict scratch tests and all mutating diagnostics to an authorized
+  region of ordinary memory. Enforce the [maintenance rules](CLI_CONTRACT.md#diagnostic-commands)
+  independently in the runner and firmware. Test disguised commands,
+  exhausted per-unit budgets and revoked restoration permission.
   Record the caller span and [entire physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)
   separately and require both to fit that region. Bind the ROM and expected
   generations. Require a verified backup and a cycle budget for every exposed

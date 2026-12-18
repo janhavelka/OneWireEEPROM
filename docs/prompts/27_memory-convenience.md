@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Memory API and distribution**. Type: **software**.
 Prerequisites: [26](26_audit-core.md).
 Produces: `memory-convenience`.
-Consumes: `audit-core`.
+Consumes: `audit-core`, `sibling-parity`.
 
 ## Objective and boundaries
 
@@ -20,7 +20,9 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
 ## Complete implementation work
 
 - Provide `readByte`, `writeByte`, `read`, `write`, `verify` and `update` behavior under the
-  reviewed names. Expose bounded single-unit access for owners with narrow time windows.
+  reviewed names. Provide bounded single-unit `readOnce`, `writeOnce` and
+  `verifyOnce` for owners with narrow time windows. One unit still
+  requires its complete evidence, hold and cleanup sequence.
   Reject a multi-unit request to that path before I/O. Route all helper mutations through the
   same range, profile and protection checks.
 - Compare before programming an update. Distinguish bytes already equal, bytes copied,
@@ -44,8 +46,9 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   possible copy per exposed unit even for equal input. `updateByte` is
   a one-byte `update` and skips only on corroborated equality. No helper
   may disable verification or retry a possible mutation.
-- Stream range `crc32` over ascending ordinary bytes with the 24Cxx
-  MemoryHelpers.h reflected polynomial `0xEDB88320`, initial state and
+- Provide pure buffer `crc32Update` and `crc32` helpers. Use them to stream
+  range `crc32` over ascending ordinary bytes with the 24Cxx
+  `MemoryHelpers.h` reflected polynomial `0xEDB88320`, initial state and
   final XOR `0xFFFFFFFF`. Finalize once. The empty range returns zero
   without traffic. Keep this application checksum separate from wire CRCs.
 - Supply typed reads, writes and byte codecs for bool (write 0/1, read
@@ -66,7 +69,8 @@ units, partial reads, failed cleanup and unchanged output sentinels. Check
 fill edges and preserved neighbors, changed and equal `updateByte`, exact
 copy counts, mismatches and lost completion for every mutator. Assert zero
 copies for all read routes. Check CRC32 of ASCII `123456789` against
-`0xCBF43926` across chunk splits. Test independent byte vectors in both
+`0xCBF43926` across chunk splits for buffer and device inputs. Test the
+empty range and a failed final chunk. Test independent byte vectors in both
 orders at unaligned and cross-unit offsets, integer extrema, boolean
 normalization, signed zero, infinity, NaN bits and unsupported float formats.
 

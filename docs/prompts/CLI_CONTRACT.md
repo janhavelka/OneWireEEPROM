@@ -20,7 +20,7 @@ Match AT21CS11's single-device bring-up shell and separate multi-device example.
 Cap input length, parse integers with range checks, drain malformed lines and
 reject ambiguous commands. A reconnect invalidates stale requests. Log build,
 session, operation, status, phase, counts and uncertainty without exposing
-secrets. Keep raw destructive commands, OTP and lock operations off the normal
+secrets. Keep raw destructive commands, OTP and lock changes off the normal
 console. A bench runner must distinguish replay, observation and authorized
 programming. Bound output and make incomplete captures distinguishable.
 
@@ -74,16 +74,20 @@ Record units, bounds, availability and counter epochs in the catalogue.
   mismatches as failures. `xfer_reset` resets only a local display
   baseline while idle, outside a campaign. Never clear health, wear or evidence. Mark counter saturation
   and refuse assertions across counter epochs, saturation or missing observations.
-- `console` reports connection, observable RX overflows, dropped TX,
-  formatting truncation, queue occupancy and high-water mark. `heap`
+- `console` reports connection, RX and TX byte counts, observable RX
+  overflows, dropped TX bytes, write timeouts, formatting truncation,
+  queue occupancy and high-water mark. `heap`
   reports free, minimum-ever free and largest free block in bytes for a
   named memory pool. Use shell callbacks only. Missing measurements are
   unavailable, never synthesized zeros. Keep these commands bus-silent.
 - Expose passive settings, geometry, limits, health, progress and last
-  errors. Bind configuration changes to an idle owner, invalidate stale
+  errors. Include active and staged settings, ROM and supported profile
+  and speed listings. Distinguish configured identity from observed bytes.
+  Bind configuration changes to an idle owner, invalidate stale
   generations and require explicit initialization. Include discover,
   targeted probe, shutdown and cancellation. Escape untrusted bytes in
-  bounded hex, text and string views. Keep raw text out of machine framing.
+  bounded hex, text and printable-string searches. Keep raw text out of
+  machine framing. Support bounded verbosity and color in human mode.
 - `crc` reads one checked range through stage 27 CRC32. `selftest` reads
   **all ordinary memory** in address order, reports coverage, byte count,
   health and CRC32. Refuse an incomplete map or insufficient permission.
@@ -98,11 +102,17 @@ Record units, bounds, availability and counter epochs in the catalogue.
   interval, bounded total bytes and output, one absolute deadline and
   cancellation. Stop on first fault, disagreement in stress, target
   change or loss of authority. Report rounds, bytes, timing and first
-  failure. Neither command can program, recover or restore.
+  failure. Neither command can program, recover or restore. Keep the
+  MB85RC write/read stress and destructive self-test cases in the
+  separate maintenance suite. Never alias them to `stress` or `selftest`.
 - Restrict write, fill, verified update, typed and transfer demos, mixed
-  stress and seeded random benchmarks to explicit maintenance requests.
+  stress, read/write pattern suites and seeded random benchmarks to
+  explicit maintenance requests. Report per-operation counts, timings,
+  verification and retained backup state. Separate primary and restore outcomes.
   Predeclare a finite operation list, intended bytes, deadline and maximum
   attempts. Apply the update and scratch gates above at **both** endpoints
   for every mutation, including any independently authorized restoration.
   Require a durable verified backup and per-unit reservation before dispatch.
+  Recheck authority before each possible mutation. Stop on any fault,
+  changed identity or exhausted budget. Preserve uncertain results.
   No interactive confirmation, benchmark or alias supplies authority.

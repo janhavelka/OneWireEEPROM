@@ -372,6 +372,12 @@ def main():
             data["prompts"][1][field] = value
             reject(manifest, original, json.dumps(data), code)
 
+        for n in (2, 4, 26, 27, 34, 39, 62):
+            data = json.loads(original)
+            consumer = next(stage for stage in data["prompts"] if stage["id"] == n)
+            consumer["consumes"].remove("sibling-parity")
+            reject(manifest, original, json.dumps(data), "PARITY_HANDOFF", detail=f"{n}: missing")
+
         prompt = folder / first["file"]
         contents = prompt.read_bytes()
         prompt.unlink()
@@ -382,6 +388,8 @@ def main():
         work = prompt.read_text(encoding="utf-8").split("## Complete implementation work\n", 1)[1]
         reject(prompt, work.split("\n## Verification and exit criteria", 1)[0], "\n", "SECTION_EMPTY")
         reject(prompt, "R001", "R0010", "PROMPT_REQUIREMENTS")
+        reject(prompt, f"delivered {fixture_outputs(first)}", f"delivered `{first['produces'][0]}`",
+               "PROMPT_REPORT_OUTPUTS")
         reject(folder / "README.md", first["title"], "Wrong task", "INDEX_ROW")
         handoffs = folder / "HANDOFFS.md"
         reject(handoffs, f"`{first['produces'][0]}`", "`wrong-handoff`", "HANDOFF_ROW")
@@ -393,9 +401,15 @@ def main():
         reject(parity, "| Release |", "| Packaging |", "PARITY_AREAS")
         reject(parity, "| 1, 4, 26, 39, 62 |", "| 1, 4, 39, 62 |", "PARITY_COVERAGE")
         reject(parity, "| 20, 40, 50, 51, 65 |", "| 20, 40, 50, 51 |", "PARITY_COVERAGE")
-        omission = next(line for line in parity.read_text(encoding="utf-8").splitlines()
-                        if "| omit |" in line)
+        matrix = parity.read_text(encoding="utf-8").splitlines()
+        for symbol in ("readCurrentAddress", "enterSleep", "wp", "waitUntilReady"):
+            omission = next(line for line in matrix if f"`{symbol}`" in line)
+            reject(parity, omission, "", "PARITY_COMPARISON", detail=symbol)
+        omission = next(line for line in matrix if "| omit |" in line)
         reject(parity, omission, omission.rsplit("|", 2)[0] + "| |", "PARITY_ROW")
+        reject(parity, omission, omission.rsplit("|", 2)[0] + "| TODO |", "PARITY_ROW")
+        reject(parity, omission, omission.rstrip("|"), "PARITY_ROW")
+        reject(parity, omission, omission + "\n" + omission, "PARITY_ROW")
         paths = folder / "COVERAGE.md"
         reject(paths, "| 1–4 |", "| 4–1 |", "PATH_RANGE")
         reject(paths, "| 1–4 |", "| 1–3 |", "PATH_ORDER")

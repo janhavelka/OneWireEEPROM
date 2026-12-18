@@ -22,7 +22,8 @@ instrument settings and the signed-off experiment scope.
 - Independently replay each [soak](ASSURANCE.md#read-only-soak) against
   the frozen worksheet. Recompute duration, workload, integrity, heap
   margins and console losses from original records. Reject a shortened
-  run or relaxed threshold. If 56 is absent, record the gap. Check separate
+  run or relaxed threshold. Withhold acceptance for an observation with
+  missing or failed soak evidence. If 56 is absent, record the gap. Check separate
   authority and per-unit budgets for any programming soak in 57 or 58.
 
 - Record each reviewed campaign and revision in the [evidence record](../reports/index.md#structured-evidence). Record qualification only for exact rows whose captured measurements and margins passed review.

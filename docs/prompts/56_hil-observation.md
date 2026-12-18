@@ -25,7 +25,8 @@ touching the bus.
   from 55 under the current observation grant. Compare initial and final
   images and retain the scheduled samples, heap and console records,
   duration, stop reason and evaluated limits for 59. Report a missing or
-  incomplete run explicitly. No write soak under observation authority.
+  incomplete run explicitly. Withhold a passing observation for that
+  setup until the complete soak passes. No write soak under observation authority.
 
 - Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence and record exact measured rows and their limits.
 

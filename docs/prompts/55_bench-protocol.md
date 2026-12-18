@@ -24,6 +24,11 @@ board-specific capability descriptions.
   counts, exact thresholds and telemetry requirements in the worksheet.
   Test each threshold at and beyond its limit, missing telemetry, an
   incomplete run and a disguised write. Confirm no port opens.
+- Adapt the 24Cxx [standalone flashing procedure](SOURCE_MAP.md#tooling-and-project-files)
+  to the pinned SDK tools. Require an explicit port, target, image digest,
+  reset policy and separate flashing grant. Test the plan, mismatched
+  inputs, denial and tool failure with a fake executor only. No live
+  installation in this stage or as part of observation.
 
 - Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay), schema, offline validator and synthetic fixtures. Hand off the format version and validator command to the campaigns.
 
