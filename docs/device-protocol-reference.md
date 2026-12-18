@@ -168,11 +168,11 @@ can select programming voltage.
 | [DS2433 to DS24B33 migration](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html) | Timing, pull-up and electrical changes despite software compatibility |
 | [DS2431 to DS28E54 migration](https://www.analog.com/en/resources/app-notes/an-7645.html) | Changed timing/power and explicitly incompatible legacy adapters |
 | [1-Wire master device configuration](https://www.analog.com/en/resources/technical-articles/1wire-master-device-configuration.html) | Historical TEDS-oriented description of per-device command configuration |
-| [ADI Class 1 MMI circuit](https://www.analog.com/en/resources/technical-articles/ieee-14514-class-1-mmi-smart-transducer-digital-driver-circuit.html) | Shared analog/digital frontend requirements |
+| [ADI Class 1 MMI circuit](https://www.analog.com/en/resources/technical-articles/ieee-14514-class-1-mmi-smart-transducer-digital-driver-circuit.html) | Hardware example and family-code discussion near Figure 4 [source:ADI-CLASS1] |
 | [TI family overview](https://www.ti.com/lit/pdf/SLAT160) | Scope of TMF single-wire FRAM; individual datasheets control the limits |
-| [PCB signal-conditioner manual](https://www.pcb.com/contentstore/docs/PCB_Corporate/Electronics/Products/Manuals/483C50_477A06.pdf) | Concrete TEDS page and application-register transfers supported by that reader |
-| [MMF TEDS storage note](https://mmf.de/wp-content/uploads/documents/an11e-teds.pdf) | Manufacturer examples of actual DS2430A/DS2431 TEDS placement |
 
+For reader transfers and storage examples see PCB-TEDS-TRANSFER and
+MMF-STORAGE in the [TEDS register](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/references/sources.json).
 Reader documents establish only their named models and described operations. A
 library profile, successful CRC check, or matching command list does not certify
 every transducer/reader pairing.

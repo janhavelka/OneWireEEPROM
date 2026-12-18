@@ -18,6 +18,12 @@ rows. Trace every claimed device to its own evidence.
 
 ## Complete implementation work
 
+- Refresh every stage 39 [consumer checklist](../consumer-integration.md#release-candidate-checklist)
+  row in this report. Compare 60 and 61 with the exact source, archive,
+  CI and physical scope. Test that changed source, package or setup
+  reopens the affected verdict. Specify what can carry to an owner-authorized
+  tag and what the consumer still has to verify. Do not create a tag.
+
 - Reconcile the entire [OWE-R014 matrix](PARITY.md) in `docs/peer-api.md`
   against the pins, reviews 26 and 39, candidate archive, CI, checklist and
   available campaign reviews. Verify reasons for all omissions. Report

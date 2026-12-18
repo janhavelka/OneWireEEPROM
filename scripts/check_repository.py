@@ -16,6 +16,10 @@ from check_promptset import CheckError, SHARED, decode_json, require, validate a
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__", "managed_components"}
+TEDS_PAGES = (
+    "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
+    "docs/teds-scope.md", "docs/standards-and-conformance.md",
+)
 REQUIRED = (
     "README.md", "AGENTS.md", "LICENSE", "library.json", "CMakeLists.txt",
     "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md",
@@ -29,15 +33,14 @@ REQUIRED = (
     "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
     "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
     "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
-    "docs/reports/pre/P4.md", "docs/reports/pre/P5.md", "docs/prompts/SEQUENCE.json",
+    "docs/reports/pre/P4.md", "docs/reports/pre/P5.md", "docs/reports/pre/P6.md",
+    "docs/prompts/SEQUENCE.json",
     "docs/device-protocol-reference.md", "docs/gx2431-compatibility.md", "docs/open-questions.md",
-    "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
     "docs/device-support.md", "docs/device-profile-contract.md",
-    "docs/teds-scope.md", "docs/standards-and-conformance.md",
     "docs/consumer-integration.md", "docs/roadmap.md", "docs/verification.md",
     "docs/foundation-verification.md", "docs/references/sources.json",
-) + tuple(f"docs/prompts/{name}.md" for name in SHARED)
+) + TEDS_PAGES + tuple(f"docs/prompts/{name}.md" for name in SHARED)
 FRAMEWORK_HEADER = re.compile(
     r"(?:^|/)(?:arduino|esp_|esp32(?:[a-z]\d+)?[-/]|nvs_|onewire_bus|freertos[./]|"
     r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|esp-idf|tinyusb|mbedtls)/|"
@@ -110,6 +113,18 @@ def check_sources(register, references):
                                      for key in ("use", "edition")), f"source {identity}: missing scope/edition")
     for label, identity in references:
         require("SOURCE_REFERENCE", identity in seen, f"{label}: unknown source ID {identity}")
+
+
+def check_teds_links(root, register):
+    """Keep the four format links at the register's reviewed snapshot, offline."""
+    url = register.get("teds_sources")
+    match = re.fullmatch(r"(https://github\.com/janhavelka/TEDS/blob/[0-9a-f]{40}/)"
+                         r"docs/references/sources\.json", url) if isinstance(url, str) else None
+    require("TEDS_PIN", match, "expected a pinned TEDS source register")
+    for name in TEDS_PAGES:
+        markdown = prose((root / name).read_text(encoding="utf-8"))
+        links = re.findall(r"\[[^\]\n]+\]\(([^\s)]+)\)", markdown)
+        require("TEDS_LINK", match[1] + name in links, f"{name}: missing matching TEDS link")
 
 
 def source_references(label, markdown):
@@ -216,8 +231,10 @@ def main() -> int:
     if package.get("build") != {"includeDir": "include", "srcDir": "src"}:
         errors.append("[PACKAGE_LAYOUT] library.json: source/header layout mismatch")
     try:
-        check_sources(documents.get(SOURCE_REGISTER), references)
-    except CheckError as error:
+        register = documents.get(SOURCE_REGISTER)
+        check_sources(register, references)
+        check_teds_links(ROOT, register)
+    except (CheckError, OSError, UnicodeError) as error:
         errors.append(str(error))
 
     for name, prefix in (("decisions", "OWE-D"), ("requirements", "OWE-R"), ("open-questions", "OWE-Q")):

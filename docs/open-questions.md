@@ -6,7 +6,7 @@ These items do not block the current foundation or independent implementation wo
 | --- | --- | --- |
 | OWE-Q001 | Final transport callback shapes and non-interruptible programming handoff. | Exercise both baseline parts and resolve every mandatory [master mapping](prompts/63_master-mapping.md) before settlement at 26. |
 | OWE-Q002 | Which exact board, cable and switched assist meet OWE-D023? | Measure far-end voltage and timing on the ESP32-S3 candidate, including worst-case load and caller stalls. Keep pins out of the core. |
-| OWE-Q003 | Full normative TEDS editions and template-definition rights. | Obtain authorized access; record clause mappings and permitted use without publishing restricted text. |
+| OWE-Q003 | Referred to TEDS under TEDS-D056. | TEDS tracks normative access and template rights in its [acquisition and release gates](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/teds-standards-catalog.md#acquisition-and-release-gates). |
 | OWE-Q004 | Independent TEDS integration and release policy. | The [TEDS repository](https://github.com/janhavelka/TEDS) exists. Keep both cores independent and adopt a reviewed exact version when the optional adapter and required codecs are implemented and qualified. |
 | OWE-Q005 | Independent commercial readers and versioned sample images. | Acquire explicit fixtures for read and write interoperability, with redistribution permission for images. |
 | OWE-Q006 | ROM-only identification of revisions and alternative silicon. | Under OWE-D031 require a caller-declared exact profile before any memory command if ROM evidence is inconclusive. |
@@ -15,7 +15,7 @@ These items do not block the current foundation or independent implementation wo
 | OWE-Q009 | Additional-vendor guaranteed limits and command compatibility. | Obtain current full datasheets and specimens; never alias a clone from a marketing description. |
 | OWE-Q010 | Verified builds for the [OWE-D024 matrix](prompts/VERIFICATION.md#backend-builds). | Record the exact board, SDK, dependency revisions and isolated consumer results for each combination. Leave untested combinations open. |
 | OWE-Q011 | Full GX2431 V7.4 limits and supplied-silicon applicability. | Reconcile the full V7.3 comparison with the current complete manufacturer revision; resolve programming-power conditions and qualify GX2431D's own footprint. |
-| OWE-Q012 | Normative maximum branches for every TEDS template and dialect. | Obtain the missing Annex A/TDL material and versioned normative text; keep the public-tutorial calculations separate from confirmed codec conformance. |
+| OWE-Q012 | Referred to TEDS under TEDS-D056. | TEDS tracks template branches and capacity limits in its [memory budget](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/teds-memory-budget.md). This driver reports physical geometry. |
 
 ## Silicon questions
 

@@ -16,8 +16,8 @@ from check_package import validate_exports, verify_archive
 from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate)
-from check_repository import (REQUIRED, check_inventory, check_portable_includes, check_sources,
-                              prose, source_references, valid_version)
+from check_repository import (REQUIRED, TEDS_PAGES, check_inventory, check_portable_includes,
+                              check_sources, check_teds_links, prose, source_references, valid_version)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -88,6 +88,9 @@ def check_exports(base):
     package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
+    for name in (*TEDS_PAGES, "docs/references/sources.json", "docs/reports/pre/P6.md"):
+        expanded = {**package, "export": {"include": paths + [name]}}
+        must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
     for name in set(paths) | set(REQUIRED):
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
@@ -221,6 +224,18 @@ def check_repository_rules(base):
     check_portable_includes(base)
 
     register = decode_json((ROOT / "docs/references/sources.json").read_text(encoding="utf-8"))
+    check_teds_links(ROOT, register)
+    moving = re.sub(r"/blob/[^/]+/", "/blob/main/", register["teds_sources"])
+    must_fail("TEDS_PIN", check_teds_links, ROOT, {**register, "teds_sources": moving})
+    (base / "docs").mkdir()
+    for name in TEDS_PAGES:
+        shutil.copyfile(ROOT / name, base / name)
+    for name in TEDS_PAGES:
+        page = base / name
+        original = page.read_text(encoding="utf-8")
+        page.write_text(re.sub(r"/blob/[^/]+/", "/blob/main/", original), encoding="utf-8")
+        must_fail("TEDS_LINK", check_teds_links, base, register, detail=name)
+        page.write_text(original, encoding="utf-8")
     identity = register["sources"][0]["id"]
     check_sources(register, source_references("fixture.md", prose(f"[source:{identity}]\n~~~\n[source:ID]\n~~~")))
     must_fail("SOURCE_EMPTY", check_sources, {**register, "sources": []}, [])

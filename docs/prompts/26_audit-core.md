@@ -43,11 +43,18 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 - Map each requirement to named evidence or its remaining gate. Publish the software contract
   for a future optional adapter in TEDS.
 - Hand off the exact tested native revision, reusable test-only transport and minimal
-  two-profile client here. Record unsupported operations and erased-state proof explicitly. A
+  two-profile client here. Record unsupported operations and erased-value sources or unknown. A
   consumer may start its adapter simulation from this evidence. Stage 35 adds the packaged
   owner example. Neither checkpoint authorizes product adoption.
 
 ## Verification and exit criteria
+
+Audit [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
+in the client for both profiles. Require actual counts and integrity,
+participation and generation evidence on complete, partial, contradictory
+and idle-high captures, including unknown erased value. Fail settlement
+if a driver declares logical blank state or implies permission to initialize.
+Retain D034 comparisons independently of the adapter's blank checks.
 
 Require clean native tests and examples, preserved CRC clients and a reproducible fault
 matrix. Keep target builds, electrical qualification, independent readers and release approval

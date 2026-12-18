@@ -92,3 +92,7 @@ extension, campaign and backend reviews. Record [per-row inputs and
 acceptance](../reports/index.md#conditional-scope) so an audit can finish
 while individual claims remain open. Owner retirements at 44 document
 excluded scope.
+
+After 39 record the [consumer checklist](../consumer-integration.md#release-candidate-checklist)
+with the baseline verdict. Refresh it in 62 against the final source,
+archive and evidence. Neither report authorizes publication.

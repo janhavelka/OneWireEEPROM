@@ -17,7 +17,8 @@ Check docs/consumer-integration.md, the active public headers and the TEDS reade
 Review the current SensorCore stage 27 expectations where accessible and record the
 revision read. The driver neither provides, reserves nor interprets an on-media commit
 marker; image layout and recovery records belong to the consumers. Record any conflict
-between consumer layouts for their owners.
+between consumer layouts for their owners. Recheck the [P6 comparison](../reports/pre/P6.md)
+and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by-physical-unit).
 
 ## Complete implementation work
 
@@ -31,6 +32,29 @@ between consumer layouts for their owners.
   cancel, timeout and exactly-once result retrieval. Test stale IDs,
   cancellation during a hold, busy rejection and no automatic resume
   after possible programming. Preserve the original deadline and evidence.
+- Exercise the [durable handoff](../consumer-integration.md#durable-handoff-by-physical-unit)
+  with a restartable fake owner store. Use [stage 27](27_memory-convenience.md)
+  unit queries, `readOnce`, `writeOnce` and `verifyOnce`. For a supplied
+  32-byte page show four aligned DS2431 rows at offsets 0, 8, 16 and 24
+  or one full original DS24B33 page under D026. Preflight all exposures,
+  even repeated temporary writes. Save the pending binding, full original
+  and immutable approved images and ordered plan durably before mutation.
+- Before each possible copy recheck authority and budget, durably record
+  the attempt ID, phase, complete range and possible debit, wait for
+  acknowledgement, then revalidate target, generations and deadline.
+  Call `writeOnce` for that unit only. Trace persistence outside every
+  non-interruptible interval. Hold the lease through verification. Persist
+  outcome, uncertainty, progress and cleanup before advancing. Preserve
+  both images and block admission until durable closure after verified
+  completion or successful reauthorized reconciliation under TEDS-D058.
+- Feed opaque page fixtures in TEDS-D038 order. For changes to pages 2
+  and 3 alone, preflight and verify temporary 0, 2, 3 and final 0 in
+  sequence. Compare final 0 with temporary 0 for skip decisions. Match
+  each full page to its planned bytes before advancing and the entire
+  approved image before closure. Leave checksum decisions,
+  format validation and editing to TEDS. Report lock state or unknown
+  only where supported. TEDS-D037 leaves irreversible commands solely
+  with a separately authorized owner after verification. Never lock here.
 - Adapt MB85RC `resumeVerifiedWrite` as a separately authorized,
   read-only reconciliation after safe release. Reject stale IDs and
   changed bindings. Check current contents with fresh profile evidence.
@@ -41,7 +65,10 @@ between consumer layouts for their owners.
 
 - Check [OWE-D029 and D030](../consumer-integration.md#blank-state-and-bench-ownership)
   with unknown erased value, incomplete reads, contradictory samples and
-  an idle-high line. No driver status may authorize initialization.
+  an idle-high line. Pass through the erased-value source or unknown,
+  exact counts, participation, integrity and cleanup. The TEDS adapter
+  compares complete captures and decides logical blank state. Only the
+  product may authorize initialization. Prove these cases emit no writes.
   Keep adapter and product qualification evidence distinct.
 - Deliver a native C++17 owner example with exact region, profile, ROM, binding epoch,
   connection and configuration generations, deadline, verified progress and error mapping. Run
@@ -61,6 +88,21 @@ between consumer layouts for their owners.
   release.
 
 ## Verification and exit criteria
+
+Run both geometries with the packaged fixture in host CI.
+
+- Assert zero mutations on initial save failure or loss of its acknowledgement,
+  insufficient aggregate budget or denial of either page 0 step. Check
+  a single changed page has no extra page 0 step and an equal image has
+  no debit. Verify separate attempts on a repeated changed unit.
+- Fail the record before each unit, exhaust its budget or replace the
+  target during persistence. Require no dispatch of that or later units.
+  Retain earlier verified progress. Distinguish proven unsent from
+  uncertain dispatch and preserve the original error.
+- Lose acknowledgement during copy, fail the outcome save or final close,
+  then restart from durable data alone. Require no replay, retain possible
+  debits and block admission even with matching bytes. Test missing and
+  unreadable records. No trace may enter storage during staging or hold.
 
 Test guard-window refusal, failed pull-up, stale results after replacement, timeout during a
 powered hold and failed cleanup. Show the read-only example emits no programming commands.

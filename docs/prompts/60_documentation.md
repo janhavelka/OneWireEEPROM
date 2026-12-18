@@ -30,6 +30,8 @@ and current verification records. Include optional work only when present.
   limits, private evidence and downstream pins. Name the evidence, owner
   and outstanding gates per item for 61 and 62. The checklist authorizes
   nothing, including hardware access, tags or publication.
+  Include the [consumer checklist](../consumer-integration.md#release-candidate-checklist)
+  and reconcile any available stage 39 rows against the advertised scope.
 
 - Publish the exact advertised scope in the report's [structured evidence](../reports/index.md#structured-evidence). Keep planned, measured and qualified capability separate in the [ledger](ASSURANCE.md#capability-ledger).
 

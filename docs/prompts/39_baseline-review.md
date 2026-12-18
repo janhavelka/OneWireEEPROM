@@ -54,6 +54,10 @@ Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
 
 ## Checkpoint and report
 
+After the baseline verdict fill the [consumer release candidate checklist](../consumer-integration.md#release-candidate-checklist)
+in this report. Match the 35 archive and 38 CI to the candidate or
+record the gap. Hand each row and its open evidence to 60–62.
+
 Write `docs/reports/prompt_39.md` with the tested revision, source references,
 delivered `baseline-review` artifacts, checks and remaining evidence.
 Update the [report index](../reports/index.md) and [progress](PROGRESS.md).

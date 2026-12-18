@@ -19,6 +19,11 @@ board-specific capability descriptions.
 
 ## Complete implementation work
 
+- Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) label the worksheet
+  and replay inputs with the driver campaign, exact fixture, firmware
+  and workload. Reject synthetic TEDS or SensorCore records substituted
+  for driver evidence. Neither consumer's firmware or grant belongs here.
+
 - Dry-run the [stage 33 read-only soak](ASSURANCE.md#read-only-soak)
   offline with synthetic samples. Freeze the fixture workload, duration,
   counts, exact thresholds and telemetry requirements in the worksheet.

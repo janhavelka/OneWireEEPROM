@@ -21,6 +21,11 @@ touching the bus.
 
 ## Complete implementation work
 
+- Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) bind observations
+  to this driver image, topology and read workload. Report TEDS adapter
+  captures and SensorCore acquisition tests as separate consumer work.
+  Neither can replace missing driver observations.
+
 - After admission and successful functional reads run the [read-only soak](ASSURANCE.md#read-only-soak)
   from 55 under the current observation grant. Compare initial and final
   images and retain the scheduled samples, heap and console records,

@@ -60,7 +60,9 @@ mathematical CRC passes.
 
 Test zero, one and several responders sharing long prefixes, a discrepancy near each end,
 invalid CRC, all-zero data, duplicate output, disappearing devices and capacity one short.
-Prove discovery emits no memory commands.
+Prove discovery emits no memory commands. Under [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
+test an idle-high line, vanished responder and valid ROM. None supplies
+erased-value evidence, a logical blank verdict or initialization authority.
 
 Test the AN187 boundaries: discrepancies at bits 1 and 64, the zero last-discrepancy sentinel,
 the last family discrepancy and the last-device flag after the final branch. Refuse a

@@ -40,8 +40,13 @@ comparison on one changed neighbor, a missing second selection or a
 generation change after the second response. Never use a staging echo
 as one of the reads.
 
-Compare a complete 512-byte erased image with the same apparent bytes after the target
-disappears. Test a read of 0x0200 cannot alias address zero and an interrupted read cannot
+Under [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
+report an erased byte only with an exact original-part citation, otherwise
+unknown. Compare a complete 512-byte all-FF image with a short transfer
+and idle-high data after target loss. Test counts, participation, integrity
+and generations independently of that metadata. Return no logical blank
+verdict or initialization authority.
+Test a read of 0x0200 cannot alias address zero and an interrupted read cannot
 leave a valid copy token.
 
 Exercise literal reads at both endpoints, the high-byte transition, all pages, short

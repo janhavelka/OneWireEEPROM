@@ -7,7 +7,7 @@
 | [P3](P3_transport-backends.md) | Transport contract, real masters and backends | P1 | COMPLETE [report](../../reports/pre/P3.md) |
 | [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | COMPLETE [report](../../reports/pre/P4.md) |
 | [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | COMPLETE [report](../../reports/pre/P5.md) |
-| [P6](P6_teds-consumers.md) | TEDS and firmware consumer alignment | P1 | NOT_STARTED |
+| [P6](P6_teds-consumers.md) | TEDS and firmware consumer alignment | P1 | COMPLETE [report](../../reports/pre/P6.md) |
 
 ## P1 outcome
 
@@ -48,6 +48,13 @@ numbered stages. D042 and D043 cover helpers, diagnostics, soak evidence,
 documentation and source identity. The [follow-up review](../../reports/pre/P5.md#follow-up-review)
 traced the template source and tested the parity and documentation
 checks. Stage 1 still owns the per-feature comparison.
+
+## P6 outcome
+
+The [owner handoff](../../consumer-integration.md#durable-handoff-by-physical-unit)
+and consumer checklist cover both original profiles. TEDS owns the linked
+format sources. The [external follow-up](../../reports/pre/P6.md#teds-follow-up)
+does not gate stage 1. No numbered stage ran.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

@@ -19,6 +19,17 @@ and [consumer boundaries](../consumer-integration.md). Check [evidence](EVIDENCE
 before making new claims. A peer can establish naming and usage conventions.
 Use the applicable primary document for protocol and format semantics.
 
+## Consumer comparison
+
+Keep the initial TEDS comparison above. For stage 35 also check the
+[reader contract](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/reader-api.md),
+[region capabilities](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md),
+[write and recovery plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/42_onewire-write.md)
+and [extension constraints](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md)
+at the P6 documentation pin. See the [P6 comparison](../reports/pre/P6.md)
+for firmware revisions and remaining owner decisions. These snapshots
+provide no driver release or production dependency.
+
 ## ESP32 comparison
 
 At the AT21CS11 pin above, compare the [descriptor](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/platform/esp32/Esp32Transport.h)

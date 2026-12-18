@@ -20,6 +20,11 @@ budget, backup and power capability for each selected part.
 
 ## Complete implementation work
 
+- Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) qualify only this
+  driver scratch operation, power path and fixture. No TEDS maintenance,
+  SensorCore provisioning or consumer image writes. Reject a consumer
+  grant or backup substituted for this campaign's own evidence.
+
 - Keep any write soak separate from the [observation runner mode](ASSURANCE.md#read-only-soak).
   Reject it without an explicit soak grant, finite workload, stop limits
   and a per-unit cycle budget covering every possible attempt. Test

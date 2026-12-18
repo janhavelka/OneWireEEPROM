@@ -20,6 +20,11 @@ backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
 
+- Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) keep a separate
+  driver record per extension and setup. Do not import qualification
+  from TEDS, SensorCore or another profile, or extend these measurements
+  to a consumer's reader, topology or workload.
+
 - Apply the [soak limits](ASSURANCE.md#read-only-soak) independently
   to the selected setup. Require a separate write-soak grant, bounded
   plan and per-unit cycle budget as in [57](57_hil-programming.md).

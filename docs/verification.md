@@ -68,14 +68,10 @@ standard/overdrive timings and startup behavior. Measure worst-case coexistence
 with the intended acquisition/control workload. A successful read does not qualify
 programming power or retention.
 
-## TEDS test plan
+## Consumer evidence
 
-Maintain independent valid and invalid images by standard edition, template and
-physical mapping. Test exact sizes, field ranges, byte/bit ordering, checksums,
-unknown extensions, truncated data, calibration supplements and lossless raw-image
-preservation. An encoder/decoder round trip alone can hide a shared error.
-
-Record external reader manufacturer, model, software/firmware version, standard
-edition, chip/profile and exact operation. Class 1/2 physical tests and logical
-template tests are separate. A result for one reader/profile does not establish
-universal compatibility. See [conformance](standards-and-conformance.md).
+Run the [stage 35 owner simulation](prompts/35_consumer-handoff.md)
+without TEDS. Record the [consumer checklist](consumer-integration.md#release-candidate-checklist)
+at 39 and 62. TEDS owns codec and adapter tests, bench firmware and
+independent reader comparisons under its [conformance process](standards-and-conformance.md).
+Keep these and each product's measurements separate from driver stages 55–59.

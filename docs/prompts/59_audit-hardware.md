@@ -19,6 +19,12 @@ instrument settings and the signed-off experiment scope.
 
 ## Complete implementation work
 
+- Audit [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) across every
+  campaign. Reject swapped driver and consumer traces or grants in offline
+  review. Keep TEDS and each product's evidence separate by owner,
+  revision, fixture and workload. Remove any adapter interoperability
+  or product qualification claim inferred from a driver measurement.
+
 - Independently replay each [soak](ASSURANCE.md#read-only-soak) against
   the frozen worksheet. Recompute duration, workload, integrity, heap
   margins and console losses from original records. Reject a shortened

@@ -10,7 +10,7 @@ execute a numbered stage.
 
 | Finding | Resolution | What must fail |
 | --- | --- | --- |
-| A second device can answer reset after the target disappears. | [Selection](11_rom-selection.md), reads 16 and 22, and 25 require fresh target evidence, generation checks and a supported blank-state definition. | Idle-high data, inconclusive blank proof or changed configuration treated as a valid empty sensor |
+| A second device can answer reset after the target disappears. | [Selection](11_rom-selection.md), reads 16 and 22, and 25 require fresh target evidence, generation checks and a sourced erased value or unknown under [D029](../consumer-integration.md#blank-state-and-bench-ownership). | Idle-high data or a changed configuration accepted as target evidence, driver classifying logical blank state or authorizing initialization |
 | Row and page writes need different evidence. | [Silicon notes](SILICON.md) and 17–24 cover row preservation, control transitions, final-slot timing, interrupted copies, completion signals and full readback. | A lost completion pattern, mismatched neighbor, wrong authorization or failed cleanup reported as verified |
 | Progress could hide wear and uncertain outcomes. | 5, 6, 12, 19, 24–27 and [owner handoff](35_consumer-handoff.md) distinguish attempts, skipped bytes, verified extents and uncertain effects. | Counting a skipped span as a copy, accepting impossible counts or replaying an uncertain copy |
 | Sibling APIs and diagnostics differed in ownership and timing. | [Conventions](CONVENTIONS.md) and [console contract](CLI_CONTRACT.md) define passive binding, generation boundaries, optional presence hints, status, command correlation and example parity. | A stale operation or duplicated command can change data |

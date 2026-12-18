@@ -40,12 +40,12 @@ before preservation, skip or verification. A skipped equal ordinary unit
 consumes no programming cycle. Never skip required preparation or recovery
 on equality. A callback error and a successful byte count
 cannot establish success together. Require the exact profile’s completion and
-readback evidence. Keep an unreadable target, an idle-high line, a known blank
-part and a genuinely erased ordinary region distinct.
-
-Record the source and uncertainty of a blank-state test. An unsupported erased
-value or incomplete image cannot authorize initialization. The application owns
-the durable backup, power-loss marker, authorization and any explicit recovery.
+readback evidence. Under [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
+report the exact profile's sourced erased value or unknown separately
+from actual read evidence. The TEDS adapter compares complete captures
+and classifies logical blank state. Only the product authorizes initialization.
+The application owns the durable backup, off-device pending record,
+authorization and any explicit recovery.
 Reconcile an uncertain result only after fresh identity and state checks.
 Use the [profile reference](SILICON.md) for per-chip exceptions.
 
