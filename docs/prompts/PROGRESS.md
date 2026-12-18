@@ -32,6 +32,7 @@ stable even where a later addition appears earlier in the sequence.
 | [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | NOT_STARTED |
 | [24](24_ds24b33-program.md) | Program and verify original DS24B33 pages | NOT_STARTED |
 | [25](25_cross-profile-faults.md) | Exercise both profiles under bus and power faults | NOT_STARTED |
+| [63](63_master-mapping.md) | Map the portable contract to real 1-Wire masters | NOT_STARTED |
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | NOT_STARTED |
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | NOT_STARTED |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | NOT_STARTED |
@@ -60,6 +61,8 @@ stable even where a later addition appears earlier in the sequence.
 | [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | NOT_STARTED |
 | [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | NOT_STARTED |
 | [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | NOT_STARTED |
+| [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | NOT_STARTED |
+| [65](65_overdrive-integration.md) | Integrate overdrive by exact profile and backend | NOT_STARTED |
 | [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
 | [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | NOT_STARTED |
 | [56](56_hil-observation.md) | Observe DS2431 and original DS24B33 without programming | NOT_STARTED |

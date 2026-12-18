@@ -20,9 +20,17 @@ evidence, examples/README.md and docs/tooling-plan.md.
 ## Complete implementation work
 
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
-  [programming target](SILICON.md#programming-master). Test the ESP-IDF compatibility and consumer versions separately.
-  Demonstrate the opt-in boundary. Missing assist or release evidence
-  must leave programming unavailable even if a consumer compiles.
+  [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)
+  for ESP-IDF v6.0.1 and v6.1.1, including PM-on and interrupt checks.
+  Register and pack `backends/esp32/idf` separately. Verify core-only
+  and opt-in clients with offline dependencies.
+- First candidate for DS2431 and original DS24B33 is the ESP32-S3
+  open-drain GPIO master with a separately switched board PFET bypass
+  at 3.3 V. Require the [stage 12 state machine](12_programming-power.md)
+  and independent timed shutoff. Keep reads subject to their own bounds.
+  Without assist evidence remain read-only. Require 36 review, then 56–57
+  for baseline standard-speed qualification. Route overdrive through
+  65, independent review in 54 and qualification in 58.
 - Implement an optional adapter outside the portable sources and a thin `examples/esp_idf`
   shell using the stage 30 engine. Support reset, presence, bidirectional slots, search,
   cancellation, bounded waits and line recovery. Keep the line idle after setup until
@@ -43,12 +51,13 @@ evidence, examples/README.md and docs/tooling-plan.md.
   build objects wherever placement is relied on. IRAM placement and a power-management lock
   are not mandatory where an equivalent bound is proven. Loaded timing remains a separate
   measurement.
-- Before accepting even a read-only backend, derive or capture its actual reset and slot
+- Before accepting even a read-only backend, derive guaranteed reset and slot
   waveform bounds and intersect them with every admitted profile's conditional limits. Reject
   an incompatible combination before traffic, for example the 2 µs write-1 low reported for the
   `espressif/onewire_bus` 1.1.2 RMT path against the DS24B33's 5 µs minimum, or a reset
   shorter than 504 µs with a DS28E04-100 at `VPUP` ≤ 4.5 V. Recheck the pinned component and
-  datasheets before fixing numeric fixtures.
+  datasheets against the [stage 13 cases](ENGINEERING.md#master-conformance)
+  before fixing numeric fixtures.
 - Gate the backend on conformance for lock acquisition, every internal SDK wait, peripheral
   quiescence after a timeout, cancellation and terminal release of borrowed buffers. Never
   report a timeout or cancellation while hardware can still access caller storage. Reject SDK

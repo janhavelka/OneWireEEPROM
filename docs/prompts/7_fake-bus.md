@@ -31,12 +31,21 @@ Review `tests/README.md`, `tests/test_crc_rom.cpp`, `CMakeLists.txt` and the fai
   models as the profiles land.
 - Register host tests with CTest. Keep the fixture out of the production library target and
   core include tree.
+- Add a [bridge profile](ENGINEERING.md#master-conformance) with two or
+  more lines on one DS2482-800-like master, one channel selector, shared
+  speed/APU/assist, busy polling and an independent upstream lease.
+  Model SBR, TSB and DIR, off/armed/active/uncertain assist and both
+  reset scopes. Give the autonomous shutoff a clock independent of
+  caller progress. Include a host-only release variant for refusal.
 
 ## Verification and exit criteria
 
 Run the simulator against hand-authored streams and compile a second standalone test client.
 Change a bit, omit a release, exceed log capacity and inject an extra callback. Each mutation
 must yield a specific diagnostic in Release builds too.
+Inject wrong channel readback, stale triplet status, stuck busy, reset
+while armed, lost release confirmation and unexpected bridge reset.
+Check blocked siblings and a separate unaffected master by timestamp.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

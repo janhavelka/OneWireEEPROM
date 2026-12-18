@@ -18,10 +18,23 @@ git diff --cached --check
 
 On Windows, where `python3` may be only a Store alias, run the same scripts with
 `python` and record its version. Check working changes
-and any staged changes. Check `library.json` against the actual files and
-the [active export policy](COMMON.md#checkpoint-and-resume-rules). Test packaging
-from an isolated checkout with an untracked sentinel. Compare the expected
-members and contents, then build a separate client using only the distribution.
+and any staged changes. Check developer inventory separately from the
+[consumer export list](COMMON.md#checkpoint-and-resume-rules). For
+package or consumer changes use Python with PlatformIO Core 6.1.19
+and a fresh output directory. The packer prepares a dirty disposable
+copy with sentinels. Check every member and byte before building the
+independent client from the archive alone.
+
+~~~sh
+python3 scripts/check_package.py build-package
+cmake -S build-package/client -B build-client -DCMAKE_BUILD_TYPE=Release
+cmake --build build-client --config Release --parallel 2
+ctest --test-dir build-client -C Release --output-on-failure --no-tests=error
+~~~
+
+If SPDX lookup is unavailable, `--offline` exercises the pinned archive
+filters and client preparation only. Report CLI validation separately.
+CI requires the full CLI check. Keep SDK builds separate.
 Verify version and license consistency, portable headers, public documentation
 and example commands. Run the documented API documentation checks once available.
 
@@ -56,14 +69,63 @@ reproduction. Do not silently drop a required test or lower an acceptance bar.
 ## Backend builds
 
 Use [OWE-D023–D025](../decisions.md#p1-engineering-decisions) for stages
-29, 31 and 32. Record SDK commit, board, compiler, configuration and
+29, 31–32, 36–38, 65 and 61. Record SDK commit, board, compiler, configuration and
 dependency revisions per job. Build the default core without any SDK.
 Compile ESP32-S3 first, then S2 and P4 where supported on ESP-IDF v6.0.1
-and v6.1.1. Report S31 preview and unavailable combinations separately.
+([8c19b15](https://github.com/espressif/esp-idf/tree/8c19b156084a0753687347cca1f5355782893533), compatibility)
+and v6.1.1 ([051e4c4](https://github.com/espressif/esp-idf/tree/051e4c4eb20346e043cdd47bc388fde75ff8af63), consumer).
+Report S31 preview and unavailable combinations separately.
 Use PlatformIO Core 6.1.19 and [pioarduino 55.03.311](https://github.com/pioarduino/platform-espressif32/releases/tag/55.03.311)
-for the S3 DevKitC-1 and S2 Saola-1 environments. This Arduino platform
+for `esp32-s3-devkitc-1` and `esp32-s2-saola-1`. This Arduino platform
 uses ESP-IDF 5.5.5. Count neither Arduino build as a native IDF 6.x build.
 A linked backend proves no physical timing or programming capability.
+
+Stage 29 preserves the portable root `idf_component_register` and
+`library.json` source selection. Use local components with explicit
+paths and dependencies. No registry resolution or automatic download.
+Stage 31 adds a separate `backends/esp32/idf` component requiring the
+core, with private SDK dependencies. Stage 32 adds an opt-in
+`backends/esp32/arduino` library with its own source list. Keep any shared
+implementation under `backends/esp32` and select exactly one provider.
+Ship supported targets and their build files explicitly. Require no
+`idf_component.yml` for local registration. Any future managed dependency,
+including `espressif/onewire_bus`, requires review of exact source revision,
+provenance, license, transitive pins and timing, a matching manifest and
+offline provisioning before use. No implicit dependency on Arduino OneWire.
+
+### Structural CI
+
+Stages 31 and 32 add their jobs with the backends. Stages 36 and 37
+independently repeat and challenge them. Stage 38 reconciles the results.
+Use the [AT21CS11 comparison](SOURCE_MAP.md#esp32-comparison).
+
+1. Link the unpacked core alone and each explicit adapter separately.
+   Check compile inputs and link map for exactly one core, the intended
+   backend and no fallback to the checkout. Run both default and
+   `CONFIG_PM_ENABLE=y` IDF builds. Verify generated configuration,
+   effective CPU clock, tick rate and optimization against the job.
+   Check the actual bundled Arduino SDK separately. A fixed SDK build
+   cannot stand in for the missing PM variant.
+2. Use target `objdump` on objects and linked ELF with a reviewed list
+   of required symbols and sections. Fail on missing objects, helpers,
+   callees, literals or data in inaccessible flash on cache-off paths.
+   Include callbacks and inlined code via disassembly and map evidence.
+   Check lock acquisition/release references and their failure paths
+   where relied on, and absence of unintended PM dependencies when off.
+3. Check the pinned version's generated interrupt configuration and
+   actual allocation flags, priority, masking and cache-safe ISR paths.
+   For RMT compare TX and RX separately, including refill and encoder
+   placement. For example [IDF v6.0.1 S3, Cache Safe](https://docs.espressif.com/projects/esp-idf/en/v6.0.1/esp32s3/api-reference/peripherals/rmt.html#cache-safe)
+   uses `CONFIG_RMT_TX_ISR_CACHE_SAFE` and `CONFIG_RMT_RX_ISR_CACHE_SAFE`.
+   Re-derive names from each pin. Fail on ignored options. Test negative
+   fixtures for misplaced code or data, missing PM behavior and wrong
+   interrupt configuration. Retain configuration, symbols, maps and logs.
+4. For other implementations require equivalent, checked worst-case bounds
+   through cache stalls, flash activity on another core, interrupt load,
+   clock changes and peripheral starvation. Require neither IRAM nor a
+   particular lock where independent evidence proves the bound.
+   Reapply [master conformance](ENGINEERING.md#master-conformance).
+   Record read and programming verdicts separately from measurements.
 
 ## Remote CI and release readiness
 
@@ -85,7 +147,7 @@ and restricted material out of public runners.
 2. **Verify the delivered revision.** Record the candidate evidence in the
    report and update the index, progress and package inventory. If this creates
    another commit, the report still describes the tested candidate. Recheck
-   the delivered SHA separately, including package changes caused by reports.
+   the delivered SHA separately. Reports must never change consumer contents.
    Give its hash and exact run results in the final handoff. No additional
    commit is needed just to record that commit's own hash.
 

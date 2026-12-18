@@ -22,6 +22,13 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
 - Use the [OWE-D023 target](SILICON.md#programming-master). Exercise the
   last slot, part-specific interval origin, a stalled caller and bounded
   release in a fake. A passing simulation cannot qualify the board.
+- Drive the [assist state machine](../architecture.md#shared-masters-and-power-states)
+  on the backend's own clock. Require autonomous, bounded shutoff despite
+  caller stall or host link loss. Reject a host command alone. While armed
+  permit only the authorized backend final slot. Confirm disarm before
+  any reset or abort of an unsent slot. During active or uncertain assist
+  block every slot, reset, channel switch and teardown across the master.
+  Require positive release evidence and safe recovery before reuse.
 - Validate available power, activation latency, guaranteed hold time and remaining budget
   before authorizing a final slot. Require the backend to perform the timed handoff without a
   scheduling gap.
@@ -53,6 +60,12 @@ For original DS24B33, simulate a 3.3 V source, 300 Ω pull-up, 2 mA
 load and no other losses. The unassisted 2.7 V fails the 2.8 V floor
 even if a later bypass covers the rest of the hold. Test a valid
 handoff and reject every unrelated slot while armed.
+Freeze caller time before and after the trigger. Observe the independent
+timer, earliest allowed end and latest release without host intervention.
+Inject failed disarm, unsolicited bridge reset and lost trigger status.
+Verify quarantine across both channels. Charge exposure and retain
+uncertainty for every affected unit.
+Reject host-terminated assist before arming.
 
 Inject a missing final callback after the trigger, stale completion, insufficient power, early
 and late release and a cancellation exactly at the boundary. Verify no competing traffic or

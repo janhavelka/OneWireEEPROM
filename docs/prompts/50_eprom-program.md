@@ -20,6 +20,14 @@ datasheets.
 
 ## Complete implementation work
 
+- Implement only the simulator for the [stage 6 pulse contract](6_transport-contract.md).
+  Model voltage-specific admission, reservation, arm, pre-delay, single
+  trigger, pulse, autonomous cutoff on the backend clock, bounded return
+  and verify delay as distinct trace events. Confirm disarm on abort.
+  No physical implementation, backend advertisement or CLI path.
+  All [candidate masters](ENGINEERING.md#master-conformance) stay disabled
+  for pulses, including timed copy assist and the DS2480B candidate.
+
 - Require explicit authorization, compatible bus population, an exact target and a dedicated
   programming capability distinct from ordinary strong pull-up. Preflight every requested
   transition against current data and protection. Reject
@@ -49,6 +57,16 @@ datasheets.
   on uncertainty. Report caller and physical risk, attempts and duration.
 
 ## Verification and exit criteria
+
+Offer a qualifying copy backend without pulse capability, the wrong
+voltage path and a stale reservation. Require zero arms and triggers.
+Inject abort after arming and failed disarm. Release a reservation
+only on proof of no trigger. Lose the trigger acknowledgement, stall
+the caller and check independent cutoff. For a sent or possibly sent
+pulse keep the full worst-case debit across restart. On uncertain trigger
+or failed return require uncertainty, no correction and no verified credit.
+Check no slot or reset until safe return and the verify delay are proven.
+Block further pulses if exposure cannot be bounded.
 
 Use synthetic DS2502 vectors at and just outside both voltage, temperature
 and width limits. Test the current minimum and just below it. With 4500 µs

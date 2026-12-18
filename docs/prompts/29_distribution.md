@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Memory API and distribution**. Type: **software**.
 Prerequisites: [26](26_audit-core.md).
 Produces: `distribution`.
-Consumes: `audit-core`.
+Consumes: `audit-core`, `profile-selection`.
 
 ## Objective and boundaries
 
@@ -20,8 +20,14 @@ generation in SOURCE_MAP.md.
 
 - Use [OWE-D025](../decisions.md#p1-engineering-decisions). Inspect the
   actual packed members. Build an isolated client with no checkout on the
-  include path, first portable only, then each optional backend in its own
-  supported build. Reject leaked developer files or auto-compiled SDK code.
+  include path. Keep the default SDK-free. Preserve the [local component
+  and opt-in target layout](VERIFICATION.md#backend-builds) for 31 and 32.
+  Check exclusions and reject leaked developer files or auto-compiled SDK code.
+- Apply [static selection](CONVENTIONS.md#static-profile-selection) to
+  CMake, root IDF registration and PlatformIO. Compare the baseline and
+  disabled-feature inventories. Keep build files usable offline with no
+  sibling or registry fetch. Record how to repeat each packed-client
+  check on a new revision.
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
   `check` using the 24Cxx command names. Its parser accepts only `X.Y.Z`: define a
   version grammar that keeps the `0.1.0-dev.1` prerelease and the `onewireeeprom`
@@ -43,8 +49,8 @@ generation in SOURCE_MAP.md.
 Build from the extracted archive and moved install prefix with the checkout hidden. A clean
 client needs no Python, Git, SDK or sibling repository. Corrupt a version, remove a required
 source and add an untracked file in separate cases. Detect drift without changing the source.
-This stage requires native and static checks only. Stages 31 and 32 own actual ESP-IDF and
-PlatformIO validation.
+Repeat the foundation PlatformIO pack and native client check. Stages
+31 and 32 own the actual IDF and Arduino links from their updated packages.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

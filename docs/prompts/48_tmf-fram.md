@@ -42,7 +42,7 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
   TMF0020 range `0A00–1F9F` or at a reserved status byte. Require every returned TA to equal
   the request, and do not test aliasing as defined behavior.
 - Keep standard-speed support independent of stage 45. An actual overdrive path also requires
-  its reviewed transition and capability checks. Model each status-region map, block controls
+  [integration and review](65_overdrive-integration.md). Model each status-region map, block controls
   and read effects separately, including the final short blocks. Implement only proven
   protection operations under independent permission.
 - Apply the shared generation and attempt accounting even for FRAM. Distinguish staging,

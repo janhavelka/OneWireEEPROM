@@ -14,6 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Provision the pinned packer
+        run: |
+          python3 -m venv build-tools
+          build-tools/bin/python -m pip install --disable-pip-version-check platformio==6.1.19
+      - name: Check packed files from a dirty copy
+        run: build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package"
+      - name: Configure isolated C++17 client
+        run: cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release
+      - name: Build isolated client
+        run: cmake --build build-client --parallel 2
+      - name: Test isolated client
+        run: ctest --test-dir build-client --output-on-failure --no-tests=error
+
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -349,6 +349,22 @@
       "use": "Reference master slot timing for comparison with each backend and the admitted slave limits; not a universal prescription"
     },
     {
+      "id": "ADI-UART",
+      "type": "manufacturer_application_note",
+      "title": "Using a UART to Implement a 1-Wire Bus Master",
+      "edition": "Web article dated September 10, 2002, Figs. 1–10",
+      "url": "https://www.analog.com/en/resources/technical-articles/using-a-uart-to-implement-a-1wire-bus-master.html",
+      "use": "UART electrical interface, framing and bit timing examples. Recompute for each controller and population."
+    },
+    {
+      "id": "ESP-ONEWIRE-RMT",
+      "type": "manufacturer_source",
+      "title": "Espressif onewire_bus RMT implementation",
+      "edition": "1.1.2, idf-extra-components 6b172553fdd4021ac79210fece111dc1b7e75b29",
+      "url": "https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c",
+      "use": "Comparison only. Review slot encoding, reset, callbacks and internal waits before considering adoption."
+    },
+    {
       "id": "ADI-AN187",
       "type": "manufacturer_application_note",
       "title": "1-Wire Search Algorithm (AN187)",

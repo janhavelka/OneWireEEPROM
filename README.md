@@ -11,16 +11,16 @@ transports are planned. TEDS codecs belong to the separate
 
 ## Implementation plan
 
-[Start or resume](docs/prompts/START_HERE.md) · [Ordered prompts](docs/prompts/README.md) · [Progress](docs/prompts/PROGRESS.md) · [Requirement coverage](docs/prompts/FULL_COVERAGE.md)
+[Start or resume](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/START_HERE.md) · [Ordered prompts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/README.md) · [Progress](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/PROGRESS.md) · [Requirement coverage](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/FULL_COVERAGE.md)
 
-Start with the [six pre-prompts](docs/prompts/pre/README.md) and check
-[package progress](docs/prompts/pre/PROGRESS.md). After P1–P6, run
+Start with the [six pre-prompts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/pre/README.md) and check
+[package progress](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/pre/PROGRESS.md). After P1–P6, run
 `python3 scripts/check_promptset.py --next` to find the next numbered stage.
 
 ## Direction
 
 - Start with **DS2431 and original DS24B33**, then add the broader
-  [device catalogue](docs/device-support.md) through exact, independently tested profiles.
+  [device catalogue](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-support.md) through exact, independently tested profiles.
 - Keep command framing, memory geometry, scratchpad verification and protection
   behavior inside the library. Keep hardware, scheduling and policy with the caller.
 - Use borrowed buffers and bounded operations, without a hidden task, global bus,
@@ -34,39 +34,60 @@ The initial hardware qualification target is original DS2431/original DS24B33 at
 3.3 V and industrial temperature. Their datasheets specify minimum 200,000 writes
 at +25°C, 50,000 at +85°C and 40-year retention at +85°C. These are separate
 temperature-qualified specifications, not a promise of 200,000 writes throughout
-the range. See the [selection and sources](docs/device-support.md).
+the range. See the [selection and sources](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-support.md).
 
 ## Start here
 
-1. [Decisions](docs/decisions.md) and [requirements](docs/requirements.md)
-2. [Architecture and transport design](docs/architecture.md)
-3. [Device coverage](docs/device-support.md), [chip documents and protocols](docs/device-protocol-reference.md), and [exact profile contract](docs/device-profile-contract.md)
-4. [GX2431D compatibility](docs/gx2431-compatibility.md)
-5. [TEDS memory budgets](docs/teds-memory-budget.md), [library scope](docs/teds-scope.md), and [standards catalogue](docs/teds-standards-catalog.md)
-6. [Standards and conformance](docs/standards-and-conformance.md)
-7. [Firmware integration](docs/consumer-integration.md)
-8. [Implementation roadmap](docs/roadmap.md), [open questions](docs/open-questions.md) and [verification](docs/verification.md)
-9. [Sources and distribution policy](docs/references/README.md)
+1. [Decisions](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/decisions.md) and [requirements](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/requirements.md)
+2. [Architecture and transport design](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md)
+3. [Device coverage](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-support.md), [chip documents and protocols](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-protocol-reference.md), and [exact profile contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md)
+4. [GX2431D compatibility](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/gx2431-compatibility.md)
+5. [TEDS memory budgets](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/teds-memory-budget.md), [library scope](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/teds-scope.md), and [standards catalogue](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/teds-standards-catalog.md)
+6. [Standards and conformance](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/standards-and-conformance.md)
+7. [Firmware integration](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/consumer-integration.md)
+8. [Implementation roadmap](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/roadmap.md), [open questions](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/open-questions.md) and [verification](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/verification.md)
+9. [Sources and distribution policy](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/references/README.md)
 
 ## Build the implemented foundation
 
+From the repository or the unpacked source package, build the library and
+[offline example](examples/README.md) with a C++17 compiler and CMake.
+
 ~~~sh
-cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
+cmake -S . -B build -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
 cmake --build build
-ctest --test-dir build --output-on-failure
+~~~
+
+To use the unpacked library from another CMake project, place it in a
+`OneWireEEPROM` subdirectory, include `<OneWireEEPROM/OneWireEEPROM.h>`
+in your source and link the existing application target.
+
+~~~cmake
+add_subdirectory(OneWireEEPROM)
+target_link_libraries(my_app PRIVATE OneWireEEPROM::OneWireEEPROM)
+~~~
+
+The package excludes tests, tooling and planning documents. The links
+above point to the development repository. For verification from a full
+checkout, run the following additional commands.
+
+~~~sh
+cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure --no-tests=error
 python3 scripts/check_repository.py
 git diff --check
 ~~~
 
 The host example validates a published ROM image. It does not access hardware.
 Tests cover published CRC-8 values, CRC-16 vectors, incremental calculation and
-single-bit corruption. See [test provenance](tests/README.md).
+single-bit corruption. See [test provenance](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/README.md).
 
 CMake also provides core-only ESP-IDF component registration. PlatformIO metadata
 selects the same portable source. These packaging paths do not establish an
 ESP-IDF or Arduino target-build result; see the verification record.
 
-## Repository layout
+## Full repository layout
 
 | Path | Role |
 | --- | --- |

@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Firmware and consumers**. Type: **software**.
 Prerequisites: [28](28_native-qualification.md), [30](30_shared-console.md).
 Produces: `bench-runner`.
-Consumes: `native-qualification`, `shared-console`.
+Consumes: `native-qualification`, `shared-console`, `profile-selection`.
 
 ## Objective and boundaries
 
@@ -17,6 +17,11 @@ Read CLI_CONTRACT.md, peer HIL scripts and the exact device command traces. Insp
 console grammar at its delivered revision.
 
 ## Complete implementation work
+
+- Compare the [static selection](CONVENTIONS.md#static-profile-selection),
+  backend, speed and per-operation capabilities in the handshake with
+  the campaign request. Reject absent, stale or mismatched combinations
+  before dispatch. Supply positive and refusal replay fixtures to 64–65.
 
 - Implement a host runner with explicit port, target, time budget, capability negotiation and
   per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate

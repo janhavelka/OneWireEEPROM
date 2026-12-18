@@ -18,6 +18,12 @@ after 38.
 
 ## Complete implementation work
 
+- Repeat the [stage 54 selection matrix](CONVENTIONS.md#static-profile-selection)
+  for each enabled integration from 64 and 65, including isolated packages,
+  examples and applicable target jobs. Check matching independent reviews
+  by exact combination. Removing a feature must remove code, registry and
+  command routes together without breaking the baseline.
+
 - Run base-only, all available profiles and disabled-feature builds. Confirm native and
   package consumers, console and replay tests, verified target jobs and metadata checks. Audit
   artifact contents and license notices.

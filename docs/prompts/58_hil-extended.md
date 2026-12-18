@@ -20,6 +20,17 @@ backend review. Inspect the specific board and permitted experiment.
 
 ## Complete implementation work
 
+- Match each optional profile to its completed producer and [64](64_profile-integration.md)
+  row. For any overdrive trial require 45, [65](65_overdrive-integration.md)
+  and an independent 54 **pass for that integration**. Require the exact
+  operation, speed, profile revision, backend and image in both 54 and the
+  applicable 36 or 37 verdict. For writes require a programming verdict
+  naming the assist, autonomous release proof, local read qualification
+  and a passing nonprogramming load test for this setup. No prior baseline
+  campaign is required. Reject substitution of another alternative,
+  standard-speed evidence for overdrive or a read-only audit for writes.
+  Test all three offline. No physical EPROM pulses here.
+
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Keep extended profiles and every irreversible operation separately scoped.
   Recheck expiry, revocation and replacement. Redact private identifiers.

@@ -23,6 +23,12 @@ adopted. The CRC-8 vector is identified in [test provenance](../../tests/README.
 There are no third-party runtime dependencies. CI uses the reviewed
 actions/checkout v4.2.2 commit 11bd71901bbe5b1630ceea73d27597364c9af683; it is build
 tooling, not linked library source.
+The separate package job uses [PlatformIO Core 6.1.19](https://pypi.org/project/platformio/6.1.19/)
+([Apache-2.0](https://github.com/platformio/platformio-core/blob/v6.1.19/LICENSE))
+for archive generation and manifest validation. The [packer](https://github.com/platformio/platformio-core/blob/v6.1.19/platformio/package/pack.py)
+applies include and exclude filters and adds default manifest and
+documentation files. Inspect the resulting archive independently.
+Using the extracted portable library requires no packaging tools.
 
 Public catalogue entries, tutorials and application notes inform scope. Full
 licensed normative TEDS text was not obtained for this foundation. Clause-level

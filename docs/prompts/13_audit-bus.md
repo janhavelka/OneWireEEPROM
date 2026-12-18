@@ -24,6 +24,14 @@ the actual transport, search and reservation code.
   generations and cancellation.
 - Review the C++17 boundary and sibling API deviations. Look for imported AT21CS address
   rules, I²C acknowledgements, unbounded waits, board assumptions and hidden state.
+- Start the [master mapping](ENGINEERING.md#master-conformance) for
+  [stage 63](63_master-mapping.md). Independently trace stage 6 callbacks,
+  triplets, shared leases, reset scope and all power states. Check read
+  waveforms against every participant's conditional limits including
+  uncertainty. Trace SDK locks, internal waits, abort, quiescence and
+  buffer release against a single deadline. Supply reusable conformance
+  cases for 31–32 and independent reruns in 36–37. Mark unproved paths
+  unavailable. No SDK link or board is required here.
 - Reproduce defects, add failing cases before fixes and rerun affected suites. Keep electrical
   measurements open for hardware stages.
 
@@ -32,6 +40,9 @@ the actual transport, search and reservation code.
 Demonstrate negative tests for a lost responder, unexpected extra transfer, truncated power
 hold and duplicate release. Require a clean native rerun and document any residual software
 blockers.
+Reproduce the two waveform refusals in the mapping, a one-tick wait
+overrun, indefinite lock and late access to returned storage. Reject
+an armed reset, peer channel switch and host-only power release.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

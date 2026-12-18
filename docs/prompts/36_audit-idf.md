@@ -18,6 +18,17 @@ timeout and teardown.
 
 ## Complete implementation work
 
+- Rebuild the [pinned IDF matrix](VERIFICATION.md#backend-builds)
+  including default and PM-enabled clients. Independently break and rerun
+  the [structural checks](VERIFICATION.md#structural-ci). Verify local
+  component registration, dependency pins and offline builds. Repeat
+  the [63 mapping tests](ENGINEERING.md#master-conformance) for this image.
+- Record separate read and programming verdicts for each profile, mode
+  and build. For the D023 candidate verify the actual board PFET control,
+  final slot, independent hold clock and autonomous release under stall.
+  Inject lost power confirmation and peer access. Missing proof permits
+  at most a bounded read verdict and blocks programming trials in 57–58.
+
 - Review every reachable wait from acquisition to callback completion and buffer release.
   Recompute the maximum sequential delays, scheduling margins, masked interrupt intervals and
   upstream occupancy. Compare the result with exposed bounds, including shortest and longest

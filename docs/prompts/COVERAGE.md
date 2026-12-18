@@ -5,10 +5,15 @@
 | 1–4 | Peer API and tooling comparison, original chip evidence and review |
 | 5–13 | Status, bus contract, deterministic simulator, reset, search, selection, power and audit |
 | 14–21 | Exact profiles, lifecycle and DS2431 read, control, staging, programming and review |
-| 22–26 | Original DS24B33, cross-profile failure tests and API review |
+| 22–25 | Original DS24B33 and cross-profile failure tests |
+| 63 | Map real masters to transport requirements before settlement |
+| 26 | Independent API review and static profile selection |
 | 27–39 | Memory helpers, package, shared console, SDK adapters, replay runner and first handoff |
 | 40–44 | DS2430A, DS2433, DS24B33A, DS28E07, DS28EC20 and A revision |
-| 45–54 | Overdrive, further EEPROMs, FRAM, EPROM, authenticated and alternate silicon |
+| 45–53 | Overdrive primitives, further EEPROMs, FRAM, EPROM, authenticated and alternate silicon |
+| 64 | Integrate each optional profile into builds, examples, console, runner and packages |
+| 65 | Integrate overdrive for each supported profile and backend |
+| 54 | Review exact extensions and integrated modes independently before 58 |
 | 55–59 | Fixture protocol, observation, authorized programming and trace review |
 | 60–62 | Documentation, CI and release readiness for the verified subset |
 

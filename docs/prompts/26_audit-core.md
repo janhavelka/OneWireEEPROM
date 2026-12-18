@@ -1,9 +1,9 @@
 # 26 — Review both profiles and settle the portable API
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [13](13_audit-bus.md), [21](21_audit-ds2431.md), [22](22_ds24b33-read.md), [23](23_ds24b33-scratchpad.md), [24](24_ds24b33-program.md), [25](25_cross-profile-faults.md).
-Produces: `audit-core`.
-Consumes: `audit-bus`, `audit-ds2431`, `ds24b33-read`, `ds24b33-scratchpad`, `ds24b33-program`, `cross-profile-faults`.
+Prerequisites: [13](13_audit-bus.md), [21](21_audit-ds2431.md), [22](22_ds24b33-read.md), [23](23_ds24b33-scratchpad.md), [24](24_ds24b33-program.md), [25](25_cross-profile-faults.md), [63](63_master-mapping.md).
+Produces: `audit-core`, `profile-selection`.
+Consumes: `audit-bus`, `audit-ds2431`, `ds24b33-read`, `ds24b33-scratchpad`, `ds24b33-program`, `cross-profile-faults`, `master-mapping`.
 
 ## Objective and boundaries
 
@@ -18,6 +18,14 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 `docs/consumer-integration.md` and the sibling sources from stage 1.
 
 ## Complete implementation work
+
+- Independently verify the [stage 63 matrix](63_master-mapping.md) against
+  the callback inventory, both profiles and the stage 13 refusal tests.
+  An unresolved mandatory requirement blocks settlement, OWE-Q001 closure
+  and completion of 26. Record optional unsupported operations explicitly.
+- Settle and test [static profile selection](CONVENTIONS.md#static-profile-selection).
+  Freeze stable IDs and the registry query with the baseline client.
+  Test a disabled ID, duplicate ID and inconsistent library/client settings.
 
 - Build an external C++17 consumer using the umbrella header and both profiles. Exercise
   discovery, targeted binding, readback, protection refusal, error reporting and teardown
@@ -52,6 +60,6 @@ Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
 ## Checkpoint and report
 
 Write `docs/reports/prompt_26.md` with the tested revision, source references,
-delivered `audit-core` artifacts, checks and remaining evidence.
+delivered `audit-core`, `profile-selection` artifacts, checks and remaining evidence.
 Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
 Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.

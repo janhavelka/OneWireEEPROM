@@ -19,9 +19,18 @@ Arduino-ESP32 transport source. Check whether an existing backend can be shared 
 ## Complete implementation work
 
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
-  [programming target](SILICON.md#programming-master). Verify both pinned PlatformIO board environments and the bundled SDK.
-  Demonstrate the opt-in boundary. Missing assist or release evidence
-  must leave programming unavailable even if a consumer compiles.
+  [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)
+  for PlatformIO Core 6.1.19, pioarduino 55.03.311 and both board IDs.
+  Register and pack `backends/esp32/arduino` separately. Check bundled
+  SDK configuration, core-only and opt-in clients with offline dependencies.
+- Evaluate the ESP32-S3 open-drain GPIO master with a separately switched
+  3.3 V board PFET bypass for DS2431 and original DS24B33. Apply the
+  [stage 12 state machine](12_programming-power.md), autonomous cutoff
+  and both [master conformance tests](ENGINEERING.md#master-conformance)
+  independently on this SDK. Without assist evidence remain read-only
+  where reads pass. Require 37 review, then 56–57 for baseline
+  standard-speed qualification. Route overdrive through 65, independent
+  review in 54 and qualification in 58.
 - Provide `examples/01_basic_bringup_cli` and `examples/02_multi_device_cli` using the shared
   console and board-supplied resources. Exercise two ROMs sharing a wire and two independent
   lines under one owner. Reuse an existing optional backend where compatible. Record

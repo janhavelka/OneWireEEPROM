@@ -26,6 +26,12 @@ version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
   boundary tests. Consume each bit and its complement before choosing the branch. Bound
   passes, elapsed time and storage. Handle vanished responders without looping. Family target
   and skip setup and hardware triplet acceleration are optional.
+- When a triplet is offered, compare both samples and the actual direction
+  against the [slot path](ENGINEERING.md#master-conformance). Test all four
+  pairs and both preferences. At a discrepancy require the requested branch,
+  otherwise require the forced branch or stop for no participants.
+  Reject stale or inconsistent status, timeout and channel change without
+  advancing the cursor or replaying a possibly emitted branch.
 - Distinguish normal Search ROM (F0h) from Conditional Search (ECh), which stage 47 needs for
   the DS28E04-100. Admit ECh only where a profile documents it. Never resume or report a
   conditional result as a complete inventory.

@@ -12,18 +12,39 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from check_promptset import validate as validate_promptset, validate_exports
+from check_package import validate_exports
+from check_promptset import unique_keys, validate as validate_promptset
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".git", ".pio", ".venv", ".reference-cache", "__pycache__", "managed_components"}
 REQUIRED = (
     "README.md", "AGENTS.md", "LICENSE", "library.json", "CMakeLists.txt",
+    "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md",
+    ".gitattributes", ".gitignore", ".github/workflows/ci.yml",
+    "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
+    "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
+    "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
+    "docs/audit-2026-12-16.md", "docs/references/README.md", "docs/reports/index.md",
+    "docs/prompts/pre/README.md", "docs/prompts/pre/PROGRESS.md",
+    "docs/prompts/pre/P1_decisions.md", "docs/prompts/pre/P2_silicon-electrical.md",
+    "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
+    "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
+    "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
+    "docs/device-protocol-reference.md", "docs/gx2431-compatibility.md", "docs/open-questions.md",
+    "docs/teds-memory-budget.md", "docs/teds-standards-catalog.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
     "docs/device-support.md", "docs/device-profile-contract.md",
     "docs/teds-scope.md", "docs/standards-and-conformance.md",
     "docs/consumer-integration.md", "docs/roadmap.md", "docs/verification.md",
     "docs/foundation-verification.md", "docs/references/sources.json",
 )
+
+
+def check_inventory(root):
+    """The numbered stages and their reports are checked by validate_promptset."""
+    for name in REQUIRED:
+        if not (root / name).is_file():
+            raise ValueError(f"missing required file: {name}")
 
 
 def files():
@@ -58,9 +79,10 @@ def main() -> int:
     except (OSError, ValueError) as error:
         errors.append(f"promptset: {error}")
     links = 0
-    for name in REQUIRED:
-        if not (ROOT / name).is_file():
-            errors.append(f"missing required file: {name}")
+    try:
+        check_inventory(ROOT)
+    except ValueError as error:
+        errors.append(str(error))
     documents = {}
     for path in files():
         if path.suffix not in {".md", ".json", ".h", ".cpp", ".py", ".yml"}:
@@ -77,8 +99,8 @@ def main() -> int:
             errors.append(f"{label}: trailing whitespace")
         if path.suffix == ".json":
             try:
-                documents[label] = json.loads(text)
-            except json.JSONDecodeError as exc:
+                documents[label] = json.loads(text, object_pairs_hook=unique_keys)
+            except ValueError as exc:
                 errors.append(f"{label}: {exc}")
         if path.suffix == ".md":
             for match in re.finditer(r"\[[^\]\n]+\]\(([^\s)]+)\)", prose(text)):

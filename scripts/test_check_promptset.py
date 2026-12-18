@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Exercise the prompt checker on disposable plans and synthetic progress records."""
 
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
+import tarfile
+from uuid import uuid4
+
+from check_package import validate_exports, verify_archive
+from check_promptset import unique_keys
+from check_repository import REQUIRED, check_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -41,27 +47,90 @@ Recheck the selected fixture before resuming the test.
 {owner}"""
 
 
-def check_exports():
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from check_promptset import validate_exports
+@contextmanager
+def workspace():
+    # Inherit the checkout's permissions, including in restricted Windows sessions.
+    path = ROOT / f"build-promptset-{uuid4().hex}"
+    path.mkdir()
+    try:
+        yield path
+    finally:
+        if path.resolve() != path or path.parent != ROOT:
+            raise RuntimeError("unexpected test directory")
+        shutil.rmtree(path)
 
+
+def must_fail(reason, function, *args, **kwargs):
+    try:
+        function(*args, **kwargs)
+    except ValueError as error:
+        if reason in str(error):
+            return
+        raise
+    raise RuntimeError(f"expected rejection: {reason}")
+
+
+def check_exports(base):
     package = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
-    for change in (paths + paths[:1], paths + ["docs/**"], paths + ["../README.md"],
-                   [p for p in paths if p != "docs/prompts/SEQUENCE.json"]):
-        try:
-            validate_exports(ROOT, {"export": {"include": change}})
-        except ValueError:
-            continue
-        raise RuntimeError("an invalid package inventory passed")
-    print("PASS: explicit package inventory, duplicate, wildcard, outside and omission checks")
+    for name in set(paths) | set(REQUIRED):
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, base / name)
+    check_inventory(base)
+    developer = "scripts/check_repository.py"
+    (base / developer).unlink()
+    must_fail(f"missing required file: {developer}", check_inventory, base)
+    validate_exports(base, package)
+    shutil.copyfile(ROOT / developer, base / developer)
+    for name in ("src/Crc.cpp", "include/OneWireEEPROM/RomId.h"):
+        (base / name).unlink()
+        must_fail(f"unsafe or missing export: {name}", validate_exports, base, package)
+        shutil.copyfile(ROOT / name, base / name)
+    extra = base / "include" / "New.h"
+    extra.touch()
+    must_fail("unlisted portable file: include/New.h", validate_exports, base, package)
+    extra.unlink()
+    must_fail("duplicate JSON key export", json.loads, '{"export": {}, "export": {}}',
+              object_pairs_hook=unique_keys)
+    must_fail("exact include list", validate_exports, base,
+              {"export": {"include": paths, "exclude": ["src/**"]}})
+    must_fail("duplicate member", validate_exports, base, {"export": {"include": paths * 2}})
+    for name in paths:
+        must_fail(f"missing ['{name}']", validate_exports, base,
+                  {"export": {"include": [p for p in paths if p != name]}})
+    for name in ("docs/**", "../README.md", "docs/prompts/SEQUENCE.json",
+                 "docs/reports/index.md", "AGENTS.md", "tests/test_crc_rom.cpp",
+                 developer, "private.txt"):
+        must_fail(f"unexpected ['{name}']", validate_exports, base,
+                  {"export": {"include": paths + [name]}})
+
+    def pack(names):
+        archive = base / "fixture.tar.gz"
+        with tarfile.open(archive, "w:gz") as packed:
+            for name in names:
+                packed.add(base / name, arcname=name)
+        return archive
+
+    (base / "private.txt").write_bytes(b"synthetic sentinel")
+    out = base / "unpacked"
+    for name in ("private.txt", developer, "tests/test_crc_rom.cpp"):
+        must_fail(f"unexpected ['{name}']", verify_archive, ROOT, pack(paths + [name]), out)
+    must_fail("archive: duplicate member", verify_archive, ROOT, pack(paths * 2), out)
+    must_fail("archive: missing ['src/Crc.cpp']", verify_archive, ROOT,
+              pack([p for p in paths if p != "src/Crc.cpp"]), out)
+    verify_archive(ROOT, pack(paths), out)
+    validate_exports(out, package)
+    source = base / "src/Crc.cpp"
+    source.write_bytes(b"!" + source.read_bytes()[1:])
+    must_fail("archive: content mismatch: src/Crc.cpp", verify_archive,
+              ROOT, pack(paths), base / "altered")
+    print("PASS: independent checkout, export and packed membership and content checks")
 
 
 def main():
-    check_exports()
-    with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
+    with workspace() as base:
+        check_exports(base / "package")
         folder = base / "docs" / "prompts"
         shutil.copytree(ROOT / "docs" / "prompts", folder)
         shutil.copyfile(ROOT / "docs" / "requirements.md", base / "docs" / "requirements.md")
@@ -77,12 +146,12 @@ def main():
                    "--root", str(base), "--next"]
         count = 0
 
-        def run(label, expected=None):
+        def run(label, expected=None, error="ERROR:"):
             nonlocal count
             result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
             output = result.stdout + result.stderr
             if expected is None:
-                valid = result.returncode != 0 and "ERROR:" in output
+                valid = result.returncode != 0 and error in output
             else:
                 valid = result.returncode == 0 and expected in result.stdout
             if not valid:
@@ -190,11 +259,21 @@ def main():
             reject(manifest, original, json.dumps(data), "malformed alternatives")
         reject(folder / alternative["file"], "One of: ", "Unavailable: ", "missing alternative links")
 
-        def scenario(before, blocked, expected):
-            states = {s["id"]: "COMPLETE" for s in stages[:before] if s["id"] not in blocked}
-            states.update({i: "BLOCKED" for i in blocked})
-            history(states)
-            run(f"skip {blocked}", candidate(next(s for s in stages if s["id"] == expected)))
+        by_id = {s["id"]: s for s in stages}
+
+        def through(last, blocked):
+            # IDs are stable even when array positions change.
+            stop = stages.index(by_id[last]) + 1
+            return {s["id"]: "BLOCKED" if s["id"] in blocked else "COMPLETE"
+                    for s in stages[:stop]}
+
+        def scenario(last, blocked, expected):
+            history(through(last, blocked))
+            run(f"skip {blocked}", candidate(by_id[expected]))
+
+        def incomplete(last, blocked):
+            history(through(last, blocked))
+            run(f"{last} without {blocked}", error=f"ERROR: {last}: incomplete prerequisite")
 
         # Test both sides of the first alternative gate in isolation.
         inputs = {s["id"]: "COMPLETE" for s in stages[:pos]}
@@ -208,10 +287,31 @@ def main():
         inputs[alternative["requires_any"][0]] = "COMPLETE"
         history(inputs)
         run("one alternative suffices", candidate(alternative))
+        scenario(25, [], 63)
+        incomplete(63, [25])
+        incomplete(26, [63])
+        scenario(63, [], 26)
         scenario(32, [31, 32], 33)
         scenario(38, [31, 32, 36, 37, 38], 39)
-        scenario(53, [40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53], 54)
+        profiles = [40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53]
+        scenario(53, [], 64)
+        incomplete(64, profiles)
+        scenario(53, profiles, 65)
+        scenario(65, profiles + [64], 54)
+        scenario(65, profiles + [64, 65], 54)
+        incomplete(54, profiles + [45, 64, 65])
+        incomplete(65, [45, 46])
+        incomplete(65, [31, 32, 36, 37])
+        scenario(64, [31, 32, 36, 37], 54)
+        scenario(64, [31, 36], 65)
+        scenario(64, [32, 37], 65)
         scenario(55, [36, 37, 38], 60)
+        incomplete(56, [36, 37])
+        scenario(55, [36], 56)
+        scenario(56, [37], 57)
+        incomplete(57, [56])
+        incomplete(58, [54])
+        scenario(57, [45, 46, 65], 58)
         scenario(58, [56, 57], 59)
         scenario(61, [38, 61], 62)
         history({s["id"]: "COMPLETE" for s in stages})

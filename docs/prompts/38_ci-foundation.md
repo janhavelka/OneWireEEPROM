@@ -18,6 +18,13 @@ changing jobs.
 
 ## Complete implementation work
 
+- Reconcile the [D024 matrix](VERIFICATION.md#backend-builds) and
+  [structural CI](VERIFICATION.md#structural-ci) from 31–32. Require
+  separate SDK-free and opt-in jobs, clean offline component selection,
+  exact packed members and isolated clients. Verify PM-enabled builds,
+  object and ELF checks, pinned interrupt configurations and negative
+  fixtures. Report missing or unproved combinations individually.
+
 - Extend native jobs for the actual host, archive, CLI and consumer tests. Include verified
   target build jobs when available. Preserve existing checks and revisions, pin new external
   dependencies, and isolate board tests from generic hosted runners.

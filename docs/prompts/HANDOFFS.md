@@ -36,7 +36,8 @@ Reopen affected consumers if their selected evidence changes.
 | 23 | `ds24b33-scratchpad` | Construct DS24B33 scratchpad transactions according to the original device rules. Derive the legal copy range separately from DS2431 row behavior. |
 | 24 | `ds24b33-program` | Implement original DS24B33 writes with shared status reporting and device-specific power, timing and completion checks. |
 | 25 | `cross-profile-faults` | Demonstrate the same result and recovery guarantees with two device profiles on a shared line and independent owners on separate lines. |
-| 26 | `audit-core` | Use independent native evidence to decide whether both exact profiles satisfy OWE-D014. Review the portable contract without requiring a physical board. |
+| 63 | `master-mapping` | Map every callback, power state and failure to real masters before the portable API is settled. |
+| 26 | `audit-core`, `profile-selection` | Use independent native evidence to decide whether both exact profiles satisfy OWE-D014. Review the portable contract without requiring a physical board. |
 | 27 | `memory-convenience` | Expose the useful 24Cxx and MB85RC convenience operations through the same verified transfer path. |
 | 28 | `native-qualification` | Make host verification reproducible outside the library source tree. |
 | 29 | `distribution` | Make a clean consumer able to select the driver with the same version across build systems. |
@@ -64,6 +65,8 @@ Reopen affected consumers if their selected evidence changes.
 | 51 | `authenticated-memory` | Implement each documented subset independently. Keep security features disabled wherever the complete authoritative source or permission is missing. |
 | 52 | `gx2431d` | Evaluate GX2431 including GX2431D as a distinct manufacturer profile. Separate documented host behavior from product acceptance. |
 | 53 | `gxcas-candidates` | Turn each candidate with adequate documentation into an exact, separately selectable profile. Preserve unresolved entries as acquisition work. |
+| 64 | `profile-integration` | Connect each completed optional profile to the static registry, package, examples, console and runner. |
+| 65 | `overdrive-integration` | Connect the stage 45 transitions to each supported profile and backend without enabling other combinations. |
 | 54 | `audit-extensions` | Review every available extension against the portable core. Reopen this audit when an additional profile or capability becomes eligible. |
 | 55 | `bench-protocol` | Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the core. |
 | 56 | `hil-observation` | Qualify read access only for each available exact part and backend combination. |

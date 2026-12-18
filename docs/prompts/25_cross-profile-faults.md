@@ -33,6 +33,9 @@ actual DS2431 and DS24B33 traces.
   acquisition window and check the stage 6 timing bounds against virtual traces for both
   profiles. Include the longest declared backend wait, line recovery, programming current
   refusal and a bridge-bus conflict. Do not put an acquisition scheduler in the driver.
+- Supply the two-entry baseline for the [static registry](CONVENTIONS.md#static-profile-selection).
+  Exercise exact IDs, absent features and the default build in the
+  external client. Hand it to 26 for independent review.
 
 ## Verification and exit criteria
 

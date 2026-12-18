@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Memory API and distribution**. Type: **software**.
 Prerequisites: [27](27_memory-convenience.md).
 Produces: `shared-console`.
-Consumes: `memory-convenience`.
+Consumes: `memory-convenience`, `profile-selection`.
 
 ## Objective and boundaries
 
@@ -17,6 +17,11 @@ Review CLI_CONTRACT.md, AT21CS11 BringupCli.h, MB85RC CliStyle.h and 24Cxx Eepro
 and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 ## Complete implementation work
+
+- Read the [stage 26 registry](CONVENTIONS.md#static-profile-selection).
+  Bind help, routing and machine capabilities to the same selection.
+  Test a disabled profile and mode with no traffic. Publish the exact
+  handshake for 33, 64 and 65.
 
 - Implement `examples/common` with a single bounded command catalogue for help, identity,
   status, enumeration, selection, profile, read, verify and authorized maintenance. Use the

@@ -34,6 +34,28 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
 - Accept success only for a valid phase, exact counts and consistent effect evidence. Reject
   invalid or contradictory outcomes. If programming could have started, preserve uncertainty
   and finish the powered interval even on a malformed result.
+- Expose explicit optional capabilities for triplet, shared master, speed,
+  active pull-up (APU), switched assist and autonomous release. Reject a
+  missing callback or contradictory flag before dispatch. For triplet
+  accept a preferred branch and return both samples and direction taken
+  from the same completed command. Preserve bit-slot fallback only before
+  dispatch. Never replay a partly executed triplet.
+- Implement the [master and power states](../architecture.md#shared-masters-and-power-states).
+  Bind each line to a master identity, channel and configuration epoch.
+  Arbitrate across lines. Distinguish bridge reset from wire reset and
+  invalidate cached speed, APU, assist and routing across the master.
+  Require confirmed disarm before any reset. Permit only the authorized
+  final slot while armed and no slots or resets while active or uncertain.
+- Define a separate optional [D035 pulse interface](SILICON.md#add-only-programming)
+  for [simulation in 50](50_eprom-program.md). Bind the voltage-specific
+  capability to the physical path, profile, address, generation and
+  reservation. Declare VPP range, current, temperature, rise/fall,
+  pre-delay, pulse width, bounded autonomous shutoff, return to read
+  voltage and verify delay with uncertainty. Separate arm, disarm,
+  single trigger, observed return and verify-ready states. Report unsent,
+  sent or possibly sent, duration bounds and release evidence separately.
+  Exclude copy assist and all traffic during pulse or unsafe return.
+  Neither an ordinary copy callback nor a voltage argument can enable it.
 
 ## Verification and exit criteria
 
@@ -41,6 +63,11 @@ Exercise absent callbacks, illegal sizes, partial and excess counts, impossible 
 deadline overflow, stopped time and a second callback with reduced budget. Prove a one-tick
 shortfall prevents dispatch and a malformed completion after the final slot cannot release
 power early.
+
+Reject unsupported triplet results, competing channel selection and an
+armed reset. Use synthetic descriptors for the [ordinary masters](ENGINEERING.md#master-conformance).
+Refuse a pulse even on a copy-capable descriptor. Test failed disarm and
+return reports separately. Leave the bridge model to 7 and pulse traces to 50.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

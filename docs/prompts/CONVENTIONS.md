@@ -82,3 +82,41 @@ the version grammar for the prerelease `library.json` version. Follow the
 installation that `PLATFORMIO_CORE_DIR` selects and otherwise the user-profile
 default. Record the executable and version. Report an unavailable installation
 for the affected build. Native checks can proceed independently.
+
+## Static profile selection
+
+OWE-D037. Stage 25 supplies the baseline and 26 settles the contract.
+Keep original DS2431 and original DS24B33 in the default build. Assign
+stable, explicit IDs to exact manufacturer, part and revision profiles.
+Never renumber IDs when one is omitted. Each producer in 40–43 and
+46–53 owns its entries, source list, refusal tests and dependencies.
+Keep undocumented candidates absent. A family byte cannot select a row.
+
+- Use default-off `ONEWIRE_EEPROM_PROFILE_<ID>` options, one per optional
+  exact ID, and independent default-off feature switches such as
+  `ONEWIRE_EEPROM_OVERDRIVE`. Use the same names in CMake, IDF component
+  configuration and explicit PlatformIO build definitions. Stage 29 owns
+  the source lists and guards for auto-compiled trees. Reject conflicting
+  definitions, duplicate IDs and missing dependencies at build time.
+  Require overdrive for DS28E05. Keep stage 50 simulation test-only.
+- Build one immutable, allocation-free registry in the library. Expose a
+  bounded passive query for compiled IDs, supported modes, operations and
+  selection identity. Keep public layouts independent of flags. Reject a
+  mismatched consumer selection before I/O. Exclude disabled implementations,
+  table entries and command routes. Return unsupported on explicit requests
+  with no fallback profile, speed change or traffic.
+- Stage 30 exposes that selection to the console, 33 checks it in the
+  handshake. [64](64_profile-integration.md) integrates each optional
+  profile into clients and packages. [65](65_overdrive-integration.md)
+  integrates fast modes, including for the baseline. Intersect compiled
+  support with reviewed backend, line, current generation and authority
+  on every operation. A build flag confers no physical permission.
+
+Stages 54 and 61 repeat the selection matrix from clean builds. Test the
+baseline alone, each available addition with its prerequisites, all
+compatible entries, then remove each in turn. Include overdrive off with
+dual-speed profiles retained and reject an overdrive-only dependency
+without that mode. Compare compiler inputs and linked symbols, registry,
+isolated package client, help, negotiation, example output and replay.
+Exercise disabled requests and prove zero wire activity. Keep unsupported
+target combinations explicit.

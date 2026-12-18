@@ -2,6 +2,7 @@
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
 Prerequisites: [56](56_hil-observation.md).
+One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-programming`.
 Consumes: `hil-observation`.
 
@@ -18,6 +19,15 @@ Read the exact observation report and confirm programming permission, scratch ex
 budget, backup and power capability for each selected part.
 
 ## Complete implementation work
+
+- Require the same standard-speed combination observed in 56 **and**
+  an explicit programming verdict from its matching 36 or 37 audit.
+  Check the [D023 ESP32-S3 open-drain master and switched 3.3 V board PFET](SILICON.md#programming-master),
+  final-slot ownership, independent clock and autonomous release on the
+  actual build. Reject an observation-only verdict, host-only shutoff,
+  changed firmware or the other backend's audit in offline replay.
+  Without this evidence remain read-only and block 57. Use the fast-mode
+  limits below only through the separate stage 58 gate.
 
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Reserve cycles for all exposed units, uncertainty and restoration.

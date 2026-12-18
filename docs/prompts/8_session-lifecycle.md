@@ -29,6 +29,12 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
 - Reject reentry, active rebinds and unsafe teardown. Failed release must preserve enough
   state for explicit recovery and keep the affected bus unavailable until safe. Document
   reverse shutdown and how long the borrowed backend must remain live.
+- Reserve the shared master before selecting a channel. Keep that lease
+  through cleanup even between upstream transactions. Reject competing
+  access and route changes. On bridge reset or lost configuration
+  invalidate every attached selection, cursor, speed, APU and assist
+  record. Test both lines of the stage 7 bridge and verify the restored
+  route and configuration before reuse. Preserve uncertain effects.
 
 ## Verification and exit criteria
 

@@ -4,7 +4,7 @@ These items do not block the current foundation or independent implementation wo
 
 | ID | Choice or evidence | Next useful action |
 | --- | --- | --- |
-| OWE-Q001 | Final transport callback shapes and non-interruptible programming handoff. | Exercise DS2431 and DS24B33 using fake traces before freezing the API. |
+| OWE-Q001 | Final transport callback shapes and non-interruptible programming handoff. | Exercise both baseline parts and resolve every mandatory [master mapping](prompts/63_master-mapping.md) before settlement at 26. |
 | OWE-Q002 | Which exact board, cable and switched assist meet OWE-D023? | Measure far-end voltage and timing on the ESP32-S3 candidate, including worst-case load and caller stalls. Keep pins out of the core. |
 | OWE-Q003 | Full normative TEDS editions and template-definition rights. | Obtain authorized access; record clause mappings and permitted use without publishing restricted text. |
 | OWE-Q004 | Independent TEDS integration and release policy. | The [TEDS repository](https://github.com/janhavelka/TEDS) exists. Keep both cores independent and adopt a reviewed exact version when the optional adapter and required codecs are implemented and qualified. |

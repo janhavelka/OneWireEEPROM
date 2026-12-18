@@ -52,11 +52,15 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
 
 Keep `NOT_STARTED` until work begins. Record every started stage, including
 an immediate stop, in the [report and index format](../reports/index.md).
-Update its [progress row](PROGRESS.md) in the same change. Until P3 migrates the
-export checks, include each report by exact path in `library.json`.
-After migration keep reports in Git outside the consumer package under
-[OWE-D025](../decisions.md#p1-engineering-decisions). Keep restricted
-sources, private inputs and local build products out of both.
+Update its [progress row](PROGRESS.md) in the same change. Under
+[OWE-D025](../decisions.md#p1-engineering-decisions), keep prompts,
+reports, tests and tooling in the repository only. The sequence and
+report index account for numbered additions. Maintain other required
+developer inputs in [the repository checker](../../scripts/check_repository.py).
+For consumer changes update both the exact [manifest](../../library.json)
+and [expected archive](../../scripts/check_package.py). Run the
+[packed-client checks](VERIFICATION.md#plan-documentation-and-package-inventory).
+Keep restricted sources, private inputs and local build products out of both.
 
 | Status | Meaning |
 | --- | --- |

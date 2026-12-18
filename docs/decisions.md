@@ -81,6 +81,13 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D035 | Planned contract | Require [dedicated per-part EPROM admission](prompts/SILICON.md#add-only-programming), durable per-address limits and at most one separately authorized correction after a confirmed recoverable mismatch. Unknown exposure blocks programming. |
 | OWE-D036 | Planned contract | For an interrupted original DS24B33 copy, limit [explicit recovery](device-profile-contract.md#interrupted-copy-recovery) to two fresh same-image attempts with early stop on joint success per [Rev 6 p. 10][ds24b33-crc]. Preserve the earlier uncertainty. This operation is outside D028 bus recovery and ordinary update. |
 
+## P3 integration rules
+
+| ID | Status | Decision and basis |
+| --- | --- | --- |
+| OWE-D037 | Planned contract | Use [static profile selection](prompts/CONVENTIONS.md#static-profile-selection). Keep optional IDs stable and off by default. Compile-time inclusion, backend support, electrical qualification and authorization are independent. |
+| OWE-D038 | Planned contract | Require [master conformance](prompts/ENGINEERING.md#master-conformance) before API settlement and repeat it for each actual backend and mode. Serialize shared masters. D023 and D033 require autonomous release. D035 needs its own pulse interface. |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

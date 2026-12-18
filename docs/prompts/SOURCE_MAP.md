@@ -18,3 +18,15 @@ the starting API. Review [decisions](../decisions.md), [references](../reference
 and [consumer boundaries](../consumer-integration.md). Check [evidence](EVIDENCE.md)
 before making new claims. A peer can establish naming and usage conventions.
 Use the applicable primary document for protocol and format semantics.
+
+## ESP32 comparison
+
+At the AT21CS11 pin above, compare the [descriptor](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/platform/esp32/Esp32Transport.h)
+and [implementation](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/src/platform/esp32/Esp32Transport.cpp)
+for borrowed resources, cycle guards and power-management lock lifetime.
+Compare its [CI jobs](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/.github/workflows/ci.yml)
+and [section checker](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/tools/check_esp32_iram_sections.py)
+for default and PM builds, symbol presence, object sections, undefined
+references and final ELF inspection. Use the [backend checks](VERIFICATION.md#backend-builds)
+for our targets. Derive our own symbols, sections and bounds. Do not copy
+the peer's bit order, ACK, timing or default source layout.

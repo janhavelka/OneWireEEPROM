@@ -3,7 +3,7 @@
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Additional memory profiles**. Type: **software**.
 Prerequisites: [26](26_audit-core.md).
 Produces: `overdrive`.
-Consumes: `audit-core`.
+Consumes: `audit-core`, `profile-selection`.
 
 ## Objective and boundaries
 
@@ -19,6 +19,11 @@ docs/device-protocol-reference.md. Check the transport clock resolution and spee
 contract.
 
 ## Complete implementation work
+
+- Provide the portable transition and synthetic traces behind the
+  [default-off option](CONVENTIONS.md#static-profile-selection). Hand
+  actual profile and backend integration to [65](65_overdrive-integration.md).
+  Stage 45 alone enables no firmware route or qualification.
 
 - Require both profile and transport capability. Preserve exclusive ownership across
   selection, speed changes, reset and recovery. Guard broadcast transitions on shared buses.

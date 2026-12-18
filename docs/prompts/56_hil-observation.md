@@ -1,10 +1,10 @@
 # 56 — Observe DS2431 and original DS24B33 without programming
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
-Prerequisites: [55](55_bench-protocol.md).
+Prerequisites: [63](63_master-mapping.md), [55](55_bench-protocol.md).
 One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-observation`.
-Consumes: `bench-protocol`.
+Consumes: `master-mapping`, `bench-protocol`.
 
 ## Objective and boundaries
 
@@ -19,6 +19,13 @@ each physical specimen. Require an identified fixture and a reviewed linked bina
 touching the bus.
 
 ## Complete implementation work
+
+- Recheck the [63 mapping](63_master-mapping.md) and 55 worksheet
+  against the exact stage 33 runner, linked image, profile, speed,
+  channel and configuration. Require a passing read verdict for that
+  combination from 36 for IDF or 37 for Arduino. Reject a different
+  backend's completed audit, an unresolved wait or a waveform mismatch
+  offline. Use baseline standard speed here. Route fast modes to 58.
 
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Verify that observation cannot trigger programming or restoration.

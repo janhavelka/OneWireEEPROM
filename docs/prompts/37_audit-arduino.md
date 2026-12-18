@@ -18,6 +18,14 @@ startup path.
 
 ## Complete implementation work
 
+- Independently break and repeat the [structural checks](VERIFICATION.md#structural-ci)
+  for both pinned boards and the bundled SDK. Check offline opt-in
+  registration and rerun [master conformance](ENGINEERING.md#master-conformance).
+  Record read and programming verdicts per profile, speed and image.
+  Require the D023 board PFET, timed final slot and autonomous release
+  under stall for the first programming trials. Reject a host-only stop
+  or uncertain release. Without proof issue at most a read-only verdict.
+
 - Check locks, waits, operation bounds, command framing and result preservation against the
   portable driver. Inspect setup and teardown for implicit discovery, unexpected output
   enable, blocked callbacks and stale context. Confirm resets and reconnects invalidate stale

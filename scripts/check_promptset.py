@@ -232,30 +232,6 @@ def validate(root):
     return stages, status
 
 
-def validate_exports(root, package):
-    """Check exact paths without Git in a source distribution."""
-    names = package.get("export", {}).get("include", [])
-    require(isinstance(names, list) and all(isinstance(p, str) for p in names),
-            "invalid export inventory")
-    require(len(names) == len(set(names)), "duplicate export")
-    for name in names:
-        path = root / name
-        require(name and not name.startswith(".") and not Path(name).is_absolute()
-                and ".." not in Path(name).parts and Path(name).as_posix() == name
-                and not any(ch in name for ch in "*?[]\\:")
-                and not path.is_symlink() and path.resolve().is_relative_to(root.resolve())
-                and path.is_file(), f"unsafe or missing export: {name}")
-    required = {"library.json", "scripts/check_repository.py", "scripts/check_promptset.py",
-                "scripts/test_check_promptset.py", "AGENTS.md", "START_HERE.md", "CLAUDE.md"}
-    required.update(f"docs/prompts/{key}.md" for key in SHARED)
-    required.update({"docs/prompts/SEQUENCE.json", "docs/prompts/AUDIT.md", "docs/reports/index.md"})
-    required.update(p.relative_to(root).as_posix()
-                    for pattern in ("prompts/[0-9]*.md", "reports/prompt_*.md")
-                    for p in (root / "docs").glob(pattern))
-    missing = required.difference(names)
-    require(not missing, f"missing from package: {sorted(missing)}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])

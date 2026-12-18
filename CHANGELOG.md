@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-- Record the [promptset audit](docs/audit-2026-12-16.md) against datasheets,
+- Limit the consumer package to the portable foundation, build files, license,
+  user documentation and host example. Add packed-client checks and plan the
+  master, optional-profile and overdrive reviews.
+
+- Record the [promptset audit](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/audit-2026-12-16.md) against datasheets,
   sibling libraries and consumers, with independent verification, and add a
-  [pre-promptset](docs/prompts/pre/README.md) for the findings that need
+  [pre-promptset](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/pre/README.md) for the findings that need
   decisions or new stages. Record the owner's sibling-parity decision OWE-D019.
 - Adopt the sibling libraries' CI, Git and attribution instructions in AGENTS.md
   and CLAUDE.md: commit and push each verified chunk on the existing branch

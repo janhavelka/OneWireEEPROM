@@ -4,7 +4,7 @@ Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional prof
 
 Begin with [START_HERE.md](START_HERE.md). The [pre-promptset](pre/README.md)
 runs before stage 1 and corrects the findings of the
-[16 December 2026 audit](../audit-2026-12-16.md). The 62 prompts follow the
+[16 December 2026 audit](../audit-2026-12-16.md). The 65 prompts follow the
 `prompts` array in [SEQUENCE.json](SEQUENCE.json). IDs are stable. Use the
 first eligible unfinished stage, preserving open evidence requirements.
 The table is a work plan. See [progress](PROGRESS.md) for execution status.
@@ -64,7 +64,8 @@ external conditions in the prompt. See the [audit record](AUDIT.md).
 | 23 | [Verify DS24B33 scratchpad ranges and copy prerequisites](23_ds24b33-scratchpad.md) | 22 | software |
 | 24 | [Program and verify original DS24B33 pages](24_ds24b33-program.md) | 23 | software |
 | 25 | [Exercise both profiles under bus and power faults](25_cross-profile-faults.md) | 24 | software |
-| 26 | [Review both profiles and settle the portable API](26_audit-core.md) | 13, 21, 22, 23, 24, 25 | audit |
+| 63 | [Map the portable contract to real 1-Wire masters](63_master-mapping.md) | 6, 13, 25 | software |
+| 26 | [Review both profiles and settle the portable API](26_audit-core.md) | 13, 21, 22, 23, 24, 25, 63 | audit |
 | 27 | [Provide familiar byte and block memory helpers](27_memory-convenience.md) | 26 | software |
 | 28 | [Exercise public API and fault handling from an external client](28_native-qualification.md) | 26, 27 | software |
 | 29 | [Verify version and standalone package consumers](29_distribution.md) | 26 | software |
@@ -92,10 +93,12 @@ external conditions in the prompt. See the [audit record](AUDIT.md).
 | 51 | [Separate DS2432 and DS28E54 memory and authentication capabilities](51_authenticated-memory.md) | 26 | software |
 | 52 | [Implement a revision-specific GXCAS GX2431 profile](52_gx2431d.md) | 26 | software |
 | 53 | [Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently](53_gxcas-candidates.md) | 26 | software |
-| 54 | [Audit optional profiles and unresolved capabilities](54_audit-extensions.md) | 26 + one of 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53 | audit |
+| 64 | [Integrate each selected optional profile into consumers](64_profile-integration.md) | 26, 29, 30, 33 + one of 40, 41, 42, 43, 46, 47, 48, 49, 50, 51, 52, 53 | software |
+| 65 | [Integrate overdrive by exact profile and backend](65_overdrive-integration.md) | 26, 29, 30, 33, 45 + one of 31, 32 | software |
+| 54 | [Audit optional profiles and unresolved capabilities](54_audit-extensions.md) | 26 + one of 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 64, 65 | audit |
 | 55 | [Prepare the electrical qualification procedure](55_bench-protocol.md) | 33, 35 | software |
-| 56 | [Observe DS2431 and original DS24B33 without programming](56_hil-observation.md) | 55 + one of 36, 37 | physical |
-| 57 | [Measure verified writes and safe recovery on scratch parts](57_hil-programming.md) | 56 | physical |
+| 56 | [Observe DS2431 and original DS24B33 without programming](56_hil-observation.md) | 63, 55 + one of 36, 37 | physical |
+| 57 | [Measure verified writes and safe recovery on scratch parts](57_hil-programming.md) | 56 + one of 36, 37 | physical |
 | 58 | [Qualify additional profiles independently](58_hil-extended.md) | 54, 55 + one of 36, 37 | physical |
 | 59 | [Reconcile traces with advertised capabilities](59_audit-hardware.md) | 55 + one of 56, 57, 58 | audit |
 | 60 | [Finish the integration guide and capability ledger](60_documentation.md) | 35 | software |
