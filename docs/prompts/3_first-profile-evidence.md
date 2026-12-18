@@ -33,11 +33,19 @@ manufacturer PDFs.
 - Record separate limits for startup, normal and overdrive slots, rise and recovery, supply
   droop, and timing under the declared multidrop load. Derive which guarantees the transport
   must supply and which require measurement.
+- Resolve or retain [OWE-Q018 and Q022](../open-questions.md#silicon-questions).
+  Pin the [profile policies](../device-profile-contract.md#first-two-profiles)
+  and [recovery note](../device-profile-contract.md#interrupted-copy-recovery).
+  Trace an ordinary edit, four verified DS2431 FFh preparations plus an
+  independent transition, and both DS24B33 recovery outcomes. Mark the
+  acquisition counts, caller span and whole units exposed in each phase.
 
 ## Verification and exit criteria
 
-Check the time origin for each programming interval and one partial DS24B33 transfer without a
-command CRC. Confirm the same-family profiles remain distinguishable in the evidence table.
+Check the time origin for each programming interval. Compare DS24B33 partial
+staging ending at offsets 30 and 31 with full-page edit policy (Rev 6 pp. 9–10,
+20). Reject assumed short DS2431 CRC positions and legacy timing shortcuts.
+Confirm the same-family profiles remain distinguishable in the evidence table.
 
 A second pass must reproduce both traces and boundary values from the citations. Flag typical
 versus guaranteed limits. Block only work needing unresolved facts and record which exact

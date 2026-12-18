@@ -1,8 +1,8 @@
 # P3 — Fit the transport contract to real masters and backends
 
 Apply the [pre-promptset rules](README.md). Requires: [P1](P1_decisions.md).
-Resolves: OWE-A040, A041, A042, A043, A044 (CI part), A045, A049, A061, A062
-and A120.
+Resolves: OWE-A002 (transport part), A040, A041, A042, A043, A044
+(CI part), A045, A049, A061, A062, A119 and A120.
 
 ## Why
 
@@ -17,9 +17,10 @@ CLI and builds.
 
 ## Read first
 
-Stages 6–13, 25, 26, 29–33, 36, 37, 45 and 54–58, [CONVENTIONS](../CONVENTIONS.md),
-[ENGINEERING](../ENGINEERING.md), [architecture](../../architecture.md), the
-P1 decisions 4–6, and AN126, AN187, DS2482-100, DS2482-800, DS2484 and DS2480B
+Stages 6–13, 25, 26, 29–33, 36, 37, 45, 50 and 54–58, [CONVENTIONS](../CONVENTIONS.md),
+[ENGINEERING](../ENGINEERING.md), [architecture](../../architecture.md),
+[OWE-D023–D025 and D033–D035](../../decisions.md#p1-engineering-decisions),
+and AN126, AN187, DS2482-100, DS2482-800, DS2484 and DS2480B
 in the [source register](../../references/sources.json). Read the AT21CS11
 ESP32 transport and its CI checks through the [source map](../SOURCE_MAP.md).
 
@@ -35,10 +36,11 @@ ESP32 transport and its CI checks through the [source map](../SOURCE_MAP.md).
    active assist that must be disarmed before any reset, a shared-master
    relation between lines with arbitration, and bridge-reset invalidation of
    speed, APU and assist. Add a bridge-shaped fake profile to stage 7.
-3. **Assist release (A040).** Apply P1 decision 4 to stage 12: minimum hold
-   from the backend's own clock, declared autonomous or host-commanded release,
-   bounded termination and no reset or slot while the assist is armed, active
-   or unknown.
+3. **Assist release (A040).** Apply OWE-D023 and [D033](../SILICON.md#programming-master)
+   to stage 12. Require the backend's own clock and bounded autonomous
+   release even if the caller stalls. A host command alone cannot qualify.
+   While armed allow only the authorized final slot. Block all slots and
+   resets during active or uncertain assist.
 4. **Programming-capable backend (A041).** Name the master and assist chosen
    in P1 in stages 31 and 32, gate stage 57 on an audited programming-capable
    backend, and state the read-only outcome otherwise.
@@ -67,8 +69,14 @@ ESP32 transport and its CI checks through the [source map](../SOURCE_MAP.md).
    the baseline-only and disabled-feature builds that stages 54 and 61 test.
 9. **Backend conformance (A120).** Make the read-path waveform and the
    SDK-wait conformance checks added to stages 31 and 36 part of the stage 13
-   mapping: a candidate master is admitted only when its reset and slot bounds
-   intersect every supported device's conditional limits.
+   mapping. Admit a candidate master only when its guaranteed reset and
+   slot ranges including uncertainty fit every participant's conditional limits.
+10. **EPROM transport (A002).** Carry [D035](../SILICON.md#add-only-programming)
+    into the optional transport contract and stage 50 simulator. Separate
+    voltage-specific capability, arming, pulse, bounded return and verify
+    delay from copy assist. Test refusal, trigger uncertainty, debit and
+    failed release. Mark unsupported masters explicitly. Keep stage 50
+    simulation-only.
 
 ## Verify and exit
 
@@ -77,3 +85,5 @@ ESP32 transport and its CI checks through the [source map](../SOURCE_MAP.md).
   regression scenarios for the added dependencies.
 - No backend is described as programming-capable without a named assist and a
   gated qualification path.
+- The separate EPROM pulse contract has stage 50 refusal and uncertainty
+  tests. A copy-capable master alone cannot qualify for pulses.

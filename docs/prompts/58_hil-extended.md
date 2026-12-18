@@ -27,6 +27,11 @@ backend review. Inspect the specific board and permitted experiment.
 - Create one qualification row per exact part, bus mode and environment. Begin
   with passive identification, boundaries and disallowed-command checks. Test supported normal
   storage only within the bench grant.
+- Use the [line envelope and per-part power table](SILICON.md#copy-admission)
+  at the exact speed. Substitute that part's current, voltage, timing
+  origin and hold in the stage 57 measurement procedure. Require
+  [profile-specific corroboration and whole-unit grants](EVIDENCE.md)
+  including recovery and restoration. Keep unresolved source gates closed.
 - For unsupported power, authentication or irreversible functions, verify safe refusal using
   host simulation. Never exercise irreversible operations as part of routine qualification.
 - Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Reapply the
@@ -36,6 +41,11 @@ backend review. Inspect the specific board and permitted experiment.
   limits and write permissions distinct.
 
 ## Verification and exit criteria
+
+Replay missing current bounds, speed or population changes, partial
+authority, corrupted integrity evidence, TMF hard reset and mixed 0Bh
+programming offline. No EPROM path may reuse a copy-power qualification.
+An unresolved prerequisite leaves that operation unqualified.
 
 Compare measured traces with profile-specific literal vectors. Record unsupported
 configurations and uncertainty per part. A single compatible sample cannot qualify a

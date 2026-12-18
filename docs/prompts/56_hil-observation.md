@@ -27,6 +27,12 @@ touching the bus.
 - Confirm wiring and target scope, then capture boot, reset, presence, ROM search and ordinary
   reads. Compare repeated captures, page boundaries and known contents. Verify two devices
   sharing a port where available.
+- Check the complete [stage 55 envelope](SILICON.md#line-envelope)
+  before reset and capture participation bracketing each of
+  [two independent reads](EVIDENCE.md#read-integrity-and-preservation)
+  for known rows and pages. Correlate generations with every acquisition.
+  Restrict unresolved identity to ROM inventory. Observation cannot
+  confer programming capability.
 - Measure real timing, power and recovery limits under the stated load. Stop on unexpected
   target changes. Avoid printing transducer contents or production identifiers in public
   evidence.
@@ -37,6 +43,10 @@ touching the bus.
   or port remains present. Preserve missing workload evidence as an explicit limitation.
 
 ## Verification and exit criteria
+
+Replay a changed topology, excessive capacitance, insufficient recovery,
+an ambiguous profile and an absent target with a responding peer. Reject
+stale qualification and disagreeing reads. Keep negative cases offline.
 
 Account for every command in the trace and prove there was no programming, lock or secret
 access. Report each missing part or backend separately and retain its qualification gap.

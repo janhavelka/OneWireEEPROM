@@ -29,14 +29,21 @@ and `tests/README.md`.
   inversion and order separately per command.
 - Scope verified authorization data to this row, session and ROM. Discard it on faults and
   cancellation.
-- Acquire a consistent row preimage under the same reservation before merging. Compare the
+- Authorize the complete row and [corroborate it twice](EVIDENCE.md#read-integrity-and-preservation)
+  under the same reservation before merging. Compare the
   verified staged bytes with the intended row, including untouched bytes. Reject a stale
   generation or disagreement before authorization.
 - For the normal row require the full aligned transfer, expected low three ending bits, clear
   PF and AA and documented fixed bits. Check the Write Scratchpad CRC against the bytes sent
   and the Read Scratchpad CRC against the returned fields and bytes.
+  Withhold short or misaligned CRC framing under [Q018](../open-questions.md#silicon-questions).
+  Do not insert memory or participation reads between staging and copy.
 
 ## Verification and exit criteria
+
+Reject ambiguous identity, caller-only authority, a missing second preimage
+and any short scratchpad fixture even with a plausible CRC. Show that
+staging an FFh row creates no preparation credit.
 
 Inject one damaged preimage read with an intact CRC on the later staged transfer. Prove that
 this cannot silently program the damaged neighbor. Test cancellation or a generation change

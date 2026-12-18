@@ -22,7 +22,8 @@ datasheets.
 
 - Require explicit authorization, compatible bus population, an exact target and a dedicated
   programming capability distinct from ordinary strong pull-up. Preflight every requested
-  transition against current data and protection.
+  transition against current data and protection. Reject
+  `(requested & ~current) != 0` before arming and skip equal bytes.
 - Separate data programming from status and redirection changes. Verify each authorized unit
   and retain incomplete or uncertain results without automatic replay.
 - In simulation record each physical pulse attempted, its target, the last definitely verified
@@ -31,15 +32,54 @@ datasheets.
   admission.
 - Apply an independent per-part status-map review to every control or redirection operation.
   Keep the programming backend out of ordinary transports, discovery and the general CLI.
-- Family `0x0B` covers DS2505, whose recorded 11.5–12 V pulse was not re-verified in the
-  2026-12-16 audit, and GXCAS GX2505, which programs at 7–8 V and rates every pin at +8.0 V
-  absolute maximum (V2.0 pp. 4, 23). No read-only distinction is documented. Issue no pulse
-  unless the exact part is caller-declared, every participant on the line is known to
-  tolerate the configured voltage and the configured supply window is verified. Designing
-  the full per-profile voltage gate is pre-promptset work (OWE-A001); see
-  [SILICON.md](SILICON.md).
+- Enforce the [per-part pulse table and ledger](SILICON.md#add-only-programming).
+  Bind a caller-declared exact part to a dedicated voltage path. Verify
+  all participants and loaded supply extrema, current, pulse width,
+  temperature, timing and remaining per-address exposure before arming
+  and triggering. Refuse missing evidence. Keep DS2505 and GX2505 on
+  separate disabled paths under [Q019–Q020](../open-questions.md#silicon-questions).
+  Withhold DS2506 too until its own exposure bounds are established.
+- Implement the [verify mismatch rule](SILICON.md#verify-mismatch).
+  Confirm safe release and the verify delay before the eight verify slots.
+  Then stop, reset and reselect the **original**
+  physical address. Compare corroborated state. A required one lost
+  permanently forbids correction. Only a confirmed missing clear with
+  `(requested & ~current) == 0` permits one separately authorized pulse
+  within budget, with fresh command CRC and verification. Never repeat
+  on uncertainty. Report caller and physical risk, attempts and duration.
 
 ## Verification and exit criteria
+
+Use synthetic DS2502 vectors at and just outside both voltage, temperature
+and width limits. Test the current minimum and just below it. With 4500 µs
+already charged, admit a worst-case 500 µs pulse and refuse 501 µs.
+Exercise a lost result across restart, unknown history, an address alias
+and a separate status ledger. Reject an out-of-range rise or fall, wrong
+CRC and speed write.
+
+Test the [ADI pulse delays](SILICON.md#add-only-programming) independently
+for DS2502, DS2505 and DS2506. With the other delay valid, reject `tDP`
+and then `tDV` at exactly 5 µs and just below it. Also reject a nominal
+delay above 5 µs whose guaranteed minimum falls to 5 µs after timing
+uncertainty. Assert no arming or pulse on refusal. With both guaranteed
+delays one tick above 5 µs, pass the timing check alone.
+Separately lose the actual return-to-read guarantee after a possible
+pulse. Assert a retained debit, uncertain result and no verify slots,
+reset or correction while the voltage is unsafe.
+
+Prove no inherited 5 ms allowance for DS2505/6. Reject 7–8 V on DS2505,
+11.5–12 V on GX2505, mixed 0Bh devices, missing source authentication
+and overshoot despite a nominally valid setting. Check each refusal
+independently so a disabled profile cannot mask a broken voltage check.
+
+With preimage FFh and requested F0h test F8h (missing clear), E0h (permanent loss),
+F0h (no correction), disagreeing reads and an absent target. Trace a
+fresh same-address correction only in the first case with independent
+authority. Test refused authority, exhausted exposure and a second
+mismatch. Reject replay of that failed correction after reboot. With
+preimage F4h and request F0h, even matching F8h verify and readback
+imply a zero-to-one change. Require uncertainty and no correction.
+No pulse may land on the incremented address.
 
 Test a swapped target just before the pulse, one unsupported peer, an apparently successful
 trigger with conflicting readback and a failed power release. Require explicit reconciliation

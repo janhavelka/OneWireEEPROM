@@ -24,8 +24,8 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
   bytes separately from page wear. Test a refused neighboring range,
   cross-page edits and corrupted adjacent bytes despite a matching result
   for the requested subrange.
-- Check the remaining deadline, activation timing and available programming supply for each
-  copy. Use the exact returned authorization and never insert a memory read between verified
+- Check [power and timing admission](SILICON.md#copy-admission) for each
+  copy. Use the exact returned authorization and never insert a probe or memory read between verified
   staging and copy.
 - Retain the reservation through the powered interval and completion check. Carry progress across
   pages and stop on the first failure.
@@ -33,19 +33,33 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
   and revisions.
 - Recheck identity generation and preconditions before each copy. Use the final E/S slot
   timing origin, then check the alternating completion pattern before reset. Compare a fresh
-  full 32-byte page readback with the intended data and preserved preimage under the same
+  pair of independent 32-byte page reads with the intended data and preserved preimage under the same
   binding. Both checks are required for verified success.
-- Record attempted and uncertain units under [EVIDENCE.md](EVIDENCE.md). Account for the interrupted-copy
-  recovery note in [SILICON.md](SILICON.md). A separate owner-authorized recovery may require consecutive
-  same-data, same-location operations. Require fresh identity, a reviewed backup, a bounded
-  cycle budget, fresh staging and verification for each attempt. Never automatically repeat a
-  potentially committed copy.
+- Implement only substantiated [D036 recovery](../device-profile-contract.md#interrupted-copy-recovery)
+  (Rev 6 p. 10). Require separate authority, original image and location,
+  verified backup and reserved budget for two additional consecutive full-page
+  copies. Even with equal bytes, freshly stage and verify each attempt,
+  charge each possible copy and stop on joint success or uncertainty.
+  Only alternation plus two consistent reads of the same wrong page
+  permits the separately authorized second attempt. Never replay
+  automatically or rewrite the original result. Report caller and whole
+  page risk separately under [EVIDENCE.md](EVIDENCE.md).
 - Separate skipped equal spans from confirmed physical copies and bytes whose final values are
   verified. Preserve caller progress across gaps. Reject short, excess or inconsistent counts
   and conflicting callback statuses after copy. Keep the affected unit uncertain if evidence
   is missing, even when some bytes match.
 
 ## Verification and exit criteria
+
+Test ambiguity with no memory commands. For recovery inject missing authority,
+insufficient two-copy budget, equal preimage, changed image or address,
+reused staging and first-attempt success. Trace a confirmed mismatch then
+fresh success, two failures with no third attempt, and lost evidence on
+either attempt. No generic update, reconnect or reset can start recovery.
+Lose alternation with matching bytes and with mismatching bytes. Neither
+case admits a second copy. Reopen an exhausted record after restart and
+interrupt a recovery copy. Reject both a renewed budget for the same
+interruption and a nested recovery for the uncertain attempt.
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before

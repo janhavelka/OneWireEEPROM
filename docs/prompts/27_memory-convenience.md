@@ -27,6 +27,10 @@ accepted synchronous driver.
   physical attempts and verified progress. Preserve one absolute deadline, failing unit
   offset, compare result, write effect, readback mismatch and cleanup evidence through the
   convenience API.
+- Apply [whole-unit authority and corroboration](EVIDENCE.md) before
+  preserving or skipping. Reject ambiguous memory access and conflicting
+  second reads. Verify a helper cannot enter or replace explicit DS2431
+  preparation or DS24B33 interrupted-copy recovery.
 - Keep fill, typed value conversion and checksums outside the command engine. Implement the
   supported subset explicitly with documented byte order, fixed widths, alignment and behavior
   on failed reads. Do not depend on structure padding or host byte order.

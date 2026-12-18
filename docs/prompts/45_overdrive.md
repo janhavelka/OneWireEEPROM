@@ -28,19 +28,30 @@ contract.
   any required fast reset and explicit reselection. Derive which other attached devices could
   remain in overdrive. Cover the standard reset for dual-speed parts and the distinct
   overdrive-only path.
-- Apply the speed windows of the DS2431, DS24B33, DS28EC20, DS28E04-100 and DS28E54. In
-  overdrive a reset low time of at most 80 µs keeps overdrive, at least 480 µs returns to
+- Apply the [speed windows](SILICON.md#reset-speed-and-startup-limits)
+  of the DS2431, DS24B33, DS28E07, DS28EC20, DS28E04-100 and DS28E54. In
+  overdrive a valid reset low of at most 80 µs keeps overdrive, at least 480 µs returns to
   standard speed, and strictly between 80 and 480 µs resets the device at undetermined speed.
   A DS28E04-100 needs at least 504 µs for a standard reset at `VPUP` ≤ 4.5 V, and the DS24B33
   reset maximum depends on the preceding recovery. Intersect every applicable minimum and
   maximum with the backend's timing uncertainty; apply no universal recovery width. Use the
   distinct overdrive-only path where required. When the observed or guaranteed duration is not
-  wholly inside one window, invalidate speed and selection and require a full standard reset.
+  wholly inside one window, invalidate speed and selection. Require a full
+  standard reset for dual-speed recovery only on a compatible line.
+  Reject a standard reset on an overdrive-only line.
 - Verify timing and supply compatibility for the entire permitted population. Require
   capability checks for the active backend. A standard-speed scan cannot certify absence of
   overdrive-only parts. Record unsupported backend combinations separately.
+- Reapply the [line envelope](SILICON.md#line-envelope) and
+  [copy admission](SILICON.md#copy-admission) at the active speed.
+  Withhold DS24B33 legacy-rate timing pending [Q022](../open-questions.md#silicon-questions).
 
 ## Verification and exit criteria
+
+Reject reused standard-speed qualification, a stale pull-up or load,
+legacy shortcuts with unresolved threshold and an assist that meets a
+standard offset but misses the overdrive origin. Never switch modes
+between staging and the trigger.
 
 Test a second previously selected fast device, incompatible mixed participants, a failed
 return to normal speed and an intervening search. Block stale Resume and accidental broadcast

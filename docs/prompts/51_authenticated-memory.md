@@ -23,6 +23,10 @@ security guide for their respective protected functions.
 - Implement the documented DS28E54 legacy area separately. Gate DS2432 transactions and each
   authenticated operation by its own evidence, power requirements and independent known-answer
   vectors.
+- For DS28E54 legacy operations require [paired full-row reads](EVIDENCE.md)
+  and the [copy-specific power budget](SILICON.md#programming-power).
+  Authorize and report the entire exposed scope without secrets. Do not
+  transfer legacy read or current guarantees to security operations.
 - Use caller-owned authorization and key handling with synthetic test material. Isolate
   provisioning, redact secrets and exclude security regions from discovery, dumps and ordinary
   access.
@@ -32,6 +36,10 @@ security guide for their respective protected functions.
   sensitive input out of all reports and traces.
 
 ## Verification and exit criteria
+
+Reject a DS28E54 flavor probe on ambiguous 2Dh, a conflicting second
+read, missing physical authority and security admission from copy current.
+Keep DS2432 memory commands disabled with only the abridged source.
 
 Exercise failure on unavailable operations, changed profile, lost response after a possible
 mutation and incomplete cleanup using synthetic data. Reject misleading success based on

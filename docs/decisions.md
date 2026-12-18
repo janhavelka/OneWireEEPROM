@@ -10,7 +10,7 @@ supersede decisions when the design changes.
 | OWE-D002 | Accepted | Use original portable C++17 code with public headers in include/OneWireEEPROM and implementation in src. No mandatory MCU, SDK or RTOS dependency. |
 | OWE-D003 | Accepted | Support a broad, extensible catalogue of documented 1-Wire memories. Begin with DS2431 and original DS24B33. Additional profiles require explicit implementation and evidence; catalogue membership is not support. |
 | OWE-D004 | Accepted | Keep product hardware selection separate from library support. First-party qualification targets original DS2431/DS24B33 and their temperature-qualified endurance/retention. Short-retention devices may be supported for external sensors without entering that hardware selection. |
-| OWE-D005 | Accepted | Select exact silicon profiles. Family-code collisions, revision changes and alternative manufacturers prohibit choosing write behavior from the family byte alone. Unresolved identification cannot authorize programming. |
+| OWE-D005 | Accepted, clarified by OWE-D031 | Select exact silicon profiles. Family-code collisions, revision changes and alternative manufacturers prevent choosing memory behavior from the family byte alone. Unresolved identification permits ROM inventory only. |
 | OWE-D006 | Accepted | The caller owns the physical bus, resources, scheduling, buffers and programming power. Use a bus-specific transport contract and bounded operations; no global singleton or driver-owned task. |
 | OWE-D007 | Accepted | Keep ordinary memory, control/protection, OTP, secrets and reserved regions separate. Irreversible operations require an explicit separate API and application authorization. |
 | OWE-D008 | Accepted | Verify scratchpad/address/status and programmed bytes according to each chip. Report partial or uncertain outcomes; a timeout after programming begins cannot imply that nothing changed. No generic whole-image atomicity claim. |
@@ -68,6 +68,18 @@ hardware and make no claim of implementation or qualification. The
 [peer-ci]: https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/.github/workflows/ci.yml
 [peer-pio]: https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/platformio.ini
 [teds-p1]: https://github.com/janhavelka/TEDS/blob/2779d8ee62ebaf9fee71341602e74aa1eab4cbd9/docs/decisions.md
+
+## P2 contract rules
+
+These are engineering rules for the plan. The linked contracts distinguish
+manufacturer limits from project policy. They grant no physical permissions.
+
+| ID | Status | Decision and basis |
+| --- | --- | --- |
+| OWE-D033 | Planned contract | Bind admission to one [line envelope](prompts/SILICON.md#line-envelope) and prove [programming power](prompts/SILICON.md#copy-admission) under worst load, latency and error. OWE-D023 names the first candidate only. |
+| OWE-D034 | Planned contract | Apply the [profile read counts and physical-risk rules](prompts/EVIDENCE.md) before preservation, equal skips and verification. Authorize and report whole exposed units independently of caller progress under D008, D022, D026, D027 and D031. |
+| OWE-D035 | Planned contract | Require [dedicated per-part EPROM admission](prompts/SILICON.md#add-only-programming), durable per-address limits and at most one separately authorized correction after a confirmed recoverable mismatch. Unknown exposure blocks programming. |
+| OWE-D036 | Planned contract | For an interrupted original DS24B33 copy, limit [explicit recovery](device-profile-contract.md#interrupted-copy-recovery) to two fresh same-image attempts with early stop on joint success per [Rev 6 p. 10][ds24b33-crc]. Preserve the earlier uncertainty. This operation is outside D028 bus recovery and ordinary update. |
 
 ## Consequences
 

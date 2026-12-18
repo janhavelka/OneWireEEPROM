@@ -29,7 +29,43 @@ budget, backup and power capability for each selected part.
   region and cycle budget, and reject a cross-boundary vector before mutation when this cannot
   be shown. Record caller span and physical-risk span separately in the authorization and
   capture evidence.
-- Capture the original bytes and adjacent units. Test a bounded changed row, partial update,
+- Apply [D034](EVIDENCE.md) and [D026–D027](../device-profile-contract.md#first-two-profiles).
+  Cover every eight-byte DS2431 row and every full 32-byte original DS24B33
+  page touched, even for one caller byte. Reserve wear for each possible
+  attempt including any separately permitted recovery and restoration.
+  A reservation cannot authorize recovery. Exclude preparation and locks.
+  Compare two independent reads per unit before editing, skipping and
+  after each copy. Witness the alternating response before reset
+  (DS2431 Rev 16 p. 12 and DS24B33 Rev 6 p. 10).
+- Require the exact line and speed observed in 56, a reviewed programming
+  backend and a passing nonprogramming load test. Apply [copy admission](SILICON.md#copy-admission)
+  at all declared corners. Record the loaded voltage, aggregate current,
+  last E/S trailing rising edge at the device, assist transition, end of
+  guaranteed power and confirmed release on the same timeline.
+
+For each speed under test let `[e_min, e_max]` bound the device edge
+including measurement error. The table gives offset and duration.
+Require continuous power from `e_min + offset` through
+`e_max + offset + duration`, including across handoff. Demonstrate
+source capacity for the stated target current **plus** all other loads.
+Both parts require 2.8–5.25 V pull-up supply and 0.3–2.2 kΩ normal
+pull-up (respective p. 2). Apply the tightest peer limits as well.
+
+| Part and source | Floor | Target load | Standard | Overdrive |
+| --- | --- | --- | --- | --- |
+| DS2431 A1 marking, Rev 16 pp. 2–4 notes 19–21 | 2.8 V | 0.8 mA | 5 µs + 12.5 ms | 0 µs + 12.5 ms |
+| DS2431 A2 or later, Rev 16 pp. 2–4 notes 19–21 | 2.8 V | 0.8 mA | 5 µs + 10 ms | 0 µs + 10 ms |
+| Original DS24B33, Rev 6 pp. 2–4 notes 18–19 | 2.8 V | 2 mA | 0 µs + 5 ms | 0 µs + 5 ms |
+
+Use [the sourced limits](SILICON.md#programming-power) with adverse
+measurement and timing errors. Check the earliest possible loss of
+adequate power against the required end. Require the latest possible release to
+meet the backend bound and precede the next slot with the required
+recovery. Withhold an unreviewed speed, unresolved marking or variant.
+No measured margin on one speed qualifies another.
+
+- Capture the original bytes and adjacent units within the observation grant.
+  Test a bounded changed row, partial update,
   cross-unit change and unchanged update. Measure final slot, power hold, readback and bus
   release. Restore and verify permitted bytes after an unambiguous successful session.
 - Use simulation for intentional corruption or power loss unless a separate destructive test
@@ -42,6 +78,12 @@ budget, backup and power capability for each selected part.
   restoration.
 
 ## Verification and exit criteria
+
+In offline replay reject a one-byte grant, a cross-page edit exceeding
+the last grant by one neighbor, insufficient reserve for a second recovery
+copy, 2.8 V before subtracting nonzero error, a hold short by one tick,
+an uncovered handoff and a late release. Reject a changed second read,
+lost completion despite equal bytes and restoration after uncertainty.
 
 Compare independent before, written and restored images and measured timing under stated
 conditions. Reject any neighbor change, unexplained result or missing capture. Never treat a

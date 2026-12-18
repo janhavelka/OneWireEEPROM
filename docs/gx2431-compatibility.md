@@ -70,7 +70,8 @@ retention guarantee.
 | V7.3 overdrive write-zero/recovery minima: 7/5 microseconds; DS2431 at 3.3 V: 6/2 | Qualify overdrive independently; start with standard speed |
 | V7.3 write time: 8 ms typical, 10 ms maximum | Use the maximum and programming-power margin |
 | V7.3 copy-command text requires at least 2.8 V during programming | Preserve this floor despite the 2.5 V general headline |
-| V7.3 p. 7 says a 55h page-protection byte does not block Copy Scratchpad, so protected data can be refreshed; p. 13 says a copy starts only if the target is not write-protected and that a write-protected target leaves AA clear | Withhold refresh of write-protected pages, and do not interpret AA after such a copy by DS2431 behavior, until GXCAS or hardware evidence resolves it |
+| V7.3 pp. 7 and 13 disagree on protected-page refresh and AA | Withhold protected copies and any assumption about AA pending a GXCAS correction (OWE-Q016) |
+| V7.3 pp. 6, 13, 22 do not establish the reference edge for tWR | Withhold programming until GXCAS confirms the timing and current for this revision and supply ([OWE-Q017](open-questions.md#silicon-questions)) |
 
 V7.3's programming discussion also contains differing current/duration figures
 across prose and tables. Its DC table gives a 0.8 mA maximum dynamic current at
@@ -103,7 +104,9 @@ For prototype evaluation:
 1. Record the exact ordering code, markings, source revision and received lot.
 2. Read ROM/data with standard timing and verify CRC/address behavior without
    changing protection.
-3. Exercise aligned rows, partial-row preservation, page boundaries and readback
+3. Only after resolving the relevant source gaps and meeting the
+   [bench requirements](verification.md#bench-authorization), exercise
+   aligned rows, partial-row preservation, page boundaries and readback
    with the intended 3.3 V bus and programming-power circuit.
 4. Encode known valid TEDS images through the standard layer and compare decoded
    results with an independent reader. Include unplug/replacement and invalid-image

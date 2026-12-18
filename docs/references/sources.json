@@ -33,6 +33,8 @@
       "title": "DS24B33 and DS24B33A",
       "edition": "Rev 6, September 2024",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf",
+      "sha256": "4864c10c7f1d2d251faa78f01a0003981a331ba0d18f5ffb5d3e666a7e07a952",
+      "provenance": "ADI datasheet via Web Archive capture 20250709033630.",
       "use": "Original chip baseline and separate A-variant constraints"
     },
     {
@@ -113,7 +115,9 @@
       "title": "DS28E07",
       "edition": "Rev 7, April 2022",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf",
-      "use": "128-byte profile, revision byte, timing and shorter reliability limits"
+      "sha256": "7280394c7304d22c7cb00b29f4514cd7a235ed17c74b5026ceaaec5c04e307b5",
+      "provenance": "ADI datasheet via Web Archive capture 20250622022307.",
+      "use": "128-byte profile and reliability. Revision byte unresolved (pp. 8, 12–13). Standard tREH typical only (pp. 2, 4 note 20)."
     },
     {
       "id": "DS28EC20",
@@ -161,6 +165,8 @@
       "title": "DS2502",
       "edition": "March 2015",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf",
+      "sha256": "d2b79f096b5da24d8d012cda278ae3400e35b28e3a3b698da31cefb4f7c0058b",
+      "provenance": "ADI datasheet via Web Archive capture 20251012030550 (lowercase filename).",
       "use": "Add-only EPROM, read CRC, status and high-voltage programming separation"
     },
     {
@@ -169,7 +175,9 @@
       "title": "DS2505",
       "edition": "Document stamp 071107",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf",
-      "use": "2048-byte EPROM and sparse status/redirection map"
+      "sha256": "ae7eb28b82d068a914a892928fe505ecd55815715ca7f37984f7eef7c58d2d6e",
+      "provenance": "ADI datasheet via Web Archive capture 20260204054038 (lowercase filename).",
+      "use": "Rechecked 2026-12-17. Sparse status and TMEX map pp. 5–6, CRC and write commands pp. 7–14, 22, pulse pp. 18–19, 21, 23–24 and low-voltage first-byte caveat p. 24 note 2. Cumulative limit unresolved."
     },
     {
       "id": "DS2506",
@@ -177,7 +185,9 @@
       "title": "DS2506",
       "edition": "Document stamp 062100",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf",
-      "use": "8192-byte EPROM and status/redirection map"
+      "sha256": "e525f3c30073159bef40af23c9f58a2bfbd2ba3afde38a90941e75d625a8a687",
+      "provenance": "ADI datasheet via Web Archive capture 20251008044002.",
+      "use": "8192-byte EPROM and status/redirection map. Independent pulse conditions pp. 20, 22, 24–25. Cumulative limit unresolved."
     },
     {
       "id": "TI-TMF0008",
@@ -273,9 +283,20 @@
       "id": "GX2505",
       "type": "manufacturer_datasheet_extract",
       "title": "GX2505",
-      "edition": "V2.0; abbreviated public download",
+      "edition": "V2.0, July 2022, printed pp. 1 and 33 only",
       "url": "https://www.gxcas.com/uploads/files/202509/GX2505_datasheet_V2.0_20250919172433.pdf",
-      "use": "Source acquisition; no automatic reuse of ADI EPROM programming voltages"
+      "sha256": "f203bdad0f79e902cbec13538a7a6adb69fd0aa7bed3ca2f0b1212e4641b462b",
+      "use": "Programming window and temperature on p. 1. The manufacturer's public English extract does not authenticate the complete pulse protocol."
+    },
+    {
+      "id": "GX2505-V20-MIRROR",
+      "type": "manufacturer_datasheet_distributor_hosted",
+      "title": "GX2505",
+      "edition": "V2.0, July 2022, 33 pages",
+      "url": "https://cdn.semikey.com/upload/pdfs/35/ce/35cea9ab91da2951abe9b85aea1de186.pdf",
+      "use": "Hazard review only. Family p. 4, program pulse pp. 18–19, electrical table and temperature pp. 23–24. No authenticated cumulative limit.",
+      "sha256": "38d842134ea58aee01ce9074654ecc3b8863069606c2e219a2e4aadad39c6852",
+      "provenance": "Distributor download verified 2026-12-18 against the previously recorded GX2505-V20-FULL digest. Manufacturer authentication remains open."
     },
     {
       "id": "GX2505-V20-FULL",
@@ -285,7 +306,7 @@
       "url": "https://datasheet.lcsc.com/datasheet/pdf/9fb40127d52d6c74dfda2d4d2efe979c.pdf?productCode=C2980324",
       "use": "Family 0x0B shared with DS2505; 7-8 V programming at 10 mA and +8.0 V absolute maximum on any pin (pp. 4, 23)",
       "sha256": "38d842134ea58aee01ce9074654ecc3b8863069606c2e219a2e4aadad39c6852",
-      "provenance": "Full English PDF linked from LCSC C2980324; distributor-hosted, manufacturer provenance not yet authenticated."
+      "provenance": "Historical English PDF linked from LCSC C2980324. On 2026-12-18 this URL returned a one-page access denial. Digest retained for the original 33-page document."
     },
     {
       "id": "JLC-GX2431D",

@@ -28,7 +28,7 @@ does not grant this repository permission to redistribute them under MIT.
 | TMF0020 | [TI datasheet](https://www.ti.com/lit/ds/symlink/tmf0020.pdf), SLVSJQ4, May 2026 | Complete; 2,560-byte data area; do not inherit DS28EC20 controls |
 | TMF0064 | [TI datasheet](https://www.ti.com/lit/ds/symlink/tmf0064.pdf), SLVSJQ6A, June 2026 | Complete; 8,096-byte data area and separate status map |
 | DS2502 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf), March 2015 | Complete; add-only EPROM, status/redirection and high-voltage programming |
-| DS2505 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf), document stamp 071107 | Complete legacy document; 2,048-byte EPROM and status memory; not re-verified in the 2026-12-16 audit |
+| DS2505 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf), document stamp 071107 | Rechecked 2026-12-17, 24 pages. See pp. 5–7, 11–14 and 23–24 for sparse status, commands and pulse limits. Programming withheld |
 | DS2506 | [Datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf), document stamp 062100 | Complete legacy document; 8,192-byte EPROM and status memory |
 | GX2431, including GX2431D | [GXCAS V7.3, distributor-hosted original](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf) | Complete 29-page manufacturer document; current V7.4 public download is abbreviated; see the [compatibility review](gx2431-compatibility.md) |
 
@@ -40,8 +40,9 @@ and [GX28EC20 V1.5](https://www.gxcas.com/uploads/files/202509/GX28EC20_datashee
 links identify documents to obtain in full. An abbreviated download or product
 name is insufficient to fill a command/register profile. Besides the GX2505
 [V2.0 public summary](https://www.gxcas.com/uploads/files/202509/GX2505_datasheet_V2.0_20250919172433.pdf),
-a [full 33-page V2.0, July 2022](https://datasheet.lcsc.com/datasheet/pdf/9fb40127d52d6c74dfda2d4d2efe979c.pdf?productCode=C2980324)
-is distributor-hosted (LCSC C2980324). It gives family `0x0B`, shared with DS2505,
+a [full 33-page V2.0, July 2022](https://cdn.semikey.com/upload/pdfs/35/ce/35cea9ab91da2951abe9b85aea1de186.pdf)
+matches the [recorded digest](references/sources.json) for the earlier
+LCSC C2980324 download. It gives family `0x0B`, shared with DS2505,
 and a 7–8 V programming window with a +8.0 V absolute maximum on any pin (pp. 4, 23);
 its manufacturer provenance still needs authentication. This inventory does not
 imply these devices implement ADI parts' commands unchanged.
@@ -95,16 +96,17 @@ The same byte can mean a different command at a different protocol level.
 | DS28E05 | Read Memory `F0`; Write Memory `55` | Page/segment parameter, two data bytes and release handshake; overdrive only |
 | DS2432 | Full memory/SHA-1 command source required before implementation | Copy authorization additionally requires a 160-bit MAC; the abridged source omits the memory-command specification |
 | DS28E54 | Legacy four-command subset plus separate security command family | Shared family `2D` does not expose all security storage through the legacy mapping |
-| DS2502 | Read Memory `F0` (CRC-8 of command and address, data CRC-8 only at the end of memory), Read Status `AA` (CRC-8 at the end of the status field), Read Data/Generate CRC `C3` (CRC-8 per 32-byte page), Write Memory `0F`, Write Status `55` (Rev 3/15 pp. 10–13) | CRC-8 framing and EPROM-specific programming; no EEPROM copy operation; `0F`, `55` and `AA` reuse EEPROM scratchpad opcodes with different meanings |
+| DS2502 | Read Memory `F0`, Read Status `AA` and Read Data/Generate CRC `C3` check command and address CRC-8 first. Data CRC-8 occurs at memory end, status end or each 32-byte page end respectively. Write Memory `0F`, Write Status `55` (Rev 3/15 pp. 10–13) | EPROM-specific programming. The meanings of `0F`, `55` and `AA` differ from EEPROM scratchpad operations |
 | DS2506 | Read Memory `F0` (CRC-16 only at the end of memory), Read Status `AA` (CRC-16 per 8-byte status page), Extended Read Memory `A5`, Write Memory `0F`, Write Status `55`; Speed Write `F3`/`F5` skip the CRC before the pulse and are prohibited by policy (062100 pp. 7–13) | CRC-16 framing, page redirection and EPROM-specific programming |
-| DS2505 | Read Memory `F0`, Read Status `AA`, Extended Read Memory `A5`; write commands not re-verified in the 2026-12-16 audit | Do not copy DS2506 framing without reviewing the DS2505 source |
+| DS2505 | Read Memory `F0` (CRC-16 at end of memory), Read Status `AA` (CRC-16 per eight-byte page), Extended Read Memory `A5` (separate redirection and page CRCs), Write Memory `0F`, Write Status `55` (071107 pp. 7–14, 22) | Require the pre-pulse CRC-16. Forbid Speed Write `F3` and `F5`. Below 3.0 V the first read byte is suspect (p. 24 note 2). Withhold this range pending independent validation of the TA2 workaround |
 
 This command index is not a byte-complete implementation specification. Each
 implementation must extract argument order, valid lengths, status bits, CRC
 coverage and inversion, power handoff and completion behavior from its source.
 The [profile contract](device-profile-contract.md) defines the required record.
 
-For all three TMF parts, Read Memory `F0` runs through the last status byte
+For TMF0008 SLVSIV3, TMF0020 SLVSJQ4 and TMF0064 SLVSJQ6A
+(each pp. 10–11, 15–16, 20–21), Read Memory `F0` runs through the last status byte
 (TMF0008 `03D3`, TMF0020/0064 `1FC5`) and then returns 1s. Extended Read `A5` sends
 a CRC at a 32-byte page end, but the final status page is partial (TMF0008
 `03C0–03D3`, TMF0020/0064 `1FC0–1FC5`) and no CRC is documented for it. For
@@ -139,7 +141,7 @@ their `A5` framing differs from DS28EC20/TMF extended reads.
 
 **Identity.** Family `23` covers different capacities and technologies; family `2D`
 covers multiple manufacturers and security variants. Use an explicit profile or
-documented read-only identification. A family byte alone cannot authorize writes.
+documented conclusive ROM-only identification. A family byte alone cannot authorize memory access.
 DS28E54 Rev 2 (p. 10) documents bit 7 of `008E` as a flavor bit: 1 on DS28E54 and 0
 on DS2431/DS28E07. Those datasheets list `008E` only as reserved, and nothing is
 documented for other `2D` manufacturers. A set bit can therefore only support
@@ -151,11 +153,12 @@ seven external address inputs are high. Validate that fixed portion with those
 bits normalized and check the received external address separately; an ordinary
 CRC over the unmodified ROM bytes is insufficient.
 
-**EPROM.** DS2502/5/6 programming requires 11.5–12 V and only changes bits in the
-permitted direction. GX2505 shares DS2505's family `0x0B` but is rated +8.0 V absolute
-maximum, so the family code never selects the pulse voltage. Keep it a separate
-optional capability, with legacy reading implemented first. It must never be reached
-through an ordinary EEPROM write.
+**EPROM.** Apply the [pulse table and mismatch rules](prompts/SILICON.md#add-only-programming).
+Keep physical reads separate from programming and optional TMEX resolution.
+DS2505 071107 pp. 5–6 place protection at `000–007` and `020–027`, usage
+at `040–047` and redirection at `100–13F`. Only software follows redirection.
+Never use a logical address for pulse accounting. No ordinary EEPROM write
+can select programming voltage.
 
 ## Companion application notes and reader evidence
 

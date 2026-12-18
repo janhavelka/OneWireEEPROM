@@ -32,16 +32,26 @@ rules in the references linked from docs/device-protocol-reference.md.
   valid only at 2.8 V or higher (Rev 3/15 pp. 21–22, note 13); a matching device CRC does not
   establish valid data below that level. DS2506 specifies `VPUP` 2.8–6.0 V and overdrive
   timing only from −40 to +70 °C (062100 pp. 24–25). Require a declared device-end voltage
-  envelope and refuse reads outside it. Assign no such limit to DS2505 before its own source
-  review.
+  envelope and refuse reads outside it. DS2505 071107 pp. 23–24 note 2
+  gives 2.8–6.0 V but warns about the first byte below 3.0 V. Require
+  3.0–6.0 V for this path until the TA2 workaround and CRC inputs are
+  independently validated. Use its own sparse map (pp. 5–7).
+- Apply the [profile acquisition counts](EVIDENCE.md) to each physical
+  data and status read used for decisions. Check header and data CRCs
+  separately and bind results to the physical address and generation.
 - Page redirection is a TMEX software convention; the hardware makes no decisions based on
-  redirection bytes (DS2502 p. 5, DS2506 p. 5). Offer the resolved view only as an optional,
+  redirection bytes (DS2502 Rev 3/15, DS2505 071107, DS2506 062100, each p. 5). Offer the resolved view only as an optional,
   explicitly selected convention and keep raw physical access. Treat FFh as "not
   redirected", not as a malformed destination. Report whether each hop's redirection byte
   is write-protected where the part documents it (DS2506 status `020–03F`); an unprotected
   byte can still change. Keep file-system policy above the driver.
 
 ## Verification and exit criteria
+
+Reject ambiguous 0Bh before memory access, DS2505 just below 3.0 V,
+a second partial read that differs and a continuation CRC offered as
+first-frame proof. Check the DS2505 020h–027h protection map against
+100h–13Fh redirection (071107 p. 5).
 
 Test a self-link, two-node cycle, exact maximum valid chain, malformed target, alias beyond
 physical capacity and loss of the device while resolving the last hop.

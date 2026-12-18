@@ -30,8 +30,15 @@ and the migration note linked by `docs/device-protocol-reference.md`.
   boundary. Keep invalidated staging unusable.
 - Apply the stage 11 targeted participation and generation rules and the [read integrity
   contract](EVIDENCE.md). Retain separate evidence for raw reads, preimages and verification.
+  Require two independently addressed full-page reads for D026 preservation,
+  skip and verification. Use full-range timing under [Q022](../open-questions.md#silicon-questions).
 
 ## Verification and exit criteria
+
+Prove ambiguous 23h selection cannot emit Read Memory. Invalidate the
+comparison on one changed neighbor, a missing second selection or a
+generation change after the second response. Never use a staging echo
+as one of the reads.
 
 Compare a complete 512-byte erased image with the same apparent bytes after the target
 disappears. Test a read of 0x0200 cannot alias address zero and an interrupted read cannot

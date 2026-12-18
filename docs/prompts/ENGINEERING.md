@@ -18,7 +18,11 @@
 - Keep the final slot and power transition under backend timing control. A caller
   cancellation cannot release the bus or programming power during an admitted
   hold. Report unknown completion and failed cleanup separately. Confirm readback
-  before counting verified bytes. Never replay a possibly committed mutation.
+  before counting verified bytes. Never automatically replay a possible
+  mutation. Preserve the original outcome. A [confirmed EPROM mismatch](SILICON.md#verify-mismatch)
+  or [interrupted DS24B33 copy](../device-profile-contract.md#interrupted-copy-recovery)
+  has its own bounded operation with fresh evidence, authority and accounting.
+  Neither is an ordinary retry or a side effect of reconnecting.
 - Distinguish ordinary storage, protection, OTP, secrets, PIO and add-only memory.
   Route irreversible actions through dedicated operations with separate authority.
   Keep image layouts, calibration, authentication policy and application scheduling
@@ -30,8 +34,11 @@ contract](../device-profile-contract.md) and [ownership](../consumer-integration
 ## Transfer evidence
 
 Use one time budget across contention, I/O, powered intervals and cleanup.
-Report per-unit attempts even after an uncertain command. A skipped equal unit
-consumes no programming cycle. A callback error and a successful byte count
+Authorize and report [whole units at risk](EVIDENCE.md#mutation-evidence-by-physical-unit)
+separately from caller bytes. Apply the [read counts](EVIDENCE.md#read-integrity-and-preservation)
+before preservation, skip or verification. A skipped equal ordinary unit
+consumes no programming cycle. Never skip required preparation or recovery
+on equality. A callback error and a successful byte count
 cannot establish success together. Require the exact profile’s completion and
 readback evidence. Keep an unreadable target, an idle-high line, a known blank
 part and a genuinely erased ordinary region distinct.

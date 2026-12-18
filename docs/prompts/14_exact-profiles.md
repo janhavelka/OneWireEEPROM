@@ -27,7 +27,8 @@ collisions and revision distinctions in `docs/device-support.md`.
   address order, page, scratchpad, copy granularity, timing and power evidence. Separate
   reported silicon facts from available driver operations.
 - Keep DS2431 A1 timing explicit. Distinguish original DS24B33 from DS24B33A and DS2433.
-  Require an exact caller selection or documented identification before programming.
+  Require an exact caller selection or conclusive ROM-only identification
+  before any memory command.
 - Implement overflow-safe range and split calculations. Separate ordinary, control and
   reserved ranges. Reject ambiguous combinations before any I/O.
 - Represent command-specific CRC availability, completion pattern, timing origin and read side
@@ -37,8 +38,16 @@ collisions and revision distinctions in `docs/device-support.md`.
 - Use the [evidence rules](EVIDENCE.md) for all subsequent profiles. Describe the minimum
   preimage and verification extent for each operation and the physical programming units at
   risk.
+- Model [D026 and D027](../device-profile-contract.md#first-two-profiles)
+  separately from silicon geometry. Record legal partial DS24B33 ranges,
+  full-page driver policy, DS2431 preparation and distinct activation authority.
+  Compute caller and physical-risk spans including recovery before staging.
 
 ## Verification and exit criteria
+
+Reject ambiguous reads, controls and writes even at a common address.
+Compare a one-byte edit with row-only and page-wide authority. Reject
+short DS24B33 driver staging and an FFh snapshot as preparation evidence.
 
 Demonstrate the two initial parts cannot inherit each other’s copy size, CRC assumptions or
 programming clock origin. Reject a revision with unresolved limits during write admission.

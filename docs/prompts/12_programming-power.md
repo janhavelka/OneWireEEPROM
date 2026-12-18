@@ -25,6 +25,11 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
 - Validate available power, activation latency, guaranteed hold time and remaining budget
   before authorizing a final slot. Require the backend to perform the timed handoff without a
   scheduling gap.
+- Implement [copy admission](SILICON.md#copy-admission) against the stage 9
+  record. Use worst-case supply, available current, source and switch
+  impedance, loop and transient losses and aggregate load. Enforce both
+  voltage bounds and profile-specific start, hold and release under error.
+  Recheck before trigger. Ordinary assist can never supply an EPROM pulse.
 - Keep exclusive access for the entire required interval. Defer cancellation during the hold.
   Report uncertain programming separately from inability to confirm power release.
 - Prevent resets, transfers and teardown on an unsafe line until explicit recovery confirms a
@@ -39,6 +44,15 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
   stalled caller. A lost power guarantee leaves the unit uncertain.
 
 ## Verification and exit criteria
+
+At each speed test the [stage 57 limits](57_hil-programming.md) exactly
+and just outside them. Reject a nominally adequate source after path loss,
+a peer exceeding the load budget, a typical-only limit, arithmetic overflow,
+an unverified speed or a stale board record. Assert zero final slots.
+For original DS24B33, simulate a 3.3 V source, 300 Ω pull-up, 2 mA
+load and no other losses. The unassisted 2.7 V fails the 2.8 V floor
+even if a later bypass covers the rest of the hold. Test a valid
+handoff and reject every unrelated slot while armed.
 
 Inject a missing final callback after the trigger, stale completion, insufficient power, early
 and late release and a cancellation exactly at the boundary. Verify no competing traffic or

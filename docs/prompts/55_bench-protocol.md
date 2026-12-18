@@ -30,12 +30,27 @@ board-specific capability descriptions.
   supply, temperature and capture uncertainty. Record equipment limits, explicit stop
   criteria and per-unit wear budgets. Use labelled synthetic records for the dry run.
   Actual measurements and fixture approval belong to stages 56–58.
+- Use every [stage 9 envelope field](SILICON.md#line-envelope) in each
+  worksheet row. Identify master, channel, speed, population and counts,
+  cable length and capacitance, topology and stubs, total load, pull-up
+  source, rise and recovery. Record limits, units, uncertainty and actual
+  evidence separately. AN148 network lengths are examples only.
+- Record [copy admission](SILICON.md#copy-admission) inputs and calculated
+  margins per part and speed, including supply corners, source impedance,
+  switch, loop and transient losses, aggregate load and bounded release.
+  Plan a nonprogramming load test before any scratch trial. Include caller
+  and physical-risk spans, repeated attempts and restoration reservations.
 - Define the baseline workload, conversion windows, allowable timing and noise limits,
   electrical test points and capture method for each real board campaign. Include supply at
   the memory, rise and recovery time at the worst supported load and the longest claimed
   cable. Keep qualified operating conditions distinct from datasheet limits.
 
 ## Verification and exit criteria
+
+Reject an inherited cable rating, unmeasured branch or peer, missing
+recovery margin, a nominal pass that fails after uncertainty, and an
+unqualified master or mode. Replay [stage 57 thresholds](57_hil-programming.md)
+at and just beyond each limit. Keep electrical review separate from grants.
 
 Replay synthetic measurements at each limit and reject missing units, stale sessions and
 timestamps with inadequate resolution. Clearly label simulated evidence. The worksheet cannot

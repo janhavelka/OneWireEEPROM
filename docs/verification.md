@@ -39,8 +39,9 @@ reference. Keep grants and unit identifiers out of Git and logs.
   Unknown identity, expired or revoked scope, insufficient budget or a
   replacement blocks new work. Finish mandatory safe release of a hold
   already in progress.
-- Reserve per-unit cycles and authorized scratch ranges for the entire
-  physical effect, including preparation, possible recovery and restoration.
+- Record caller and [physical-risk spans](prompts/EVIDENCE.md#mutation-evidence-by-physical-unit)
+  separately. Reserve per-unit cycles and authorized scratch ranges for
+  the entire physical effect, including preparation, possible recovery and restoration.
   Charge uncertain attempts. Keep a verified backup and record outcomes
   separately. Reconciliation after interruption needs fresh authority.
 - Test missing, changed, revoked and exhausted grants with offline fixtures

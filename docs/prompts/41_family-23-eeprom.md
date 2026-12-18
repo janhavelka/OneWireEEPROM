@@ -23,17 +23,23 @@ docs/device-protocol-reference.md. Check docs/device-support.md for lifetime dis
   entry in [SILICON.md](SILICON.md). Share framing only where the complete traces agree. Do
   not identify a DS2433 by a missing Resume response.
 - Implement bounded reads, scratchpad verification, partial-page preservation and verified
-  writes. Keep unresolved family 0x23 ineligible for programming, including when a TI FRAM is
-  possible.
+  writes where admitted. Keep unresolved family 0x23 ineligible for all
+  memory commands, including when a TI FRAM is possible.
 - Review the published startup delay for DS24B33A and its supply threshold separately. Do not
   copy the resulting gate into the older parts by inference. Treat insertion of a DS24B33A,
   with its typical 220 nF initial capacitance, as a bus-wide event. For each profile rederive
   quantity copied, read and write CRC availability, completion check and safe interrupted-copy
   handling.
-- Apply [EVIDENCE.md](EVIDENCE.md) to partial updates and masked-address tests. Preserve
-  unresolved revisions as unsupported for mutation.
+- Apply [EVIDENCE.md](EVIDENCE.md) to paired page reads, whole-unit
+  authority, partial updates and masked-address tests. Apply the
+  [separate power limits](SILICON.md#additional-profile-checks). Do not
+  inherit D026 or D036 from the original part. Withhold unbounded paths.
 
 ## Verification and exit criteria
+
+Reject the original's 5 ms hold on DS24B33A (Rev 6 p. 3), DS2433
+typical-only current as a guarantee, a differing second preimage and
+any memory command under ambiguity. Check the physical extent on refusal.
 
 Include a late insertion during initialization, a replacement after a valid staging read and a
 lost completion after possible authorization. Verify that profile-specific waits never

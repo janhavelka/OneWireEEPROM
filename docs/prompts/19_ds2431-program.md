@@ -22,6 +22,10 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 - Preflight the whole request and each uninterrupted copy interval. Issue authorization using
   the freshly verified scratchpad fields. Preserve the lease and required power through
   completion for the selected revision.
+- Follow [copy admission](SILICON.md#copy-admission) and
+  [whole-unit reporting](EVIDENCE.md#mutation-evidence-by-physical-unit).
+  Require two independent full-row reads for preservation, ordinary equal
+  skips and post-copy comparison. Never treat a skip as D027 preparation.
 - Check documented completion evidence and read back the full affected row. Count verified
   caller bytes separately from physical row bytes. Stop at the first uncertain unit and do not
   replay it.
@@ -42,6 +46,11 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
   is missing, even when some bytes match.
 
 ## Verification and exit criteria
+
+Refuse an ambiguous profile, a grant ending inside the last row or
+insufficient aggregate current before staging. Test a one-byte edit with
+an eight-byte uncertain extent when only the second readback differs.
+Distinguish two identical wrong reads as a confirmed mismatch.
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before

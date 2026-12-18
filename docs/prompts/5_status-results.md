@@ -27,8 +27,11 @@ Compare `AT21CS11/include/AT21CS/Status.h`, `24Cxx/include/EEPROM24Cxx/Types.h` 
   helpers and the original backend detail, phase and index.
 - Define request-relative accepted, completed, verified and skipped counts. Distinguish
   accepted scratchpad data, possible programming, confirmed completion and verified contents.
-  Report attempted physical copies by unit, including uncertain attempts, independently of the
-  caller byte count.
+  Report the caller span and planned [physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)
+  on every mutation, including refusal. Distinguish an unknown extent on
+  ambiguous input from a known empty request. Separate attempts by unit and phase
+  including uncertain, corrective, recovery and restoration attempts. Test a
+  one-byte request exposing a whole page and repeated attempts on that page.
 - Keep compare, write, verification and cleanup outcomes distinct. Report the first failing
   range, any uncertain range, valid read prefix and the first mismatch offset with expected
   and actual bytes only for permitted ordinary data. Mark fields without observations

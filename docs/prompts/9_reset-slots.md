@@ -30,21 +30,37 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
   permitted bus population. Account for startup after power application, spontaneous power-up
   presence, line rise, clock resolution and recovery under load. Reject an empty intersection
   of timing limits. Avoid assuming discovery has identified all attached devices.
+- Implement the [line envelope](SILICON.md#line-envelope) shared with stage 55.
+  Bind master and channel, speed, population and power modes, cable length
+  and capacitance, topology and stubs, total load, pull-up source, voltage,
+  rise and recovery to the configuration generation. Require a reviewed
+  range for every field. AN148 lengths are examples. Decline legacy timing
+  shortcuts and TMF hard reset under [Q022 and Q015](../open-questions.md#silicon-questions).
 - Model conditional limits as constraints, not one flat window. Intersect every applicable
-  minimum and maximum for the declared population, `VPUP` and preceding recovery, widened by
-  the backend's timing uncertainty. The DS24B33 `tRSTL` maximum is 640 µs after a 5 µs
+  minimum and maximum for the declared population, `VPUP` and preceding recovery.
+  Expand the predicted waveform by the backend's uncertainty and require
+  that entire range to fit the intersection. The DS24B33 `tRSTL` maximum is 640 µs after a 5 µs
   recovery and 960 µs after a 10 µs recovery, and its standard write-1 low minimum is 5 µs
   (Rev 6 pp. 2–3). A DS28E04-100 needs a standard `tRSTL` of at least 504 µs at
   `VPUP` ≤ 4.5 V (Rev 12/11 p. 3, note 17). Apply no universal reset or recovery width.
-- A reset low time strictly between 80 and 480 µs leaves a DS2431, DS24B33, DS28EC20,
+- A reset low time strictly between 80 and 480 µs leaves a DS2431, DS24B33, DS28E07, DS28EC20,
   DS28E04-100 or DS28E54 that was in overdrive at undetermined speed. When the observed or
   guaranteed duration is inconclusive, invalidate speed and selection and require a full
-  standard reset within the intersected limits.
+  standard reset within the [intersected limits](SILICON.md#reset-speed-and-startup-limits)
+  only if the entire population permits it. Otherwise block traffic.
 - Model line release and idle-high recovery after an interrupted slot. Distinguish the
   physical reset that clears current selection from the generation that identifies a
   connection.
 
 ## Verification and exit criteria
+
+Reject an unqualified master or speed, an extra branch or peer, excessive
+capacitance at a valid length, changed pull-up and insufficient recovery
+above threshold. Test a delay uncertainty straddling a limit, a stale
+envelope, DS24B33 legacy rows at 4.5 V and a requested TMF >5 ms low
+with no fallback traffic.
+With a guaranteed 5 µs preceding recovery, reject a DS24B33 reset
+predicted at 640 ± 1 µs. A 639 ± 1 µs pulse passes this upper bound alone.
 
 Test an early power-up pulse, slow rise, invalid presence width, incompatible mixed timing,
 marginal recovery and a release that never returns high. Only report timing details the

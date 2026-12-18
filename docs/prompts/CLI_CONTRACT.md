@@ -8,8 +8,8 @@ terminal, pins or logging dependency.
 | --- | --- |
 | Help, build identity, status, last result | Passive snapshot with no wire traffic |
 | Discover, probe, select, read, verify | Explicit bounded operation. Distinguish selection from observed response. |
-| Update and scratch test | Explicit target, expected generation, exact ordinary extent, maintenance authority, cycle budget, backup and readback |
-| Recovery | Explicit owner action with a fresh binding check. Never auto-replay a copy. |
+| Update and scratch test | Explicit target and expected generation. Both the caller span and the [whole physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit) must lie within ordinary memory. Require maintenance authority, cycle budget, backup and readback for every exposed unit. |
+| Bus recovery | Explicit owner action with a fresh binding check under [D028](CONVENTIONS.md#ownership-and-hot-plug-behavior). No memory mutation, including D036 interrupted-copy recovery. |
 
 Follow the 24Cxx and MB85RC help layout. Use a cyan title, green section
 headings and a 32-character command column in ANSI mode. Provide plain output
@@ -38,7 +38,7 @@ carries a sequence number. Each accepted request has one terminal record tied
 to that session and sequence. Include the following where applicable.
 
 - Route, ROM, exact profile, connection and configuration generations.
-- Requested range, status, protocol phase, original detail and cleanup outcome.
+- Requested range, exposed physical units, status, protocol phase, original detail and cleanup outcome.
 - Accepted, completed, verified and skipped counts, physical copy attempts,
   first mismatch and uncertain range. Mark unavailable evidence explicitly.
 

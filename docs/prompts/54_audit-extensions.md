@@ -29,6 +29,12 @@ primary tables. Identify unavailable features explicitly before assigning covera
 
 ## Verification and exit criteria
 
+For each selected path, challenge [read counts and physical authority](EVIDENCE.md),
+[loaded power and pulse bounds](SILICON.md) and its [open questions](../open-questions.md#silicon-questions).
+Test ambiguity, a stale generation, a partial grant and an unqualified
+mode. For EPROM verify both 0Bh refusals, lost ledger state and the
+same-address correction bound. No disabled feature may emit a trigger.
+
 Replay independent boundary and fault traces, including same-family substitutions. Verify no
 optional code is required by baseline consumers. List exact tested revisions and uncovered
 combinations. An audit cannot close a blocked implementation stage.

@@ -34,7 +34,9 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
 - Record the 500 Ω pull-up with 1 % or tighter tolerance, `CCABLE` of at most 1.7 nF and no
   added decoupling or bypass capacitor on SDQ as board conditions. TI specifies no
   programming current or strong pull-up; that absence does not prove the supply sufficient.
-  Do not prescribe TI's >5 ms hard reset as an ordinary bus reset.
+  Enforce the [line and power gates](SILICON.md#line-envelope). Withhold
+  the >5 ms hard reset and any startup relying on it, including on an
+  isolated line, pending [Q014 and Q015](../open-questions.md#silicon-questions).
 - TI's out-of-range address-masking text conflicts with the flowcharts, so that behavior is
   unresolved. Never send an address beyond the last status byte, inside the undocumented
   TMF0020 range `0A00–1F9F` or at a reserved status byte. Require every returned TA to equal
@@ -46,8 +48,16 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
 - Apply the shared generation and attempt accounting even for FRAM. Distinguish staging,
   committed data and readback. Derive response lengths and CRC boundaries from TI sources
   rather than borrowing EEPROM timing or geometry.
+  Require [two independent F0 reads or a complete first-page A5 CRC](EVIDENCE.md)
+  per data page and two F0 reads per defined status field. Authorize and
+  report affected units and protection blocks separately from caller bytes.
 
 ## Verification and exit criteria
+
+Reject ambiguous reads, disagreement on the second F0 lock observation,
+unproven current, excess cable capacitance and missing presence after a
+slow ramp. Verify no hard reset, including during recovery. Stop an A5
+stream before it enters the partial status page.
 
 Inject a boundary-spanning request with a protected final block, an intervening memory read
 and stale authorization. Test the protection preflight both with valid `F0` lock evidence and

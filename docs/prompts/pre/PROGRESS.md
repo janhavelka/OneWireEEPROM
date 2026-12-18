@@ -3,7 +3,7 @@
 | ID | Package | Requires | Status |
 | --- | --- | --- | --- |
 | [P1](P1_decisions.md) | Owner decisions and execution policy | — | COMPLETE [report](../../reports/pre/P1.md) |
-| [P2](P2_silicon-electrical.md) | Silicon, programming-voltage and electrical contracts | P1 | NOT_STARTED |
+| [P2](P2_silicon-electrical.md) | Silicon, programming-voltage and electrical contracts | P1 | COMPLETE [report](../../reports/pre/P2.md) |
 | [P3](P3_transport-backends.md) | Transport contract, real masters and backends | P1 | NOT_STARTED |
 | [P4](P4_plan-gates-checkers.md) | Plan structure, capability gates and checkers | P2, P3 | NOT_STARTED |
 | [P5](P5_parity-tooling.md) | Sibling feature parity and tooling | P1, P4 | NOT_STARTED |
@@ -15,6 +15,13 @@ The [decision register](../../decisions.md#p1-engineering-decisions)
 records OWE-D021–D032. P1 applied the choices to the plan on 2026-12-17
 after the initial run stopped for decisions. P2–P6 own the remaining
 corrections. P1 conveys no permission for physical operations.
+
+## P2 outcome
+
+The [silicon and electrical rules](../../decisions.md#p2-contract-rules)
+define admission and failure cases for the numbered stages.
+[Unresolved sources](../../open-questions.md#silicon-questions) keep
+dependent operations disabled. No numbered stage or bench campaign ran.
 
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

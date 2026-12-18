@@ -30,6 +30,12 @@ and tables with the generated command traces, including original DS2431 and DS24
 
 ## Verification and exit criteria
 
+Audit [copy admission](SILICON.md#copy-admission) and paired reads or
+complete addressed CRCs for each profile. Reject a typical-only bound,
+missing peer load, ambiguous read, inadequate neighbor authority and a
+skip based on one unprotected response. Reconcile planned, attempted and
+uncertain units against the wire traces.
+
 Reproduce one transient preservation error and one generation change after possible copy for
 each distinct programming mechanism. Verify stale credentials cannot trigger an irreversible
 action.

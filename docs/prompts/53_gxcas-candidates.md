@@ -28,16 +28,25 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
   programming capability before enabling the corresponding operation. Keep such traffic
   disabled until the relevant stage 45 or 50 contract exists and the candidate’s own evidence
   confirms compatibility. Preserve independent read-only work.
-- GX2505 shares family `0x0B` with DS2505 but programs at 7–8 V with a +8.0 V absolute
-  maximum on any pin (distributor-hosted V2.0, pp. 4, 23), while DS2505's recorded pulse is
-  11.5–12 V. No read-only distinction is documented, so never apply an ADI EPROM voltage by
-  family code. Issue no pulse unless the exact part is caller-declared, every participant
-  tolerates the configured voltage and the configured supply window is verified.
+- Apply [D035](SILICON.md#add-only-programming) and [Q019–Q020](../open-questions.md#silicon-questions).
+  Keep both 0Bh paths disabled pending authentication and complete bounds.
+  Never share a programming path. Require caller-declared exact identity,
+  every participant's voltage tolerance, verified supply extrema, load,
+  pulse width, temperature, per-address history and remaining exposure.
+  A distributor copy can identify a hazard but cannot enable a pulse.
+- Require a documented [corroboration rule and physical extent](EVIDENCE.md)
+  per candidate before any mutation. No inference from ADI CRC or geometry.
 - Gate any OTP or register-lock capability, such as the 64-bit one-time programmable
   application register in the GXE00 V2.1 summary, behind the separately authorized
   irreversible pattern of stage 40, not its device-specific protocol.
 
 ## Verification and exit criteria
+
+Test the independent gate checks with synthetic inputs. Refuse an
+ambiguous 0Bh memory read, DS2505 under a GX window, a mixed line,
+overshoot beyond +8.0 V, unknown temperature or cumulative limit,
+exhausted exposure, an unauthenticated sheet and a shared ADI path.
+Verify zero pulses, including after a mismatch or stale generation.
 
 Check discovery remains read-only in a mixed population. Include an absent specification, a
 supported command with an incompatible power envelope and a mid-operation identity change.

@@ -30,11 +30,16 @@ Compare `docs/device-profile-contract.md` and `docs/device-protocol-reference.md
 - Decode the four protection bytes, copy-protection byte, factory field and conditional
   writability of both user bytes. Keep protection against changing page data distinct from
   authority to refresh the same bytes. An ordinary write remains denied on a protected page.
-- Require a trustworthy control preimage before admission. Treat an invalid factory pattern,
+- Require [two independent full control-row reads](EVIDENCE.md#read-integrity-and-preservation)
+  before admission. Treat an invalid factory pattern,
   differing reads or unknown lock provenance conservatively. Tie every admitted action to the
   same current binding and observed controls.
 
 ## Verification and exit criteria
+
+Reject ambiguous 2Dh control access with no memory commands. Lose targeted
+participation after the second matching read and refuse staging. Confirm
+that open controls and FFh data cannot establish D027 programming history.
 
 Use independent fixtures with individually protected pages, a final register lock and both
 documented factory-byte settings. Inject a single transient control bit error before

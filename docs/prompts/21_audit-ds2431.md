@@ -36,6 +36,12 @@ Read the original stage 3 DS2431 tables, `docs/verification.md`,
 
 ## Verification and exit criteria
 
+Trace four distinct, charged FFh copies, fresh paired whole-page reads
+and independent register authority under D027. Reject an equal skip,
+one disagreeing read, a changed binding and a partial-row grant. Audit
+D031 with zero memory commands under ambiguity and check that no probe
+interrupts staging. Use the [read and risk rules](EVIDENCE.md).
+
 Distinguish a legitimate erased full image, a lost target with a responding peer and a
 transient bad preimage. Verify loss of completion cannot be disguised by matching readback.
 

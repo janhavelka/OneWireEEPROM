@@ -22,16 +22,28 @@ console grammar at its delivered revision.
   per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate
   a complete correlated terminal result. Start in replay or observation mode and keep
   structured evidence with identifiable firmware versions and redacted public fixture IDs.
-- For scratch tests require an authorized ordinary region, captured preimage, bound ROM,
-  expected generations and per-unit cycle budget including restoration. Keep recovery evidence
-  outside the sensor before dispatch. Preserve the backup and account conservatively for
-  uncertain attempts across timeout, disconnect or reboot. Never silently retry or restore
-  after uncertainty.
+- Restrict scratch tests to an authorized region of ordinary memory.
+  Record the caller span and [entire physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)
+  separately and require both to fit that region. Bind the ROM and expected
+  generations. Require a verified backup and a cycle budget for every exposed
+  unit, including recovery and restoration. Keep recovery evidence outside
+  the sensor before dispatch. Preserve the backup and account conservatively
+  for uncertain attempts across timeout, disconnect or reboot. Never silently
+  retry or restore after uncertainty.
 - Connect the runner to the compiled stage 30 command processor and fake transport in native
   tests. Verify each supported route, full handshake and expected bus trace. Use scripted byte
   streams separately to inject parser and framing faults.
 
 ## Verification and exit criteria
+
+Reject a valid caller range whose final exposed page exceeds the grant.
+In a separate native fixture, provide a grant, backup and cycle budget
+covering the full DS2431 register row `0080h–0087h`. Set the simulated
+factory byte at `0085h` to `55h` and leave copy protection open. Target the writable
+user byte `0086h` in that row ([Rev 16, Fig. 5 p. 7 and p. 8](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)).
+Require the runner to refuse the scratch test before dispatch. Submit the
+same target directly to the console for both update and scratch test.
+Both must reject the nonordinary register with zero bus traffic.
 
 Test truncated, stale, reordered and duplicate replies, unsolicited startup output, target
 swaps, reboot during write, missing backup and unexpected additional devices. A lost reply

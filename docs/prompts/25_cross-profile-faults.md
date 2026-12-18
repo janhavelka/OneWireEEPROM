@@ -36,6 +36,15 @@ actual DS2431 and DS24B33 traces.
 
 ## Verification and exit criteria
 
+Use independent [evidence traces](EVIDENCE.md) for D026, D027 and D031.
+Reject a page grant short by one neighbor, activation after a skipped
+preparation row or without its own grant, ambiguous reads and an intervening
+probe. Inject a corrupt second read, peer load above the [power bound](SILICON.md#copy-admission)
+and loss on the second recovery attempt. Check full risk spans and debits,
+including the original uncertain copy, with no third recovery attempt.
+On a two-unit edit corrupt the second unit's preimage or exhaust the
+preimage buffer. Assert neither unit reaches staging.
+
 Vary the remaining window just below, at and above the required duration. Confirm unsuitable
 work is rejected before traffic, an admitted hold is never cut short and overlap remains
 observable by timestamp. Reverse port order, verify unrelated memory and buses are unchanged,

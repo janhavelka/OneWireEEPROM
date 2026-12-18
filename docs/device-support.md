@@ -84,10 +84,10 @@ only as a nominal value, 10 years at +80 degrees Celsius and 7 years at +85, and
 design or characterization and not production tested. None of these establishes the
 initial product baseline.
 
-DS2502/5/6 programming requires 11.5 to 12 V; the DS2505 figures were not re-verified
-in the 2026-12-16 audit. GXCAS GX2505 shares DS2505's family `0x0B` but programs at
-7–8 V with a +8.0 V absolute maximum on any pin (V2.0 pp. 4, 23), so a family code
-never selects a programming voltage. Reading and irreversible EPROM programming must
+The [per-part pulse limits](prompts/SILICON.md#add-only-programming) include
+the rechecked DS2505 071107 pp. 23–24. Its 11.5–12 V window exceeds the
+reported GX2505 +8.0 V absolute maximum (V2.0 pp. 4, 23) despite their
+shared family `0x0B`. Both programming paths stay disabled. Reading and irreversible EPROM programming must
 be separate capabilities; ordinary EEPROM writes must never enable a high-voltage
 programming pulse. Legacy read support precedes programming.
 

@@ -30,9 +30,15 @@ Trace the register programming restrictions from stage 3 and
   outcomes distinctly. Block replay after uncertain programming.
 - Follow [OWE-D027](../device-profile-contract.md#first-two-profiles).
   Keep activation disabled unless a separate owner-authorized operation
-  programmed all four rows to FFh, recorded verified copies and freshly
-  verified the whole page. Charge equal rows too. Require separate authority
-  for the permanent change. Test a factory-looking all-FF page with no
+  programmed all four rows to FFh and recorded verified copies. Charge
+  equal rows too. In the activation operation recheck the controls and
+  obtain two fresh full-page FFh reads before staging the register row.
+  Bind the four addresses and their completion and readback evidence to
+  the target, generation and unchanged page. Authorize and report the
+  preparation page separately from the activation register row and its
+  [affected permissions](EVIDENCE.md#mutation-evidence-by-physical-unit).
+  Require separate authority for the permanent change.
+  Test a factory-looking all-FF page with no
   history, stale evidence, an interrupted row and a changed generation.
   Never erase silently. Once emulation is active, model the device AND
   behavior and reject requested 0-to-1 changes. Keep high-voltage EPROM
@@ -45,6 +51,11 @@ Trace the register programming restrictions from stage 3 and
   unrelated permanent changes or let a normal register edit trigger an additional lock.
 
 ## Verification and exit criteria
+
+Reject swapped or repeated row records, an ordinary equal skip, reuse of
+preparation permission for activation, a changed second page read and
+ambiguous identity. Trace four simulated copies even on all-FFh input,
+followed by no register change without the second grant.
 
 Exercise one non-erased byte at the far end of the page, a user byte protected by the factory
 setting, an irreversible transition blocked by the final lock and an ambiguous completion

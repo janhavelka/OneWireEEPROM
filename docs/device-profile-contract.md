@@ -11,16 +11,12 @@ a device on the bus; its family byte does not prove exact silicon or capacity.
 Family `0x2D` spans DS2431, DS28E07 and DS28E54; GXCAS documents it for GX2431/GX2431D
 and GX28E07, which is candidate family evidence, not command compatibility. Family `0x23`
 includes DS2433, DS24B33 and TMF0008; `0x43` includes DS28EC20 and TMF0020. Family `0x0B`
-covers DS2505 and GXCAS GX2505, whose programming voltages differ: GX2505 V2.0 specifies
-7–8 V at 10 mA and a +8.0 V absolute maximum on any pin (pp. 4, 23), while DS2505's
-recorded 11.5–12 V pulse was not re-verified in the 2026-12-16 audit. No read-only
-distinction between them is documented, so a family-`0x0B` part never receives a
-programming pulse unless its exact identity is caller-declared and every participant on
-the line tolerates the configured voltage.
+covers DS2505 and GXCAS GX2505. Apply the [separate voltage and exposure gates](prompts/SILICON.md#add-only-programming)
+even with declared identity. Both programming paths remain disabled.
 
-Require a caller-declared exact profile or a documented identification
-operation safe for every candidate. Until resolved, allow ROM inventory
-only. Reject common-subset memory reads as well as writes (OWE-D031).
+Require a caller-declared exact profile or conclusive documented ROM-only
+identification. Until resolved, allow ROM inventory only. Reject
+common-subset memory reads as well as writes (OWE-D031).
 Discovery must not modify memory, protection, secrets or counters. Do not
 infer capacity through writes or assume a universal out-of-range response.
 
@@ -60,20 +56,74 @@ channels, validate calibration or decide whether a device's lifetime is adequate
   generation. Verify all 32 bytes again immediately before the separately
   authorized irreversible transition. Invalidate evidence on intervening
   changes or uncertainty. Without that proof leave the transition disabled.
-  Never erase or lock implicitly.
+  Never erase or lock implicitly. Keep an owner record of the four row
+  addresses, attempts, completion, readbacks and binding. A failed, missing
+  or uncertain row invalidates the preparation. Reject reuse on another
+  page, after modification or for a different generation. Recheck controls,
+  permissions and the page before staging the distinct register-row edit.
+
+## Interrupted copy recovery
+
+[Original DS24B33 Rev 6, p. 10, Copy Scratchpad note](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=10)
+describes possible recovery by two consecutive copies of identical data
+at the same location after interruption during programming. It calls for
+checking the alternating response and reading the updated page. Stop on
+joint success. The note calls for repeating Write Scratchpad and Copy
+Scratchpad on missing alternation or nonmatching data. Read Memory
+overwrites staging (p. 13). OWE-D036 permits a narrower subset because
+missing completion evidence leaves the result uncertain.
+
+1. Stop the original operation and retain its uncertain page and wear.
+   Neither ordinary update nor bus recovery may resolve it. Require a new
+   owner request tied to the interrupted copy, original device, aligned
+   address, verified backup and immutable intended **32-byte** image,
+   including neighbors. Re-establish safe release, identity, generations
+   and exclusive ownership. Corroborate current state and exclude any
+   intervening writer. Refuse ambiguous history, a different image, missing
+   proof of the original full-page operation or an unresolved revision.
+2. Reserve full-page scope and time and wear budgets for **two additional
+   copies**, including verification and cleanup. This ceiling is project
+   policy. Bind the ceiling to the original interruption in a durable
+   caller record. Reserve each attempt before its trigger. A new request,
+   reboot or interrupted recovery cannot reset the count or start another
+   recovery chain. Refuse missing or stale records. For each attempt recheck authority
+   and power, freshly stage the same page at the same address, verify
+   CRC, TA, E/S and all bytes, then copy under the original timing rules
+   (Rev 6 pp. 3–4, 9–13, 20). Never reuse a token, merge from a damaged
+   page or skip on equal data. Permit no unrelated traffic or mutation.
+3. Charge each possible trigger separately. After safe hold and release,
+   check alternating completion before reset and compare two fresh full
+   page reads under the [evidence rules](prompts/EVIDENCE.md#read-integrity-and-preservation).
+   Both checks must pass for that attempt. On success stop immediately.
+   Only a complete first attempt with the alternating response and two
+   matching reads that differ from the intended page may proceed to the
+   separately admitted second attempt. Require explicit permission for
+   that attempt and unchanged ownership throughout the sequence.
+   Loss of completion evidence, power, identity, authority, time or read
+   integrity stops recovery. Quarantine uncertainty or exhaustion without
+   another attempt. Report recovery independently of the original result.
+
+Keep recovery unavailable wherever this precise sequence, identity or
+revision applicability cannot be substantiated. Do not generalize it to
+other family members.
 
 ## Write behavior
 
-Validate ranges and capabilities before bus activity. Keep ordinary data writes
-within ordinary data regions. Preserve unrelated bytes where the device programs
-a larger unit than requested. Stage data, verify scratchpad contents and applicable
+Validate ranges and capabilities before bus activity. For every mutation
+authorize and report the [whole physical extent](prompts/EVIDENCE.md#mutation-evidence-by-physical-unit)
+separately from caller bytes. Use the [profile read counts](prompts/EVIDENCE.md#read-integrity-and-preservation)
+for preservation, control decisions, equal skips and verification.
+Keep ordinary data writes within ordinary data regions. Preserve unrelated
+bytes where the device programs a larger unit than requested. Stage data,
+verify scratchpad contents and applicable
 address/status/CRC fields, then issue the exact copy authorization sequence.
 Verify programmed data by reading it back. Report partial progress and uncertain
 completion; a multi-row image update is not atomic.
 
-DS2430A requires a separate protocol path: one-byte addresses, `0x55` copy command
-with `0xA5` validation key, and a copy of the entire 32-byte scratchpad. A partial
-edit must preserve the remaining bytes. Its 8-byte application register has
+DS2430A (March 2026 pp. 5–8) requires a separate protocol path with one-byte
+addresses, `0x55` copy command with `0xA5` validation key, and a copy of the
+entire 32-byte scratchpad. A partial edit must preserve the remaining bytes.
+Its 8-byte application register has
 separate commands, including irreversible copy-and-lock. This must not be reduced
 to the DS2431 address/E/S sequence.
 
@@ -89,16 +139,17 @@ and completion. No other client may reset or drive that bus during the operation
 Transport capabilities describe reset/presence, bits/bytes, supported speeds and
 controlled programming power; they are not a generic SPI/I2C byte interface.
 
+Require a [line envelope](prompts/SILICON.md#line-envelope) before reset
+and apply [copy admission](prompts/SILICON.md#copy-admission) to each unit.
+Add-only pulses require the [separate irreversible path](prompts/SILICON.md#add-only-programming).
 A strong pull-up is a controlled low-impedance supply during the specified
 interval. Its voltage/current capability and activation timing must meet the
 selected profile. A normal resistor or arbitrary push-pull GPIO is not evidence
 that the programming-power requirement is met.
 
-Programming examples from manufacturer datasheets: DS2431 normally requires up to
-10 ms, but its documented old A1 revision requires 12.5 ms; original DS24B33 uses
-5 ms and DS24B33A 6 ms; DS28E07 uses 12 ms. DS28E54 distinguishes ordinary copy
-programming from security operations with different power/timing requirements.
-These differences belong in exact profiles and their test evidence.
+Use the [per-part limits and timing origins](prompts/SILICON.md#programming-power)
+for the selected marking, power mode and speed. Withhold an operation
+whose bounds are unresolved.
 
 ## Deadlines, cancellation and results
 
@@ -111,7 +162,8 @@ the required bounded interval, then verify or report that completion is uncertai
 Distinguish no device, transport failure, bad ROM/transfer CRC, unsupported profile,
 invalid range, protection denial, unavailable programming power, verification
 mismatch and uncertain/partial write. A timeout is not proof that memory remained
-unchanged. Recovery must re-read before deciding whether a retry is appropriate.
+unchanged. Never retry automatically. Explicit recovery requires new
+evidence, authority and an applicable profile procedure.
 
 ## Qualification requirements
 
