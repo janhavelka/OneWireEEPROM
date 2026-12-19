@@ -23,7 +23,24 @@ SECTIONS = (
 REQUIREMENT = r"(?:OWE|TEDS)-R[0-9]{3}"
 STATES = {"NOT_STARTED", "PARTIAL", "BLOCKED", "COMPLETE", "CLOSED"}
 RESULTS = {"PASS", "NOT RUN", "BLOCKED", "FAIL"}
-EXTENSIONS = {40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 64, 65}
+# Report identifiers describe the plan, never the set of supported devices.
+BASELINE = {"ds2431", "ds24b33"}
+# The transition cases in SILICON.md and stage 45. An additional speed
+# mapping belongs with the corresponding exact-profile review.
+TRANSITIONS = {
+    **dict.fromkeys(BASELINE | {"ds24b33a", "ds28e07", "ds28ec20", "ds28ec20a",
+                               "ds28e04-100", "ds28e54"}, "45:dual-speed"),
+    "ds28e05": "45:overdrive-only",
+}
+EPROM = {"ds2502", "ds2505", "ds2506"}
+PROFILE_PARTS = {
+    40: {"ds2430a"}, 41: {"ds2433", "ds24b33a"}, 42: {"ds28e07"},
+    43: {"ds28ec20", "ds28ec20a"}, 46: {"ds28e05"}, 47: {"ds28e04-100"},
+    48: {"tmf0008", "tmf0020", "tmf0064"}, 49: EPROM, 50: EPROM,
+    51: {"ds2432", "ds28e54"}, 52: {"gx2431", "gx2431d"},
+    53: {"gxe00", "gx28e07", "gx28ec20", "gx2505"},
+}
+EXTENSIONS = set(PROFILE_PARTS) | {45, 64, 65}
 CAMPAIGNS = {56, 57, 58}
 BACKENDS = {31, 32}
 SCOPE_PRODUCERS = EXTENSIONS | CAMPAIGNS | BACKENDS
@@ -32,7 +49,7 @@ REVIEW_INPUTS = {36: {31}, 37: {32}, 38: BACKENDS, 39: BACKENDS, 44: {40, 41, 42
 CLAIM_AUDIT = {31: 36, 32: 37, **dict.fromkeys(EXTENSIONS, 54),
                **dict.fromkeys(CAMPAIGNS, 59)}
 SCOPED_DECISIONS = set(CLAIM_AUDIT.values()) | {44}
-SCOPE_KEY = re.compile(r"([1-9]\d*):[a-z0-9][a-z0-9._/-]*")
+SCOPE_KEY = re.compile(r"[1-9][0-9]*:[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*")
 ARCHIVE_STAGES = {29, 34, 35, 61, 62}
 CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
 PARITY_REVIEWS = {4, 26, 39, 62}
@@ -383,23 +400,84 @@ def scope_producer(key):
     return int(key.split(":", 1)[0])
 
 
+def scope_id(key):
+    return key.split(":", 1)[1]
+
+
+def part_name(profile, key):
+    parts = profile.split(".")
+    require("PROFILE_ID", all(parts), f"{key}: empty profile qualifier")
+    return parts[0]
+
+
+def route(key):
+    """Return the scalar fields shared by a backend, integration and campaign."""
+    fields = scope_id(key).split("/")
+    require("BACKEND_OPERATION", len(fields) == 4 and fields[2] in {"standard", "overdrive"}
+            and fields[3] in {"read", "program"}, f"{key}: expected setup/profile/speed/operation")
+    _, profile, speed, operation = fields
+    part = part_name(profile, key)
+    require("BACKEND_PROFILE", part in BASELINE or any(part in parts for parts in PROFILE_PARTS.values()),
+            f"{key}: unknown profile")
+    require("ROW_SIMULATOR", operation != "program" or part not in EPROM | {"gx2505"},
+            f"{key}: no physical EPROM programming path")
+    require("ROW_SPEED", TRANSITIONS.get(part) != "45:overdrive-only" or speed == "overdrive",
+            f"{key}: {part} requires overdrive")
+    return profile, speed, operation, part not in BASELINE
+
+
+def check_profile_row(key):
+    producer = scope_producer(key)
+    fields = scope_id(key).split("/")
+    part = part_name(fields[0], key)
+    require("PROFILE_ROW", len(fields) == 2 and part in PROFILE_PARTS[producer],
+            f"{key}: expected an exact profile/operation from stage {producer}")
+    if producer in {49, 50} or part == "gx2505":
+        require("PROFILE_ROW", fields[1] == ("program" if producer == 50 else "read"),
+                f"{key}: keep EPROM reads and simulated programming separate")
+
+
 def check_row_producers(stage, row, sources):
     n = stage["id"]
-    producers = {scope_producer(k) for k in sources}
-    backends = [k for k in sources if scope_producer(k) in BACKENDS]
-    others = producers - BACKENDS
-    backend = backends[0] if len(backends) == 1 else None
+    by_id = {scope_producer(k): k for k in sources}
+    require("ROW_MULTIPLE", len(by_id) == len(sources),
+            f"{n}: multiple rows from one producer for {row}")
     if n == 64:
-        valid = len(producers) == 1 and producers <= set(stage["requires_any"])
+        require("ROW_INPUTS", len(sources) == 1 and by_id.keys() <= set(stage["requires_any"]),
+                f"{n}: expected one profile producer for {row}")
+        source = next(iter(sources))
+        require("ROW_PROFILE", scope_id(row) == scope_id(source),
+                f"{n}: {row} does not match {source}")
+        return None
+
+    backends = [k for k in sources if scope_producer(k) in BACKENDS]
+    require("ROW_INPUTS", len(backends) == 1, f"{n}: expected one backend for {row}")
+    backend = backends[0]
+    require("ROW_BACKEND", scope_id(backend) == scope_id(row),
+            f"{n}: {row} does not match {backend}")
+    profile, speed, operation, optional = route(row)
+    fast = speed == "overdrive"
+    if n in {56, 57}:
+        require("ROW_BASELINE", not optional and not fast and operation == ("read" if n == 56 else "program"),
+                f"{n}: wrong baseline campaign for {row}")
+        required = {56} if n == 57 else set()
     elif n == 65:
-        valid = backend and others in ({45}, {45, 64})
-    elif n == 56:
-        valid = backend and backend.endswith("/read") and not others
-    elif n == 57:
-        valid = backend and backend.endswith("/program") and others == {56}
+        require("ROW_SPEED", fast, f"{n}: expected overdrive for {row}")
+        required = {45}
     else:
-        valid = n == 58 and backend and others in ({64}, {65}, {64, 65})
-    require("ROW_INPUTS", valid, f"{n}: wrong producer combination for {row}")
+        require("ROW_INPUTS", optional or fast, f"{n}: use 56 or 57 for standard baseline work")
+        required = {65} if fast else set()
+    if optional:
+        required.add(64)
+    require("ROW_INPUTS", by_id.keys() - BACKENDS == required,
+            f"{n}: wrong producer combination for {row}")
+    if n == 65:
+        transition = TRANSITIONS.get(part_name(profile, row))
+        require("ROW_TRANSITION", transition == by_id[45],
+                f"65: {row} requires {transition or 'a reviewed transition mapping'}")
+    if optional:
+        require("ROW_PROFILE", by_id[64] == f"64:{profile}/{operation}",
+                f"{n}: {row} does not match {by_id[64]}")
     return backend
 
 
@@ -414,6 +492,12 @@ def check_row_inputs(stage, state, report, statuses, reports, is_commit):
         require("ROW_INPUTS", isinstance(sources, dict) and all(SCOPE_KEY.fullmatch(k) for k in sources),
                 f"{n}: invalid inputs for {row}")
         backend = check_row_producers(stage, row, sources)
+        if n == 58 and row.endswith("/program"):
+            observation = row.removesuffix("/program") + "/read"
+            read_sources = uses.get(observation)
+            require("ROW_OBSERVATION", isinstance(read_sources, dict) and
+                    backend.removesuffix("/program") + "/read" in read_sources,
+                    f"58: {row} requires a local observation on the same backend")
         for key, revision in sources.items():
             producer = scope_producer(key)
             check_revision(revision, f"{row}: {key}", is_commit)
@@ -437,13 +521,48 @@ def check_row_inputs(stage, state, report, statuses, reports, is_commit):
                     expected = expected.rsplit("/", 1)[0] + "/read"
                 require("ROW_BACKEND", expected in previous,
                         f"{n}: {row} changed backend from {key}")
-                if producer == 65:
-                    require("ROW_PROFILE", {k for k in previous if scope_producer(k) == 64}
-                            == {k for k in sources if scope_producer(k) == 64},
-                            f"{n}: {row} changed optional profile from {key}")
     recorded = {d for d in stage["requires_any"] if str(d) in report["inputs"]}
     require("ROW_ALTERNATIVE", alternatives <= recorded and (state != "COMPLETE" or alternatives == recorded),
             f"{n}: alternatives must match delivered rows")
+
+
+def supporting_rows(reports, key):
+    sources = set(reports[scope_producer(key)].get("uses", {}).get(key, {}))
+    if key.startswith("58:") and key.endswith("/program"):
+        sources.add(key.removesuffix("/program") + "/read")
+    return sources
+
+
+def check_claims(n, advertised, statuses, reports):
+    # Check forward dependencies first, then ensure no bare producer was
+    # advertised without the corresponding consumer integration.
+    integrated = set()
+    for key, revision in advertised.items():
+        producer = scope_producer(key)
+        audit = CLAIM_AUDIT[producer]
+        require("CLAIM_AUDIT", statuses[audit] == "COMPLETE" and
+                reports[audit]["scope"].get(key) == revision and key in reports[audit]["accepted"],
+                f"{n}: {key} at {revision} requires acceptance in completed review {audit}")
+        require("CLAIM_SIMULATOR", producer != 50, f"{n}: simulator-only row {key}")
+        sources = supporting_rows(reports, key)
+        require("CLAIM_INPUT", sources <= advertised.keys(),
+                f"{n}: include the exact inputs of advertised row {key}")
+        if producer in {64, 65}:
+            integrated.update(sources)
+
+    for key in advertised:
+        producer = scope_producer(key)
+        fast_only = producer == 64 and TRANSITIONS.get(
+            part_name(scope_id(key).split("/")[0], key)) == "45:overdrive-only"
+        if producer in PROFILE_PARTS or producer == 45 or fast_only:
+            require("CLAIM_INTEGRATION", key in integrated,
+                    f"{n}: {key} needs its advertised integration")
+        if producer in BACKENDS:
+            profile, speed, operation, optional = route(key)
+            require("CLAIM_INTEGRATION", not optional or f"64:{profile}/{operation}" in advertised,
+                    f"{n}: {key} needs its profile integration")
+            require("CLAIM_INTEGRATION", speed != "overdrive" or key in integrated,
+                    f"{n}: {key} needs its overdrive integration")
 
 
 def check_scopes(stage, state, report, statuses, reports, is_commit):
@@ -467,9 +586,14 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         require("SCOPE_MEMBERS", (scope or state != "COMPLETE") and all(
             key.startswith(f"{n}:") and rev == report["revision"] for key, rev in scope.items()),
             f"{n}: record each delivered scope at the producing revision")
-        if n in BACKENDS:
-            require("BACKEND_OPERATION", all(k.endswith(("/read", "/program")) for k in scope),
-                    f"{n}: separate read and programming rows")
+        for key in scope:
+            if n in BACKENDS:
+                route(key)
+            if n in PROFILE_PARTS:
+                check_profile_row(key)
+            if n == 45:
+                require("ROW_TRANSITION", key in {"45:dual-speed", "45:overdrive-only"},
+                        f"45: unknown transition {key}")
         return
     if n in REVIEW_INPUTS or n in {60, 61}:
         allowed = REVIEW_INPUTS.get(n, SCOPE_PRODUCERS)
@@ -486,23 +610,19 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
                     f"{n}: review must cover every completed input scope")
             for key in accepted:
                 # An integration cannot pass if this audit rejected its underlying work.
-                sources = reports[scope_producer(key)].get("uses", {}).get(key, {})
+                sources = supporting_rows(reports, key)
                 require("REVIEW_INPUT", all(s in accepted for s in sources if scope_producer(s) in allowed),
                         f"{n}: unaccepted input of {key}")
         if state == "COMPLETE" and n in {61, 62}:
             advertised = reports[60]["scope"]
             require("CLAIM_SCOPE", advertised.items() <= scope.items() if n == 62 else scope == advertised,
                     f"{n}: check the full advertised scope from stage 60")
-            for key, revision in advertised.items():
-                producer = scope_producer(key)
-                audit = CLAIM_AUDIT[producer]
-                require("CLAIM_AUDIT", statuses[audit] == "COMPLETE" and
-                        reports[audit]["scope"].get(key) == revision and key in reports[audit]["accepted"],
-                        f"{n}: {key} at {revision} requires acceptance in completed review {audit}")
-                sources = reports[producer].get("uses", {}).get(key, {})
-                require("CLAIM_INPUT", sources.keys() <= advertised.keys(),
-                        f"{n}: include the exact inputs of advertised row {key}")
+            check_claims(n, advertised, statuses, reports)
         if n == 62 and report["verdict"] == "release-ready":
+            for audit in (54, 59):
+                require("RELEASE_REVIEW", statuses[audit] == "COMPLETE" or
+                        not any(statuses[d] == "COMPLETE" for d in REVIEW_INPUTS[audit]),
+                        f"62: delivered work needs completed review {audit} for release readiness")
             require("RELEASE_CI", statuses[38] == statuses[61] == "COMPLETE" and
                     reports[61]["revision"] == report["revision"],
                     "62: release readiness requires passing CI on the exact candidate")

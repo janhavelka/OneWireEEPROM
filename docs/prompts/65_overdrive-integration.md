@@ -32,6 +32,10 @@ profile. The two baseline parts can proceed independently.
   and [copy power](SILICON.md#copy-admission) at speed. Distinguish
   dual-speed entry from dedicated overdrive-only lines. Keep read and
   programming decisions separate.
+- Match the stage 45 trace to the [report scope](../reports/index.md#conditional-scope).
+  For a part without an entry in the checker's `TRANSITIONS` table,
+  add the mapping and refusal tests only after reviewing its exact
+  source and limits. Leave unmapped combinations disabled.
 - Integrate explicit speed selection and reporting in the shared CLI,
   runner, replay and examples. Update packages and CI for the selected
   targets. Bind requests to the negotiated build and session. Never

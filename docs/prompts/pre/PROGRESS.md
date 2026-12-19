@@ -31,15 +31,17 @@ review in 54. The [package checks](../VERIFICATION.md#plan-documentation-and-pac
 separate developer inventory from the portable archive, including
 PlatformIO's automatic additions. The [follow-up review](../../reports/pre/P3.md#follow-up-review)
 checked triplet completion, power failures and exact integration prerequisites.
-Local archive and client tests passed offline. Full CLI and pushed-revision CI remain open.
+The [pushed P3 checks](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50258943694)
+passed, including the full CLI package and isolated client.
 
 ## P4 outcome
 
 The [P4 review](../../reports/pre/P4.md#follow-up-review) checked
 producer revisions, conditional approvals, CI ownership, candidate archive
 identity and independent developer inventories. Capture replay and parser
-regressions belong to the stages that deliver those interfaces. Full CLI
-validation and Linux sanitizers remain open for the pushed revision.
+regressions belong to the stages that deliver those interfaces. The
+[pushed P4 checks](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50304742743)
+passed, including full CLI validation and Linux sanitizers.
 
 ## P5 outcome
 
@@ -57,5 +59,7 @@ clarified restart and reconciliation tests and checked the pinned referrals.
 TEDS owns the linked format sources. The [external follow-up](../../reports/pre/P6.md#teds-follow-up)
 does not gate stage 1. No numbered stage ran.
 
+The [post-run audit](../../audit-2026-12-16.md#post-run-review) records
+the verified P3–P6 revisions, corrections and remaining limits.
 Keep this table separate from [numbered stage progress](../PROGRESS.md).
 See the [package guide](README.md) for run order and checks.

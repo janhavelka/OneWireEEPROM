@@ -341,16 +341,42 @@ def main():
             finally:
                 path.write_text(before, encoding="utf-8")
 
-        def history(states, edits=None):
+        baseline_read = "fixture/ds2431.a2/standard/read"
+        baseline_write = "fixture/ds2431.a2/standard/program"
+        fast_read = "fixture/ds2431.a2/overdrive/read"
+        extra_read = "fixture/ds2430a/standard/read"
+        extra_write = "fixture/ds2430a/standard/program"
+        extra_fast = "fixture/ds28e05/overdrive/read"
+        dual_fast = "fixture/ds28e07/overdrive/read"
+        routes = (baseline_read, baseline_write, fast_read, extra_read, extra_write, extra_fast, dual_fast)
+        profile_rows = {
+            40: "ds2430a/read", 41: "ds2433/read", 42: "ds28e07/read", 43: "ds28ec20/read",
+            45: "dual-speed", 46: "ds28e05/read", 47: "ds28e04-100/read", 48: "tmf0008/read",
+            49: "ds2502/read", 50: "ds2502/program", 51: "ds2432/read", 52: "gx2431d/read",
+            53: "gxe00/read",
+        }
+
+        def history(states, edits=None, *, delivered=None):
             edits = edits or {}
             for path in reports.glob("prompt_*.md"):
                 path.unlink()
             ledger = ["| Stage | Objective | Current state and evidence |", "| --- | --- | --- |"]
             table = []
-            shipped = {n: {f"{n}:fixture": REVISION} for n in SCOPE_PRODUCERS if states.get(n) == "COMPLETE"}
-            for backend in (31, 32):
-                if backend in shipped:
-                    shipped[backend] = {f"{backend}:fixture/{op}": REVISION for op in ("read", "program")}
+            def choose(stage):
+                choices = stage.get("requires_any", [])
+                return next((d for d in choices if states.get(d) == "COMPLETE"),
+                            choices[0] if choices else None)
+
+            selected = choose(next(s for s in stages if s["id"] == 64))
+            names = {**profile_rows, 56: baseline_read, 57: baseline_write,
+                     58: extra_read if states.get(64) == "COMPLETE" else fast_read,
+                     64: profile_rows[selected], 65: fast_read}
+            shipped = {}
+            for n in SCOPE_PRODUCERS:
+                if states.get(n) == "COMPLETE":
+                    ids = routes if n in (31, 32) else (names[n],)
+                    shipped[n] = {f"{n}:{name}": REVISION for name in ids}
+            shipped.update(delivered or {})
             for stage in stages:
                 n = stage["id"]
                 state = states.get(n, "NOT_STARTED")
@@ -359,9 +385,7 @@ def main():
                     name = f"prompt_{n}.md"
                     cell += f" [report](../reports/{name})"
                     table.append(f"| {n} | [report]({name}) | {REVISION} | {state} |")
-                    choices = stage.get("requires_any", [])
-                    alternative = next((d for d in choices if states.get(d) == "COMPLETE"),
-                                       choices[0] if choices else None)
+                    alternative = choose(stage)
                     required = stage["depends_on"] + stage.get("requires_resolved", [])
                     if alternative is not None:
                         required = required + [alternative]
@@ -378,8 +402,9 @@ def main():
                             sources.append(56)
                         elif n == 58:
                             sources.append(64 if 64 in shipped else 65)
-                    jobs = CI_JOBS | {f"{prefix}/fixture/{op}" for d, prefix in ((31, "idf"), (32, "arduino"))
-                                      if n == 38 and d in shipped for op in ("read", "program")}
+                    jobs = CI_JOBS | {f"{prefix}/{key.split(':', 1)[1]}"
+                                      for d, prefix in ((31, "idf"), (32, "arduino"))
+                                      if n == 38 for key in shipped.get(d, {})}
                     record = {
                         "alternative": alternative if state != "CLOSED" else None,
                         "inputs": {str(d): REVISION for d in required} if state != "CLOSED" else {},
@@ -397,8 +422,7 @@ def main():
                     if n in SCOPED_DECISIONS:
                         record["accepted"] = sorted(scope) if state == "COMPLETE" else []
                     if sources:
-                        operation = "program" if n == 57 else "read"
-                        rows = [f"{d}:fixture/{operation}" if d in (31, 32) else f"{d}:fixture" for d in sources]
+                        rows = [f"{d}:{names[n] if d in (31, 32) else names[d]}" for d in sources]
                         record["uses"] = {key: dict.fromkeys(rows, REVISION) for key in record["scope"]}
                     record.update(edits.get(n, {}))
                     (reports / name).write_text(report_text(stage, state, record, REVISION), encoding="utf-8")
@@ -617,7 +641,8 @@ def main():
         history(through(44, retired=[40, 41, 42, 43]))
         run("all extensions retired at 44", candidate(by_id[45]))
         incomplete(44, [41])
-        history(through(44, retired=[40]), {44: {"scope": {f"{d}:fixture": REVISION for d in range(40, 44)}}})
+        history(through(44, retired=[40]), {44: {"scope": {f"{d}:{profile_rows[d]}": REVISION
+                                                           for d in range(40, 44)}}})
         run("retirement cannot supply implementation evidence", code="SCOPE_STALE", detail="44:")
         scenario(25, [], 63)
         incomplete(63, [25])
@@ -666,43 +691,143 @@ def main():
             empty = {"scope": {}, "accepted": []} if stage in SCOPED_DECISIONS else {"scope": {}}
             history(through(stage), {stage: empty})
             run(f"missing reviewed scope at {stage}", code="SCOPE_INCOMPLETE", detail=f"{stage}:")
-        backend = {"31:fixture/read": REVISION, "31:fixture/program": REVISION}
-        history(through(36), {36: {"scope": {**backend, "31:fixture/read": "f" * 40}}})
+        def revisions(*keys):
+            return dict.fromkeys(keys, REVISION)
+
+        def integration(producer, name):
+            return {"alternative": producer,
+                    "inputs": revisions(*(str(d) for d in by_id[64]["depends_on"] + [producer])),
+                    "uses": {f"64:{name}": revisions(f"{producer}:{name}")}}
+
+        backend = revisions(*(f"31:{route}" for route in routes))
+        history(through(36), {36: {"scope": {**backend, f"31:{baseline_read}": "f" * 40}}})
         run("stale backend review", code="SCOPE_STALE", detail="36:")
-        history(through(36), {31: {"scope": {**backend, "31:new-configuration/read": REVISION}}})
+        history(through(36), {31: {"scope": {**backend, "31:new/ds2431.a2/standard/read": REVISION}}})
         run("new backend configuration requires reopening its review", code="SCOPE_INCOMPLETE", detail="36:")
-        history(through(36), {36: {"accepted": ["32:fixture/read"]}})
+        history(through(36), {36: {"accepted": [f"32:{baseline_read}"]}})
         run("acceptance outside the reviewed set", code="REVIEW_ACCEPTED", detail="36:")
-        accepted = [f"{d}:fixture" for d in REVIEW_INPUTS[54] if d != 45]
+        accepted = [f"{d}:{name}" for d, name in profile_rows.items() if d != 45]
+        accepted.extend(["64:ds2430a/read", f"65:{fast_read}"])
         history(through(54), {54: {"accepted": accepted}})
         run("overdrive integration despite rejected transitions", code="REVIEW_INPUT", detail="65:fixture")
-        history(through(57), {36: {"accepted": ["31:fixture/read"]}})
+        history(through(57), {36: {"accepted": [f"31:{baseline_read}"]}})
         run("read-only approval used to program", code="ROW_REVIEW", detail="57:")
-        history(through(57), {57: {"alternative": 37, "inputs": {"56": REVISION, "37": REVISION},
-                                   "uses": {"57:fixture": {"56:fixture": REVISION, "32:fixture/program": REVISION}}}})
+        history(through(57), {57: {"alternative": 37, "inputs": revisions("56", "37"),
+                                   "uses": {f"57:{baseline_write}": revisions(f"56:{baseline_read}",
+                                                                             f"32:{baseline_write}")}}})
         run("programming on another backend", code="ROW_BACKEND", detail="57:")
-        history(through(58), {58: {"uses": {"58:fixture": {"31:fixture/read": REVISION}}}})
+
+        for name, code in (("bad/read", "BACKEND_OPERATION"),
+                           ("fixture/unknown/standard/read", "BACKEND_PROFILE"),
+                           ("fixture/ds2431./standard/read", "PROFILE_ID"),
+                           ("fixture/ds28e05/standard/read", "ROW_SPEED"),
+                           ("fixture/ds2502/standard/program", "ROW_SIMULATOR"),
+                           ("fixture/gx2505/standard/program", "ROW_SIMULATOR")):
+            history(through(31), {31: {"scope": revisions(f"31:{name}")}})
+            run(f"invalid backend route {name}", code=code, detail=name)
+        history(through(40), {40: {"scope": revisions("40:ds2433/read")}})
+        run("profile from a different producer", code="PROFILE_ROW", detail="40:ds2433")
+        for operation in ("program", "pulse"):
+            key = f"53:gx2505.v20/{operation}"
+            history(through(53), {53: {"scope": revisions(key)}})
+            run("GX2505 mutation without a backend", code="PROFILE_ROW", detail=key)
+        history(through(53), {53: {"scope": revisions("53:gx2505..v20/read")}})
+        run("missing revision qualifier", code="PROFILE_ID", detail="gx2505..v20")
+        history(through(53), {53: {"scope": revisions("53:gx2505.v2.0/read")}})
+        run("GX2505 read evidence stays separate", candidate(by_id[64]))
+        history(through(56), {56: {"uses": {f"56:{fast_read}": revisions(f"31:{fast_read}")}}},
+                delivered={56: revisions(f"56:{fast_read}")})
+        run("overdrive in standard observation", code="ROW_BASELINE", detail="56:")
+
+        optional = "64:ds2430a/read"
+        for wrong in (baseline_read, extra_write, extra_fast):
+            history(through(58), {58: {"uses": {f"58:{extra_read}": revisions(f"31:{wrong}", optional)}}})
+            run(f"campaign substituted backend {wrong}", code="ROW_BACKEND", detail="58:")
+        history(through(58), {58: {"uses": {f"58:{extra_read}": revisions(f"31:{extra_read}")}}})
         run("extended campaign without an integration", code="ROW_INPUTS", detail="58:")
-        optional_fast = {"65:fixture": {"31:fixture/read": REVISION, "45:fixture": REVISION,
-                                        "64:fixture": REVISION}}
-        measured = {"31:fixture/read": REVISION, "65:fixture": REVISION}
-        history(through(58), {65: {"uses": optional_fast}, 58: {"uses": {"58:fixture": measured}}})
-        run("optional overdrive lacks its profile", code="ROW_PROFILE", detail="58:")
-        measured["64:fixture"] = REVISION
-        history(through(58), {65: {"uses": optional_fast}, 58: {"uses": {"58:fixture": measured}}})
-        run("optional overdrive uses both integrations", candidate(by_id[59]))
-        history(through(64), {64: {"uses": {"64:fixture": {"40:fixture": "e" * 40}}}})
+        history(through(58), {58: {"uses": {f"58:{extra_read}": revisions(f"31:{extra_read}",
+                                                                         "64:ds2433/read")}}})
+        run("campaign substituted another profile", code="ROW_PROFILE", detail="58:")
+        fast = {45: revisions("45:dual-speed", "45:overdrive-only"),
+                64: revisions("64:ds28e05/read"), 65: revisions(f"65:{extra_fast}"),
+                58: revisions(f"58:{extra_fast}")}
+        optional_fast = {64: integration(46, "ds28e05/read"),
+                         65: {"uses": {f"65:{extra_fast}": revisions(f"31:{extra_fast}", "45:overdrive-only",
+                                                                    "64:ds28e05/read")}}}
+        wrong_mode = revisions(f"31:{extra_fast}", "45:dual-speed", "64:ds28e05/read")
+        history(through(65), {**optional_fast, 65: {"uses": {f"65:{extra_fast}": wrong_mode}}},
+                delivered={n: rows for n, rows in fast.items() if n != 58})
+        run("dual-speed trace for an overdrive-only part", code="ROW_TRANSITION", detail="65:")
+        unmapped = "fixture/gxe00/overdrive/read"
+        history(through(65), {64: integration(53, "gxe00/read"),
+                              65: {"uses": {f"65:{unmapped}": revisions(f"31:{unmapped}", "45:dual-speed",
+                                                                         "64:gxe00/read")}}},
+                delivered={31: {**backend, f"31:{unmapped}": REVISION}, 53: revisions("53:gxe00/read"),
+                           64: revisions("64:gxe00/read"), 65: revisions(f"65:{unmapped}")})
+        run("unknown transition cannot inherit a dual-speed trace", code="ROW_TRANSITION", detail="65:")
+        for transition in ("overdrive-only", "dual-speed"):
+            sources = revisions(f"31:{dual_fast}", f"45:{transition}", "64:ds28e07/read")
+            history(through(65), {64: integration(42, "ds28e07/read"),
+                                  65: {"uses": {f"65:{dual_fast}": sources}}},
+                    delivered={45: fast[45], 64: revisions("64:ds28e07/read"), 65: revisions(f"65:{dual_fast}")})
+            if transition == "dual-speed":
+                run("dual-speed DS28E07 integration", candidate(by_id[54]))
+            else:
+                run("overdrive-only trace for DS28E07", code="ROW_TRANSITION", detail="65:")
+        measured = revisions(f"31:{extra_fast}", f"65:{extra_fast}", "64:ds28e05/read")
+        for missing in ("64:ds28e05/read", f"65:{extra_fast}", None):
+            inputs = {k: v for k, v in measured.items() if k != missing}
+            history(through(58), {**optional_fast, 58: {"uses": {f"58:{extra_fast}": inputs}}}, delivered=fast)
+            if missing:
+                run(f"optional overdrive lacks {missing}", code="ROW_INPUTS", detail="58:")
+            else:
+                run("optional overdrive uses both integrations", candidate(by_id[59]))
+
+        # Stage 50 can demonstrate isolation at 64 but never supply a physical campaign.
+        simulation = {64: integration(50, "ds2502/program")}
+        isolated = {64: revisions("64:ds2502/program")}
+        history(through(54), simulation, delivered=isolated)
+        run("simulator isolation is independently reviewable", candidate(by_id[55]))
+        history(through(58), {**simulation, 58: {"uses": {
+            f"58:{extra_read}": revisions(f"31:{extra_read}", "64:ds2502/program")}}}, delivered=isolated)
+        run("simulator substituted for a physical capability", code="ROW_PROFILE", detail="58:")
+
+        history(through(64), {64: {"uses": {optional: {"40:ds2430a/read": "e" * 40}}}})
         run("integration based on a stale producer", code="ROW_STALE", detail="64:")
-        history(through(64), {64: {"uses": {"64:fixture": {"41:fixture": REVISION}}}})
+        second_profile = "64:ds2433/read"
+        history(through(64), {64: {"uses": {second_profile: revisions("41:ds2433/read")}}},
+                delivered={64: revisions(second_profile)})
         run("integration with the wrong selected alternative", code="ROW_ALTERNATIVE", detail="64:")
-        rows = {"64:first": REVISION, "64:second": REVISION}
-        sources = {"64:first": {"40:fixture": REVISION}, "64:second": {"41:fixture": REVISION}}
+        history(through(64), {64: {"uses": {optional: revisions("40:ds2430a/read", "40:ds2430a/program")}}},
+                delivered={40: revisions("40:ds2430a/read", "40:ds2430a/program")})
+        run("two operations in one integration", code="ROW_MULTIPLE", detail="64:")
+        rows = revisions(optional, second_profile)
+        sources = {optional: revisions("40:ds2430a/read"), second_profile: revisions("41:ds2433/read")}
         selected = {str(d): REVISION for d in by_id[64]["depends_on"] + [40, 41]}
         history(through(64), {64: {"scope": rows, "uses": sources, "inputs": selected}})
         run("multiple profile producers are recorded independently", candidate(by_id[65]))
-        advertised = {"31:fixture/read": REVISION, "32:fixture/read": REVISION}
+
+        write_profile = "64:ds2430a/program"
+        observations = {f"58:{extra_read}": revisions(f"31:{extra_read}", optional),
+                        f"58:{extra_write}": revisions(f"31:{extra_write}", write_profile)}
+        delivered = {40: revisions("40:ds2430a/read", "40:ds2430a/program"),
+                     64: revisions(optional, write_profile), 58: revisions(*observations)}
+        operations = {64: {"uses": {optional: revisions("40:ds2430a/read"),
+                                    write_profile: revisions("40:ds2430a/program")}},
+                      58: {"uses": observations}}
+        history(through(59), operations, delivered=delivered)
+        run("extended programming with local observation", candidate(by_id[60]))
+        only_write = f"58:{extra_write}"
+        history(through(58), {**operations, 58: {"uses": {only_write: observations[only_write]}}},
+                delivered={**delivered, 58: revisions(only_write)})
+        run("extended programming without local read evidence", code="ROW_OBSERVATION")
+        history(through(59), {**operations, 59: {"accepted": [only_write]}}, delivered=delivered)
+        run("extended programming accepted despite rejected observation", code="REVIEW_INPUT", detail=only_write)
+
+        advertised = revisions(f"31:{baseline_read}", f"32:{baseline_read}")
         ci = {job: {"revision": REVISION, "result": "success", "url": "https://example.invalid/job"}
-              for job in sorted(CI_JOBS | {"idf/fixture/read", "arduino/fixture/read", "idf/fixture/program"})}
+              for job in sorted(CI_JOBS | {f"idf/{baseline_read}", f"arduino/{baseline_read}",
+                                           f"idf/{baseline_write}"})}
         claims = {60: {"scope": advertised}, 61: {"scope": advertised, "ci": ci}}
         history(complete, claims)
         run("both advertised backends covered", "Next candidate: none. All stages complete")
@@ -712,9 +837,26 @@ def main():
         run("local audit can finish while CI is blocked", "Next candidate: none. Unresolved stages: 61")
         history(through(61), {**claims, 37: {"accepted": []}})
         run("advertising a reviewed but rejected backend", code="CLAIM_AUDIT", detail="61:")
-        overdrive = {"65:fixture": REVISION, "45:fixture": REVISION}
+        overdrive = revisions(f"65:{fast_read}", "45:dual-speed")
         history(through(61), {60: {"scope": overdrive}, 61: {"scope": overdrive}})
         run("advertising an integration without its backend", code="CLAIM_INPUT", detail="61:")
+        for key in ("40:ds2430a/read", "45:dual-speed", f"31:{fast_read}", f"31:{extra_read}",
+                    "50:ds2502/program"):
+            code = "CLAIM_SIMULATOR" if key.startswith("50:") else "CLAIM_INTEGRATION"
+            for final in (61, 62):
+                declared = {"scope": revisions(key)}
+                stages_to_check = through(final, [61] if final == 62 else [])
+                history(stages_to_check, {60: declared, final: declared} if final == 61 else {60: declared})
+                run(f"unintegrated claim {key} at {final}", code=code, detail=f"{final}:")
+        for review in (54, 59):
+            history(through(62, [review]), {62: {"verdict": "release-ready"}})
+            run(f"release without review {review}", code="RELEASE_REVIEW", detail=f"review {review}")
+        full = revisions(f"31:{extra_read}", "40:ds2430a/read", optional, f"58:{extra_read}",
+                         f"31:{fast_read}", *overdrive)
+        jobs = {**ci, f"idf/{extra_read}": ci["native"], f"idf/{fast_read}": ci["native"]}
+        history(complete, {60: {"scope": full}, 61: {"scope": full, "ci": jobs},
+                           62: {"verdict": "release-ready"}})
+        run("integrated extension, campaign and baseline overdrive claims", "Next candidate: none. All stages complete")
         for missing in (36, 37):
             for final in (61, 62):
                 states = through(62, [missing, *([61] if final == 62 else [])])

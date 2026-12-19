@@ -103,6 +103,13 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D042 | Planned contract | Apply D019 through the [OWE-R014 matrix](prompts/PARITY.md). Ship [typed and range helpers](prompts/27_memory-convenience.md) on the verified path. Keep [diagnostics](prompts/CLI_CONTRACT.md#diagnostic-commands) and [soak](prompts/ASSURANCE.md#read-only-soak) in examples and host tools. |
 | OWE-D043 | Planned contract | Pin [Doxygen 1.13.2](prompts/VERIFICATION.md#public-api-documentation) following 24Cxx. Keep the [manifest prerelease and full package source revision](prompts/CONVENTIONS.md#version-and-source-identity) separate so two candidates remain distinguishable without consumer Git access. |
 
+## Pre-promptset follow-up
+
+| ID | Status | Decision and basis |
+| --- | --- | --- |
+| OWE-D044 | Reporting rule | Under D040 match [conditional evidence](reports/index.md#conditional-scope) by exact profile, setup, speed and operation. Require one source row per producer, the applicable transition and all supporting integrations for advertised claims. Keep simulator evidence separate. |
+| OWE-D045 | Planned contract | Under D034 compare the expected unit with the final corroborated preimage inside [conditional writeOnce](prompts/27_memory-convenience.md) before either skipping or staging. Expose one [D036 recovery attempt](device-profile-contract.md#interrupted-copy-recovery) per call so the owner can persist each outcome and reservation outside the protected interval. |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

@@ -31,6 +31,8 @@ instrument settings and the signed-off experiment scope.
   run or relaxed threshold. Withhold acceptance for an observation with
   missing or failed soak evidence. If 56 is absent, record the gap. Check separate
   authority and per-unit budgets for any programming soak in 57 or 58.
+  Reject a programming row if its matching observation from 56 or the
+  local read row in 58 fails independent review.
 
 - Record each reviewed campaign and revision in the [evidence record](../reports/index.md#structured-evidence). Record qualification only for exact rows whose captured measurements and margins passed review.
 

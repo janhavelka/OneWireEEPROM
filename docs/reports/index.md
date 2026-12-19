@@ -122,9 +122,8 @@ illustrate a blocked stage with no prerequisites.
   revision. Use lower-case identifiers with letters, digits, dot, underscore,
   slash or hyphen. Document how each ID resolves to the exact device, revision,
   mode, operation, backend, board and configuration as applicable. Stages
-  31–32, 40–43, 45–53, 56–58 and 64–65 record delivered rows. Backend keys
-  end in `/read` or `/program`, with the same prefix for the same setup and
-  image. Leave `scope` empty where none applies. Apply the additional
+  31–32, 40–43, 45–53, 56–58 and 64–65 record delivered rows.
+  Leave `scope` empty where none applies. Apply the additional
   [scope rules](#conditional-scope) below.
 - `archive` at 29, 34, 35, 61 and 62 is an object containing `candidate`,
   `members_sha256` and `contents_sha256` from the exact
@@ -169,7 +168,27 @@ claims and record the gaps in the partial verdict.
 
 Only 64, 65 and 56–58 add a `uses` object. Map each delivered key to its
 own set of producer keys and full revisions, using the same format as
-`scope`. Use an empty object when no rows have been delivered.
+`scope`. Use one key per required producer per row. Split distinct
+operations or variants into separate rows. Use an empty object when
+no rows have been delivered.
+
+- Use `profile/operation` in 40–43, 46–53 and 64. Use the lower-case part
+  from [the producer list](../../scripts/check_promptset.py), with a dot
+  and qualifier to distinguish revisions or variants. For instance,
+  `64:ds2430a/read` must use `40:ds2430a/read`. The unqualified names
+  `ds2431` and `ds24b33` designate the two original profiles. Record
+  exact revision evidence even for an unambiguous ID.
+- Use `setup/profile/speed/operation` in 31, 32, 56–58 and 65. The setup
+  ID binds the backend, build, board, fixture and configuration. Use
+  `standard` or `overdrive` and `read` or `program`. Match all four fields
+  to the backend row. Reopen the producer and its reviews when the
+  mapping changes. Stages 56 and 57 cover only baseline standard speed.
+- Keep stage 49 and GX2505 read rows distinct from stage 50 simulated programming.
+  Review simulator isolation in 54 and 62. No physical or advertised
+  path may use it. In 45 distinguish `45:dual-speed` from `45:overdrive-only`.
+  Match the [applicable transition](../prompts/SILICON.md#reset-speed-and-startup-limits)
+  in 65. The original profiles use dual-speed entry and DS28E05 requires
+  the overdrive-only path. Extend the checker with each new mapping.
 
 | Stage | Inputs per row |
 | --- | --- |
@@ -177,11 +196,20 @@ own set of producer keys and full revisions, using the same format as
 | 65 | Stage 45, one backend and the stage 64 integration for an optional profile |
 | 56 | One accepted backend read row |
 | 57 | Observation from 56 and the accepted programming row for that same setup and image |
-| 58 | One accepted backend and the integrations accepted by 54. Include 64 for optional profiles, 65 for overdrive and both for optional overdrive |
+| 58 | One accepted backend and the integrations accepted by 54. Include 64 for optional profiles, 65 for overdrive and both for optional overdrive. A programming row also requires a matching local read row in 58 |
 
 For example, a stage 57 row maps to a stage 56 observation and a key such
 as `31:s3-build-a/ds2431/standard/program`. The observation must use
 `31:s3-build-a/ds2431/standard/read`. Record review 36 in `inputs`.
+
+Advertise complete sets of supporting rows in 60 and 61. Each optional
+profile claim includes its 64 integration and producer. Each overdrive
+claim includes 45, its exact 65 integration and backend. Keep core-only
+or disabled work in the review inventory. At 59 accept an extended
+programming measurement only with its matching read measurement. At
+62 require completed 54 and 59 reviews for delivered extensions and
+campaigns respectively before a release-ready verdict. A partial product
+verdict can record missing reviews while leaving claims open.
 
 The checker verifies report shape, claim coverage and Git commit objects
 in a checkout with history. Reviewers verify artifact contents, exact

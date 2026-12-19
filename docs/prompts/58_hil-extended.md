@@ -40,7 +40,7 @@ backend review. Inspect the specific board and permitted experiment.
   code alone leaves 58 blocked. Require the exact
   operation, speed, profile revision, backend and image in both 54 and the
   applicable 36 or 37 verdict. For writes require a programming verdict
-  naming the assist, autonomous release proof, local read qualification
+  naming the assist, autonomous release proof, reviewed local read evidence
   and a passing nonprogramming load test for this setup. No prior baseline
   campaign is required. Reject substitution of another alternative,
   standard-speed evidence for overdrive or a read-only audit for writes.
@@ -62,9 +62,11 @@ backend review. Inspect the specific board and permitted experiment.
   host simulation. Never exercise irreversible operations as part of routine qualification.
 - Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Reapply the
   workload and electrical acceptance criteria written in prompts 55–57 to the selected
-  configuration independently; results of earlier campaigns do not carry over. Require local
-  read qualification before a separately permitted scratch operation. Keep device-specific
-  limits and write permissions distinct.
+  configuration independently. Before a separately permitted scratch
+  operation require an independent check of the matching local read
+  measurements and soak. Keep that read row in this report under the
+  same setup, profile, speed and image. Stage 59 owns final qualification
+  of both rows. Keep device-specific limits and write permissions distinct.
 
 ## Verification and exit criteria
 
