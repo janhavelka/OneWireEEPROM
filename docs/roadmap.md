@@ -1,12 +1,13 @@
 # Implementation roadmap
 
-Each milestone produces usable code and evidence. The list expresses order, not a
-claim of completion or a delivery date. See [device coverage](device-support.md)
-and the [consumer checkpoints](consumer-integration.md#release-candidate-checklist).
+Use the [numbered sequence](prompts/README.md) for execution order and
+[progress](prompts/PROGRESS.md) for current status. The milestones below
+group related work. See [device coverage](device-support.md) and the
+[consumer checkpoints](consumer-integration.md#release-candidate-checklist).
 
 | Milestone | Work | Completion condition |
 | --- | --- | --- |
-| Foundation | Public structure, decisions, source-backed scope, CRC/ROM helpers, native build and checks. | Current work; record actual local/CI evidence separately. |
+| Foundation | Public structure, decisions, source-backed scope, CRC/ROM helpers, native build and checks. | [Foundation verification](foundation-verification.md) and [plan review](audit-2026-12-16.md) recorded. |
 | First transport and discovery | Bounded transport callbacks, fake bus, reset/presence, ROM selection/search, speed and power capability model. | Search/error traces, deadline and ownership tests; exact API review. |
 | DS2431 | Read ordinary memory, read controls, scratchpad verification, row-preserving writes/readback, explicit protection interface. | Independent command vectors, every relevant boundary/failure case, then physical fixture. |
 | Original DS24B33 | Independent profile, 32-byte scratchpad flow, correct timing/current, page crossings. | Demonstrate shared abstractions fit both first profiles without guessing from family code. |

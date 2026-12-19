@@ -1,12 +1,9 @@
-# OneWireEEPROM promptset review
+# Promptset regression checks
 
-Reviewed the [62-stage baseline](https://github.com/janhavelka/OneWireEEPROM/tree/81d48a46a24c7c6f2df46c765806524ddcbdaafd/docs/prompts)
-on 15 December 2026. Independent passes examined the manufacturer protocols,
-sibling memory APIs, firmware integration, execution order and the validator.
-The review changed the instructions, evidence rules and checks. It did not
-execute a numbered stage.
-
-## Corrections and regression cases
+Use these cases when reviewing changes to the numbered plan. The
+[audit history](../audit-2026-12-16.md) records the completed preparation.
+Only [progress](PROGRESS.md) and [stage reports](../reports/index.md)
+track implementation work.
 
 | Finding | Resolution | What must fail |
 | --- | --- | --- |
@@ -31,10 +28,6 @@ metadata. [Regression tests](../../scripts/test_check_promptset.py) exercise
 failed reports, corrupted indexes, inaccessible stages, independent branches,
 alternative prerequisites and package omissions in disposable fixtures.
 The [report format](../reports/index.md) explains how to resume.
-
-The [16 December 2026 audit](../audit-2026-12-16.md) rechecked this baseline
-against datasheets, sibling libraries and consumers. Its
-[pre-promptset](pre/README.md) implements the [accepted decisions](../decisions.md#p1-engineering-decisions) and tracks remaining corrections.
 
 These tests verify planning and scheduling. They cannot establish that a report
 is truthful, that the chip implementation works, or that a physical fixture

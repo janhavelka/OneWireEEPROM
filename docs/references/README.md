@@ -39,7 +39,6 @@ cannot support a capability.
 | Master mapping and search | [source:ADI-AN126] [source:ESP-ONEWIRE-RMT] [source:ADI-UART] [source:ADI-AN187] [source:DS2482-100] [source:DS2482-800] [source:DS2484] [source:DS2480B] |
 | Electrical setup | [source:ADI-MASTER-CONFIG] [source:ADI-AN148] [source:ADI-AN4255] [source:ADI-CLASS1] |
 
-The [P6 review](../reports/pre/P6.md) separated the registers on 2026-12-18.
 Links may later serve revised documents. Record the actual edition used.
 
 ## Code and normative material

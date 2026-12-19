@@ -118,9 +118,9 @@ bench access. This repository grants no physical permissions.
 ## Numbered implementation work
 
 Use [START_HERE.md](docs/prompts/START_HERE.md) and [COMMON.md](docs/prompts/COMMON.md)
-for numbered stages. Run the [pre-promptset](docs/prompts/pre/README.md) before
-stage 1; it corrects the plan from the [promptset audit](docs/audit-2026-12-16.md).
-Check real evidence before resuming. Run
+for numbered stages. Preparation is [complete](docs/audit-2026-12-16.md).
+Use `python3 scripts/check_promptset.py --next` and check actual evidence
+before resuming. Run
 `python3 scripts/check_promptset.py` and `python3 scripts/test_check_promptset.py`
 when changing the plan. Review or preparation alone does not start implementation.
 

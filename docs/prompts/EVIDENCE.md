@@ -119,7 +119,7 @@ checks before the first staging command. Retain the checked images in
 bounded storage under the lease. Stop on any loss of continuity.
 
 For an ordinary edit bound to a backup or prior observation, apply
-[D045](../decisions.md#pre-promptset-follow-up). Pass the immutable
+[D045](../decisions.md#evidence-and-conditional-writes). Pass the immutable
 expected unit for that step to the verified path. Compare the full
 final preimage before merging, skipping or staging. On drift stop
 with no skip or attempt for that unit. Keep prior outcomes and the

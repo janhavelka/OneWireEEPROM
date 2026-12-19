@@ -2,12 +2,12 @@
 
 Read [AGENTS.md](../../AGENTS.md), the [index](README.md) and
 [execution contract](COMMON.md). Run `python3 scripts/check_promptset.py --next`
-from the repository root. The command suggests a stage without executing it.
-Complete the [pre-promptset](pre/README.md) first; it corrects this plan from
-the [promptset audit](../audit-2026-12-16.md). Then begin at
-[1](1_ecosystem-core-audit.md) for a fresh sequence.
+from the repository root (`python` on Windows). The command suggests a
+stage without executing it. Select `docs/prompts` in AgentCore. A fresh
+sequence begins at [1](1_ecosystem-core-audit.md).
 
-The first shared API review is stage 26. The initial downstream handoff is 35.
+Stage 26 reviews the shared API and hands off the native two-profile
+client. Stage 35 adds the packaged owner example.
 The host archive, SDK builds and physical campaigns have separate evidence
 requirements.
 

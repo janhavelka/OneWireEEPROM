@@ -27,7 +27,7 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
   Require two independent full-row reads for preservation, ordinary equal
   skips and post-copy comparison. Skip every corroborated equal ordinary
   row before staging. Never treat a skip as D027 preparation.
-- Support [D045](../decisions.md#pre-promptset-follow-up) in the verified
+- Support [D045](../decisions.md#evidence-and-conditional-writes) in the verified
   row path. If an owner supplied an expected row, check it against the
   final paired reads before merging, skipping or staging.
 - Check documented completion evidence and read back the full affected row. Count verified

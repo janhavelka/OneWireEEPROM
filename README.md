@@ -13,9 +13,10 @@ transports are planned. TEDS codecs belong to the separate
 
 [Start or resume](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/START_HERE.md) · [Ordered prompts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/README.md) · [Progress](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/PROGRESS.md) · [Requirement coverage](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/FULL_COVERAGE.md)
 
-Start with the [six pre-prompts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/pre/README.md) and check
-[package progress](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/pre/PROGRESS.md). After P1–P6, run
-`python3 scripts/check_promptset.py --next` to find the next numbered stage.
+From a full checkout, run `python3 scripts/check_promptset.py --next`
+(`python` on Windows) to find the next eligible stage. In AgentCore select
+`docs/prompts`. A fresh run starts with the
+[sibling API review](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/1_ecosystem-core-audit.md).
 
 ## Direction
 

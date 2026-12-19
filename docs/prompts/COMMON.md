@@ -68,6 +68,10 @@ For consumer changes update both the exact [manifest](../../library.json)
 and [expected archive](../../scripts/check_package.py). Run the
 [packed-client checks](VERIFICATION.md#plan-documentation-and-package-inventory).
 Keep restricted sources, private inputs and local build products out of both.
+Group local outputs under an ignored build directory. Use a fresh
+subdirectory for each package check or changed toolchain. Once results
+are recorded, clean up your own finished builds and disposable fixtures.
+Preserve evidence needed for an open review, failed check or handoff.
 
 Follow the [conditional scope rules](../reports/index.md#conditional-scope)
 when writing each report. Producers in 31–32, 40–43 and 45–53 record

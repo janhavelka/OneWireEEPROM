@@ -26,7 +26,7 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
   for the requested subrange.
 - For ordinary writes compare any expected full page with the final
   paired preimage under the lease before merging, skipping or staging
-  under [D045](../decisions.md#pre-promptset-follow-up). Skip every
+  under [D045](../decisions.md#evidence-and-conditional-writes). Skip every
   corroborated equal ordinary page. Keep D036 on its own path.
 - Check [power and timing admission](SILICON.md#copy-admission) for each
   copy. Use the exact returned authorization and never insert a probe or memory read between verified

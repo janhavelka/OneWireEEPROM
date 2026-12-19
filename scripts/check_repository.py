@@ -49,12 +49,6 @@ REQUIRED = (
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/reports/index.md",
-    "docs/prompts/pre/README.md", "docs/prompts/pre/PROGRESS.md",
-    "docs/prompts/pre/P1_decisions.md", "docs/prompts/pre/P2_silicon-electrical.md",
-    "docs/prompts/pre/P3_transport-backends.md", "docs/prompts/pre/P4_plan-gates-checkers.md",
-    "docs/prompts/pre/P5_parity-tooling.md", "docs/prompts/pre/P6_teds-consumers.md",
-    "docs/reports/pre/P1.md", "docs/reports/pre/P2.md", "docs/reports/pre/P3.md",
-    "docs/reports/pre/P4.md", "docs/reports/pre/P5.md", "docs/reports/pre/P6.md",
     "docs/prompts/SEQUENCE.json",
     "docs/gx2431-compatibility.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
@@ -182,6 +176,28 @@ def files():
             yield path
 
 
+def check_link(root, label, target):
+    """Check relative paths and links from shipped docs to this repository's main branch."""
+    try:
+        parsed = urlsplit(target)
+    except ValueError as exc:
+        raise CheckError("REPO_LINK", f"{label}: invalid URL: {target}") from exc
+    if not parsed.path:
+        return False
+    if parsed.scheme or parsed.netloc:
+        # Archived commits and other projects have their own file inventories.
+        match = re.fullmatch(r"/janhavelka/OneWireEEPROM/(?:blob|tree)/main/(.+)", parsed.path)
+        if parsed.netloc != "github.com" or not match:
+            return False
+        path = root / unquote(match[1])
+    else:
+        path = (root / label).parent / unquote(parsed.path)
+    resolved = path.resolve()
+    require("REPO_LINK", resolved.is_relative_to(root) and resolved.exists(),
+            f"{label}: missing/outside local target: {target}")
+    return True
+
+
 def prose(text: str) -> str:
     output = []
     fence = None
@@ -238,18 +254,10 @@ def main() -> int:
             except CheckError as error:
                 errors.append(str(error))
             for match in re.finditer(r"\[[^\]\n]+\]\(([^\s)]+)\)", markdown):
-                target = match[1]
                 try:
-                    parsed = urlsplit(target)
-                except ValueError:
-                    errors.append(f"[REPO_LINK] {label}: invalid URL: {target}")
-                    continue
-                if parsed.scheme or parsed.netloc or not parsed.path:
-                    continue
-                links += 1
-                resolved = (path.parent / unquote(parsed.path)).resolve()
-                if not resolved.is_relative_to(ROOT) or not resolved.exists():
-                    errors.append(f"[REPO_LINK] {label}: missing/outside local target: {target}")
+                    links += check_link(ROOT, label, match[1])
+                except CheckError as error:
+                    errors.append(str(error))
 
     try:
         check_portable_includes(ROOT)

@@ -2,9 +2,7 @@
 
 Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence.
 
-Begin with [START_HERE.md](START_HERE.md). The [pre-promptset](pre/README.md)
-runs before stage 1 and corrects the findings of the
-[16 December 2026 audit](../audit-2026-12-16.md). The 65 prompts follow the
+Begin with [START_HERE.md](START_HERE.md). The 65 prompts follow the
 `prompts` array in [SEQUENCE.json](SEQUENCE.json). IDs are stable. Use the
 first eligible unfinished stage, preserving open evidence requirements.
 The table is a work plan. See [progress](PROGRESS.md) for execution status.
@@ -39,7 +37,6 @@ to the mandatory entries. Check the actual selected capability, evidence and
 external conditions in the prompt. The resolved inputs at 44 require a
 completed report or an owner retirement for each extension. See the
 [audit record](AUDIT.md).
-
 
 | # | Complete task | Requires | Type |
 | ---: | --- | --- | --- |

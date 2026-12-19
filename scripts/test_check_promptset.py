@@ -16,7 +16,7 @@ from check_package import validate_exports, verify_archive
 from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate)
-from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory,
+from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
                               check_portable_includes, check_sources, check_teds_links,
                               prose, source_references, valid_version)
 
@@ -89,7 +89,7 @@ def check_exports(base):
     package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
-    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/reports/pre/P6.md")
+    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
@@ -97,6 +97,16 @@ def check_exports(base):
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
     check_inventory(base)
+    repository = "https://github.com/janhavelka/OneWireEEPROM"
+    for link in ("docs/prompts/README.md", f"{repository}/blob/main/docs/prompts/README.md#ordered-prompts",
+                 f"{repository}/tree/main/docs/prompts"):
+        if not check_link(base, "README.md", link):
+            raise RuntimeError(f"skipped checkout link: {link}")
+    for link in ("docs/retired.md", f"{repository}/blob/main/docs/retired.md",
+                 f"{repository}/tree/main/docs/retired", f"{repository}/blob/main/%2e%2e/README.md"):
+        must_fail("REPO_LINK", check_link, base, "README.md", link, detail=link)
+    if check_link(base, "README.md", f"{repository}/blob/{REVISION}/docs/retired.md"):
+        raise RuntimeError("checked an archived link against the current tree")
     developer = "scripts/check_repository.py"
     for name in REQUIRED:
         (base / name).unlink()
