@@ -31,6 +31,9 @@ backend review. Inspect the specific board and permitted experiment.
   Reject reuse of observation or ordinary scratch permission offline.
 
 - Use [bench admission and capture replay](ASSURANCE.md) for each reviewed extension.
+  Use the [stage 33 runner](REUSE.md#tests-and-tools) with negotiated commands from the applicable
+  integrations below. Replay their refusal fixtures offline. Validate this
+  setup's transcript and captures with the stage 55 validator.
   Record [`uses`](../reports/index.md#conditional-scope) per measured row
   with its accepted backend and required integrations. Include 64 for
   optional profiles, 65 for overdrive and both for optional overdrive.

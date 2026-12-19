@@ -19,8 +19,12 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 ## Complete implementation work
 
 - Put bounded job progress, cancellation and terminal results in a small
-  parser-free example in `examples/common`. Use the same step function
-  for manual and automatic polling and [the owner example](35_consumer-handoff.md).
+  parser-free example in `examples/common`. Share [`stepJob`](REUSE.md#clients-and-backends)
+  between manual and automatic polling and [the owner example](35_consumer-handoff.md).
+  Preflight the entire request using public stage 27 queries and retain
+  its lease and deadline. Execute one admitted unit per step through the
+  matching single-unit call. Never restart preflight or reset the budget
+  on each poll. Recheck current authority before dispatch.
   Check [admission](../consumer-integration.md#bounded-operations) before
   dispatch. Keep authorization, storage and output outside that function.
   Test it without a terminal. Add no queue or scheduler to the driver.
@@ -29,7 +33,11 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
   Include passive transfer counters and assertions (`xfer_stats`, `xfer_assert`),
   console-loss counters, shell heap reporting, bounded read-only `stress`
   and `watch`, whole-memory read `selftest` with CRC32, range `crc` and
-  read-only protection and lock queries. Keep mutating demos and benchmarks
+  read-only protection and lock queries. Use stage 27 range CRC for `crc`
+  and `crc32Update` on each `selftest` chunk. Finalize once. For the
+  [stage 33 soak](ASSURANCE.md#read-only-soak) feed the checksum only
+  corroborated chunks from the public stage 26 read path. Preserve
+  acquisition evidence in the reply. Keep mutating demos and benchmarks
   behind exact-target maintenance, whole-unit checks and cycle reservations.
   Test counts, failed assertions, overflow, console loss, absent heap hooks,
   unsupported locks, CRC vectors, incomplete reads, stop limits and cancellation.
@@ -48,12 +56,14 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 - Use a single bounded command catalogue in `examples/common` for help,
   identity, status, enumeration, selection, profile, read, verify and
-  authorized maintenance. Map aliases to one handler and risk class.
+  authorized maintenance. Resolve each command and alias with `findCommand`.
+  Use the same entry for help, argument checks, risk and dispatch.
   Keep both firmware shells to board setup, I/O and platform hooks. Use the
   peer help layout and plain replay mode. Freeze arguments, aliases, command risk and output
   fields in the [console contract](CLI_CONTRACT.md) before either shell integrates.
 - Use one versioned machine format with request sequence, build and boot identity, session,
-  port, ROM, profile and owner generations. Emit one terminal result per accepted request.
+  port, ROM, profile and owner generations. Use `emitResult` for one
+  terminal record per accepted request, immediate or polled.
   Report status, phase, actual counts, mismatch, physical attempts and uncertainty. Keep human
   ANSI output out of machine records.
 - Separate passive state from bus activity. Bind every mutation to the exact target, extent,

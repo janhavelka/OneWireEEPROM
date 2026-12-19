@@ -25,7 +25,12 @@ datasheets.
   limits and disabled operations. Cite the source pages and refusal tests.
   Label all programming simulation-only. Provide no live pulse recipe.
 
-- Implement only the simulator for the [stage 6 pulse contract](6_transport-contract.md).
+- Extend the stage 7 fake in `tests/support` for the
+  [stage 6 pulse contract](6_transport-contract.md). Use stage 49's
+  physical reads. Compare [`recordAttempt`](REUSE.md#portable-core)
+  results with the fake's independent pulse trace per byte. Keep the
+  pulse sequence and exposure ledger in simulation, outside `writeUnit`
+  and `finishPoweredSlot`.
   Model voltage-specific admission, reservation, arm, pre-delay, single
   trigger, pulse, autonomous cutoff on the backend clock, bounded return
   and verify delay as distinct trace events. Confirm disarm on abort.
@@ -55,7 +60,8 @@ datasheets.
 - Implement the [verify mismatch rule](SILICON.md#verify-mismatch).
   Confirm safe release and the verify delay before the eight verify slots.
   Then stop, reset and reselect the **original**
-  physical address. Compare corroborated state. A required one lost
+  physical address. Bypass the optional redirection resolver.
+  Compare corroborated state. A required one lost
   permanently forbids correction. Only a confirmed missing clear with
   `(requested & ~current) == 0` permits one separately authorized pulse
   within budget, with fresh command CRC and verification. Never repeat

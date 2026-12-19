@@ -26,6 +26,10 @@ manufacturer PDFs.
 - Record the original part separately from A revisions. Derive annotated literal reference
   transactions independently of library code, including failing E/S and short power budget.
   Preserve restricted source material outside Git.
+- Compare both parts' reset, Match ROM, F0 read, scratchpad and copy
+  sequences side by side. Mark identical steps for [reuse](REUSE.md#memory-and-profiles)
+  and the first differing byte, side effect or timing origin. Hand the
+  independent vectors to 7, 16–19 and 22–24 with their source references.
 - Use the [silicon notes](SILICON.md) to compare command-specific CRC coverage, the point at
   which the copy can start, minimum powered interval and required completion evidence. Pin the
   applicable ROM search algorithm and derive independent bit-triplet vectors for collisions

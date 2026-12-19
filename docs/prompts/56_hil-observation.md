@@ -26,14 +26,19 @@ touching the bus.
   captures and SensorCore acquisition tests as separate consumer work.
   Neither can replace missing driver observations.
 
-- After admission and successful functional reads run the [read-only soak](ASSURANCE.md#read-only-soak)
-  from 55 under the current observation grant. Compare initial and final
+- After admission and successful functional reads run the stage 33
+  [read-only soak](ASSURANCE.md#read-only-soak) with the plan frozen
+  in 55 under the current observation grant. Compare initial and final
   images and retain the scheduled samples, heap and console records,
   duration, stop reason and evaluated limits for 59. Report a missing or
   incomplete run explicitly. Withhold a passing observation for that
   setup until the complete soak passes. No write soak under observation authority.
 
-- Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence.
+- Use the [stage 33 observation path](REUSE.md#tests-and-tools) for
+  functional reads and telemetry.
+  Run the [stage 55 validator](ASSURANCE.md#capture-and-replay) offline
+  against the session transcript and original captures. Use only validated
+  evidence. Retain both privately for 59.
   For each measured row record its limits and [`uses`](../reports/index.md#conditional-scope)
   with one accepted standard-speed backend read row. List the matching
   review in `inputs`.

@@ -18,9 +18,12 @@ timeout and teardown.
 
 ## Complete implementation work
 
-- Compare the ESP-IDF [diagnostics](CLI_CONTRACT.md#diagnostic-commands)
-  with native transcripts. Verify heap units, loss reporting and refusal
-  of an incomplete soak record. Rebuild the packed integration guide's client.
+- Replay stage 33 inputs offline through the ESP-IDF shell with controlled
+  I/O. Compare its transcripts and [diagnostics](CLI_CONTRACT.md#diagnostic-commands)
+  with the native engine. Check the shell calls [`findCommand` and
+  `emitResult`](REUSE.md#clients-and-backends) through the same engine.
+  Verify heap units, loss reporting and refusal of
+  an incomplete soak record. Rebuild the packed integration guide's client.
 
 - Copy every completed stage 31 row and its producer revision into the
   [review scope](../reports/index.md#conditional-scope). List only passing
@@ -59,8 +62,8 @@ timeout and teardown.
   combinations are rejected before traffic.
 - Rebuild the example and independent ESP-IDF consumer from the stage 29 distribution
   inherited through stage 31. Inspect the final source selection and map for the intended
-  backend and exactly one core. Compare actual console handling with native runner
-  transcripts using controlled inputs.
+  backend and exactly one core. Trace any shared ESP32 helpers through
+  the linked image and independently verify their bounds on each SDK revision.
 
 ## Verification and exit criteria
 

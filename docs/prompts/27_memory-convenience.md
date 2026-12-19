@@ -22,7 +22,10 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
 Expose the helpers through the C++17 umbrella header. Keep byte codecs
 and range utilities in `MemoryHelpers.h`. Forward physical bounds, unit
 start and remaining length to the stage 14 calculation reviewed in 26.
-Use the same checked driver calls for every public name.
+Use [`readRange` and `writeRange`](REUSE.md#memory-and-profiles) through
+the driver's existing entries. Keep `writeUnit` private. For a one-unit
+operation constrain the range before dispatch. Do not implement range
+writes by looping over public `writeOnce` calls with separate preflights.
 
 | Public operation | Implementation |
 | --- | --- |
@@ -30,7 +33,7 @@ Use the same checked driver calls for every public name.
 | `verify` | Read and compare, preserving the first mismatch. Never program. |
 | `write`, `update`, `writeVerify` | Use one verified range write. Compare before programming and return both programming and readback results. |
 | `writeByte`, `updateByte`, typed writes | Encode once and call the corresponding range operation. |
-| `fill`, `fillVerify` | Supply one repeated byte to the same write path. Use unit-sized scratch space for the fill. |
+| `fill`, `fillVerify` | Fill the caller slice in the existing unit merge step. Keep preflight and all neighboring bytes. No range-sized fill buffer. |
 | `readOnce`, `writeOnce`, `verifyOnce` | Constrain the same operation to one physical unit. Refuse a crossing before I/O. Keep all required evidence, hold and cleanup. |
 
 - Validate bounds for the complete ordinary range before traffic. Keep bounded
@@ -80,8 +83,9 @@ redundant traffic. Pure helpers and passive refusals issue no I/O.
   unchanged output sentinels, expiry between units and a failed final chunk.
   For buffer and device CRC32 check ASCII `123456789` gives `0xCBF43926`
   across chunk splits. Test the empty range.
-- **Codecs.** Use independent byte vectors in both orders at unaligned
-  and cross-unit offsets. Cover integer extrema, boolean normalization,
+- **Codecs.** Repeat the [offset 7 write](REUSE.md#memory-and-profiles)
+  with `0x1234` in both byte orders. Use independent byte vectors at
+  unaligned and cross-unit offsets. Cover integer extrema, boolean normalization,
   signed zero, infinity, NaN bits and unsupported float formats.
 - **Writes.** Check fill edges, protected and preserved neighbors, changed
   and equal `updateByte` and a mix of changed and equal units in one update.

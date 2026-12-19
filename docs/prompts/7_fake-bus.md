@@ -19,9 +19,11 @@ Review `tests/README.md`, `tests/test_crc_rom.cpp`, `CMakeLists.txt` and the fai
 
 ## Complete implementation work
 
-- Add a portable test-only backend with virtual time, explicit ownership, responder ROMs, line
-  levels, programming-power events and a bounded trace. Model simultaneous responders
-  independently of the search algorithm.
+- Start the [reusable fixture](REUSE.md#tests-and-tools) in `tests/support/`
+  by implementing stage 6's descriptor. Keep virtual time, ownership,
+  line levels, programming power and the bounded trace in the fake bus.
+  Give each responder its own state even when two share a `RomId`.
+  Model simultaneous responses independently of the search algorithm.
 - Log timestamps, resource occupancy, transfer counts, mode, copy attempts by unit and
   cleanup. Inject indexed faults, partial or contradictory results, removal, cancellation,
   clock stalls and failed releases. Make truncation or lost trace continuity explicit.

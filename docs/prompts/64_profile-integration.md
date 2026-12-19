@@ -29,8 +29,11 @@ producer and revision separately.
   In [`uses`](../reports/index.md#conditional-scope), bind each
   `64:profile/operation` to exactly one matching producer row and
   revision. Include every selected alternative in `inputs`.
-- Extend the existing registry and command routes. Keep one source
-  of compiled eligibility. Wire the option, source selection, passive
+- For production operations use the entry the producer added to the
+  stage 26 registry. Extend the
+  [stage 30 catalogue](REUSE.md#clients-and-backends) only for new
+  commands. Derive help and negotiation from the same eligibility query.
+  Wire the option, source selection, passive
   registry query, package inventory, standalone client, CLI help and
   dispatch, runner negotiation and replay and both example shells where
   present. Regenerate packages with the exact selection used in native
@@ -43,9 +46,10 @@ producer and revision separately.
 - Preserve read-only and privilege boundaries. Allow supported read-only
   lock status. Keep lock changes, secrets, OTP and pulses out of the
   console. For DS2430A rerun the [two-region read client](40_ds2430a.md#verification-and-exit-criteria)
-  from the extracted package. For 50 verify isolation of the simulator
-  and absence of physical or packaged programming routes. Do not enable
-  any feature just to produce a positive trace.
+  from the extracted package. For 50 verify simulator isolation only.
+  Reuse 49's read entry. Prove programming stays out of the production
+  registry, CLI, physical routes and package. Do not enable a feature
+  just to produce a positive trace.
 - When adding a firmware route, refresh the corresponding 31 or 32
   producer rows and reopen affected reviews 36 or 37, 38, 39 and
   downstream claims under [COMMON](COMMON.md#checkpoint-and-resume-rules).

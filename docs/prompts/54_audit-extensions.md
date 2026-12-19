@@ -23,7 +23,8 @@ primary tables. Identify unavailable features explicitly before assigning covera
 - Include all completed extension and integration rows at their producer
   revisions in [scope](../reports/index.md#conditional-scope). Put only
   passing rows in `accepted`. An accepted integration needs all its
-  reviewed inputs to pass. Verify stage 50 simulator isolation separately.
+  reviewed inputs to pass. When 50 is delivered, verify simulator
+  isolation separately.
 
 - Independently repeat the [selection matrix](CONVENTIONS.md#static-profile-selection).
   Require the exact producer and [64 integration](64_profile-integration.md)
@@ -37,9 +38,13 @@ primary tables. Identify unavailable features explicitly before assigning covera
   paths and withhold integrated claims. Reopen for the full matrix when
   integrations arrive or inputs change.
 
-- Cross-check family collisions, speed transitions, special ROM handling and opcode collisions
-  across enabled profiles. Review privileged operations, fault cleanup and secret handling
-  separately.
+- Trace each ordinary memory route from the stage 26 registry through the
+  [shared memory code](REUSE.md#memory-and-profiles) to the exact profile.
+  Compare its wire trace with an independent vector. Where stage 27
+  helpers are available, check that equivalent calls add no transfers.
+  Cross-check family collisions, speed transitions, special ROM handling
+  and opcode collisions across enabled profiles. Review privileged
+  operations, fault cleanup and secret handling separately.
 - Build baseline-only and extended selections. Correct any unguarded path and update each
   profile’s source, implementation and test status. Keep missing sources and physical tests
   open.
@@ -53,8 +58,10 @@ qualify overdrive.
 For each selected path, challenge [read counts and physical authority](EVIDENCE.md),
 [loaded power and pulse bounds](SILICON.md) and its [open questions](../open-questions.md#silicon-questions).
 Test ambiguity, a stale generation, a partial grant and an unqualified
-mode. For EPROM verify both 0Bh refusals, lost ledger state and the
-same-address correction bound. No disabled feature may emit a trigger.
+mode. For EPROM verify both 0Bh refusals and zero pulse access on
+read-only paths. For the stage 50 simulator also check lost ledger
+state and the same-address correction bound. No disabled feature may
+emit a trigger.
 
 Replay independent boundary and fault traces, including same-family substitutions. Verify no
 optional code is required by baseline consumers. List exact tested revisions and uncovered

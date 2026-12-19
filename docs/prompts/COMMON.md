@@ -25,17 +25,28 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
    against the current tree. Record paths and any changes since review.
    A status flag cannot establish source access, hardware identity or permission.
    Check the external inputs named by the prompt before relying on them.
-4. Identify the deliverable, affected files, original sources, acceptance tests
+4. For implementation work, use [REUSE.md](REUSE.md) and the producer's
+   report. Open the definition, a caller and its test at the current revision.
+   Search for equivalent behavior even if a suggested name is absent.
+   Check availability against the actual prerequisites. Profiles that
+   depend only on 26 can proceed before 27 or 30 and independently of
+   other optional profiles.
+5. Identify the deliverable, affected files, original sources, acceptance tests
    and remaining limitations. Use the [source map](SOURCE_MAP.md) to inspect
    sibling code read-only. Distinguish the published revision from local edits.
 
 ## Deliver and review
 
-- Prefer the smallest readable change that meets the contract. Follow the
-  [implementation guidance](CONVENTIONS.md#implementation-shape). When
-  changing a call path, trace success and failure through cleanup. Use a
-  walkthrough for proposed designs. Remove duplicate state or indirection
-  while preserving behavior and tests.
+- Prefer the smallest readable change under [D048](../decisions.md#consumer-fit-and-simplicity).
+  Call the existing function when its behavior fits. If part differs,
+  share the identical steps and keep the difference at the relevant
+  profile, backend or caller. Introduce a helper at the first real need
+  for sharing. Preserve independent checks and test expectations.
+- For a shared edit, trace one successful call and one failure through
+  cleanup. Retest the original caller alongside the new one. Check counts,
+  effects and cleanup as well as output. For design work use a walkthrough.
+  Leave missing required producer work with its owning stage under the
+  [reopening rules](#checkpoint-and-resume-rules). Avoid a parallel workaround.
 - Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md),
   [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use primary
   sources for protocol and format claims. Name the exact missing source for

@@ -26,7 +26,10 @@ actual DS2431 and DS24B33 traces.
 - Exercise the [first two profile policies](../device-profile-contract.md#first-two-profiles)
   with the same one-byte request. Verify the different physical extents,
   permission checks and refusal of implicit irreversible operations.
-- Extend the named stage 7 cases across every callback boundary from
+- Use [one case table](REUSE.md#tests-and-tools) keyed by profile,
+  operation, phase and injected event. Run each case through the stage 7
+  fixture and compare with its independently derived trace and result.
+  Cover every callback boundary from
   acquisition through cleanup. Vary clock wrap, cancellation, malformed
   results, unplug, same-family replacement and lost power. Include lost
   completion after a successful simulated copy. Hand the cases to 27 and
@@ -41,7 +44,9 @@ actual DS2431 and DS24B33 traces.
   refusal and a bridge-bus conflict. Change a previously valid line
   configuration. Require new limits before use. Keep scheduling outside
   the driver.
-- Supply the two-entry baseline for the [static registry](CONVENTIONS.md#static-profile-selection).
+- Reference the stage 14 records from the two-entry [static registry](CONVENTIONS.md#static-profile-selection).
+  Derive supported operations from their compiled implementations.
+  Avoid a second geometry list in discovery or the public query.
   Exercise exact IDs, absent features and the default build in the
   external client. Hand it to 26 for independent review.
 

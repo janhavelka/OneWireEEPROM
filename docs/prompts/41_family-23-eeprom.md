@@ -22,9 +22,12 @@ docs/device-protocol-reference.md. Check docs/device-support.md for lifetime dis
   programming-power activation deadline and current limits for each part, using the DS2433
   entry in [SILICON.md](SILICON.md). Share framing only where the complete traces agree. Do
   not identify a DS2433 by a missing Resume response.
-- Implement bounded reads, scratchpad verification, partial-page preservation and verified
-  writes where admitted. Keep unresolved family 0x23 ineligible for all
-  memory commands, including when a TI FRAM is possible.
+- Add separate DS2433 and DS24B33A entries to the stage 26 registry.
+  Reuse [`readRange` and `writeRange`](REUSE.md#memory-and-profiles)
+  for bounded reads and admitted verified writes. Keep partial-page
+  preservation, scratchpad checks and copy limits tied to each exact part.
+  Keep unresolved family 0x23 ineligible for all memory commands,
+  including when a TI FRAM is possible.
 - Review the published startup delay for DS24B33A and its supply threshold separately. Do not
   copy the resulting gate into the older parts by inference. Treat insertion of a DS24B33A,
   with its typical 220 nF initial capacitance, as a bus-wide event. For each profile rederive
@@ -51,7 +54,8 @@ possible authorization. Never substitute the shortest profile wait.
 
 Use independent vectors for both profiles and the original. Exercise the last byte, page
 crossings, changed scratchpad state, time budgets sufficient for only one revision and
-ambiguous family selection. Verify unsupported operations emit no copy.
+ambiguous family selection. Request the original's D036 recovery on each
+new profile. Verify it and all other unsupported operations emit no copy.
 
 Run the [applicable checks](VERIFICATION.md).
 

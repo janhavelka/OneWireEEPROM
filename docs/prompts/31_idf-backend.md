@@ -46,10 +46,13 @@ evidence, examples/README.md and docs/tooling-plan.md.
   evidence remain read-only where reads pass. Require 36 review, then 56–57
   for baseline standard-speed qualification. Route overdrive through
   65, independent review in 54 and qualification in 58.
-- Implement an optional adapter outside the portable sources and a thin `examples/esp_idf`
-  shell using the stage 30 engine. Support reset, presence, bidirectional slots, search,
-  cancellation, bounded waits and line recovery. Keep the line idle after setup until
-  requested. Board profiles own pins, electrical limits and pull-ups.
+- Bind the stage 6 callbacks outside the portable sources. Provide reset,
+  presence, bidirectional slots, cancellation, bounded waits and line
+  recovery. Run the driver's ROM search over those slots. Keep the
+  line idle after setup until requested. Board profiles own pins,
+  electrical limits and pull-ups. In `examples/esp_idf` feed bytes to
+  the [shared stage 30 engine](REUSE.md#clients-and-backends) and bind
+  its output sink. Keep parsing, job steps and formatting in `examples/common`.
 - Support an optional, caller-configured connector hint where fitted. Check both polarities
   and reject conflicting pins. Treat disabled, logical absence and callback failure as
   distinct. Supply explicit probing when no hint exists. Leave debouncing and any periodic

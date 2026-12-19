@@ -21,11 +21,13 @@ owners. Do not edit consumers, reserve marker bytes or publish a release.
 
 ## Complete implementation work
 
-1. **Build a small external owner.** Use public C++17 and the stage 30
-   job logic without a console, SDK, test dependency or TEDS. Bind port,
+1. **Build a small external owner.** Start from the stage 26 public C++17
+   client. Reuse the stage 30 [parser-free job](REUSE.md#clients-and-backends)
+   without a console, SDK, test dependency or TEDS. Bind port,
    ROM, exact profile, region, epoch and both generations. Keep scheduling,
-   buffers, backups, wear and validation in the caller. Keep the fake clock,
-   transport, restartable store and opaque images in test support.
+   buffers, backups, wear and validation in the caller. Pair the existing
+   fake clock and transport with a restartable store and opaque images
+   in [test support](REUSE.md#tests-and-tools).
 2. **Read first.** Demonstrate direct, read-only chip access and a bounded
    callback following [the reader contract](../consumer-integration.md#reading-a-coherent-image).
    Mirror the synchronous `noexcept` read (context, offset, destination)
@@ -34,14 +36,17 @@ owners. Do not edit consumers, reserve marker bytes or publish a release.
    Document error mapping and evidence available to the future adapter.
    Deny every mutation on this binding.
 3. **Poll outside the driver.** Adapt peer request/poll behavior for read,
-   write, fill, verify and update. Advance one admitted unit per step after
+   write, fill, verify and update. Advance one admitted unit per
+   `stepJob` call after
    [whole-request preflight](EVIDENCE.md#mutation-evidence-by-physical-unit).
    Keep the checked images, lease and deadline across a mutation. Bound
    poll gaps. Report progress by ID, cancellation, timeout and one result
    retrieval. Finish mandatory holds and cleanup inside the call.
 4. **Simulate maintenance separately.** Follow every step of the
    [durable handoff](../consumer-integration.md#durable-handoff-by-physical-unit)
-   using conditional `writeOnce` and `verifyOnce`. Trace the owner's
+   using conditional `writeOnce` and `verifyOnce`. Surround the shared
+   step with the owner's saves. Use public unit queries for the plan
+   and independent expected offsets for tests. Trace the owner's
    post-save D034 check and the driver's own final D045 comparison.
    Simulate format validation at the specified boundaries. Report lock
    state or unknown. Never lock a part.

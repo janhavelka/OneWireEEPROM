@@ -19,9 +19,10 @@ rows. Trace every claimed device to its own evidence.
 ## Complete implementation work
 
 - Refresh every stage 39 [consumer checklist](../consumer-integration.md#release-candidate-checklist)
-  row in this report. Compare 60 and 61 with the exact source, archive,
-  CI and physical scope. Recheck the stage 35 and any selected stage 64
-  clients against the final package. Distinguish host fixtures from real
+  row in this report. Compare 60 and any available 61 results with the
+  exact source, archive, CI and physical scope. Recheck the stage 35
+  and any selected stage 64 clients against the final package.
+  Distinguish host fixtures from real
   adapter and product tests. Test that changed source, package or setup
   reopens the affected verdict. Specify what can carry to an owner-authorized
   tag and what the consumer still has to verify. Do not create a tag.
@@ -31,7 +32,12 @@ rows. Trace every claimed device to its own evidence.
   available campaign reviews. Verify reasons for all omissions. Report
   each unmet applicable feature and withhold full parity while any remain.
 
-- Independently regenerate both [candidate archives](VERIFICATION.md#candidate-archive-identity).
+- Independently regenerate both [candidate archives](VERIFICATION.md#candidate-archive-identity)
+  using [the stage 29 checker](../../scripts/check_package.py) in a
+  fresh directory. Independently check the inventories used by
+  `validate_exports` and `verify_archive` against the reviewed inputs.
+  Check the generated revision header against the candidate SHA.
+  Run the isolated consumer alone before adding matching test support.
   For release readiness use the exact stage 61 commit even if a later
   commit updates only reports. Compare both fingerprints per archive
   and check the recorded metadata. A partial verdict still requires
@@ -43,8 +49,11 @@ rows. Trace every claimed device to its own evidence.
   verdict. Missing 54 or 59 for delivered extensions or campaigns limits
   the verdict to partial.
 
-- Independently inspect transport cleanup, profile selection, mutation outcomes, public
-  conventions, adapter boundaries and package claims. Repair confirmed issues, then repeat
+- Replay selected [stage 25 faults](25_cross-profile-faults.md) through
+  the [stage 28 client and stage 34 console tests](REUSE.md#tests-and-tools).
+  Derive expected traces from device sources. Inspect transport cleanup,
+  profile selection, mutation outcomes, public conventions, adapter
+  boundaries and package claims. Repair confirmed issues, then repeat
   applicable earlier checks including stage 61 for changed inputs.
 - Produce a per-operation verdict and list remaining gates with exact resumption inputs.
   Preserve this promptset and all progress. Do not tag, publish or edit consuming products.

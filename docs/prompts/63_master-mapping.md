@@ -26,6 +26,10 @@ review. Record revision, pages or symbols and lines, and access gaps.
   from the actual stage 6 descriptor and results. Cover bounds queries,
   clock and delay, leases, reset/presence and line faults, slots, optional
   blocks, triplet, speed, power, cancellation, recovery and teardown.
+- Link each row to the [actual bus function](REUSE.md#portable-core)
+  and the stage 13 conformance case. Reuse the stage 7 fake and 25 fault
+  table to exercise the mapping. Preserve independent source expectations.
+  Hand those case names to 31 and 32 for backend-specific reruns.
 - For every pair identify the primitive or bounded composition, state
   transitions, dispatch and completion evidence, failure mapping, timing
   extrema, resource occupancy and source. Mark unsupported capabilities

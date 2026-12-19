@@ -28,9 +28,12 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
 - Use scoped `Err` and `Status{code, detail, msg}` for one outcome.
   Supply readable enum names. Preserve `onewireeeprom`, CRC and ROM
   clients. Keep phase, index and backend detail with the transfer.
-  A read needs a valid prefix. A write uses caller-bounded unit records.
-  Derive totals from the records and test disagreement. Keep programming
-  history out of the basic read result.
+  Use the [shared result types](REUSE.md#portable-core) for a read's
+  valid prefix and a write's caller-bounded unit records. Derive caller
+  progress from unit outcomes, including equal skips. Give `recordAttempt`
+  one slot per attempt. Update it as dispatch evidence arrives. Derive
+  wear from confirmed and possible copies. Keep programming history out
+  of the basic read result.
 - Define request-relative accepted, completed, verified and skipped counts. Distinguish
   accepted scratchpad data, possible programming, confirmed completion and verified contents.
   Report the caller span and planned [physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)
@@ -47,6 +50,10 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
   Preserve earlier progress, the failed unit and any cleanup failure.
 
 ## Verification and exit criteria
+
+Reject inconsistent totals. Confirm an equal skip counts verified bytes
+and a failed staging can count accepted bytes, both with zero copies.
+Refining one possible copy to confirmed must never charge it twice.
 
 Compile a native client. Check unknown enum values, contradictory success evidence, protocol
 and cleanup failures together, full counts with a timeout, a verified prefix followed by an

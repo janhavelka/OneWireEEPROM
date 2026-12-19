@@ -22,8 +22,12 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
 - Apply [OWE-D028](CONVENTIONS.md#ownership-and-hot-plug-behavior). A reset
   attempt invalidates transient selections for every device on that wire.
   Exercise a failed reset with two bound devices and an unaffected second wire.
-- Implement Match ROM with the entire ID in bus order. Define a bounded targeted presence
-  check using search participation. A successful transmit alone gives no response evidence.
+- Use [`checkTarget`](REUSE.md#portable-core) for a bounded stage 10
+  search following the supplied ROM at every discrepancy. Reject a
+  forced bit that differs. Never advance an inventory cursor. Keep
+  `selectRom` separate. Call `resetLine` and send Match ROM with the
+  complete `RomId` through `transferBlock`. A successful transmit alone
+  gives no response evidence.
 - Bind selection evidence to the session, current bus generation and observed device. Drop it
   on reset, replacement, failed selection or lost ownership.
 - Keep broadcast selection out of memory mutation paths. Document the single-drop precondition
@@ -44,7 +48,8 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
 
 ## Verification and exit criteria
 
-Test an unplugged target with a different responding ROM and an idle-high data phase. Exercise
+Compare the targeted pass with enumeration on the same responders. Test
+an unplugged target with a different responding ROM and an idle-high data phase. Exercise
 a stale Resume after another selection and two responders producing a plausible wired-AND
 value. Refuse shortcuts where support cannot be established.
 

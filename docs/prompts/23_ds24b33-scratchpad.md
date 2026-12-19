@@ -24,8 +24,11 @@ side effects. Check `include/OneWireEEPROM/Crc.h`.
   [two independent page reads](EVIDENCE.md#read-integrity-and-preservation)
   and merge caller bytes before staging the whole page at offset zero.
   Refuse insufficient scope before staging.
-- Validate TA1, TA2, ending offset, status flags, returned payload and the exact CRC coverage
-  and availability for each transfer length.
+- Reuse [the stage 18 merge](REUSE.md#memory-and-profiles) with `nextUnit`'s
+  full page and slice. Use the existing `crc16` accumulator. Compare raw
+  TA1, TA2 and echoed bytes with the same byte checks where identical.
+  Keep ending offset, flag masks, CRC availability and coverage for each
+  transfer length in the DS24B33 `stageUnit`. Rerun the DS2431 CRC cases.
 - Invalidate staged evidence after an intervening Read Memory or loss of the reserved session.
   Keep authorization private to the verified operation.
 - Check the returned address against the unmasked staging address. Require the exact ending

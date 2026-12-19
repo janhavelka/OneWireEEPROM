@@ -31,7 +31,10 @@ budget, backup and power capability for each selected part.
   these refusals offline. Ordinary scratch permission alone is insufficient.
 
 - Require [bench admitted](ASSURANCE.md#capability-ledger) per programming
-  row and correlate each operation with [validated captures](ASSURANCE.md#capture-and-replay).
+  row. Use the stage 33 runner for scratch commands, backups and per-unit
+  accounting. Keep the firmware's independent checks. Match each operation
+  in the transcript to its capture with the
+  [stage 55 offline validator](ASSURANCE.md#capture-and-replay).
   In [`uses`](../reports/index.md#conditional-scope) pair the 56 read
   observation with the accepted programming route on the same backend,
   setup, profile and image. Record the matching review in `inputs`.
@@ -96,8 +99,9 @@ No measured margin on one speed qualifies another.
 - Capture the original bytes and adjacent units within the observation grant.
   Test a bounded changed row, partial update,
   cross-unit change and unchanged update. Measure final slot, power hold, readback and bus
-  release. Use [conditional `writeOnce`](27_memory-convenience.md) with
-  the expected full backup unit initially and the last verified unit
+  release. Use stage 30's [`stepJob`](REUSE.md#clients-and-backends) to call
+  [conditional `writeOnce`](27_memory-convenience.md). Pass the full
+  backup unit as the expected image initially and the last verified unit
   thereafter. Restore and verify only with separate authority after
   unambiguous success. Compare with the last verified state before
   restoring the original bytes.
@@ -112,12 +116,13 @@ No measured margin on one speed qualifies another.
 
 ## Verification and exit criteria
 
-In offline replay reject a one-byte grant, a cross-page edit exceeding
-the last grant by one neighbor, insufficient reserve for a second recovery
-copy, 2.8 V before subtracting nonzero error, a hold short by one tick,
+Run the stage 33 host tests with the stage 7 fake transport. Replay the
+stage 55 synthetic captures offline. Reject a one-byte grant, a cross-page
+edit exceeding the last grant by one neighbor, insufficient reserve for
+a second recovery copy, 2.8 V before subtracting nonzero error, a hold short by one tick,
 an uncovered handoff and a late release. Reject a changed second read,
 lost completion despite equal bytes and restoration after uncertainty.
-In offline replay change a neighbor consistently in both final reads
+Change a neighbor consistently in both final reads
 before restore without changing the binding. Require no skip, staging,
 copy or later dispatch and retain the backup.
 

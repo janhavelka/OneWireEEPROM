@@ -22,11 +22,14 @@ and `tests/README.md`.
 - Track evidence for each explicitly programmed preconditioning row under
   [OWE-D027](../device-profile-contract.md#first-two-profiles). Scratchpad
   verification alone cannot prove that a page was programmed.
-- Read and merge untouched bytes when the caller edits only part of a row. Check the entire
-  request and protection state before staging. Keep scratch storage bounded.
-- Send the aligned address and complete row. Check returned TA1, TA2, ending offset, partial
-  and authorization flags, echoed data and applicable CRC-16 bytes. Derive covered bytes,
-  inversion and order separately per command.
+- Use [`nextUnit` and `readEvidence`](REUSE.md#memory-and-profiles) and
+  the stage 17 decoder. Check the whole request and protection before
+  staging. Keep the merge pure. Copy the checked row to bounded scratch
+  and replace only the caller slice. Do not fetch it again in `stageUnit`.
+- Give DS2431 `stageUnit` an aligned address and complete intended row.
+  Check returned TA1, TA2, ending offset, partial and authorization flags,
+  echoed data and applicable CRC-16. Reuse [`crc16`](../../include/OneWireEEPROM/Crc.h)
+  across fragments. Derive coverage, inversion and order per command.
 - Scope verified authorization data to this row, session and ROM. Discard it on faults and
   cancellation.
 - Authorize the complete row and [corroborate it twice](EVIDENCE.md#read-integrity-and-preservation)

@@ -118,7 +118,11 @@ bench access. This repository grants no physical permissions.
 ## Numbered implementation work
 
 Use [START_HERE.md](docs/prompts/START_HERE.md) and [COMMON.md](docs/prompts/COMMON.md)
-for numbered stages. Preparation is [complete](docs/audit-2026-12-16.md).
+for numbered stages. Before adding code, use the [reuse guide](docs/prompts/REUSE.md)
+to locate the producer's implementation, a caller and a regression test.
+Extend the existing path where behavior agrees. Keep protocol differences
+explicit. Hand off actual file and symbol names in the stage report.
+Preparation is [complete](docs/audit-2026-12-16.md).
 Use `python3 scripts/check_promptset.py --next` and check actual evidence
 before resuming. Run
 `python3 scripts/check_promptset.py` and `python3 scripts/test_check_promptset.py`

@@ -44,10 +44,15 @@ backend can be shared privately.
   Require 37 review, then 56–57 for baseline
   standard-speed qualification. Route overdrive through 65, independent
   review in 54 and qualification in 58.
-- Provide `examples/01_basic_bringup_cli` and `examples/02_multi_device_cli` using the shared
-  console and board-supplied resources. Exercise two ROMs sharing a wire and two independent
-  lines under one owner. Reuse an existing optional backend where compatible. Record
-  dependencies, versions and licensing.
+- Provide `examples/01_basic_bringup_cli` and `examples/02_multi_device_cli`.
+  Bind serial I/O and board resources to the [same stage 30 engine](REUSE.md#clients-and-backends).
+  Vary the port and device bindings. Exercise two ROMs sharing a wire and
+  two independent lines under one owner.
+- Reuse an existing optional backend where compatible. If both SDK paths
+  exist, share slot or timer code in `backends/esp32/common` only after
+  proving common behavior and each SDK's own bounds. Package shared sources
+  explicitly and compile once per selected image. Keep the Arduino build
+  independent of the IDF example. Record dependencies, versions and licensing.
 - If PaulStoffregen/OneWire is reused, pin its exact revision and check it at source level and
   with injected faults. As reviewed at master 800f26f3 (2.3.8), `write_bytes(..., true)` does
   not keep power between bytes, `reset()` returns 0 both for absence and for a line that never

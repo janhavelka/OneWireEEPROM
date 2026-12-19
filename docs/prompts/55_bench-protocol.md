@@ -24,8 +24,9 @@ board-specific capability descriptions.
   and workload. Reject synthetic TEDS or SensorCore records substituted
   for driver evidence. Neither consumer's firmware or grant belongs here.
 
-- Dry-run the [stage 33 read-only soak](ASSURANCE.md#read-only-soak)
-  offline with synthetic samples. Freeze the fixture workload, duration,
+- Use the [stage 33 runner](33_bench-runner.md), its fake clock and
+  synthetic samples to dry-run the [read-only soak](ASSURANCE.md#read-only-soak)
+  offline. Freeze the fixture workload, duration,
   counts, exact thresholds and telemetry requirements in the worksheet.
   Test each threshold at and beyond its limit, missing telemetry, an
   incomplete run and a disguised write. Confirm no port opens.
@@ -35,11 +36,14 @@ board-specific capability descriptions.
   inputs, denial and tool failure with a fake executor only. No live
   installation in this stage or as part of observation.
 
-- Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay),
-  schema, offline validator and synthetic fixtures. Register a valid
-  round trip and independent failures for clipping, identity mismatch,
-  missing channels or intervals, stale boots or operations and timing
-  margins lost to uncertainty. Hand off the version and validator command.
+- Add the [version 1 capture schema](ASSURANCE.md#capture-and-replay)
+  and offline validator to the stage 33 replay path. Use its transcript
+  parser to match each capture to a session, boot and operation. Keep
+  raw instrument samples separate. Extend the [runner tests](REUSE.md#tests-and-tools)
+  with synthetic fixtures for a valid round trip and independent failures
+  for clipping, identity mismatch, missing channels or intervals, stale
+  boots or operations and timing margins lost to uncertainty. Hand off
+  the version, fixtures and validator command to 56–59.
 
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Test the grant check offline before allowing a physical campaign.

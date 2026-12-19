@@ -25,8 +25,11 @@ traces. Inspect the actual exported headers.
 - Regenerate both [archives from this candidate](VERIFICATION.md#candidate-archive-identity)
   before testing the stage 27 API. Record both sets of fingerprints,
   rebuild the isolated consumer and test the matching fake separately.
-  Repeat the stage 29 build variants. Deliberately offer a conflicting
-  second driver and confirm rejection before either can be used.
+  Repeat the stage 29 variants using the isolated copy of
+  `tests/package_client`. Check actual compile inputs and the link map
+  against the reviewed inventory.
+  Deliberately offer a conflicting second driver and confirm rejection
+  before either can be used.
 - Run the stage 29 fixture generator on this candidate. Feed each compiled version
   and revision through the actual stage 30 handshake and stage 33 runner
   in host CI. Exercise each matching pair, then swap only the revision
@@ -36,8 +39,12 @@ traces. Inspect the actual exported headers.
 - Compile the same caller scenario against explicit operations and
   shortcuts. Independently check the shared fault cases against source
   traces. Compare call counts, verified progress, errors and side effects.
-  Trace every mutating console path to its profile gate. Compare manual
-  and automatic steps with the same parser-free job.
+  Trace every mutating console path to its profile gate. Compare aliases
+  with canonical commands through [`findCommand`](REUSE.md#clients-and-backends).
+  Compare manual and automatic `stepJob` calls. Check each accepted
+  request yields one `emitResult`
+  record matching the [console contract](CLI_CONTRACT.md#common-command-protocol)
+  and observed effect independently of the runner's verdict.
   Repeat the paused-job and restore faults in 30 and 33. Reject an
   ordinary mutation that bypasses the final full-unit comparison.
 - Inspect packaging and example ownership for accidental SDK dependencies, sibling includes,

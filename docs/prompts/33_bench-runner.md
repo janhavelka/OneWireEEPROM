@@ -52,8 +52,10 @@ console grammar at its delivered revision.
   fixtures to 64–65.
 
 - Implement a host runner with explicit port, target, time budget, capability negotiation and
-  per-command sequence IDs. Use the [versioned console contract](CLI_CONTRACT.md) and validate
-  a complete correlated terminal result. Start in replay or observation mode and keep
+  per-command sequence IDs. Feed live, recorded and synthetic bytes through
+  one runner frame parser and session/sequence check. Validate a complete
+  correlated terminal result against the [versioned console contract](CLI_CONTRACT.md).
+  Start in replay or observation mode and keep
   structured evidence with identifiable firmware versions and redacted public fixture IDs.
 - Restrict scratch tests and all mutating diagnostics to an authorized
   region of ordinary memory. Enforce the [maintenance rules](CLI_CONTRACT.md#diagnostic-commands)
@@ -69,11 +71,18 @@ console grammar at its delivered revision.
   Send the full expected unit for each ordinary step under the
   [maintenance rules](CLI_CONTRACT.md#diagnostic-commands). Reject a
   missing or stale expectation independently of console checks.
-- Connect the runner to the compiled stage 30 command processor and fake transport in native
-  tests. Verify each supported route, full handshake and expected bus trace. Use scripted byte
-  streams separately to inject parser and framing faults.
+- Connect the runner to the compiled stage 30 command processor in native
+  tests. Use the [stage 7 fake](REUSE.md#tests-and-tools) and the applicable
+  stage 25 fault cases behind the real driver. Verify each supported route,
+  full handshake and expected bus trace. Keep scripted byte streams for
+  parser and framing faults separate from these end-to-end checks.
 
 ## Verification and exit criteria
+
+Run both originals through the stage 30 diagnostics. During a soak
+reject a matching CRC32 with only one F0 acquisition, then inject a
+changed second acquisition. Check for no retry or accepted sample.
+Retain ordinary CRC diagnostics outside the soak.
 
 Reject a valid caller range whose final exposed page exceeds the grant.
 In a separate native fixture, provide a grant, backup and cycle budget

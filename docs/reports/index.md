@@ -56,6 +56,10 @@ Cite primary sources, permissions, tool versions, executed commands, named
 test cases, results and any unavailable checks. Record CI links and the
 tested SHA where applicable. Distinguish the base from uncommitted changes.
 
+For code changes name the shared file and symbol used or introduced,
+one caller and a regression case. Explain any separate path by the
+behavior it protects. Use the actual names from the tested tree.
+
 ## Review
 
 Record the full prompt reread, review scopes, inspected revisions, findings,
@@ -79,7 +83,8 @@ Record the owner instruction, date, scope retired and remaining work.
 ~~~
 
 Retain dated earlier evidence under the relevant sections on resume. Keep a
-single current metadata table. Follow [COMMON](../prompts/COMMON.md) for
+single current metadata table. See [code handoffs](../prompts/HANDOFFS.md)
+for an example. Follow [COMMON](../prompts/COMMON.md) for
 reopening and [verification](../prompts/VERIFICATION.md) for exact CI results.
 
 ## Structured evidence

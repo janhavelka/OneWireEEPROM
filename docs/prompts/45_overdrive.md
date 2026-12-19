@@ -27,8 +27,12 @@ contract.
   separately as `45:dual-speed` and `45:overdrive-only`.
   Stage 45 alone enables no firmware route or qualification.
 
-- Require both profile and transport capability. Preserve exclusive ownership across
-  selection, speed changes, reset and recovery. Guard broadcast transitions on shared buses.
+- Require both profile and transport capability. Use the existing
+  [bus primitives](REUSE.md#portable-core) under one session and deadline.
+  Keep exclusive ownership across selection, speed changes, reset and
+  recovery. Use `resetLine` for standalone resets and `selectRom` where
+  a reset and full Match are required. Keep the speed change within
+  Overdrive Match explicit. Guard broadcast transitions on shared buses.
 - Invalidate selection and search state when the speed or generation changes. Recover to an
   evidenced state on interrupted entry or exit, otherwise require fresh initialization.
 - Distinguish Overdrive Match from Overdrive Skip. Trace each bit across the speed transition,
@@ -65,8 +69,9 @@ return to normal speed and an intervening search. Block stale Resume and acciden
 access.
 
 Trace standard and fast slots, direct overdrive-only entry, mixed-speed peers, absent
-presence, interrupted switching, clock wrap and incompatible supply windows. Prove a failed
-transition cannot authorize the next write.
+presence, interrupted switching, clock wrap and incompatible supply windows.
+Prove an interrupted switch neither renews the deadline nor releases the
+lease before cleanup. A failed transition cannot authorize the next write.
 
 Test overdrive resets at 80 µs and 480 µs, a stretched reset anywhere in 81–479 µs, a
 duration whose uncertainty spans a window edge and a 480 µs return with a DS28E04-100 at

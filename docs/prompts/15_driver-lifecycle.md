@@ -31,12 +31,16 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
   Retain an old snapshot across changes. Require no aliasing, I/O,
   timestamp, counter or health changes from the getter.
 - Implement bus-silent `bind`, explicit `initialize`, read-only `probe`,
-  `recover` and `end`. Have `begin` call the same bind and initialization
-  steps. Borrow bus state and compare generations at use. Reject invalid
+  `recover` and `end`. Compose `begin` from `bind` and `initialize`.
+  Use the [stage 8 session and stage 11 `checkTarget`](REUSE.md#portable-core)
+  for active checks. Centralize passive epoch and generation comparison
+  so diagnostics can use it without touching the wire. Reject invalid
   configuration changes without disturbing the current binding. Retain the
   configured ROM and profile through temporary absence. Recheck the binding epoch and targeted
   presence before restoring trust.
-- Expose cached settings, last status, last error, timestamps or explicit unavailability, and
+- Update health once at the tracked operation's exit. A composed call
+  must not count the same fault twice. Expose cached settings, last
+  status, last error, timestamps or explicit unavailability, and
   health counters. Define UNINIT, READY, DEGRADED and OFFLINE transitions separately from
   protocol phases. State failure thresholds, reset rules, saturation or wrap behavior and
   whether each counter tracks calls or physical transfers.

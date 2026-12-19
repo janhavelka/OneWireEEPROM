@@ -7,8 +7,8 @@ Begin with [START_HERE.md](START_HERE.md). The 65 prompts follow the
 first eligible unfinished stage, preserving open evidence requirements.
 The table is a work plan. See [progress](PROGRESS.md) for execution status.
 
-For the [driver design](CONVENTIONS.md#implementation-shape), follow a
-single read through 6–16, then compare the second profile at 22. Stage 26
+Use the [reuse guide](REUSE.md) to find which stage introduces each shared
+function. Follow a read through 6–16, then compare the second profile at 22. Stage 26
 settles the portable API, 27 adds convenience calls, 29 packages it and
 35 exercises the external owner. This is a reading guide. Use the sequence
 below for execution and all required reviews.
@@ -22,6 +22,7 @@ below for execution and all required reviews.
 | [SEQUENCE.json](SEQUENCE.json) | Version 2 order, dependencies and outputs |
 | [PROGRESS.md](PROGRESS.md) | Current execution status |
 | [HANDOFFS.md](HANDOFFS.md) | Outputs and boundaries |
+| [REUSE.md](REUSE.md) | Code locations, producers, shared functions and tests to extend |
 | [SOURCE_MAP.md](SOURCE_MAP.md) | Pinned peer files and design precedents |
 | [PARITY.md](PARITY.md) | OWE-R014 minimum inventory, omissions and review gates |
 | [CONVENTIONS.md](CONVENTIONS.md) | Public API and build conventions |

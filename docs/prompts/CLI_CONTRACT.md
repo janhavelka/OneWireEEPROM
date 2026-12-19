@@ -108,6 +108,10 @@ Record units, bounds, availability and counter epochs in the catalogue.
   health and CRC32. Refuse an incomplete map or insufficient permission.
   Exclude control, reserved and secret regions. A partial read, changed
   generation or cleanup failure cannot yield a valid checksum or pass.
+  For [soak samples](ASSURANCE.md#read-only-soak) request the public
+  driver's corroborated reads and report their integrity and counts.
+  Compute CRC32 over those bytes once. A checksum alone cannot attest
+  to the acquisitions.
 - `protection` and `lock` are read-only queries using only documented safe
   status fields and [control evidence](EVIDENCE.md#read-integrity-and-preservation).
   Require the exact supported target. Refuse unsupported queries before

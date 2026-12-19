@@ -19,10 +19,16 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 
 ## Complete implementation work
 
-- Preflight the whole request once under the lease. Call a single
-  verified row operation for each unit. Recheck each uninterrupted
-  interval and use the freshly verified scratchpad authorization.
-  Preserve the lease and required power through completion.
+- [`writeRange`](REUSE.md#memory-and-profiles) uses `nextUnit` for
+  whole-request preflight and again for execution under one lease.
+  Check all affected pages with the stage 17 decoder. Pass each slice and
+  retained preimage to `writeUnit`. Reuse 18's merge and `stageUnit` after
+  the applicable comparisons below. Never re-enter the public write.
+- Recheck each uninterrupted interval. Consume the freshly verified
+  authorization once with `finishPoweredSlot`. Update `recordAttempt`
+  from dispatch evidence even if release fails. Preserve the lease and
+  required power through completion. Use `readEvidence` for the
+  post-completion readback.
 - Follow [copy admission](SILICON.md#copy-admission) and
   [whole-unit reporting](EVIDENCE.md#mutation-evidence-by-physical-unit).
   Require two independent full-row reads for preservation, ordinary equal

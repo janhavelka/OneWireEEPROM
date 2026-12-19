@@ -22,8 +22,11 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
 - For each complete source, extract the command flow, accessible regions, technology, timing,
   power and exceptional states. Implement only proven operations and independent trace tests
   for that device.
-- Record missing evidence separately for each part. Do not select an ADI implementation by
-  name similarity or infer the protocol from a catalogue summary.
+- Add each proven profile to the stage 26 registry. Use the
+  [shared memory code](REUSE.md#memory-and-profiles) for `checkRange`
+  and `nextUnit` with that part's own region and unit definitions.
+  Record missing evidence separately for each part. Never select an ADI
+  implementation by name similarity or infer a protocol from a summary.
 - Preserve independent read-only work. For overdrive require this exact
   profile's [integration in 64](64_profile-integration.md), [backend
   integration in 65](65_overdrive-integration.md) and [independent review
@@ -40,7 +43,8 @@ revisions, applicability and redistribution terms in docs/references/sources.jso
   per candidate before any mutation. No inference from ADI CRC or geometry.
 - Gate any OTP or register-lock capability, such as the 64-bit one-time programmable
   application register in the GXE00 V2.1 summary, behind the separately authorized
-  irreversible pattern of stage 40, not its device-specific protocol.
+  irreversible pattern described in stage 40. Keep the protocol specific
+  to the exact GXCAS part and independent of DS2430A code.
 
 ## Verification and exit criteria
 

@@ -22,8 +22,9 @@ every proposed departure from CONVENTIONS.md.
   Challenge omissions, template deviations and missing acceptance cases.
 
 - Trace two independent examples, a read-only client and a maintenance owner, against
-  [D047](CONVENTIONS.md#implementation-shape). Check who owns each state,
-  failure and release. Remove duplicate layers that change no behavior.
+  [the reuse guide](REUSE.md). Check each shared step against stage 3,
+  including where the profiles must diverge. Identify the owner of each
+  state, failure and release. Remove duplicate layers that change no behavior.
   Recompute one scratchpad sequence per part without a generated table.
 - Correct uncertain claims and missing requirements in the plan. Preserve the differences
   between family code, explicit profile and observed device.

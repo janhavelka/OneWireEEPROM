@@ -25,9 +25,11 @@ Read the original stage 3 DS2431 tables, `docs/verification.md`,
 - Reconstruct a partial edit straddling a page and a control change from first principles.
   Compare every address, field, CRC range, authorization and power interval with captured
   traces.
-- Check all ordinary entry points for control-region escapes, stale identity and accidental
-  permanent changes. Verify readback covers preserved bytes and reported counts match caller
-  ranges.
+- Follow [the shared functions](REUSE.md#memory-and-profiles) from public
+  entry to cleanup. Compare equal ordinary data and an authorized FFh
+  preparation. Require different copy counts and the same release rules.
+  Check all ordinary entries for control-region escapes, stale identity
+  and unintended permanent changes. Verify preserved bytes and caller counts.
 - Review public naming, synchronous behavior and error detail against the sibling evidence.
   Repair confirmed issues with focused regressions.
 - Reproduce the complete D027 page preparation, emulated one-way edits and final copy-lock

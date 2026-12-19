@@ -40,6 +40,10 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 - Build an external C++17 consumer using the umbrella header and both profiles. Exercise
   discovery, targeted binding, readback, protection refusal, error reporting and teardown
   without any SDK or TEDS dependency.
+- Through the public read interface request raw and corroborated data
+  separately. Check the returned counts and integrity against the fake
+  trace. A failed second acquisition must never yield a corroborated
+  result. Hand this case to the owner and console tests.
 - Exercise the public [D046 queries](../consumer-integration.md#bounded-operations)
   without traffic. Compare both profiles' predicted physical spans, attempts,
   workspace, time and power with independent traces. Require the basic
@@ -52,10 +56,13 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
   while preserving compatibility and independent evidence. Map each
   requirement to evidence or its remaining gate. Publish the software
   contract for a future optional adapter in TEDS.
-- Hand off the exact tested native revision, reusable test-only transport and minimal
-  two-profile client here. Record unsupported operations and erased-value sources or unknown. A
-  consumer may start its adapter simulation from this evidence. Stage 35 adds the packaged
-  owner example. Neither checkpoint authorizes product adoption.
+- Check [REUSE.md](REUSE.md) against the actual symbols and tests a new
+  profile extends. Verify that the stage 25 registry and ordinary driver
+  build without stage 27 or later code. Hand off the exact native revision,
+  test-only transport and minimal public two-profile client. Record unsupported
+  operations and erased-value sources or unknown. A consumer can start
+  adapter simulation here. Stage 35 adds the packaged owner example.
+  Neither checkpoint authorizes product adoption.
 
 ## Verification and exit criteria
 

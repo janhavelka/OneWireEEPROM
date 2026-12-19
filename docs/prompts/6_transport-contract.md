@@ -23,10 +23,13 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
   time, reset, presence and bit slots. Add exact-count blocks, speed
   changes and terminal programming power as optional capabilities.
   Define maximum transmit and receive sizes, time units, terminal buffer
-  release, cancellation points and recovery. No callback may retain
-  borrowed buffers, re-enter or retry secretly.
-- Carry one finite deadline through acquisition, waits and cleanup. Bound wrap,
-  tick conversion, stalled clocks and checked sums. Implement passive bounds
+  release, cancellation points and recovery. Use the stage 5 status and
+  effect types. Check a callback's phase, count and effect in one place
+  before forwarding the result. No callback may retain borrowed buffers,
+  re-enter or retry secretly.
+- Use [`remaining`](REUSE.md#portable-core) for acquisition, waits and
+  cleanup against one finite deadline. Bound wrap, tick conversion,
+  stalled clocks and checked sums. Implement passive bounds
   for [D046](../consumer-integration.md#bounded-operations) with synthetic
   profiles. Distinguish total job time, one complete blocking call and
   total and longest uninterrupted intervals per resource. Include current,

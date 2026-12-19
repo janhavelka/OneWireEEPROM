@@ -19,9 +19,11 @@ Compare `docs/device-profile-contract.md` and `docs/device-protocol-reference.md
 
 ## Complete implementation work
 
-- Read documented bytes at 0x0080–0x0087 through a dedicated operation. Retain raw values
-  alongside decoded page controls, lock state, user or factory identification and any
-  uncertainty.
+- Use [`readEvidence`](REUSE.md#memory-and-profiles) for a dedicated
+  0x0080–0x0087 control-row operation. Keep ordinary `read` bounded to
+  data. Decode once into raw bytes, page controls, lock state, user or
+  factory identification and uncertainty. Reuse this decoder for stage
+  19 admission and stage 20 verification with fresh observations.
 - Evaluate all pages touched before mutation. Reject protected, emulated EPROM and unresolved
   states for ordinary writes. Invalidate cached observations on replacement and reacquire
   relevant controls for each write.

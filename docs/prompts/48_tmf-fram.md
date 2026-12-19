@@ -18,9 +18,10 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
 
 ## Complete implementation work
 
-- Model 960, 2,560 and 8,096 ordinary bytes respectively. Separate reserved holes and partial
-  protection blocks. Gate overdrive by the TI operating window and actual transport
-  capability.
+- Model 960, 2,560 and 8,096 ordinary bytes respectively. Use
+  [`checkRange` and `nextUnit`](REUSE.md#memory-and-profiles) with each
+  TI map to exclude reserved holes and bound partial protection blocks.
+  Gate overdrive by the TI operating window and actual transport capability.
 - Implement reads, page CRC checks, staging and verified copy without intervening memory
   reads. Never issue Extended Read `A5` on the final partial status page (TMF0008
   `03C0–03D3`, TMF0020/0064 `1FC0–1FC5`), for which no CRC is documented. Base protection
@@ -45,9 +46,10 @@ final extended-status endpoints. Compare the memory API in MB85RC only for conve
   [integration and review](65_overdrive-integration.md). Model each status-region map, block controls
   and read effects separately, including the final short blocks. Implement only proven
   protection operations under independent permission.
-- Apply the shared generation and attempt accounting even for FRAM. Distinguish staging,
-  committed data and readback. Derive response lengths and CRC boundaries from TI sources
-  rather than borrowing EEPROM timing or geometry.
+- Apply the shared generation checks and `recordAttempt` even for FRAM.
+  Distinguish staging, committed data and readback. Use `readEvidence`
+  with each part's response lengths. Derive timing, geometry and the
+  exact A5 coverage for `crc16` from each TI source.
   Require [two independent F0 reads or a complete first-page A5 CRC](EVIDENCE.md)
   per data page and two F0 reads per defined status field. Authorize and
   report affected units and protection blocks separately from caller bytes.

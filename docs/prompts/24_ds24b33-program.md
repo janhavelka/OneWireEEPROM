@@ -19,10 +19,12 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
 
 ## Complete implementation work
 
-- Compare stages 19 and 24. Share the ordinary range loop, expected-byte
-  comparison, merge, equal skip and result accounting where identical.
-  Keep full-page staging, read side effects, timing origin and recovery
-  explicit in the profile. Recheck both parts after extracting common code.
+- Reuse [`writeRange` and `writeUnit`](REUSE.md#memory-and-profiles)
+  from 19. Extract the common expected-byte check, merge, equal skip
+  and `recordAttempt` update. Obtain stage 22 page evidence before
+  stage 23's `stageUnit`. Use `finishPoweredSlot` from stage 12 with
+  this part's timing origin. Keep reload effects and recovery explicit.
+  Rerun both profiles, including the offset 7 edit.
 - Apply [OWE-D026](../device-profile-contract.md#first-two-profiles) to
   the full physical extent before initiating a copy. Account for caller
   bytes separately from page wear. Test a refused neighboring range,

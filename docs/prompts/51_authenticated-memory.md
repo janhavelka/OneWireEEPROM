@@ -26,9 +26,11 @@ security guide for their respective protected functions.
   redaction, interrupted outcomes and synthetic tests. Leave unsupported
   operations disabled and exclude sensitive material.
 
-- Implement the documented DS28E54 legacy area separately. Gate DS2432 transactions and each
-  authenticated operation by its own evidence, power requirements and independent known-answer
-  vectors.
+- Use [`checkRange` and `readEvidence`](REUSE.md#memory-and-profiles)
+  for the documented DS28E54 legacy area only. Keep its region limits
+  and command checks in the profile. Gate DS2432 transactions and each
+  authenticated operation by its own evidence, power requirements and
+  independent known-answer vectors.
 - For DS28E54 legacy operations require [paired full-row reads](EVIDENCE.md)
   and the [copy-specific power budget](SILICON.md#programming-power).
   Authorize and report the entire exposed scope without secrets. Do not
@@ -52,8 +54,9 @@ mutation and incomplete cleanup using synthetic data. Reject misleading success 
 ordinary region access alone.
 
 Test missing capability, failed authorization, interrupted operations and legacy-range
-overflow. Inspect diagnostic output for leaked test material. Leave unavailable operations
-explicitly blocked while retaining verified subsets.
+overflow. Refuse an ordinary two-byte read at 0x007F before traffic.
+Inspect diagnostic output for leaked test material. Leave unavailable
+operations explicitly blocked while retaining verified subsets.
 
 Run the [applicable checks](VERIFICATION.md).
 

@@ -29,13 +29,10 @@ single job and a name that states its effect. Use explicit units in bounds
 and timestamps. Check invalid inputs early. After acquisition, make the
 path to cleanup visible on success and failure.
 
-| Where | Keep together | Leave elsewhere |
-| --- | --- | --- |
-| Bus session | A borrowed or acquired lease, deadline, selection and cleanup | Hardware state in the backend, connection policy in the owner |
-| Profile | Immutable facts and direct functions for the exact wire protocol | Reusable byte, range and integrity operations shared where traces agree |
-| Ordinary memory | One checked range traversal and one verified write path per physical unit | Typed conversions, fills and checksums outside wire framing |
-| Examples | One small job step shared by the console and owner example | Parsing in the console, persistence and scheduling in the owner |
-| Tests | One reusable fake and named cases with independent expected results | Qualification records in reports |
+Use [the shared functions](REUSE.md) and [state ownership](../architecture.md#portable-core)
+to decide where a change belongs. A wire command stays with its part.
+Byte conversions and fills have no command logic. Clients link the public
+target. Test-only helpers remain outside the installed library.
 
 Build the first concrete path directly. Extract common steps when another
 caller needs the same behavior. Keep genuine protocol differences visible.

@@ -27,7 +27,10 @@ profile. The two baseline parts can proceed independently.
   selected 31 or 32 backend and static options. Reopen for new inputs.
   Keep unsupported and untested combinations disabled. No family,
   alternative backend or related profile inherits an enabled row.
-- Reuse stage 45 transitions with the existing profile dispatch. Connect
+- Use the [same bus session](REUSE.md#portable-core) and stage 45
+  transitions. Reuse `searchPass`, range handling and profile dispatch
+  once the selected mode is established. Avoid speed-specific copies of
+  the driver or CLI. Connect
   entry, speed-specific bounds, selection, search, data transfer, exit
   and recovery to the actual adapter. Recheck [master conformance](ENGINEERING.md#master-conformance)
   and [copy power](SILICON.md#copy-admission) at speed. Distinguish

@@ -22,6 +22,10 @@ completed firmware reviews. Record unavailable target evidence separately.
   Reproduce baseline helper, CLI, runner and package evidence from 34–35,
   compare available firmware reviews and justify omissions against the pins.
   List outstanding SDK, soak, documentation and release work by owner.
+- Trace a direct edit, a CLI job and the packaged owner example to the
+  [shared driver](REUSE.md#memory-and-profiles). Compare the same unit's
+  dispatch, wear and cleanup on failure. Separate the owner's required
+  checks from redundant driver traffic. Check for private header imports.
 
 - Keep the local audit status separate from the product verdict. Record
   all delivered backend rows and revisions in the [evidence record](../reports/index.md#conditional-scope).

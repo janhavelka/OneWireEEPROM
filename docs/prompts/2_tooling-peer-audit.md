@@ -26,9 +26,11 @@ example, version and deployment paths in SOURCE_MAP.md.
   before and after the inventory changes. Retain one passing control
   and assert the intended diagnostic for each isolated failure.
 
-- Run the existing native tests and offline example. Inventory registration of sources,
-  external consumers, version generation, platform wrappers, diagnostic commands and release
-  checks in docs/tooling-plan.md.
+- Run the existing native tests and offline example. In `docs/tooling-plan.md`
+  trace `onewireeeprom_sources` into native and IDF builds, `crc_and_rom`
+  into CTest and the [isolated client](../../tests/package_client/CMakeLists.txt)
+  into `prepare_client`. Point later producers to these [existing tools](REUSE.md#tests-and-tools).
+  Inventory version generation, platform wrappers, diagnostics and release checks.
 - Choose shared example logic and board-local configuration. List supported compiler flags,
   SDK pins to verify and explicit absences. Identify one test path per acceptance claim.
 - Define a reproducible host test entry point that discovers registered suites, fails on zero

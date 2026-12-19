@@ -19,11 +19,15 @@ after 38.
 ## Complete implementation work
 
 - Exercise the stage 60 release checklist against the exact candidate.
-  Repeat the stage 29 two-revision identity test and strict Doxygen job,
-  check packaged user guides and exclude the developer checklist.
+  Repeat the stage 29 two-revision identity test. Feed both builds to
+  the stage 34 handshake test. Rerun stage 2's strict Doxygen job.
+  Check packaged user guides and exclude the developer checklist.
   Report outstanding items without tagging or publishing.
 
-- Regenerate both [candidate archives](VERIFICATION.md#candidate-archive-identity).
+- Regenerate both [candidate archives](VERIFICATION.md#candidate-archive-identity)
+  with [the stage 29 checker](../../scripts/check_package.py). Run the
+  [isolated client](../../tests/package_client/CMakeLists.txt) alone,
+  then the stage 35 owner with matching test support.
   Reconcile the [CI matrix](VERIFICATION.md#ci-ownership). Require the
   exact advertised scope from 60, including all supporting rows, the
   applicable 36 or 37, 54 and 59 acceptances and the matching SDK jobs.
@@ -35,9 +39,16 @@ after 38.
   by exact combination. Removing a feature must remove code, registry and
   command routes together without breaking the baseline.
 
-- Run base-only, all available profiles and disabled-feature builds. Confirm native and
-  package consumers, console and replay tests, verified target jobs and metadata checks. Audit
-  artifact contents and license notices.
+- Run base-only, all available profiles and disabled-feature builds.
+  Reuse the [workflow jobs](../../.github/workflows/ci.yml) reconciled
+  in 38 and the [tests registered since then](REUSE.md#tests-and-tools).
+  Confirm host CI still
+  runs `scripts/check_repository.py` and
+  `scripts/test_check_promptset.py`. Check native and package
+  consumers, the stage 30 console, stage 33 replay, verified target
+  jobs and metadata. Include stage 49 parser regressions and stage 55
+  synthetic replay when delivered. Keep CI offline for bench cases.
+  Audit artifact contents and license notices.
 - Record exact commit results, fix regressions and repeat affected jobs. List missing SDK and
   physical combinations without weakening checks.
 

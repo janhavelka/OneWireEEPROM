@@ -116,6 +116,7 @@ manufacturer limits from project policy. They grant no physical permissions.
 | --- | --- | --- |
 | OWE-D046 | Planned contract | Use one [checked calculation](consumer-integration.md#bounded-operations) for passive costs, storage, physical units and execution. Distinguish a source callback, a synchronous call and an entire job. The owner admits the work and publishes only after final checks. |
 | OWE-D047 | Planned contract | Keep [one synchronous driver](architecture.md#portable-core). Reuse its range reads and verified unit writes across convenience methods. Keep polling in a small shared example, persistence in the owner and format translation in the optional TEDS adapter. Preserve [D019 parity](prompts/PARITY.md). |
+| OWE-D048 | Implementation convention | Use the [reuse guide](prompts/REUSE.md) and producer reports to find the existing implementation before adding a path. Share identical behavior, retain exact protocol differences and test both callers. The guide suggests private names. D014 still governs public API settlement. |
 
 ## Consequences
 

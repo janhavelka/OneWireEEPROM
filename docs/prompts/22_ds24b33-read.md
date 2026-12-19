@@ -23,10 +23,11 @@ and the migration note linked by `docs/device-protocol-reference.md`.
   between 32-byte pages and across 0x00FF. Support the full ordinary range through 0x01FF.
 - Invalidate any scratchpad and address evidence affected by a memory read. Reject DS2431
   control operations without bus traffic.
-- Reuse the stage 16 range traversal, including a two-byte read at 31
-  over two blocks under one borrowed lease and deadline. Share only
-  identical protocol steps. Preserve DS2431 behavior and exclude
-  unreviewed DS24B33A and DS2433 aliases.
+- Call [stage 16 `readRange`](REUSE.md#memory-and-profiles) with this
+  profile. Keep the reload effect in its `readFrame`. Share identical
+  F0 address emission and block transfer. Read two bytes at 31 over two
+  blocks under a borrowed lease and deadline. Rerun the DS2431 crossing
+  at 7. Exclude unreviewed DS24B33A and DS2433 aliases.
 - Reject out-of-range addresses before transmission. Model the silicon masking high address
   bits and the scratchpad reload from memory, including the next-page effect at a page
   boundary. Keep invalidated staging unusable.

@@ -20,6 +20,11 @@ version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
 
 ## Complete implementation work
 
+- Implement one [`searchPass`](REUSE.md#portable-core) on the stage 9
+  reset and slot path. Share the bit-pair decision with the triplet
+  checks and stage 11 targeting. Keep enumeration progress in the caller's
+  cursor. Store wire bytes in `RomId` and use `familyCode` and `romCrcValid`
+  from [RomId.h](../../include/OneWireEEPROM/RomId.h).
 - Implement the AN187 search behavior: last discrepancy, last family discrepancy and the
   last-device flag, with one-based bit indexes in which a last discrepancy of zero means no
   pending branch. Another internal representation is acceptable if it passes the same
@@ -44,8 +49,7 @@ version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
   Never report discovery as proof that a ROM is unique.
 - Return a valid count and completeness flag. Treat buffer exhaustion or a topology change as
   incomplete.
-- Test each bit and complement pair. Distinguish a shared prefix, a discrepancy and no
-  participants. Retain the raw ROM for diagnostics even when its ordinary CRC fails. Keep a
+- Retain the raw ROM for diagnostics even when its ordinary CRC fails. Keep a
   profile-specific validation path for the DS28E04-100 exception in stage 47. Never make an
   invalid or unresolved observation selectable for mutation.
 - Bind any resumable cursor to its bus, speed, generation, search command and any filter.
@@ -58,7 +62,8 @@ Include capacity zero, exact fit, a cursor resumed on another bus, a disappearin
 and unsolicited replacement between passes. Reject a stuck-low all-zero ROM even when its
 mathematical CRC passes.
 
-Test zero, one and several responders sharing long prefixes, a discrepancy near each end,
+Test every bit and complement pair, zero, one and several responders
+sharing long prefixes, a discrepancy near each end,
 invalid CRC, all-zero data, duplicate output, disappearing devices and capacity one short.
 Prove discovery emits no memory commands. Under [OWE-D029](../consumer-integration.md#blank-state-and-bench-ownership)
 test an idle-high line, vanished responder and valid ROM. None supplies

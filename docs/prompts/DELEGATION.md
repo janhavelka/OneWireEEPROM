@@ -7,6 +7,12 @@ reviewer the original prompt, stage IDs, exact revision and any uncommitted
 diff, relevant references, owned question, acceptance checks and exclusions.
 Use separate build directories for concurrent tests.
 
+For parallel implementation, give each contributor the relevant
+[reuse rows](REUSE.md), producer revision and existing callers. Assign
+one writer to a shared function and its tests. Agree on the inputs,
+result and ownership first. Integrate the shared change once and rerun
+both callers before handing it on.
+
 ## Audit stages
 
 Under [OWE-D021](../decisions.md#p1-engineering-decisions) start at least
@@ -19,12 +25,15 @@ single audit cannot stand in for these two independent scopes.
 
 1. **Source and requirements review.** Reconstruct expected behavior from
    primary sources and derive a test expectation independently of production code.
-   Check ROM selection, scratchpad authorization, power holds and the meaning
+   Check which steps genuinely match between parts. Verify ROM selection,
+   scratchpad authorization, power holds and the meaning
    of partial or uncertain writes against the exact device revision.
 2. **Implementation and consumer review.** Challenge the public API, error
    paths, negative tests, build and package boundaries from a caller's perspective.
-   Check backend ownership, recovery, failed transfers, target replacement
-   and public memory API consistency across ordinary and diagnostic paths.
+   Follow each route to the actual shared function. Check for duplicate
+   acquisition, traffic or result accounting. Check backend ownership,
+   recovery, failed transfers, target replacement and public memory API
+   consistency across ordinary and diagnostic paths.
 
 For a planning audit, apply these questions to the proposed behavior, test
 coverage, handoffs and execution paths. Do not start implementation stages

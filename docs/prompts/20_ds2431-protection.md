@@ -56,8 +56,11 @@ Trace the register programming restrictions from stage 3 and
   checked preimage. Preserve factory and frozen fields. Respect page write protection and
   separately gate any supported refresh. Require all intended user and protection settings to
   be finalized before the final copy lock.
-- Reuse the stage 19 completion, generation and per-unit accounting rules. Never combine
-  unrelated permanent changes or let a normal register edit trigger an additional lock.
+- Reuse [`readEvidence` and `recordAttempt`](REUSE.md#memory-and-profiles),
+  17's decoder and 19's completion and generation checks. Share verified
+  staging and power steps only where the frames agree. Never call the
+  ordinary equal-skip path for required preparation. Never combine
+  permanent changes or let a register edit trigger an additional lock.
 
 ## Verification and exit criteria
 

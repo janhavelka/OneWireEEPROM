@@ -19,11 +19,14 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
 
 ## Complete implementation work
 
-- Implement standard-speed reset and presence observation. Report clean absence, line stuck,
-  timeout and transport error distinctly. Invalidate prior selection on every reset and failed
-  transition.
-- Transfer bits least significant first. Match optional block callbacks to the slot path,
-  check exact counts, define short-read output and preserve the remaining deadline.
+- Put standard-speed reset, selection invalidation and presence observation
+  in [`resetLine`](REUSE.md#portable-core) on the stage 8 session. Report
+  clean absence, line stuck, timeout and transport error distinctly.
+  Invalidate prior selection on every reset attempt and failed transition.
+- Give `transferBlock` one slot implementation in least-significant-bit
+  order and an optional block fast path. Reuse stage 6 deadline and count
+  checks in both. Define short-read output. Compare bytes, counts and
+  partial failures on the stage 7 fake. Never resend a dispatched prefix.
 - Represent speed capabilities explicitly. Decline overdrive until the backend and exact
   device transition are supported.
 - Before the first reset, require a caller-supplied electrical and timing envelope for the

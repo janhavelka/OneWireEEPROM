@@ -30,9 +30,12 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
   any reset or abort of an unsent slot. During active or uncertain assist
   block every slot, reset, channel switch and teardown across the master.
   Require positive release evidence and safe recovery before reuse.
-- Validate available power, activation latency, guaranteed hold time and remaining budget
-  before authorizing a final slot. Require the backend to perform the timed handoff without a
-  scheduling gap.
+- Give both copy profiles one [`finishPoweredSlot`](REUSE.md#portable-core)
+  path. Take the live session, last slot and exact timing and power
+  requirements. Check available power, activation latency, guaranteed
+  hold time and `remaining` before dispatch. The backend owns the timed
+  handoff without a scheduling gap. Pass dispatch and release evidence
+  back to the caller for stage 5 accounting.
 - Implement [copy admission](SILICON.md#copy-admission) against the stage 9
   record. Use worst-case supply, available current, source and switch
   impedance, loop and transient losses and aggregate load. Enforce both

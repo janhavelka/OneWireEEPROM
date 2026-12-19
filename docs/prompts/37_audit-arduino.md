@@ -38,8 +38,10 @@ startup path.
   portable driver. Inspect setup and teardown for implicit discovery, unexpected output
   enable, blocked callbacks and stale context. Confirm resets and reconnects invalidate stale
   selections without silently selecting another ROM.
-- Compare both single-device and multi-device shells with the compiled native CLI. Verify the
-  same diagnostics, error and maintenance semantics for shared-wire and dual-wire examples.
+- Replay stage 33 inputs offline through both Arduino shells and the
+  compiled native CLI. Check aliases reach the same [stage 30 handler](REUSE.md#clients-and-backends)
+  and each job emits one terminal result. Verify the same diagnostics,
+  error and maintenance semantics for shared-wire and dual-wire examples.
   Inspect framework versions and any differences from the ESP-IDF path where available.
 - Check each ESP32 timing hazard against the Arduino-ESP32 core's pinned ESP-IDF
   configuration: code and data placement while the flash cache is disabled, interrupt and ISR
@@ -47,9 +49,11 @@ startup path.
   CPU frequency changes under power management and flash activity on any other CPU core.
   Inspect the build objects wherever placement is relied on. Accept an equivalent proven bound
   in place of IRAM placement or a power-management lock. Leave loaded timing to measurement.
-- Repack from a disposable checkout, inspect the archive and rebuild the isolated consumer
-  with no source-tree fallback. Verify exactly one core per image and no dependency on test
-  fixtures, adjacent libraries or the other firmware shell.
+- Repack from a disposable checkout with `scripts/check_package.py`.
+  Inspect the archive and rebuild the isolated consumer with no source-tree
+  fallback. Check any shared ESP32 sources against the Arduino compile
+  list and link map. Verify exactly one core per image and no dependency
+  on test fixtures, adjacent libraries or the other firmware shell.
 
 ## Verification and exit criteria
 

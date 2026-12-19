@@ -21,9 +21,11 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
 
 - Follow externally owned backend, Bus and Driver lifetime order. Keep live bus bindings
   non-copyable and non-movable. Validate descriptors without traffic. Distinguish a
-  caller-held lease from one acquired by the library. Use one session
-  path for both. Validate the borrowed scope and deadline without
-  reacquiring the reservation or dispatching to the owner recursively.
+  caller-held lease from one acquired by the library. Use [`openSession`
+  and `finishSession`](REUSE.md#portable-core) for both. Capture the
+  binding epoch, deadline and ownership once. Check borrowed scope with
+  stage 6's remaining budget. Never reacquire or queue to the same owner.
+  Route all exits after acquisition through the same cleanup path.
 - Separate the bus binding epoch from transient selection state and caller-supplied connection
   and configuration generations. A bus reset invalidates selection on that wire. A successful
   backend replacement or end invalidates old binding tokens. Preserve good bindings after

@@ -21,13 +21,16 @@ rules in the references linked from docs/device-protocol-reference.md.
 
 - Register bounded [redirection parser fuzz regressions](ASSURANCE.md#parser-and-build-assurance) in native and sanitizer CI.
 
-- Separate DS2502 CRC-8 processing from DS2505 and DS2506 CRC-16 framing. Validate redirection
-  information independently from the data it selects.
+- Use [`checkRange` and `readEvidence`](REUSE.md#memory-and-profiles)
+  for physical extents at each hop. Call `crc8` for DS2502 and `crc16` for
+  DS2505 and DS2506 with the exact command's coverage and byte order.
+  Validate redirection information independently from the data it selects.
 - Implement bounded traversal with caller-owned state, explicit hop limits and errors for
   malformed destinations. Prevent all ordinary EEPROM write and programming-power paths on
   these profiles.
-- Provide physical and resolved views separately. Validate status storage, redirection and
-  payload before trusting each hop. Keep the first known-good prefix and the exact failure
+- Build the optional resolver on the same physical reads. Keep raw reads
+  independent of traversal. Validate status storage, redirection and payload
+  before trusting each hop. Keep the first known-good prefix and the exact failure
   location on traversal faults. Distinguish per-command CRC availability and address framing.
 - Gate data reads on each part's own minimum data-valid voltage at the device, not on
   successful communication. DS2502 communicates from `VPUP` 2.5 V, but its EPROM data is
@@ -57,6 +60,7 @@ first-frame proof. Check the DS2505 020h–027h protection map against
 
 Test a self-link, two-node cycle, exact maximum valid chain, malformed target, alias beyond
 physical capacity and loss of the device while resolving the last hop.
+Read the self-linked page in raw mode and prove no redirection is followed.
 
 Test first and last pages for every capacity, corrupt redirection and payload CRCs separately,
 and inject cycles, invalid targets and sparse status holes. Assert read and discovery traces

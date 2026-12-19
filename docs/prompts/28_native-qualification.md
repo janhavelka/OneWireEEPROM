@@ -23,7 +23,8 @@ evidence report.
   the nonrecovering ASan and UBSan job. Include failure cases in each.
 
 - Build the stage 26 client externally with CMake and public include paths
-  only. Apply the stage 25 case table at each reachable callback in diagnostics
+  only. Link `OneWireEEPROM::OneWireEEPROM`. Extend the [registered tests](REUSE.md#tests-and-tools)
+  with the stage 25 case table at each reachable callback in diagnostics
   and every public ordinary memory route. Assert zero traffic for passive
   operations. Link the stage 7 fixture separately from the production
   target. Replace one device on a shared bus while preserving a second,

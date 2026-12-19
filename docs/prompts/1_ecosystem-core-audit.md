@@ -36,9 +36,11 @@ docs/architecture.md and include/OneWireEEPROM at the checked-out revision.
 - Trace one read and a failed multi-unit write per peer. Record which methods perform traffic,
   the lifetime of borrowed storage and what reset invalidates. Check the existing CRC and ROM
   helpers as public compatibility inputs.
-- In the same table identify the implementing operation for each feature.
-  Group aliases on one path. Map cooperative requests to the stage 35
-  owner example over the synchronous API. Keep the three peers read-only.
+- In the same table map each feature to the [owning code](REUSE.md).
+  For instance, group `writeByte`, `fill` and `update` under the ordinary
+  write operation. Identify only the encoding or input that changes.
+  Map cooperative requests to the stage 35 owner example. Check the
+  existing `RomId` and CRC callers with `git grep`. Keep peers read-only.
 
 ## Verification and exit criteria
 

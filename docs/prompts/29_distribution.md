@@ -32,8 +32,8 @@ generation in SOURCE_MAP.md.
   check on a new revision.
 - Use `library.json` as version authority. Supply `scripts/generate_version.py sync` and
   read-only `check`, explicit `set` and `bump` using the 24Cxx command names.
-  Reuse the repository checker's grammar and apply the [version and package-time
-  source identity rules](CONVENTIONS.md#version-and-source-identity).
+  Share `valid_version` with `scripts/check_repository.py`. Apply the
+  [version and package-time source identity rules](CONVENTIONS.md#version-and-source-identity).
   Preserve `0.1.0-dev.1` and the `onewireeeprom` namespace. Test stable,
   prerelease, stale, missing and malformed versions. Commit the generated
   `Version.h`. Check the Doxygen project number, build system metadata,
@@ -42,8 +42,10 @@ generation in SOURCE_MAP.md.
 - Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
   [conventions](CONVENTIONS.md), with arguments, missing installation and exit codes
   handled explicitly.
-- Define one portable source inventory and compare CMake, ESP-IDF component and PlatformIO
-  declarations statically. Give external native clients direct, installed and relocated
+- Extend `onewireeeprom_sources` in the root CMake file. Statically check
+  native, IDF and PlatformIO source declarations against this inventory.
+  Add the public stage 26 calls to [the existing client](../../tests/package_client/CMakeLists.txt).
+  Keep its CRC/ROM checks. Exercise direct, installed and relocated
   `find_package` paths using `OneWireEEPROM::OneWireEEPROM`. In a small
   fixture let direct and adapter-like clients share one selected target.
   Check source and link inventories. Reject two providers or conflicting
@@ -53,7 +55,10 @@ generation in SOURCE_MAP.md.
   without importing TEDS.
 - From a deliberately dirty disposable copy, produce the consumer package
   and a separate native test-support archive containing the reusable fake.
-  Derive both from one verified candidate. Independently check their
+  Extend `prepare_client` in [the packer check](../../scripts/check_package.py).
+  Reuse `check_members` and `verify_archive` with independent expected
+  lists for the consumer and [test support](REUSE.md#tests-and-tools).
+  Derive both archives from one verified candidate. Independently check their
   allowlists, paths, bytes, licenses, versions and source identities.
   Exclude untracked sources, build products and private inputs from both.
   Keep the fake out of PlatformIO and the production install.

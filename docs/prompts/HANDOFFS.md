@@ -5,6 +5,15 @@ Record the concrete paths, revisions and limitations in that report. A successor
 must verify the artifacts it consumes. External prerequisites in the prompt
 remain in force even when the dependency rows are complete.
 
+For code handoffs use [REUSE.md](REUSE.md) to locate the owning stage.
+In the existing report's **Evidence** section identify the actual file
+and symbol, a caller, the test to rerun and any limit on reuse. For
+example, [romCrcValid](../../src/RomId.cpp) calls
+[crc8](../../src/Crc.cpp). The [crc_and_rom test](../../tests/test_crc_rom.cpp)
+shows why successful CRC alone cannot establish presence. Keep one
+entry for the shared path. Name a separate implementation only where
+the behavior differs.
+
 For a “one of” group, verify the selected producer and record its actual output
 and revision in the report. The unconditional Consumes list excludes alternatives.
 Reopen affected consumers if their selected evidence changes.

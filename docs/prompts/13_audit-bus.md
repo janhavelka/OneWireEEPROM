@@ -22,7 +22,10 @@ the actual transport, search and reservation code.
 - Apply the [capability ledger](ASSURANCE.md#capability-ledger) to reviewed
   paths and refusals. Keep evidence levels in reports. Verify one owner
   per resource and one cleanup per acquisition on the basic slot path
-  and with optional capabilities enabled.
+  and with optional capabilities enabled. Follow [the shared calls](REUSE.md#portable-core)
+  from search and targeting to reset and branch choice. With one fault
+  injected, compare remaining time, first error and release in both paths.
+  Flag independent copies of deadline, generation or power state logic.
 
 - Trace ownership from first callback through every error exit. Reconstruct one multidrop
   search and one powered transfer independently of the simulator. Check units, bounds, stale

@@ -32,8 +32,12 @@ changing jobs.
   object and ELF checks, pinned interrupt configurations and negative
   fixtures. Report missing or unproved combinations individually.
 
-- Extend native jobs for the actual host, archive, CLI and consumer tests. Include verified
-  target build jobs when available. Preserve existing checks and revisions, pin new external
+- Extend the existing workflow with the stage 2 host entry point,
+  `scripts/check_package.py`, the isolated `tests/package_client` builds,
+  stage 30 CLI tests and stage 33 runner suite. Reuse the
+  [registered checks](REUSE.md#tests-and-tools) and compare executed test names and
+  counts with the producer inventories. Include verified target build jobs
+  when available. Preserve existing checks and revisions, pin new external
   dependencies, and isolate board tests from generic hosted runners.
 - Record job URLs, toolchains and which profiles linked. Keep unavailable target paths
   explicit. Trigger only when needed and authorized.

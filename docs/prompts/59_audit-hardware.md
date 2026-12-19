@@ -39,9 +39,13 @@ instrument settings and the signed-off experiment scope.
   passing captures and margins in `accepted`. Require the matching
   read row there before accepting a programming row.
 
-- Independently decode ROMs, commands, observed voltage and timing envelopes. Verify that
-  fixture conditions and firmware identity match each claim. Check mutation counts and backup
-  evidence for writes.
+- For each available campaign rerun [stage 33 replay](REUSE.md#tests-and-tools) and the
+  [stage 55 validator](ASSURANCE.md#capture-and-replay) offline at the
+  recorded revisions. Independently decode ROMs, commands, observed
+  voltage and timing envelopes from the originals. Compare the results
+  with the tools' output. Verify that fixture conditions and firmware
+  identity match each claim. Check mutation counts and backup evidence
+  for writes.
 - Correct overclaims in device and example matrices. Record missing write, overdrive or
   optional-device evidence separately. Reopen this audit when new traces arrive.
 - Review at least one completed campaign from 56–58. Include every available campaign whether
@@ -51,8 +55,9 @@ instrument settings and the signed-off experiment scope.
 
 ## Verification and exit criteria
 
-Replay the runner with a swapped part, stale boot and clipped timing capture. Each must
-invalidate the affected claim. Unmeasured hardware remains unqualified.
+Replay separate copies with a swapped part, stale boot and clipped timing
+capture. Each must invalidate the affected claim. Unmeasured hardware
+remains unqualified.
 
 Run the [applicable checks](VERIFICATION.md).
 

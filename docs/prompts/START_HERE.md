@@ -3,7 +3,8 @@
 Read [AGENTS.md](../../AGENTS.md), the [index](README.md) and
 [execution contract](COMMON.md). Run `python3 scripts/check_promptset.py --next`
 from the repository root (`python` on Windows). The command suggests a
-stage without executing it. Select `docs/prompts` in AgentCore. A fresh
+stage without executing it. Use [REUSE.md](REUSE.md) to locate the
+shared code for that stage. Select `docs/prompts` in AgentCore. A fresh
 sequence begins at [1](1_ecosystem-core-audit.md).
 
 Stage 26 reviews the shared API and hands off the native two-profile
@@ -22,8 +23,10 @@ when the candidate requires a push before review can finish.
 
 ~~~text
 Work in OneWireEEPROM. Read AGENTS.md, README.md, docs/prompts/START_HERE.md,
-COMMON.md, SEQUENCE.json, PROGRESS.md and HANDOFFS.md in docs/prompts.
+COMMON.md, SEQUENCE.json, PROGRESS.md, HANDOFFS.md and REUSE.md in docs/prompts.
 Recheck blocked items and the actual predecessor artifacts before resuming.
+Before adding code, trace the existing function, caller and test. Extend
+that path where it fits. Hand off the actual symbols and regression tests.
 Execute every eligible unfinished prompt in array order. Require all depends_on
 entries and at least one requires_any entry when that list is present.
 For stage 44, require a completed report or owner retirement for every
@@ -41,7 +44,8 @@ Do not tag, publish or delete the promptset.
 ## Run one stage
 
 ~~~text
-Work in OneWireEEPROM. Read AGENTS.md and docs/prompts/COMMON.md.
+Work in OneWireEEPROM. Read AGENTS.md, docs/prompts/COMMON.md and
+docs/prompts/REUSE.md. Locate the shared code and tests in producer reports.
 Run only the next eligible stage in docs/prompts/SEQUENCE.json. Verify actual
 inputs and applicable external prerequisites. Complete the original prompt,
 review the diff, run applicable checks, update its report and linked records,
@@ -52,7 +56,8 @@ then stop at the checkpoint. Record a precise blocker if work cannot finish.
 
 ~~~text
 Work in OneWireEEPROM. Execute only prompts 1–4 using docs/prompts/COMMON.md.
-Review the original sources and existing foundation. Produce the comparison,
+Use docs/prompts/REUSE.md to compare the proposed split with the existing
+foundation and original sources. Produce the comparison,
 evidence and independent review records. Stop before implementation prompt 5.
 ~~~
 

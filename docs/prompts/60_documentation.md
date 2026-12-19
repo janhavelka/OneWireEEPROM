@@ -21,8 +21,9 @@ and current verification records. Include optional work only when present.
 - Link `docs/irreversible-operations.md` from README and the integration
   guide. Review DS2431 and all delivered extensions, including blocked
   operations. Export it with `SECURITY.md` and the delivered `docs/esp-idf.md`
-  under D025. Check manifest and independent archive expectations, actual
-  members, extracted links and versioned examples. Keep developer files out.
+  under D025. Use stage 29's [package checker](../../scripts/check_package.py)
+  to check the manifest, independent archive expectations and actual
+  members. Test extracted links and versioned examples. Keep developer files out.
 - Create `docs/release-checklist.md` in the checkout using the
   [MB85RC comparison](SOURCE_MAP.md#tooling-and-project-files). Cover
   revision and prerelease, generated files, license, change log, security
@@ -41,19 +42,24 @@ and current verification records. Include optional work only when present.
   Keep missing, planned, measured and qualified capabilities distinct in
   the [ledger](ASSURANCE.md#capability-ledger).
 
-- Lead with the portable-only stage 28 client compiled against the
-  extracted library. Show one sensor, exact profile and memory size
-  selection, a bounded read and failure handling. Provide separate
-  examples for multidrop discovery, replacement, stage 35 maintenance
-  writes and diagnostics. Link SDKs and optional profiles where delivered.
-  Compile every example. Run simulations with the separate test support.
+- Use the same [client code](REUSE.md#clients-and-backends) in the guide
+  and tests. Lead with the portable-only stage 28 client compiled
+  against the extracted library. Show one sensor, exact profile and
+  memory size selection, a bounded read and failure handling. Reuse
+  the stage 28 cases for multidrop discovery and replacement, stage 35
+  maintenance writes and stage 30 diagnostics in separate examples. Link SDKs
+  and optional profiles where delivered. Compile every example. Run
+  simulations with the separate test support from the same revision.
   Explain migration from I²C and AT21CS and intentional differences.
 - List source, host, SDK, hardware and interoperability evidence separately. Document update
   behavior, rights, endurance assumptions and unknown outcomes. Refresh the change log and
   decision register.
-- Check installed API documentation against declarations, including all status values and
-  mutation guarantees. Verify the generated version against the manifest and mandatory license
-  notices. Reject a broken documented example in an isolated negative check.
+- Extend the [stage 2 Doxygen inputs](VERIFICATION.md#public-api-documentation)
+  for the delivered guides. Check installed API documentation against declarations,
+  including all status values and mutation guarantees. Run the stage 29
+  `scripts/generate_version.py check` against the manifest and verify
+  mandatory license notices. Reject a broken documented example in an
+  isolated negative check.
 
 ## Verification and exit criteria
 

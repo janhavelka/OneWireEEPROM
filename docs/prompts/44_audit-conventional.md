@@ -26,8 +26,11 @@ and tables with the generated command traces, including original DS2431 and DS24
   in `accepted`. Verify every retirement against its owner decision.
   If all four are retired, verify the baseline and leave both sets empty.
 
-- Review profile selection, region boundaries and protection in one pass. In a separate pass
-  examine power, cancellation, verification and read side effects.
+- Trace each delivered profile from the stage 26 registry through the
+  [shared memory code](REUSE.md#memory-and-profiles). Check region bounds,
+  `nextUnit` and protection against independent one-byte edit cases.
+  In a separate pass examine power, cancellation, verification and read
+  side effects. Trace the exact trigger and completion rule for each part.
 - Swap same-family fixtures and perturb one authorization field at a time. Fix confirmed
   defects in code and fixtures. Retain all unresolved silicon and physical evidence in
   docs/device-support.md.
@@ -43,9 +46,10 @@ missing peer load, ambiguous read, inadequate neighbor authority and a
 skip based on one unprotected response. Reconcile planned, attempted and
 uncertain units against the wire traces.
 
-Reproduce one transient preservation error and one generation change after possible copy for
-each distinct programming mechanism. Verify stale credentials cannot trigger an irreversible
-action.
+Reuse the named stage 25 faults in `tests/support` with independently
+derived expectations. For each distinct programming mechanism reproduce
+a transient preservation error and a generation change after a possible
+copy. Verify stale credentials cannot trigger an irreversible action.
 
 Rerun all affected native profiles and the baseline suite. Demonstrate that an abbreviated
 power hold, cross-region write or stale scratchpad fails its corresponding test.

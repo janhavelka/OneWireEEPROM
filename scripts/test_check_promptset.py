@@ -89,7 +89,7 @@ def check_exports(base):
     package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
-    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md")
+    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md", "docs/prompts/REUSE.md")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
@@ -446,6 +446,8 @@ def main():
 
         history({})
         run("initial state", candidate(first))
+        reuse = folder / "REUSE.md"
+        reject(reuse, reuse.read_text(encoding="utf-8"), "\n", "SHARED_EMPTY", detail=reuse.name)
         reject(manifest, '"version":', '"version": 2, "version":', "JSON_DUPLICATE")
         for field, value, code in (
                 ("id", first["id"], "STAGE_ID"), ("id", True, "STAGE_ID"),
@@ -555,9 +557,9 @@ def main():
         reject(report, "## Evidence\n", "## Notes\n", "SECTION_EMPTY")
         reject(report, "## Review\n", "## Review\n\nPrior review details.\n\n## Review\n",
                "SECTION_DUPLICATE")
-        template = report_instructions(index_template)["Evidence"][0]
-        reject(report, f"Synthetic fixture for {fixture_outputs(first)} in a temporary directory.",
-               template, "REPORT_TEMPLATE")
+        for template in report_instructions(index_template)["Evidence"]:
+            reject(report, f"Synthetic fixture for {fixture_outputs(first)} in a temporary directory.",
+                   template, "REPORT_TEMPLATE", detail="unreplaced Evidence instructions")
         reject(report, '"result": "PASS"', '"result": "NOT RUN"', "EVIDENCE_ITEMS")
         reject(report, "fixture.log with named results", "TODO", "EVIDENCE_ITEMS")
         reject(report, "Recheck the selected fixture before resuming the test.", "TBD", "REPORT_TEMPLATE")

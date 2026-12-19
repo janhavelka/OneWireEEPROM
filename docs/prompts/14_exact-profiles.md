@@ -31,12 +31,14 @@ collisions and revision distinctions in `docs/device-support.md`.
   variant](SILICON.md). Distinguish an original DS2431 branded A1 from
   the automotive DS2431-A1 order code. A family code cannot identify
   either distinction. Require an exact part before any memory command.
-- Implement one checked range and next-unit calculation for passive
-  [queries and execution](../consumer-integration.md#bounded-operations).
-  Cover physical origin, region kind and capacity, unit start, size,
-  alignment, covered slice and full risk. Distinguish page, scratchpad
-  and programming boundaries. Separate ordinary, control, OTP and
-  reserved regions. A query never probes or grants authority.
+- Implement [`checkRange` and `nextUnit`](REUSE.md#memory-and-profiles)
+  once for [queries and execution](../consumer-integration.md#bounded-operations).
+  Check `offset <= capacity` then `length <= capacity - offset` before
+  translating from the checked region origin. Return physical start,
+  size, alignment and covered slice. On nonempty input each step must
+  advance. Distinguish page, scratchpad and programming boundaries.
+  Separate ordinary, control, OTP and reserved regions. A query never
+  probes or grants authority.
 - Represent command-specific CRC availability, completion pattern, timing origin and read side
   effects separately from memory geometry. Bind each capability to the chosen revision,
   operating window, declared bus population and backend. Keep unavailable or conflicting
@@ -47,8 +49,11 @@ collisions and revision distinctions in `docs/device-support.md`.
 - Model [D026 and D027](../device-profile-contract.md#first-two-profiles)
   separately from silicon geometry. Record legal partial DS24B33 ranges,
   full-page driver policy, DS2431 preparation and distinct activation authority.
-  Combine footprints with stage 6 bounds for time, power, attempts,
-  workspace and evidence capacity. Include recovery before staging.
+  Use the requested operation to add affected controls, neighbors and
+  repeated units to the full risk. Compare a one-row edit with a four-row
+  D027 preparation at the same address. Combine footprints with stage 6
+  bounds for time, power, attempts, workspace and evidence capacity.
+  Include recovery before staging.
   A protection or lock observation needs a matching source and generation.
   Otherwise report unknown and require explicit checks where applicable.
 
@@ -64,7 +69,9 @@ Refuse the automotive part on the original path and an unresolved
 DS24B33 versus DS24B33A binding even with a valid ROM. Withhold programming
 on an original DS2431 of unknown marking even if offered a 12.5 ms hold.
 
-Exercise both geometries, full capacity, last byte, zero length, extreme offsets and lengths,
+Trace the two-byte edit at offset 7 in the reuse guide. Check each slice
+against independently written expectations. Exercise both geometries,
+full capacity, last byte, zero length, extreme offsets and lengths,
 shared families 0x2D and 0x23 and unsupported revisions. Confirm no writes are advertised
 before implementation. Test a partition starting at byte 1 and one
 ending inside a unit. Allow in-range reads. Reject a first or last byte
