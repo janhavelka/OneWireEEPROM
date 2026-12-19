@@ -21,8 +21,10 @@ every proposed departure from CONVENTIONS.md.
 - Reconcile `docs/peer-api.md` with all three pins and the [minimum inventory](PARITY.md).
   Challenge omissions, template deviations and missing acceptance cases.
 
-- Check sharing, ownership and result semantics against two independent caller examples.
-  Recompute one scratchpad sequence per part without using a generated table.
+- Trace two independent examples, a read-only client and a maintenance owner, against
+  [D047](CONVENTIONS.md#implementation-shape). Check who owns each state,
+  failure and release. Remove duplicate layers that change no behavior.
+  Recompute one scratchpad sequence per part without a generated table.
 - Correct uncertain claims and missing requirements in the plan. Preserve the differences
   between family code, explicit profile and observed device.
 
@@ -31,20 +33,13 @@ every proposed departure from CONVENTIONS.md.
 Rerun the baseline and compare coverage of each OWE requirement with the intended producer.
 Require a specific evidence route for every remaining protocol assumption.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Use independent reviewers to check original evidence and integrated behavior. Reproduce
-findings before fixing them. Rerun the affected stage checks and record unresolved claims
-separately.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Run [two independent reviews concurrently](DELEGATION.md#audit-stages). Reproduce findings and retest fixes.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_4.md` with the tested revision, source references,
-delivered `audit-foundations` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `audit-foundations` artifacts in `docs/reports/prompt_4.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

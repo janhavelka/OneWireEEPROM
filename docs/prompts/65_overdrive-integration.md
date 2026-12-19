@@ -27,8 +27,9 @@ profile. The two baseline parts can proceed independently.
   selected 31 or 32 backend and static options. Reopen for new inputs.
   Keep unsupported and untested combinations disabled. No family,
   alternative backend or related profile inherits an enabled row.
-- Connect entry, speed-specific bounds, selection, search, data transfer,
-  exit and recovery to the actual adapter. Recheck [master conformance](ENGINEERING.md#master-conformance)
+- Reuse stage 45 transitions with the existing profile dispatch. Connect
+  entry, speed-specific bounds, selection, search, data transfer, exit
+  and recovery to the actual adapter. Recheck [master conformance](ENGINEERING.md#master-conformance)
   and [copy power](SILICON.md#copy-admission) at speed. Distinguish
   dual-speed entry from dedicated overdrive-only lines. Keep read and
   programming decisions separate.
@@ -59,20 +60,13 @@ row and a current matching 36 or 37 review of the final image before
 [58](58_hil-extended.md). Retest changed backend inputs. No bench access
 or qualification follows from a successful link.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_65.md` with the tested revision, source references,
-delivered `overdrive-integration` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `overdrive-integration` artifacts in `docs/reports/prompt_65.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

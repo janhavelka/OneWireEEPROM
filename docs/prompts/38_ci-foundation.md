@@ -50,19 +50,13 @@ changing jobs.
 Verify terminal results on the actual commit and test that a broken profile fixture fails in
 an isolated checkout. No earlier green run or skipped job can qualify a changed path.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Record the candidate SHA and terminal job outcomes. Preserve workflow triggers and checks.
-Keep implementation, evidence review and Git ownership separate.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Record [terminal results for the exact candidate SHA](VERIFICATION.md#ci-ownership). Preserve triggers and checks.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_38.md` with the tested revision, source references,
-delivered `ci-foundation` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `ci-foundation` artifacts in `docs/reports/prompt_38.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

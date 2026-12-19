@@ -23,9 +23,10 @@ collisions and revision distinctions in `docs/device-support.md`.
   keep ambiguous devices visible in ROM inventory. Reject memory access
   before issuing any memory command, including an identification read at
   008Eh on an ambiguous 2Dh device. Test colliding families 23h and 2Dh.
-- Create typed profile IDs with manufacturer, revision applicability, region permissions,
-  address order, page, scratchpad, copy granularity, timing and power evidence. Separate
-  reported silicon facts from available driver operations.
+- Use typed IDs and small immutable records for manufacturer, revision,
+  permissions, address order, page, scratchpad, copy granularity, timing
+  and power evidence. Use direct profile functions for command behavior.
+  Keep silicon facts separate from available operations.
 - Require caller provenance for the [original DS2431 marking and DS24B33
   variant](SILICON.md). Distinguish an original DS2431 branded A1 from
   the automotive DS2431-A1 order code. A family code cannot identify
@@ -69,20 +70,13 @@ before implementation. Test a partition starting at byte 1 and one
 ending inside a unit. Allow in-range reads. Reject a first or last byte
 edit exposing an unauthorized neighbor. Check overflow and zero traffic.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_14.md` with the tested revision, source references,
-delivered `exact-profiles` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `exact-profiles` artifacts in `docs/reports/prompt_14.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

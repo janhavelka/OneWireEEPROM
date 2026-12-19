@@ -30,8 +30,10 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
   before bind and after initialization, disconnect, rebind and end.
   Retain an old snapshot across changes. Require no aliasing, I/O,
   timestamp, counter or health changes from the getter.
-- Implement bus-silent bind, explicit initialize, combined begin, read-only probe, recover and
-  end. Reject invalid configuration changes without disturbing the current binding. Retain the
+- Implement bus-silent `bind`, explicit `initialize`, read-only `probe`,
+  `recover` and `end`. Have `begin` call the same bind and initialization
+  steps. Borrow bus state and compare generations at use. Reject invalid
+  configuration changes without disturbing the current binding. Retain the
   configured ROM and profile through temporary absence. Recheck the binding epoch and targeted
   presence before restoring trust.
 - Expose cached settings, last status, last error, timestamps or explicit unavailability, and
@@ -52,20 +54,13 @@ disconnect, replacement, return of the original ROM, failed recovery and reverse
 Ensure getters generate no traffic and a reset clears selection without forgetting the
 configured ROM.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_15.md` with the tested revision, source references,
-delivered `driver-lifecycle` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `driver-lifecycle` artifacts in `docs/reports/prompt_15.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

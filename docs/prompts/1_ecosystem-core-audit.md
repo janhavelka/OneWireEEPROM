@@ -36,8 +36,9 @@ docs/architecture.md and include/OneWireEEPROM at the checked-out revision.
 - Trace one read and a failed multi-unit write per peer. Record which methods perform traffic,
   the lifetime of borrowed storage and what reset invalidates. Check the existing CRC and ROM
   helpers as public compatibility inputs.
-- Map cooperative requests to the stage 35 owner example over the
-  synchronous API. Keep the three peers read-only.
+- In the same table identify the implementing operation for each feature.
+  Group aliases on one path. Map cooperative requests to the stage 35
+  owner example over the synchronous API. Keep the three peers read-only.
 
 ## Verification and exit criteria
 
@@ -46,20 +47,13 @@ independent buses and a timeout after Copy Scratchpad. Identify exactly where AT
 semantics cease to apply. Reconcile all three trees against the table
 in both directions. Hand the matrix to 2 and require rechecks at 26, 39 and 62.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_1.md` with the tested revision, source references,
-delivered `ecosystem-core-audit`, `sibling-parity` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `ecosystem-core-audit`, `sibling-parity` artifacts in `docs/reports/prompt_1.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

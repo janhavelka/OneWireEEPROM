@@ -21,6 +21,28 @@ caller-owned buffers and concise Doxygen for lifetime and failure guarantees.
 At stage 26 test both exact profiles against native fixtures before treating
 the API as settled. Preserve the existing public helpers.
 
+## Implementation shape
+
+Apply [D047](../decisions.md#consumer-fit-and-simplicity) as features land.
+Use plain C++17 values, scoped enums and direct functions. Give a helper a
+single job and a name that states its effect. Use explicit units in bounds
+and timestamps. Check invalid inputs early. After acquisition, make the
+path to cleanup visible on success and failure.
+
+| Where | Keep together | Leave elsewhere |
+| --- | --- | --- |
+| Bus session | A borrowed or acquired lease, deadline, selection and cleanup | Hardware state in the backend, connection policy in the owner |
+| Profile | Immutable facts and direct functions for the exact wire protocol | Reusable byte, range and integrity operations shared where traces agree |
+| Ordinary memory | One checked range traversal and one verified write path per physical unit | Typed conversions, fills and checksums outside wire framing |
+| Examples | One small job step shared by the console and owner example | Parsing in the console, persistence and scheduling in the owner |
+| Tests | One reusable fake and named cases with independent expected results | Qualification records in reports |
+
+Build the first concrete path directly. Extract common steps when another
+caller needs the same behavior. Keep genuine protocol differences visible.
+Avoid a generic wire command interpreter, a class hierarchy per part or
+a second asynchronous driver. Expose one spelling per operation except where
+compatibility requires more. Forward those names to the same implementation.
+
 ## Status and settings
 
 OWE-D032 selects the [24Cxx status factory](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Status.h#L108-L114)

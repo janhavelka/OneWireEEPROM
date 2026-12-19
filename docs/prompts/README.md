@@ -7,6 +7,12 @@ Begin with [START_HERE.md](START_HERE.md). The 65 prompts follow the
 first eligible unfinished stage, preserving open evidence requirements.
 The table is a work plan. See [progress](PROGRESS.md) for execution status.
 
+For the [driver design](CONVENTIONS.md#implementation-shape), follow a
+single read through 6–16, then compare the second profile at 22. Stage 26
+settles the portable API, 27 adds convenience calls, 29 packages it and
+35 exercises the external owner. This is a reading guide. Use the sequence
+below for execution and all required reviews.
+
 ## Shared contracts
 
 | File | Purpose |

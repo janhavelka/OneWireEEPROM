@@ -69,20 +69,13 @@ the last family discrepancy and the last-device flag after the final branch. Ref
 conditional cursor resumed as a normal search. Simulate two identical ROMs with distinct
 storage and check that discovery never claims the ROM is unique.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_10.md` with the tested revision, source references,
-delivered `rom-search` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `rom-search` artifacts in `docs/reports/prompt_10.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

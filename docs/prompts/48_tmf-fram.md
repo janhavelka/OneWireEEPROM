@@ -68,20 +68,13 @@ writes, corrupted page CRC, a copy without a preceding Read Scratchpad, a reset 
 before `tPROG` and interrupted copy. Prove that no `A5` read of the final partial status page
 and no out-of-range or undocumented address is emitted.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_48.md` with the tested revision, source references,
-delivered `tmf-fram` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `tmf-fram` artifacts in `docs/reports/prompt_48.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

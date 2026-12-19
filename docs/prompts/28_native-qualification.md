@@ -22,10 +22,12 @@ evidence report.
   sign-conversion warnings as errors, Debug with GCC `-fanalyzer` and
   the nonrecovering ASan and UBSan job. Include failure cases in each.
 
-- Build an external CMake client with public include paths only. Add table-driven diagnostic
-  and mutation cases for every public ordinary-memory route. Use the stage 7 fixture
-  separately from the production target. On a shared bus replace one device while preserving a
-  second, then interleave an independent bus.
+- Build the stage 26 client externally with CMake and public include paths
+  only. Apply the stage 25 case table at each reachable callback in diagnostics
+  and every public ordinary memory route. Assert zero traffic for passive
+  operations. Link the stage 7 fixture separately from the production
+  target. Replace one device on a shared bus while preserving a second,
+  then interleave an independent bus.
 - Compile every public header in isolation and together. Link a minimal application against
   the portable target alone. Where reviewed sibling checkouts exist, also build a separate
   coexistence client with AT21CS11 and an I²C memory peer to catch macro, include and symbol
@@ -44,20 +46,13 @@ prefix, the first failure survives cleanup, borrowed memory never escapes and th
 exclusive through a powered copy. Register every case in Release as well as Debug. Missing
 sibling or target tools cannot replace the independent native client.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_28.md` with the tested revision, source references,
-delivered `native-qualification` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `native-qualification` artifacts in `docs/reports/prompt_28.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

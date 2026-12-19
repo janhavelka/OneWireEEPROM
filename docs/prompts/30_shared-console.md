@@ -46,8 +46,10 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
   from the shell. Use two synthetic revisions with the same prerelease
   for native tests. Stages 31 and 32 bind the actual stage 29 fields.
 
-- Implement `examples/common` with a single bounded command catalogue for help, identity,
-  status, enumeration, selection, profile, read, verify and authorized maintenance. Use the
+- Use a single bounded command catalogue in `examples/common` for help,
+  identity, status, enumeration, selection, profile, read, verify and
+  authorized maintenance. Map aliases to one handler and risk class.
+  Keep both firmware shells to board setup, I/O and platform hooks. Use the
   peer help layout and plain replay mode. Freeze arguments, aliases, command risk and output
   fields in the [console contract](CLI_CONTRACT.md) before either shell integrates.
 - Use one versioned machine format with request sequence, build and boot identity, session,
@@ -75,20 +77,13 @@ reads of a changed neighbor with the same ROM and generations. Assert
 no equal skip, staging or copy for that unit, no later dispatch and
 retention of the backup and earlier outcomes.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_30.md` with the tested revision, source references,
-delivered `shared-console` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `shared-console` artifacts in `docs/reports/prompt_30.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

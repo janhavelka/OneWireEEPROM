@@ -41,9 +41,13 @@ and current verification records. Include optional work only when present.
   Keep missing, planned, measured and qualified capabilities distinct in
   the [ledger](ASSURANCE.md#capability-ledger).
 
-- Provide compile-tested examples for a single sensor, multidrop discovery, memory size
-  selection, bounded read, maintenance write and replacement. Document migration from I²C and
-  AT21CS, intentional differences and profile selection.
+- Lead with the portable-only stage 28 client compiled against the
+  extracted library. Show one sensor, exact profile and memory size
+  selection, a bounded read and failure handling. Provide separate
+  examples for multidrop discovery, replacement, stage 35 maintenance
+  writes and diagnostics. Link SDKs and optional profiles where delivered.
+  Compile every example. Run simulations with the separate test support.
+  Explain migration from I²C and AT21CS and intentional differences.
 - List source, host, SDK, hardware and interoperability evidence separately. Document update
   behavior, rights, endurance assumptions and unknown outcomes. Refresh the change log and
   decision register.
@@ -57,20 +61,13 @@ Build the documented minimal consumer and verify all documented method names aga
 Test the unsupported-profile example. Ensure no example silently programs at startup and
 remove any unjustified qualification language.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_60.md` with the tested revision, source references,
-delivered `documentation` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `documentation` artifacts in `docs/reports/prompt_60.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

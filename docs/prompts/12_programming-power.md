@@ -22,8 +22,9 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
 - Use the [OWE-D023 target](SILICON.md#programming-master). Exercise the
   last slot, part-specific interval origin, a stalled caller and bounded
   release in a fake. A passing simulation cannot qualify the board.
-- Drive the [assist state machine](../architecture.md#shared-masters-and-power-states)
-  on the backend's own clock. Require autonomous, bounded shutoff despite
+- Use one [assist state](../architecture.md#shared-masters-and-power-states)
+  per physical master, shared by its lines. Use the backend's own clock.
+  Require autonomous, bounded shutoff despite
   caller stall or host link loss. Reject a host command alone. While armed
   permit only the authorized backend final slot. Confirm disarm before
   any reset or abort of an unsent slot. During active or uncertain assist
@@ -78,20 +79,13 @@ Test just-short and exact budgets, missing capability, late activation, interrup
 cancellation on either side of authorization, a competing reset and failed release. Assert
 timestamps and ownership from the simulator log.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_12.md` with the tested revision, source references,
-delivered `programming-power` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `programming-power` artifacts in `docs/reports/prompt_12.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

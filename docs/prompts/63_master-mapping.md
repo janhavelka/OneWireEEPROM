@@ -55,20 +55,13 @@ rerun affected reviews and traces. Any unresolved mandatory requirement
 blocks settlement at 26. Optional omissions require a tested refusal.
 This mapping establishes no backend implementation or hardware result.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_63.md` with the tested revision, source references,
-delivered `master-mapping` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `master-mapping` artifacts in `docs/reports/prompt_63.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

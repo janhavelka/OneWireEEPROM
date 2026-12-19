@@ -29,10 +29,12 @@ producer and revision separately.
   In [`uses`](../reports/index.md#conditional-scope), bind each
   `64:profile/operation` to exactly one matching producer row and
   revision. Include every selected alternative in `inputs`.
-- Wire the option, source selection, passive registry query, package
-  inventory, standalone client, CLI help and dispatch, runner negotiation
-  and replay and both example shells where present. Regenerate packages
-  and use the exact selection in native and target builds. Track missing
+- Extend the existing registry and command routes. Keep one source
+  of compiled eligibility. Wire the option, source selection, passive
+  registry query, package inventory, standalone client, CLI help and
+  dispatch, runner negotiation and replay and both example shells where
+  present. Regenerate packages with the exact selection used in native
+  and target builds. Track missing
   firmware evidence by backend. Leave fast-mode routing to [65](65_overdrive-integration.md).
   For an overdrive-only part such as [DS28E05](46_ds28e05.md), test
   profile integration with the stage 45 simulator. Until 65 supplies
@@ -59,20 +61,13 @@ dirty package. Require explicit rejection before traffic or a build
 failure as appropriate. Record exact build inputs, tests and missing
 combinations for independent review in 54.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_64.md` with the tested revision, source references,
-delivered `profile-integration` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `profile-integration` artifacts in `docs/reports/prompt_64.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

@@ -25,9 +25,12 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
   a public client. Check the exact function types, default zero and
   explicit negative detail, static message lifetime, `ok()` and `is()`.
   Reject accidental substitution of the AT21CS11 detail-only form.
-- Implement scoped `Err`, `Status{code, detail, msg}`, static messages, `ok()`, `is()`,
-  `Ok()`, `Error()` and readable enum names. Preserve `onewireeeprom`, existing CRC and ROM
-  helpers and the original backend detail, phase and index.
+- Use scoped `Err` and `Status{code, detail, msg}` for one outcome.
+  Supply readable enum names. Preserve `onewireeeprom`, CRC and ROM
+  clients. Keep phase, index and backend detail with the transfer.
+  A read needs a valid prefix. A write uses caller-bounded unit records.
+  Derive totals from the records and test disagreement. Keep programming
+  history out of the basic read result.
 - Define request-relative accepted, completed, verified and skipped counts. Distinguish
   accepted scratchpad data, possible programming, confirmed completion and verified contents.
   Report the caller span and planned [physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)
@@ -50,20 +53,13 @@ and cleanup failures together, full counts with a timeout, a verified prefix fol
 uncertain unit and no transfer on invalid inputs. A failure cannot become success just because
 all bytes were sent.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_5.md` with the tested revision, source references,
-delivered `status-results` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `status-results` artifacts in `docs/reports/prompt_5.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

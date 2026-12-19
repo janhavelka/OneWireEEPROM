@@ -19,6 +19,10 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
 
 ## Complete implementation work
 
+- Compare stages 19 and 24. Share the ordinary range loop, expected-byte
+  comparison, merge, equal skip and result accounting where identical.
+  Keep full-page staging, read side effects, timing origin and recovery
+  explicit in the profile. Recheck both parts after extracting common code.
 - Apply [OWE-D026](../device-profile-contract.md#first-two-profiles) to
   the full physical extent before initiating a copy. Account for caller
   bytes separately from page wear. Test a refused neighboring range,
@@ -91,20 +95,13 @@ Run literal traces for partial, aligned, cross-page and full-image writes. Injec
 power, late switching, cancellation during hold and a second-page failure. Check no retry
 occurs and the first verified page remains accounted for.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_24.md` with the tested revision, source references,
-delivered `ds24b33-program` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `ds24b33-program` artifacts in `docs/reports/prompt_24.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

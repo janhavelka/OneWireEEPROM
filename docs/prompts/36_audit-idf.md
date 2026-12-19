@@ -74,20 +74,13 @@ power, short deadlines and failed shutdown. Verify disabled operations fail befo
 late completions cannot revive invalid state and electrical limits still require measured
 evidence.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Use independent reviewers to check original evidence and integrated behavior. Reproduce
-findings before fixing them. Rerun the affected stage checks and record unresolved claims
-separately.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Run [two independent reviews concurrently](DELEGATION.md#audit-stages). Reproduce findings and retest fixes.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_36.md` with the tested revision, source references,
-delivered `audit-idf` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `audit-idf` artifacts in `docs/reports/prompt_36.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

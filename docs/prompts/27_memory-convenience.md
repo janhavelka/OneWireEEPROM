@@ -19,43 +19,35 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
 
 ## Complete implementation work
 
-- Provide `readByte`, `writeByte`, `read`, `write`, `verify` and `update` behavior under the
-  reviewed names. Provide bounded single-unit `readOnce`, `writeOnce` and
-  `verifyOnce` for owners with narrow time windows. One unit still
-  requires its complete evidence, hold and cleanup sequence.
-  Reject a multi-unit request to that path before I/O. Route all helper mutations through the
-  same range, profile and protection checks.
-- Provide conditional `writeOnce` with an immutable expected full unit.
-  Compare every byte, including neighbors, with the driver's last
-  corroborated preimage under the lease before either an equal skip or
-  staging. Use that same preimage for the merge. On drift report a stale
-  preimage and zero attempts. An earlier owner read cannot replace this
-  check. This comparison provides no atomicity against an external writer.
-- Compare before programming an update. Distinguish bytes already equal, bytes copied,
-  physical attempts and verified progress. Preserve one absolute deadline, failing unit
-  offset, compare result, write effect, readback mismatch and cleanup evidence through the
-  convenience API.
-- Apply [whole-unit authority and corroboration](EVIDENCE.md) before
-  preserving or skipping. Reject ambiguous memory access and conflicting
-  second reads. Verify a helper cannot enter or replace explicit DS2431
-  preparation or DS24B33 interrupted-copy recovery.
-- Ship the helpers as public C++17 APIs via the umbrella header. Keep
-  codecs and range utilities in `MemoryHelpers.h` outside command framing.
-  Forward range, unit start and remaining-length queries to the stage 14
-  calculation settled in 26. Check both unit and ordinary region bounds.
-  Preflight the complete ordinary range before traffic. Use bounded
-  storage and the same verified transfer path for every I/O helper.
-  Carry one absolute deadline through all chunks, checks and cleanup.
-- `fill` repeats one byte over the requested range. `writeVerify` and
-  `fillVerify` expose the same mandatory verification as `write` and `fill`.
-  Report programming and readback separately. Never issue an extra copy
-  for verification. Typed writes use this same write policy. Budget a
-  possible copy per exposed unit even for equal input. `updateByte` is
-  a one-byte `update`. For all ordinary helpers, skip every unit whose
-  complete intended image equals the corroborated preimage. Never skip
-  on uncertain evidence.
-  Charge each attempted unit, including uncertain copies. No helper
-  may disable verification or retry a possible mutation.
+Expose the helpers through the C++17 umbrella header. Keep byte codecs
+and range utilities in `MemoryHelpers.h`. Forward physical bounds, unit
+start and remaining length to the stage 14 calculation reviewed in 26.
+Use the same checked driver calls for every public name.
+
+| Public operation | Implementation |
+| --- | --- |
+| `read`, `readByte`, typed reads | Read a bounded range. Decode successful results in the caller's requested representation. |
+| `verify` | Read and compare, preserving the first mismatch. Never program. |
+| `write`, `update`, `writeVerify` | Use one verified range write. Compare before programming and return both programming and readback results. |
+| `writeByte`, `updateByte`, typed writes | Encode once and call the corresponding range operation. |
+| `fill`, `fillVerify` | Supply one repeated byte to the same write path. Use unit-sized scratch space for the fill. |
+| `readOnce`, `writeOnce`, `verifyOnce` | Constrain the same operation to one physical unit. Refuse a crossing before I/O. Keep all required evidence, hold and cleanup. |
+
+- Validate bounds for the complete ordinary range before traffic. Keep bounded
+  storage, one lease and one deadline across all chunks and cleanup.
+  [Whole-unit checks](EVIDENCE.md#mutation-evidence-by-physical-unit)
+  apply before any staging. For writes reserve a possible copy per
+  exposed unit, including units that may turn out equal.
+- For conditional `writeOnce` accept an immutable expected unit. Compare
+  every byte including neighbors against the driver's final corroborated
+  preimage before skipping or staging. Merge from that same preimage.
+  Drift means stale input and zero attempts for the unit. An earlier
+  owner read cannot replace this check or exclude an external writer.
+- Skip each corroborated equal ordinary unit. Fail on ambiguity or
+  conflicting reads. Never add a compare pass or copy for an alias,
+  disable verification, retry a possible mutation or enter D027 or D036.
+  Preserve equal and copied bytes, attempts including uncertainty, verified
+  progress, failing offset, comparison, write effect, mismatch and cleanup.
 - Provide pure buffer `crc32Update` and `crc32` helpers. Use them to stream
   range `crc32` over ascending ordinary bytes with the 24Cxx
   `MemoryHelpers.h` reflected polynomial `0xEDB88320`, initial state and
@@ -73,46 +65,41 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
 
 ## Verification and exit criteria
 
-Accept `read` and refuse `readOnce` for two bytes at physical 7 on
-DS2431 and 31 on DS24B33. Repeat with a nonzero region origin in the
-client. Compare the planned costs of a range and a single unit with
-their traces. Check exact-fit, misaligned, overlapping, one-short and
-overflowing workspace or evidence storage before mutation.
+Run every applicable stage 25 fault at each reachable callback on both
+profiles. Compare each helper with the explicit operation, including
+detailed results, selections, preimage reads, triggers and cleanup. Reject
+redundant traffic. Pure helpers and passive refusals issue no I/O.
 
-For each helper on both profiles compare the detailed result and bus trace
-with explicit operations. Cover rejected bounds, deadline expiry between
-units, partial reads, failed cleanup and unchanged output sentinels. Check
-fill edges and preserved neighbors, changed and equal `updateByte`, zero
-copies for equal units, one per changed unit on success, mismatches
-and lost completion for every mutator. Assert zero copies for all read
-routes. Check CRC32 of ASCII `123456789` against
-`0xCBF43926` across chunk splits for buffer and device inputs. Test the
-empty range and a failed final chunk. Test independent byte vectors in both
-orders at unaligned and cross-unit offsets, integer extrema, boolean
-normalization, signed zero, infinity, NaN bits and unsupported float formats.
+- **Bounds.** Test first and last bytes, zero length, overlap and oversized
+  single-unit requests. Accept `read` and refuse `readOnce` for two bytes
+  at physical 7 on DS2431 and 31 on DS24B33. Repeat with a nonzero region
+  origin. Check range and unit estimates against traces. Exercise exact-fit,
+  misaligned, overlapping, one-short and overflowing workspace and evidence
+  storage before mutation.
+- **Reads.** Assert zero copies. Test partial results, failed cleanup,
+  unchanged output sentinels, expiry between units and a failed final chunk.
+  For buffer and device CRC32 check ASCII `123456789` gives `0xCBF43926`
+  across chunk splits. Test the empty range.
+- **Codecs.** Use independent byte vectors in both orders at unaligned
+  and cross-unit offsets. Cover integer extrema, boolean normalization,
+  signed zero, infinity, NaN bits and unsupported float formats.
+- **Writes.** Check fill edges, protected and preserved neighbors, changed
+  and equal `updateByte` and a mix of changed and equal units in one update.
+  Expect zero copies on equal units and one per changed unit on success.
+  Inject mismatch and lost completion for every mutator. For multi-unit
+  calls also fail after two verified units. No ordinary helper may enter
+  D027 preparation or D036 recovery.
+- **Conditional writes.** After owner preflight change both final preimage
+  reads consistently. Reject a changed neighbor and an unexpected match to
+  the intended image before staging or reporting a skip.
 
-Test first and last bytes, zero length, an oversized single-unit request, a protected
-neighbor, overlap, unaligned values and loss after two verified units. Exercise changed and
-unchanged DS2431 rows and DS24B33 pages in one update for each profile. Confirm no redundant
-copy and identical detailed faults through shortcut and explicit routes.
-Change both final preimage reads consistently after owner preflight.
-Reject a changed neighbor and an unexpected match to the intended image
-before staging or reporting a skip.
-
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_27.md` with the tested revision, source references,
-delivered `memory-convenience` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `memory-convenience` artifacts in `docs/reports/prompt_27.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

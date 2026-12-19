@@ -47,8 +47,11 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
   participation checks without optional triplet, connector detection
   or power switching. Check exact counts, lifetime and failure semantics.
   Fix gaps and rerun independent traces before closing OWE-Q001.
-- Map each requirement to named evidence or its remaining gate. Publish the software contract
-  for a future optional adapter in TEDS.
+- Trace a minimal read and a failed two-unit write from the public header
+  through cleanup. Remove redundant owners, counters or forwarding layers
+  while preserving compatibility and independent evidence. Map each
+  requirement to evidence or its remaining gate. Publish the software
+  contract for a future optional adapter in TEDS.
 - Hand off the exact tested native revision, reusable test-only transport and minimal
   two-profile client here. Record unsupported operations and erased-value sources or unknown. A
   consumer may start its adapter simulation from this evidence. Stage 35 adds the packaged
@@ -67,20 +70,13 @@ Require clean native tests and examples, preserved CRC clients and a reproducibl
 matrix. Keep target builds, electrical qualification, independent readers and release approval
 separately tracked.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Use independent reviewers to check original evidence and integrated behavior. Reproduce
-findings before fixing them. Rerun the affected stage checks and record unresolved claims
-separately.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Run [two independent reviews concurrently](DELEGATION.md#audit-stages). Reproduce findings and retest fixes.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_26.md` with the tested revision, source references,
-delivered `audit-core`, `profile-selection` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `audit-core`, `profile-selection` artifacts in `docs/reports/prompt_26.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

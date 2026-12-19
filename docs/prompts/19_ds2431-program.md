@@ -19,9 +19,10 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 
 ## Complete implementation work
 
-- Preflight the whole request and each uninterrupted copy interval. Issue authorization using
-  the freshly verified scratchpad fields. Preserve the lease and required power through
-  completion for the selected revision.
+- Preflight the whole request once under the lease. Call a single
+  verified row operation for each unit. Recheck each uninterrupted
+  interval and use the freshly verified scratchpad authorization.
+  Preserve the lease and required power through completion.
 - Follow [copy admission](SILICON.md#copy-admission) and
   [whole-unit reporting](EVIDENCE.md#mutation-evidence-by-physical-unit).
   Require two independent full-row reads for preservation, ordinary equal
@@ -30,11 +31,8 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 - Support [D045](../decisions.md#evidence-and-conditional-writes) in the verified
   row path. If an owner supplied an expected row, check it against the
   final paired reads before merging, skipping or staging.
-- Check documented completion evidence and read back the full affected row. Count verified
-  caller bytes separately from physical row bytes. Stop at the first uncertain unit and do not
-  replay it.
-- Expose the verified write operation and explain known unchanged, partial, mismatched and
-  uncertain results.
+- Expose the verified write. Stop at the first failure without replay.
+  Explain unchanged, partial, mismatched and uncertain results.
 - Recheck generation and power capability immediately before each authorization. Start the
   DS2431 programming interval `tREHMAX` after the trailing rising edge of the last E/S slot
   (5 µs at standard speed, 0 µs in overdrive; Rev 16 p. 2 and note 20) and apply the
@@ -74,20 +72,13 @@ despite a 12.5 ms budget, cancellation between rows and a second-row
 mismatch after a verified first row. Check that the time origin uses `tREHMAX` for the active
 speed and never adds `tREC`, including its overdrive value, as a programming-start offset.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_19.md` with the tested revision, source references,
-delivered `ds2431-program` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `ds2431-program` artifacts in `docs/reports/prompt_19.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

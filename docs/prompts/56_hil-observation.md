@@ -76,19 +76,13 @@ stale qualification and disagreeing reads. Keep negative cases offline.
 Account for every command in the trace and prove there was no programming, lock or secret
 access. Report each missing part or backend separately and retain its qualification gap.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Confirm fixture, action, scope and prior authorization before touching hardware. Record tool,
-board and firmware revisions. Keep simulated observations separate from measured evidence.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Check the [private grant](../verification.md#bench-authorization) for this fixture and action first. Separate measurements from simulations.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_56.md` with the tested revision, source references,
-delivered `hil-observation` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `hil-observation` artifacts in `docs/reports/prompt_56.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

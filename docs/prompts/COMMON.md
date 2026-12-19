@@ -31,6 +31,11 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
 
 ## Deliver and review
 
+- Prefer the smallest readable change that meets the contract. Follow the
+  [implementation guidance](CONVENTIONS.md#implementation-shape). When
+  changing a call path, trace success and failure through cleanup. Use a
+  walkthrough for proposed designs. Remove duplicate state or indirection
+  while preserving behavior and tests.
 - Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md),
   [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use primary
   sources for protocol and format claims. Name the exact missing source for
@@ -47,19 +52,28 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
   prompts, sequence, indexes, handoffs, requirements and tests.
 - After integrating, reread the entire original prompt. Check each requirement
   and failure path against the actual changes. Follow the
-  [review procedure](DELEGATION.md). Audit stages require concurrent independent
-  reviewers. Reproduce findings and verify the corrections.
+  [review procedure](DELEGATION.md). Delegate disjoint reviews where
+  available. Audit stages require at least two concurrent independent
+  reviewers. Reproduce findings, retest fixes and record unresolved claims.
 - Use the [verification procedure](VERIFICATION.md) for affected checks and
   remote CI. A missing toolchain, device, publication or remote run blocks
   the work or claim that requires it. Continue independent local checks,
-  development and reviews. Keep missing evidence visible.
+  development and reviews. For each unavailable check name the exact
+  missing input and a reproducible way to resume. Preserve CI triggers
+  and checks. In CI stages 38 and 61 keep implementation, evidence review
+  and [Git ownership](#ownership) separate.
+  For physical work record tool, board and firmware revisions separately
+  from simulated results.
 
 ## Checkpoint and resume rules
 
 Keep `NOT_STARTED` until work begins. Record every started stage, including
 an immediate stop, in the [report and index format](../reports/index.md).
-Update its [progress row](PROGRESS.md) in the same change. Under
-[OWE-D025](../decisions.md#p1-engineering-decisions), keep prompts,
+Include the tested revision, sources, delivered artifacts, checks and
+remaining evidence. Update its [progress row](PROGRESS.md) in the same
+change. Reread the prompt before the [Git checkpoint](#ownership).
+
+Under [OWE-D025](../decisions.md#p1-engineering-decisions), keep prompts,
 reports, tests and tooling in the repository only. The sequence and
 report index account for numbered additions. Maintain other required
 developer inputs in [the repository checker](../../scripts/check_repository.py).

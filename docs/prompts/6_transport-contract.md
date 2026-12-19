@@ -19,9 +19,11 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
 
 ## Complete implementation work
 
-- Specify borrowed session, reset and presence, bit slots, optional exact-count blocks, speed
-  and terminal programming-power callbacks. Define maximum transmit and receive sizes, time
-  units, terminal buffer release, cancellation points and recovery. No callback may retain
+- Start with a working standard-speed descriptor for borrowed sessions,
+  time, reset, presence and bit slots. Add exact-count blocks, speed
+  changes and terminal programming power as optional capabilities.
+  Define maximum transmit and receive sizes, time units, terminal buffer
+  release, cancellation points and recovery. No callback may retain
   borrowed buffers, re-enter or retry secretly.
 - Carry one finite deadline through acquisition, waits and cleanup. Bound wrap,
   tick conversion, stalled clocks and checked sums. Implement passive bounds
@@ -45,8 +47,9 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
   invalidate cached speed, APU, assist and routing across the master.
   Require confirmed disarm before any reset. Permit only the authorized
   final slot while armed and no slots or resets while active or uncertain.
-- Define a separate optional [D035 pulse interface](SILICON.md#add-only-programming)
-  for [simulation in 50](50_eprom-program.md). Bind the voltage-specific
+- Keep the [D035 pulse interface](SILICON.md#add-only-programming) in
+  test support for [simulation in 50](50_eprom-program.md). Ordinary
+  drivers need no pulse data or handlers. Bind the voltage-specific
   capability to the physical path, profile, address, generation and
   reservation. Declare VPP range, current, temperature, rise/fall,
   pre-delay, pulse width, bounded autonomous shutoff, return to read
@@ -72,20 +75,13 @@ armed reset. Use synthetic descriptors for the [ordinary masters](ENGINEERING.md
 Refuse a pulse even on a copy-capable descriptor. Test failed disarm and
 return reports separately. Leave the bridge model to 7 and pulse traces to 50.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_6.md` with the tested revision, source references,
-delivered `transport-contract` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `transport-contract` artifacts in `docs/reports/prompt_6.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

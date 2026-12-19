@@ -32,8 +32,9 @@ and the migration note linked by `docs/device-protocol-reference.md`.
   boundary. Keep invalidated staging unusable.
 - Apply the stage 11 targeted participation and generation rules and the [read integrity
   contract](EVIDENCE.md). Retain separate evidence for raw reads, preimages and verification.
-  Require two independently addressed full-page reads for D026 preservation,
-  skip and verification. Use full-range timing under [Q022](../open-questions.md#silicon-questions).
+  Reuse stage 16's paired acquisition for independently addressed full
+  pages under D026. Apply it to preservation, skips and verification.
+  Use full-range timing under [Q022](../open-questions.md#silicon-questions).
 
 ## Verification and exit criteria
 
@@ -58,20 +59,13 @@ Exercise literal reads at both endpoints, the high-byte transition, all pages, s
 callbacks, stale selections and one byte beyond capacity. Check the simulator models read side
 effects independently.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Check the integrated diff against this prompt. Update affected API documentation, tests,
-coverage and packaging. Delegate disjoint reviews where available. Keep shared interfaces and
-Git with the lead.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+[Document and review the integrated changes](COMMON.md#deliver-and-review).
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_22.md` with the tested revision, source references,
-delivered `ds24b33-read` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `ds24b33-read` artifacts in `docs/reports/prompt_22.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).

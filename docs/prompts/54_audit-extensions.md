@@ -60,20 +60,13 @@ Replay independent boundary and fault traces, including same-family substitution
 optional code is required by baseline consumers. List exact tested revisions and uncovered
 combinations. An audit cannot close a blocked implementation stage.
 
-Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
-check with its exact missing input and a reproducible way to resume.
+Run the [applicable checks](VERIFICATION.md).
 
 ## Documentation and delegation
 
-Use independent reviewers to check original evidence and integrated behavior. Reproduce
-findings before fixing them. Rerun the affected stage checks and record unresolved claims
-separately.
-Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md), the
-[source map](SOURCE_MAP.md) and [review guidance](DELEGATION.md).
+Run [two independent reviews concurrently](DELEGATION.md#audit-stages). Reproduce findings and retest fixes.
 
 ## Checkpoint and report
 
-Write `docs/reports/prompt_54.md` with the tested revision, source references,
-delivered `audit-extensions` artifacts, checks and remaining evidence.
-Update the [report index](../reports/index.md) and [progress](PROGRESS.md).
-Reread this prompt and follow [COMMON.md](COMMON.md) for the commit and sync checkpoint.
+List the delivered `audit-extensions` artifacts in `docs/reports/prompt_54.md`.
+[Update the index and progress](COMMON.md#checkpoint-and-resume-rules).
