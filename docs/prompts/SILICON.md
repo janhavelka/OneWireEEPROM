@@ -91,6 +91,13 @@ cannot expand a rating. A controlled bench trial needs prior engineering
 bounds and a [private grant](../verification.md#bench-authorization).
 Only a passing campaign qualifies that combination for normal use.
 
+The 2.2 kΩ pull-up maximum assumes **one** device and minimum recovery.
+The tabulated `tREC` also applies to a single device. See
+[DS2431 Rev 16 pp. 2–3, notes 3 and 12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=3)
+and [DS24B33 Rev 6 pp. 2–4, notes 4 and 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4).
+For additional loads require justified resistance and recovery bounds for
+the whole population, including the independent programming load check.
+
 ## Copy admission
 
 OWE-D033 applies the [part table](#programming-power) and the additional

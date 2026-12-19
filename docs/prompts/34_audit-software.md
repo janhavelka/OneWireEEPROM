@@ -23,6 +23,11 @@ traces. Inspect the actual exported headers.
   offline. Record uncovered routes explicitly.
 
 - Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity) before testing the stage 27 API. Record member and content fingerprints and rebuild the isolated client.
+- Run the stage 29 fixture generator on this candidate. Feed each compiled version
+  and revision through the actual stage 30 handshake and stage 33 runner
+  in host CI. Exercise each matching pair, then swap only the revision
+  at the same prerelease. Require rejection before simulated dispatch.
+  Stages 36 and 37 repeat the identity check for their firmware shells.
 
 - Compile the same caller scenario against explicit operations and shortcuts. Compare verified
   progress, errors and side effects. Trace every mutating console path to its profile gate.

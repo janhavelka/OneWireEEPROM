@@ -44,6 +44,11 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
   permits the separately authorized second attempt. Never replay
   automatically or rewrite the original result. Report caller and whole
   page risk separately under [EVIDENCE.md](EVIDENCE.md).
+  Expose one synchronous recovery attempt per call. Between attempts
+  retain the lease and deadline while the owner persists the result and
+  any new reservation. Require fresh continuation evidence bound to that
+  mismatch, request and page. Never call persistence code during staging,
+  copy, hold or cleanup.
 - Separate skipped equal spans from confirmed physical copies and bytes whose final values are
   verified. Preserve caller progress across gaps. Reject short, excess or inconsistent counts
   and conflicting callback statuses after copy. Keep the affected unit uncertain if evidence
@@ -60,6 +65,10 @@ Lose alternation with matching bytes and with mismatching bytes. Neither
 case admits a second copy. Reopen an exhausted record after restart and
 interrupt a recovery copy. Reject both a renewed budget for the same
 interruption and a nested recovery for the uncertain attempt.
+Lose the first result acknowledgement, lose the second reservation
+acknowledgement and break continuity during the wait in separate cases.
+Require no second staging. Keep each debit until durable evidence
+rules out dispatch.
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before

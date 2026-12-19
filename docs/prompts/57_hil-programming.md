@@ -70,8 +70,10 @@ including measurement error. The table gives offset and duration.
 Require continuous power from `e_min + offset` through
 `e_max + offset + duration`, including across handoff. Demonstrate
 source capacity for the stated target current **plus** all other loads.
-Both parts require 2.8–5.25 V pull-up supply and 0.3–2.2 kΩ normal
-pull-up (respective p. 2). Apply the tightest peer limits as well.
+Both parts specify a 2.8–5.25 V pull-up supply and a 0.3 kΩ minimum
+normal pull-up resistance (respective p. 2). The 2.2 kΩ maximum assumes
+one device at minimum recovery. Apply the [population-specific limits](SILICON.md#line-envelope)
+and the tightest peer constraints.
 
 | Part and source | Floor | Target load | Standard | Overdrive |
 | --- | --- | --- | --- | --- |

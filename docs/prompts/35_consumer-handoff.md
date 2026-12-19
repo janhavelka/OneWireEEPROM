@@ -47,7 +47,9 @@ and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by
   Under the lease, corroborate the expected full unit for this step
   with [D034 reads](EVIDENCE.md#read-integrity-and-preservation) after
   the wait. Budget both persistence and rechecks in the original deadline.
-  Call `writeOnce` for that unit only. Trace persistence outside every
+  Call conditional `writeOnce` with that exact expected unit, including
+  verified temporary bytes on the return to page 0. Require the driver's
+  own final comparison before a skip or staging. Trace persistence outside every
   non-interruptible interval. Hold the lease through verification. Persist
   outcome, uncertainty, progress and cleanup before advancing. Preserve
   both images and block admission until durable closure after verified
@@ -108,7 +110,9 @@ Run both geometries with the packaged fixture in host CI.
   budget, revoke authority, expire the deadline or replace the target
   during persistence. Also change a neighbor during the wait without a
   generation change, including on temporary page 0 before its final edit.
-  Require no dispatch of that or later units.
+  Separately inject two consistent changed reads inside `writeOnce`
+  after a passing owner check. Require no skip, staging or copy of that
+  unit and no dispatch of later units.
   Retain earlier verified progress and the original error. Restart once
   with durable proof the trigger was unsent and once with only the attempt
   record. Charge zero copies in the first case and one possible copy in
@@ -128,6 +132,11 @@ Run both geometries with the packaged fixture in host CI.
   Require fresh authority, a stable full readback, applicable external
   checks and resolved chip effects before durable closure of either exact
   outcome. Refuse closure on a torn image or unresolved dispatch.
+- In a separate D036 fixture retain the original pending operation,
+  fresh recovery plan and each attempt. Lose persistence after a confirmed
+  first mismatch or before a second copy and require no new staging.
+  Interrupt an admitted second copy and restart. Preserve the original
+  and recovery debits, refuse a third attempt and keep admission blocked.
 
 Test guard-window refusal, failed pull-up, stale results after replacement, timeout during a
 powered hold and failed cleanup. Show the read-only example emits no programming commands.

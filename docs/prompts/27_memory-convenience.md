@@ -25,6 +25,12 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   requires its complete evidence, hold and cleanup sequence.
   Reject a multi-unit request to that path before I/O. Route all helper mutations through the
   same range, profile and protection checks.
+- Provide conditional `writeOnce` with an immutable expected full unit.
+  Compare every byte, including neighbors, with the driver's last
+  corroborated preimage under the lease before either an equal skip or
+  staging. Use that same preimage for the merge. On drift report a stale
+  preimage and zero attempts. An earlier owner read cannot replace this
+  check. This comparison provides no atomicity against an external writer.
 - Compare before programming an update. Distinguish bytes already equal, bytes copied,
   physical attempts and verified progress. Preserve one absolute deadline, failing unit
   offset, compare result, write effect, readback mismatch and cleanup evidence through the
@@ -83,6 +89,9 @@ Test first and last bytes, zero length, an oversized single-unit request, a prot
 neighbor, overlap, unaligned values and loss after two verified units. Exercise changed and
 unchanged DS2431 rows and DS24B33 pages in one update for each profile. Confirm no redundant
 copy and identical detailed faults through shortcut and explicit routes.
+Change both final preimage reads consistently after owner preflight.
+Reject a changed neighbor and an unexpected match to the intended image
+before staging or reporting a skip.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

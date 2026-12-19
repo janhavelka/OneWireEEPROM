@@ -22,8 +22,11 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 - Recheck the [OWE-R014 matrix](PARITY.md) in `docs/peer-api.md` against
   the two-profile client. Verify the exact D032 factory and const snapshot
   on both. Confirm the verified path supports the [stage 27](27_memory-convenience.md)
-  policy of skipping corroborated equal units for ordinary writes. Keep
-  D027 preparation and D036 recovery separate. Resolve core gaps before
+  policy of skipping corroborated equal units for ordinary writes.
+  Require a way to compare an owner's expected full unit against the
+  driver's final preimage before skipping or staging. Check that the
+  owner can persist between D036 attempts without breaking the lease.
+  Keep D027 preparation and D036 recovery separate. Resolve core gaps before
   settlement and retain a named producer and test for each later feature.
 
 - Independently verify the [stage 63 matrix](63_master-mapping.md) against

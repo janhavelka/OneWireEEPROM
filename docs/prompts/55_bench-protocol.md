@@ -53,6 +53,8 @@ board-specific capability descriptions.
   cable length and capacitance, topology and stubs, total load, pull-up
   source, rise and recovery. Record limits, units, uncertainty and actual
   evidence separately. AN148 network lengths are examples only.
+  Reject a multidrop worksheet supported only by the single-device
+  resistance and recovery values.
 - Record [copy admission](SILICON.md#copy-admission) inputs and calculated
   margins per part and speed, including supply corners, source impedance,
   switch, loop and transient losses, aggregate load and bounded release.

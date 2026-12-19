@@ -61,6 +61,11 @@ timeout and teardown.
 
 ## Verification and exit criteria
 
+Compare the compiled package identity in the ESP-IDF shell with the
+runner's expected version and full SHA. Reject a same-version revision
+swap before dispatch using the [stage 29 generator](29_distribution.md)
+on this stage's own inputs. Verify the actual firmware build separately.
+
 Recheck each supported target separately and record unbuilt combinations. Inject missing
 power, short deadlines and failed shutdown. Verify disabled operations fail before transfer,
 late completions cannot revive invalid state and electrical limits still require measured

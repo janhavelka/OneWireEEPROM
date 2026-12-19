@@ -11,6 +11,13 @@ The first shared API review is stage 26. The initial downstream handoff is 35.
 The host archive, SDK builds and physical campaigns have separate evidence
 requirements.
 
+In AgentCore compare the proposed queue with `--next` and the current
+reports before each run. Select eligible prompts explicitly, including
+reopened work. A previous runner completion can outlive a reopened row.
+Check alternative and retirement prerequisites here even if the runner
+only checks file order. Follow the [CI checkpoints](VERIFICATION.md#remote-ci-and-release-readiness)
+when the candidate requires a push before review can finish.
+
 ## Run the sequence or resume
 
 ~~~text

@@ -43,7 +43,7 @@ the listed peers' features. Owners include verification stages.
 | API | E `waitUntilReady` and ACK polling | omit | 1 | A bus response cannot replace profile-specific completion, hold and readback under D008. |
 | Helpers | E/M `fill`, `writeVerify`, `fillVerify`, E `update`, `updateByte` | adapt | 27, 34 | Compare traces to the explicit path, including equal skips and faults. |
 | Helpers | E range, page and bank utilities, E/M `crc32Update` and `crc32` calculations | adapt | 27, 34 | Use profile unit and region limits in place of I²C banks. Check bounds, chunk splits and unchanged failed outputs. |
-| Helpers | E/M typed memory and codecs | adapt | 27, 28 | Verify public fixed-width, boolean and floating-point vectors and failed output preservation. |
+| Helpers | E/M typed memory and codecs including M `TypedMemory.h` | adapt | 27, 28 | Verify public fixed-width, boolean and floating-point vectors and failed output preservation. |
 | CLI | A/E/M help, build, lifecycle, configuration, identity, memory inspection and speed | adapt | 30, 34 | Compare raw ROM and decoded identity, staged settings, mode refusals and escaped text searches. Speed transitions require the separate integration above. |
 | CLI | E `job` auto/step, timeout, cancellation, progress and `hilmark` | adapt | 30, 33, 34 | Step at safe unit boundaries. Use session and sequence framing. Reject stale steps and deadline extensions. |
 | CLI | E `xfer_stats`, `xfer_assert`, `xfer_reset`, `console` and E/M `heap` | adapt | 30, 31, 32, 36, 37 | Check passive counters, assertions, console loss and heap against native transcripts. |
@@ -54,13 +54,13 @@ the listed peers' features. Owners include verification stages.
 | Examples | A/E/M single-device bring-up, A multi-device, shared CLI and board configuration | adapt | 31, 32, 35, 60 | Compile both shells, shared and independent lines, offline owner and replacement cases. |
 | Tests | A/E/M fake transport, coverage, fault, consumer, command and transcript suites | adopt | 4, 28, 33, 34 | Require registered executable cases, independent traces, negative controls and public-only clients. |
 | Tests | E/M HIL, `soak`, telemetry and wear accounting | adapt | 33, 55, 56, 57, 58, 59 | Replay bounds and outcomes per setup. Exclude M recovery and write suites from observation under D022 and D028. Require separate authority and cycle reserves for write soaks. |
-| Documentation | A/E/M API, integration, migration, provenance, hardware validation and security policy | adapt | 2, 31, 60 | Strict Doxygen, link checks, evidence limits and compiled instructions. |
-| Documentation | A irreversible operations | adapt | 20, 40, 50, 51, 60 | Review each permanent effect, blocked operation and uncertain outcome against its tests. |
-| Tooling | A/E/M version generation, Windows wrapper, contract, timing and package guards | adapt | 2, 29, 30, 31, 32, 33 | Test prereleases, source identity, exit codes, parser regressions, structural and package failures. |
+| Documentation | A/E/M API, integration, migration, provenance, hardware validation and security policy including `Doxyfile`, `SECURITY.md` and A `ESP_IDF.md` | adapt | 2, 31, 38, 60 | Strict Doxygen, link checks, evidence limits and compiled instructions. |
+| Documentation | A `IRREVERSIBLE_OPERATIONS.md` | adapt | 20, 40, 50, 51, 60 | Review each permanent effect, blocked operation and uncertain outcome against its tests. |
+| Tooling | A/E/M `generate_version.py`, Windows wrapper, contract, timing and package guards | adapt | 2, 29, 30, 31, 32, 33, 34 | Test prereleases, source identity, exit codes, parser regressions, structural and package failures. |
 | Tooling | A production placeholder guard and E reference archive checker | adapt | 2, 38 | Reject unfinished production code and mismatched reference hashes offline. Keep restricted sources out of the public tree under D013. |
 | Tooling | E bench procedures, timeout sweeps and evidence guards, E/M transcripts and reports | adapt | 33, 55 | Check deadlines, explicit live-run requirements, private storage, interruption and redaction offline. |
 | Tooling | E standalone firmware flashing and dry run | adapt | 55 | Check the explicit target, image, port and separate flashing grant under D022. No automatic flash during observation. |
 | CI | A/E/M native, sanitizer, documentation, SDK, section and package jobs | adapt | 2, 38, 61 | Check producer registration, pinned dependencies and exact terminal results under D041. |
 | Packaging | A/E/M CMake, PlatformIO, component manifests, license and clean clients | adapt | 29, 31, 32, 61 | Compare actual packed bytes, local IDF registration and opt-in providers under D025. |
-| Release | A/E/M metadata and change history, M release checklist | adapt | 60, 61, 62 | Reconcile source, version, candidate, checks and qualification gaps. No publication authority. |
+| Release | A/E/M metadata and change history, M `RELEASE_CHECKLIST.md` | adapt | 60, 61, 62 | Reconcile source, version, candidate, checks and qualification gaps. No publication authority. |
 | Review | A/E/M full inventory and template differences | adopt | 1, 4, 26, 39, 62 | Require the row-by-row evidence and omission reviews above. |

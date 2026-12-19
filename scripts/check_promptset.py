@@ -129,13 +129,21 @@ def check_parity(matrix, claims):
     comparisons = {"readCurrentAddress", "enterSleep", "wp", "waitUntilReady"}
     # Mandatory features must retain their own producer, even if another
     # row still lists that stage. Reviews check the behavior of each route.
-    required = {
-        "Helpers": ({"27"}, {"fill", "fillVerify", "writeVerify", "update", "updateByte",
+    required = (
+        ("API", {"35"}, {"resumeVerifiedWrite"}),
+        ("Helpers", {"27"}, {"fill", "fillVerify", "writeVerify", "update", "updateByte",
                              "crc32Update", "crc32"}),
-        "CLI": ({"30"}, {"xfer_stats", "xfer_assert", "xfer_reset", "console", "heap",
+        ("Helpers", {"27", "28"}, {"TypedMemory.h"}),
+        ("CLI", {"30"}, {"xfer_stats", "xfer_assert", "xfer_reset", "console", "heap",
                          "stress", "watch", "selftest", "crc", "protection", "lock"}),
-        "Tests": ({"33", "55", "56", "59"}, {"soak"}),
-    }
+        ("Tests", {"33", "55", "56", "59"}, {"soak"}),
+        ("Documentation", {"2", "38"}, {"Doxyfile"}),
+        ("Documentation", {"2", "60"}, {"SECURITY.md"}),
+        ("Documentation", {"31", "60"}, {"ESP_IDF.md"}),
+        ("Documentation", {"20", "40", "50", "51", "60"}, {"IRREVERSIBLE_OPERATIONS.md"}),
+        ("Tooling", {"29", "34"}, {"generate_version.py"}),
+        ("Release", {"60", "61", "62"}, {"RELEASE_CHECKLIST.md"}),
+    )
     compared, assigned = set(), set()
     seen, owners, covered, reviews = set(), set(), set(), set()
     require("PARITY_ROW", all(line.startswith("|") and line.endswith("|")
@@ -150,7 +158,7 @@ def check_parity(matrix, claims):
                 and not placeholder(row[1]) and not placeholder(row[4])
                 and row[2] in {"adopt", "adapt", "omit"} and row[1] not in seen,
                 f"PARITY.md: invalid or duplicate feature row {row}")
-        symbols = set(re.findall(r"`(\w+)`", row[1]))
+        symbols = set(re.findall(r"`([\w.]+)`", row[1]))
         entries = comparisons & symbols
         require("PARITY_COMPARISON", len(entries) <= 1 and entries.isdisjoint(compared),
                 f"PARITY.md: give each of {sorted(entries)} one separate disposition")
@@ -158,8 +166,9 @@ def check_parity(matrix, claims):
         stages = [n.strip() for n in row[3].split(",")]
         require("PARITY_OWNER", set(stages) <= expected and len(stages) == len(set(stages)),
                 f"PARITY.md: invalid OWE-R014 owners for {row[1]}")
-        if row[0] in required:
-            producers, features = required[row[0]]
+        for area, producers, features in required:
+            if row[0] != area:
+                continue
             matched = features & symbols
             if matched:
                 require("PARITY_FEATURE", matched.isdisjoint(assigned) and row[2] != "omit"
@@ -173,7 +182,7 @@ def check_parity(matrix, claims):
             reviews.update(stages)
     require("PARITY_AREAS", covered == areas, "PARITY.md: incomplete feature areas")
     require("PARITY_COMPARISON", comparisons == compared, f"PARITY.md: missing {sorted(comparisons - compared)}")
-    for area, (producers, features) in required.items():
+    for area, producers, features in required:
         require("PARITY_FEATURE", features <= assigned,
                 f"PARITY.md: {area} missing {sorted(features - assigned)} at stages {sorted(producers)}")
     require("PARITY_COVERAGE", owners == expected and set(map(str, PARITY_REVIEWS | {1})) <= reviews,
@@ -205,7 +214,8 @@ def check_stage_references(folder, shared, stages, report_index):
     item = r"\d+(?:\s*(?:[–-]|to|through)\s*\d+)?(?![\w–-]|\.\d)"
     separator = r"(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*/\s*)"
     noun = r"(?:stage|prompt|review|audit|campaign|backend)s?"
-    references = re.compile(rf"\b{noun}\s+#?({item}(?:{separator}{item})*)", re.I)
+    external = r"(?:TEDS|SensorCore|FieldCore|MachineCore)"
+    references = re.compile(rf"\b({external}\s+)?{noun}\s+#?({item}(?:{separator}{item})*)", re.I)
     for name, body in documents.items():
         for label, target in re.findall(
                 r"\[([^\]]+)\]\((?:\./|\.\./prompts/)?(\d+_[\w-]+\.md)(?:#[^)]*)?\)", body):
@@ -214,7 +224,11 @@ def check_stage_references(folder, shared, stages, report_index):
             require("STAGE_REFERENCE", names.get(number) == target and
                     (not stated or int(stated[1]) == number),
                     f"{name}: invalid stage link [{label}]({target})")
-        for group in references.findall(body):
+        for project, group in references.findall(body):
+            if project:
+                # Consumer stages have their own manifests. A subsequent
+                # unqualified reference in the same report is still local.
+                continue
             for label in re.findall(item, group, re.I):
                 stage_range(label, names, "STAGE_REFERENCE", name)
         for number in re.findall(r"\bprompt_(\d+)\.md\b", body):

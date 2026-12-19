@@ -4,6 +4,9 @@ These are immutable comparison snapshots for the initial plan. Inspect the
 current upstream revision read-only before adopting a pattern. Record differences.
 No sibling code or runtime dependency is imported through this map.
 
+For stages 6 and 8 also inspect the [24Cxx configuration](https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Config.h)
+and [AT21CS11 object ownership](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/README.md#object-ownership).
+
 | Repository | Specific files | Use and limits |
 | --- | --- | --- |
 | [AT21CS11](https://github.com/janhavelka/AT21CS11/tree/7c940041a16d85d68128a1c33f4e931a13fc22d5) | [AT21CS.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/AT21CS.h), [Bus.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/Bus.h), [Transport.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/Transport.h), [Status.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/include/AT21CS/Status.h), [CommandContract.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/common/CommandContract.h), [BringupCli.h](https://github.com/janhavelka/AT21CS11/blob/7c940041a16d85d68128a1c33f4e931a13fc22d5/examples/common/BringupCli.h) | Borrowed bus, passive binding, generation, phase diagnostics and bounded command surface. The AT21CS single-wire protocol is distinct from Dallas 1-Wire. |

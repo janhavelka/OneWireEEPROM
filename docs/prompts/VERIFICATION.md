@@ -133,6 +133,7 @@ as they land. Optional producers extend the jobs for their enabled scope.
 | 31 | ESP-IDF jobs with structural checks and per-target sizes |
 | 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |
 | 33 | Host `runner` job for framing, soak limits and replay, with bounded parser regressions under sanitizers |
+| 34 | Test the packed version and revision through the integrated console and runner in host CI |
 | 35 | Packaged owner example through the isolated client |
 | 40–43, 45–53, 64–65 | Selected and disabled configurations, including redirection fuzzing in 49 and applicable target variants |
 | 55 | Capture schema, correlation, soak dry run and synthetic replay in host CI |
@@ -231,6 +232,13 @@ Preserve automatic triggers, required checks and hooks. Batch deliberate remote
 runs at CI checkpoints, material integration changes and revised candidates.
 Reuse an applicable run for the same SHA. Keep hardware access, private fixtures
 and restricted material out of public runners.
+
+For stages 38 and 61 use an already pushed candidate with verified
+results. If changes need a new push and the runner only pushes after
+review completion, end the runner session with that gate open. The
+lead can then synchronize the candidate manually, verify its exact
+jobs and resume the checkpoint. Never mark an incomplete review passed
+to trigger a push.
 
 1. **Verify the candidate.** Run affected local checks. In a manual
    session commit and push the candidate under the AGENTS.md Git workflow.

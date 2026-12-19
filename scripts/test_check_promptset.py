@@ -458,7 +458,9 @@ def main():
         for symbol in ("readCurrentAddress", "enterSleep", "wp", "waitUntilReady"):
             omission = next(line for line in matrix if f"`{symbol}`" in line)
             reject(parity, omission, "", "PARITY_COMPARISON", detail=symbol)
-        for symbol in ("fillVerify", "updateByte", "crc32", "xfer_assert", "console", "lock", "selftest"):
+        for symbol in ("fillVerify", "updateByte", "crc32", "xfer_assert", "console", "lock", "selftest",
+                       "resumeVerifiedWrite", "TypedMemory.h", "Doxyfile", "ESP_IDF.md", "SECURITY.md",
+                       "IRREVERSIBLE_OPERATIONS.md", "generate_version.py", "RELEASE_CHECKLIST.md"):
             reject(parity, f"`{symbol}`", "", "PARITY_FEATURE", detail=symbol)
         reject(parity, "| 33, 55, 56, 57, 58, 59 |", "| 55, 56, 57, 58, 59 |",
                "PARITY_FEATURE", detail="soak")
@@ -526,6 +528,11 @@ def main():
         reject(report, "fixture.log with named results", "TODO", "EVIDENCE_ITEMS")
         reject(report, "Recheck the selected fixture before resuming the test.", "TBD", "REPORT_TEMPLATE")
         reject(report, "## Evidence\n", "## Evidence\n\nSee stage 999.", "STAGE_REFERENCE")
+        referral = "See TEDS stage 69 and SensorCore stages 143–145. Check stage 35."
+        report.write_text(report.read_text(encoding="utf-8").replace(
+            "## Evidence\n", f"## Evidence\n\n{referral}\n"), encoding="utf-8")
+        run("foreign stage numbers in a local report", candidate(second))
+        reject(report, "Check stage 35.", "Check stage 999.", "STAGE_REFERENCE")
         report.unlink()
         run("missing report", code="REPORT_MISSING")
 

@@ -80,7 +80,8 @@ provider. Check S2, P4 and S31 individually under supported pinned SDKs. Record 
 targets separately. Exercise missing power, failed detection and expired deadlines before
 dispatch. Exhaust the budget after dispatch at lock acquisition and at each internal wait, and
 check that borrowed buffers are released only after the peripheral is quiescent. Reject the
-write-1 low and DS28E04-100 reset mismatches above before traffic. A clean link cannot
+short RMT read clocks on both original profiles (including DS2431 alone),
+write-1 low and DS28E04-100 reset mismatches before traffic. A clean link cannot
 establish electrical timing or hardware qualification.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable

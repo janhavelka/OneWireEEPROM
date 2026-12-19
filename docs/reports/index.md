@@ -187,3 +187,6 @@ The checker verifies report shape, claim coverage and Git commit objects
 in a checkout with history. Reviewers verify artifact contents, exact
 configuration, test logs, links, physical evidence and authorization.
 Keep private details out of the report.
+Qualify references to other plans by project, for example `TEDS stage 69`
+or `SensorCore stages 143–145`. Verify them at the cited external revision.
+Unqualified stage numbers refer to this repository.

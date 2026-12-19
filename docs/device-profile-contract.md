@@ -99,6 +99,12 @@ missing completion evidence leaves the result uncertain.
    matching reads that differ from the intended page may proceed to the
    separately admitted second attempt. Require explicit permission for
    that attempt and unchanged ownership throughout the sequence.
+   Return control to the owner after the first synchronous attempt,
+   including verification and cleanup. Retain the exclusive lease, original
+   deadline and attempt count. Require durable acknowledgement of that
+   result and the second reservation before any new staging. Revalidate
+   the complete expected page and binding after the wait. Refuse continuation
+   on record failure, changed bytes, restart or broken continuity.
    Loss of completion evidence, power, identity, authority, time or read
    integrity stops recovery. Quarantine uncertainty or exhaustion without
    another attempt. Report recovery independently of the original result.

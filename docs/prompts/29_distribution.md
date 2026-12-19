@@ -59,8 +59,12 @@ identical consumer inputs and the same prerelease. Require
 different full source identities and contents fingerprints in extracted
 clients, identical member lists and reproducible fingerprints on repack.
 Check the compiled identity against the independently selected SHA. Reject a
-swapped revision header or modified input. Carry both fields through
-the stage 30 handshake and verify rejection of mismatches in 33.
+swapped revision header or modified input. Hand off a repeatable fixture
+generator for stages 34, 36 and 37. In a disposable repository derive
+two commits from each stage's own consumer inputs and vary only a
+non-shipped file. Keep fixture evidence separate from the real candidate.
+Stages 30 and 33 can test independently with synthetic identities before
+the package is available.
 
 Build from the extracted archive and moved install prefix with the checkout hidden. A clean
 client needs no Python, Git, SDK or sibling repository. Corrupt a version, remove a required

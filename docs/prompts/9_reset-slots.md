@@ -56,7 +56,9 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
 
 Reject an unqualified master or speed, an extra branch or peer, excessive
 capacitance at a valid length, changed pull-up and insufficient recovery
-above threshold. Test a delay uncertainty straddling a limit, a stale
+above threshold. Add a second device and reject reuse of the single-device
+pull-up and recovery limits alone before reset.
+Test a delay uncertainty straddling a limit, a stale
 envelope, DS24B33 legacy rows at 4.5 V and a requested TMF >5 ms low
 with no fallback traffic.
 With a guaranteed 5 µs preceding recovery, reject a DS24B33 reset

@@ -86,9 +86,16 @@ Apply two independent tests to every proposed operation.
    reset, presence, read/sample, write-zero, write-one and recovery
    ranges inside every applicable [participant window](SILICON.md#reset-speed-and-startup-limits)
    before traffic. Include command writes during a read. Reject a nominal
-   pass with one endpoint outside. Negative fixtures include the RMT
-   2 µs write-one against original DS24B33 Rev 6 p. 3 (5 µs minimum)
-   and 500 µs reset against DS28E04-100 Rev 12/11 p. 3 at 4.5 V (504 µs minimum).
+   pass with one endpoint outside. Test each refusal independently.
+   The [pinned RMT component](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L95)
+   also uses the nominal 2 µs write-one low for bit and byte read clocks
+   (lines 95, 130–135, 242–243, 436–437, 453–454 and 493). At standard
+   speed this misses the 5 µs minimum `tRL` of both
+   [DS2431 Rev 16 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=3)
+   and [original DS24B33 Rev 6 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=3).
+   Test DS2431 alone with valid command slots to isolate this failure.
+   Also reject the 2 µs write-one against original DS24B33 (5 µs minimum)
+   and a 500 µs reset against DS28E04-100 Rev 12/11 p. 3 at 4.5 V (504 µs minimum).
 2. Sum acquisition, contention, sequential SDK waits, hold, abort and
    cleanup under one deadline. Include tick rounding, fixed timeouts
    and queue depth. Challenge the RMT indefinite mutex take and fixed

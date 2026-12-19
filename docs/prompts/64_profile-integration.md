@@ -35,8 +35,9 @@ producer and revision separately.
   profile integration with the stage 45 simulator. Until 65 supplies
   an applicable backend, require firmware to refuse every operation on
   that profile before reset. Never fall back to standard speed.
-- Preserve read-only and privilege boundaries. Keep locks, secrets, OTP
-  and pulses out of the console. For 50 verify isolation of the simulator
+- Preserve read-only and privilege boundaries. Allow supported read-only
+  lock status. Keep lock changes, secrets, OTP and pulses out of the
+  console. For 50 verify isolation of the simulator
   and absence of physical or packaged programming routes. Do not enable
   any feature just to produce a positive trace.
 

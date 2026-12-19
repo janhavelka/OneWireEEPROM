@@ -42,7 +42,7 @@ the actual transport, search and reservation code.
 Demonstrate negative tests for a lost responder, unexpected extra transfer, truncated power
 hold and duplicate release. Require a clean native rerun and document any residual software
 blockers.
-Reproduce the two waveform refusals in the mapping, a one-tick wait
+Reproduce the read-low, write-one and reset refusals in the mapping, a one-tick wait
 overrun, indefinite lock and late access to returned storage. Reject
 an armed reset, peer channel switch and host-only power release.
 

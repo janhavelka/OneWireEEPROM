@@ -119,10 +119,11 @@ For an aligned 32-byte TEDS page at physical byte B, use the driver's
    before calling `writeOnce` for exactly that unit. After the wait and
    before dispatch recheck the complete binding, generations, authority,
    cancellation, protection, power, time and reserved budget. Confirm
-   the full unit still matches the preimage expected at this step with
-   [D034 evidence](prompts/EVIDENCE.md#read-integrity-and-preservation).
-   For a repeated unit use its last verified image. Refuse drift even
-   if the ROM and generations still match.
+   the full unit still matches the preimage expected at this step.
+   Pass those expected bytes to conditional `writeOnce`. It must compare
+   its final [D034 evidence](prompts/EVIDENCE.md#read-integrity-and-preservation)
+   before skipping or staging, even if the ROM and generations still match.
+   For a repeated unit use its last verified image.
    No logging callback, yield or extra probe inside staging, authorization,
    powered hold or cleanup. Keep the lease through verification.
 3. Before advancing, persist the actual outcome, verified progress,
@@ -152,6 +153,10 @@ record. Give each new driver request its own ID linked to that operation.
 Preserve both original images and all previous attempts. Repeat
 preflight and per-attempt recording, even for identical data. Ordinary
 `writeOnce` cannot perform D036 recovery or reset its attempt limit.
+Each D036 call covers one attempt. Persist every outcome. Only the
+documented first mismatch permits a separate second reservation under
+the same lease and deadline. Loss of either acknowledgement stops the
+sequence. A restart cannot resume it.
 
 In the [stage 35 fault cases](prompts/35_consumer-handoff.md#verification-and-exit-criteria)
 fail saves before issue and after dispatch, exhaust a unit budget and

@@ -51,6 +51,11 @@ startup path.
 
 ## Verification and exit criteria
 
+Compare the compiled package identity in the Arduino shell with the
+runner's expected version and full SHA. Reject a same-version revision
+swap before dispatch using the [stage 29 generator](29_distribution.md)
+on this stage's own inputs. Verify the actual firmware build separately.
+
 Relink the selected examples from a clean directory and retain separate results by board.
 Reproduce a line fault, wrong ROM and timeout through a controllable backend. Confirm
 malformed commands and replayed requests do not program memory, and disabled power capability
