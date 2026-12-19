@@ -108,6 +108,13 @@ def check_exports(base):
         (base / name).unlink()
         must_fail("PACKAGE_FILE", validate_exports, base, package, detail=name)
         shutil.copyfile(ROOT / name, base / name)
+    for name in ("CMakeLists.txt", "LICENSE"):
+        source = base / name
+        original = source.read_bytes()
+        source.write_bytes(original.replace(b"\n", b"\r\n"))
+        must_fail("PACKAGE_EOL", validate_exports, base, package, detail=name)
+        source.write_bytes(original)
+    validate_exports(base, package)
     for name in ("include/OneWireEEPROM/New.hpp", "include/OneWireEEPROM/Extensionless", "src/New.c",
                  "src/Detail.inl", "backends/esp32/New.cpp", "backends/esp32/include/Extensionless"):
         extra = base / name
@@ -204,6 +211,10 @@ def check_repository_rules(base):
                 "src/Direct.c": "<FreeRTOS.h>",
                 "src/Firmware.hpp": "<esp32-hal-gpio.h>",
                 "src/Nvs.c": "<nvs_flash.h>",
+                "src/Net.hpp": "<WiFi.h>",
+                "src/Output.hpp": '"Print.h"',
+                "src/Input.hpp": "<Stream.h>",
+                "src/Schedule.c": "<timers.h>",
                 "include/Bus.hpp": "<onewire_bus.h>"}
     for name, header in fixtures.items():
         path = base / name
@@ -220,6 +231,10 @@ def check_repository_rules(base):
                 path.write_text(before, encoding="utf-8")
                 must_fail("FRAMEWORK_EXCEPTION", check_portable_includes, base)
         path.unlink()
+    indirect = base / "src" / "Indirect.cpp"
+    indirect.write_text('#define SDK_HEADER <Arduino.h>\n#include SDK_HEADER\n', encoding="utf-8")
+    must_fail("INCLUDE_OPERAND", check_portable_includes, base, detail="SDK_HEADER")
+    indirect.unlink()
     backend = base / "backends" / "Private.c"
     backend.parent.mkdir()
     backend.write_text("#include <driver/gpio.h>\n", encoding="utf-8")
@@ -254,6 +269,13 @@ def check_repository_rules(base):
     identity = register["sources"][0]["id"]
     check_sources(register, source_references("fixture.md", prose(f"[source:{identity}]\n~~~\n[source:ID]\n~~~")))
     must_fail("SOURCE_EMPTY", check_sources, {**register, "sources": []}, [])
+    page = "docs/references/README.md"
+    citations = list(source_references(page, prose((ROOT / page).read_text(encoding="utf-8"))))
+    check_sources(register, citations)
+    for missing in ("DS2431", "DS24B33", "DS2482-800", "ESP-ONEWIRE-RMT"):
+        remaining = [entry for entry in register["sources"] if entry["id"] != missing]
+        must_fail("SOURCE_REFERENCE", check_sources, {**register, "sources": remaining}, citations,
+                  detail=f"unknown source ID {missing}")
     for bad in ("MISSING-ID", "invalid ID", ""):
         must_fail("SOURCE_REFERENCE", check_sources, register,
                   source_references("fixture.md", f"[source:{bad}]"), detail="fixture.md")

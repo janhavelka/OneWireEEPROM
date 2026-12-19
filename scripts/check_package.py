@@ -64,6 +64,10 @@ def validate_exports(root, package):
         path = root / name
         if not path.is_file() or path.resolve() != root.resolve() / name:
             raise CheckError("PACKAGE_FILE", f"unsafe or missing export: {name}")
+        # All current consumer inputs are text. Compare actual bytes even on
+        # checkouts created before the LF attributes took effect.
+        if b"\r" in path.read_bytes():
+            raise CheckError("PACKAGE_EOL", f"expected LF in consumer input: {name}")
     for folder in ("include", "src", "backends"):
         for path in code_files(root, folder):
             name = path.relative_to(root).as_posix()

@@ -21,6 +21,24 @@ checker verifies each citation against the register.
 | [Memory budgets](../teds-memory-budget.md) and [scope](../teds-scope.md) | Chip capacity, adapter boundary and links to TEDS |
 | [Catalogue](../teds-standards-catalog.md) and [conformance](../standards-and-conformance.md) | TEDS edition, access and evidence records |
 
+## Source coverage
+
+These are the register entries needed for the planned comparisons.
+Entries include access gaps and excluded variants. A citation alone
+cannot support a capability.
+
+| Scope | Sources |
+| --- | --- |
+| Initial profiles and distinctions | [source:DS2431] [source:DS2431-A1] [source:DS24B33] [source:ADI-B33-MIGRATION] [source:ADI-CRC] |
+| Additional EEPROMs | [source:DS2430A] [source:DS2433] [source:DS28E07] [source:DS28EC20] [source:DS28E04-100] [source:DS28E05] |
+| Authenticated memory | [source:DS2432] [source:DS28E54] [source:ADI-E54-MIGRATION] |
+| Add-only memory | [source:DS2502] [source:DS2505] [source:DS2506] |
+| FRAM | [source:TI-TMF-OVERVIEW] [source:TI-TMF0008] [source:TI-TMF0020] [source:TI-TMF0064] |
+| GX2431 comparison | [source:GX2431-PRODUCT] [source:GX2431-V73] [source:GX2431-V74] [source:JLC-GX2431D] |
+| Other GXCAS candidates | [source:GXCAS-CATALOGUE] [source:GXE00] [source:GX28E07] [source:GX28EC20] [source:GX2505] [source:GX2505-V20-MIRROR] [source:GX2505-V20-FULL] |
+| Master mapping and search | [source:ADI-AN126] [source:ESP-ONEWIRE-RMT] [source:ADI-UART] [source:ADI-AN187] [source:DS2482-100] [source:DS2482-800] [source:DS2484] [source:DS2480B] |
+| Electrical setup | [source:ADI-MASTER-CONFIG] [source:ADI-AN148] [source:ADI-AN4255] [source:ADI-CLASS1] |
+
 The [P6 review](../reports/pre/P6.md) separated the registers on 2026-12-18.
 Links may later serve revised documents. Record the actual edition used.
 

@@ -63,9 +63,10 @@ REQUIRED = (
 ) + SHARED_DOCS + tuple(name for name in TEDS_LINKS if name not in SHARED_DOCS)
 FRAMEWORK_HEADER = re.compile(
     r"(?:^|/)(?:arduino|esp_|esp32(?:[a-z]\d+)?[-/]|nvs_|onewire_bus|freertos[./]|"
-    r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|esp-idf|tinyusb|mbedtls)/|"
-    r"(?:sdkconfig|esp|nvs|wire|spi|onewire|hardwareserial|wprogram|wstring|"
-    r"pins_arduino|freertosconfig|task|queue|semphr|portmacro|event_groups|stream_buffer)\.h$)", re.I)
+    r"(?:driver|hal|soc|rom|lwip|xtensa|riscv|esp|esp-idf|tinyusb|mbedtls)/|"
+    r"(?:sdkconfig|esp|nvs|wire|spi|onewire|hardwareserial|wprogram|wstring|wifi|print|stream|"
+    r"pins_arduino|freertosconfig|task|queue|semphr|timers|portmacro|event_groups|"
+    r"message_buffer|stream_buffer)\.h$)", re.I)
 # Exact (checkout path, include spelling) entries need a review reference and rationale.
 # SDK includes belong in the opt-in backends, which are outside this portable scan.
 FRAMEWORK_EXCEPTIONS = {}
@@ -101,7 +102,17 @@ def check_portable_includes(root):
             text = path.read_text(encoding="utf-8-sig").replace("\\\n", "")
             text = tokens.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if m[0].startswith("/")
                               else m[0], text)
-            for header in re.findall(r'^[ \t]*#[ \t]*include(?:_next)?[ \t]*[<"]([^">\n]+)[">]', text, re.M):
+            for operand in re.findall(r'^[ \t]*#[ \t]*include(?:_next)?\b(.*)$', text, re.M):
+                literal = re.fullmatch(r'\s*(?:<([^>\n]+)>|"([^"\n]+)")\s*', operand)
+                # The checker cannot determine which SDK a macro will expand to.
+                # Any computed include needs a review of its possible expansions.
+                if not literal:
+                    exception = (name, operand.strip())
+                    require("INCLUDE_OPERAND", FRAMEWORK_EXCEPTIONS.get(exception),
+                            f"{name}: unreviewed computed include: {operand.strip()}")
+                    seen_exceptions.add(exception)
+                    continue
+                header = literal[1] or literal[2]
                 if FRAMEWORK_HEADER.search(header.replace("\\", "/")):
                     exception = (name, header)
                     require("FRAMEWORK_INCLUDE", FRAMEWORK_EXCEPTIONS.get(exception),

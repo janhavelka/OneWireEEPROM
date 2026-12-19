@@ -52,6 +52,9 @@ results. The packer writes `archive-identity.json` with SHA-256 fingerprints
 of the sorted member names and the sorted mapping of names to hashes of
 unpacked bytes. Both use compact JSON with ASCII escaping. Archive order,
 timestamps and compression metadata do not affect those fingerprints.
+Pin LF in [.gitattributes](../../.gitattributes) for every shipped text
+file. Reject CRLF inputs before packing and compare the extracted bytes
+unchanged. Check that clean Windows and Linux checkouts agree.
 Record both in the [report](../reports/index.md#structured-evidence) and
 repeat the pack and isolated build after candidate inputs change.
 
