@@ -47,9 +47,10 @@ Links may later serve revised documents. Record the actual edition used.
 The foundation uses original C++ implementations of published CRC polynomials and
 small fixed numerical test vectors. No third-party driver or reference firmware is
 adopted. The CRC-8 vector is identified in [test provenance](../../tests/README.md).
-There are no third-party runtime dependencies. CI uses the reviewed
-actions/checkout v4.2.2 commit 11bd71901bbe5b1630ceea73d27597364c9af683; it is build
-tooling, not linked library source.
+There are no third-party runtime dependencies. CI pins
+[actions/checkout v7.0.1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
+([MIT](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/LICENSE))
+for source checkout on Node.js 24 with credential persistence disabled.
 The separate package job uses [PlatformIO Core 6.1.19](https://pypi.org/project/platformio/6.1.19/)
 ([Apache-2.0](https://github.com/platformio/platformio-core/blob/v6.1.19/LICENSE))
 for archive generation and manifest validation. The [packer](https://github.com/platformio/platformio-core/blob/v6.1.19/platformio/package/pack.py)
