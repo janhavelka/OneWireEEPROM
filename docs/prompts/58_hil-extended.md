@@ -57,7 +57,10 @@ backend review. Inspect the specific board and permitted experiment.
   at the exact speed. Substitute that part's current, voltage, timing
   origin and hold in the stage 57 measurement procedure. Require
   [profile-specific corroboration and whole-unit grants](EVIDENCE.md)
-  including recovery and restoration. Keep unresolved source gates closed.
+  including recovery and restoration. For ordinary maintenance repeat
+  the [expected-unit and restore checks](57_hil-programming.md) with
+  the selected profile's evidence. Refuse an unsupported conditional
+  edit. Keep unresolved source gates closed.
 - For unsupported power, authentication or irreversible functions, verify safe refusal using
   host simulation. Never exercise irreversible operations as part of routine qualification.
 - Use only the exact profile reviewed in 54 and backend reviewed in 36 or 37. Reapply the

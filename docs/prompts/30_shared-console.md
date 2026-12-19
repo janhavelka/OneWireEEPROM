@@ -52,6 +52,10 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
   stale mutation requests before I/O. Exclude raw write bypasses, OTP,
   lock changes, secret access and EPROM programming. Test that the
   read-only `lock` query rejects setters and cannot alter protection.
+- Route ordinary maintenance, including every paused job step and
+  separately authorized restore, through [conditional `writeOnce`](27_memory-convenience.md).
+  Bind the full expected unit to the command and step. Use the verified
+  backup initially and the last verified image for repeated units.
 
 ## Verification and exit criteria
 
@@ -59,6 +63,10 @@ Run the compiled parser over a native fake bus. Test single and multi-device rou
 arity, malformed and overflowing numbers, long and fragmented lines, embedded controls,
 duplicate sequence IDs and reconnects. Assert zero wire activity for passive commands and
 invalid requests, and zero programming during startup and read-only operations.
+After a pause and before restoration, separately inject two matching
+reads of a changed neighbor with the same ROM and generations. Assert
+no equal skip, staging or copy for that unit, no later dispatch and
+retention of the backup and earlier outcomes.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

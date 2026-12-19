@@ -118,6 +118,15 @@ On a multi-unit request complete all required preimage and control
 checks before the first staging command. Retain the checked images in
 bounded storage under the lease. Stop on any loss of continuity.
 
+For an ordinary edit bound to a backup or prior observation, apply
+[D045](../decisions.md#pre-promptset-follow-up). Pass the immutable
+expected unit for that step to the verified path. Compare the full
+final preimage before merging, skipping or staging. On drift stop
+with no skip or attempt for that unit. Keep prior outcomes and the
+backup. Use the last verified state of a repeated unit, including for
+separately authorized restoration. A new read cannot silently replace
+the expected image.
+
 Before each trigger recheck generation, target, request authorization, available time
 and power without disturbing staged state. Retain the observation across any mandatory
 hold and recheck identity before trusting the result. A new generation can invalidate

@@ -17,8 +17,13 @@ Check docs/consumer-integration.md, the active public headers and the TEDS reade
 Review the current SensorCore stage 27 expectations where accessible and record the
 revision read. The driver neither provides, reserves nor interprets an on-media commit
 marker; image layout and recovery records belong to the consumers. Record any conflict
-between consumer layouts for their owners. Recheck the [P6 comparison](../reports/pre/P6.md)
+between consumer layouts for their owners. Recheck the [consumer revisions](SOURCE_MAP.md#consumer-comparison)
 and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by-physical-unit).
+Test the [SensorCore provisioning limits](../consumer-integration.md#sensorcore)
+with opaque fixtures. A single D026 copy and a temporary page 0 retaining
+the original payload cannot promise two marker transitions. Record the
+unresolved layout and interruption cases. Keep initialization closed on
+unknown erased values even when the ROM CRC passes.
 
 ## Complete implementation work
 

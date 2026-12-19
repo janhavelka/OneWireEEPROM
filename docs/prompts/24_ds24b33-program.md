@@ -24,6 +24,10 @@ notes with `docs/device-profile-contract.md` and the stage 12 backend guarantees
   bytes separately from page wear. Test a refused neighboring range,
   cross-page edits and corrupted adjacent bytes despite a matching result
   for the requested subrange.
+- For ordinary writes compare any expected full page with the final
+  paired preimage under the lease before merging, skipping or staging
+  under [D045](../decisions.md#pre-promptset-follow-up). Skip every
+  corroborated equal ordinary page. Keep D036 on its own path.
 - Check [power and timing admission](SILICON.md#copy-admission) for each
   copy. Use the exact returned authorization and never insert a probe or memory read between verified
   staging and copy.
@@ -72,9 +76,11 @@ rules out dispatch.
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before
-each copy and inject a replacement between units. Test any equal-page skipping this write
-path implements, including an unchanged page and a mixed changed and unchanged request.
-Stage 27 owns the update tests that mix changed and unchanged DS24B33 pages.
+each copy and inject a replacement between units. Test ordinary unchanged
+and mixed requests. Trace zero staging and copies for equal pages and
+one copy per successfully changed page. With the same binding, change
+a neighbor in both final reads. Reject the stale expected page without
+skipping or staging, even if the intended bytes now match.
 
 Test a lost pattern with matching bytes, a correct pattern with corruption outside the edited
 span, target loss during all-FF page verification and a generation change during the powered

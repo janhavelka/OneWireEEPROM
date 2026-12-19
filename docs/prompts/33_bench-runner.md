@@ -63,6 +63,9 @@ console grammar at its delivered revision.
   the sensor before dispatch. Preserve the backup and account conservatively
   for uncertain attempts across timeout, disconnect or reboot. Never silently
   retry or restore after uncertainty.
+  Send the full expected unit for each ordinary step under the
+  [maintenance rules](CLI_CONTRACT.md#diagnostic-commands). Reject a
+  missing or stale expectation independently of console checks.
 - Connect the runner to the compiled stage 30 command processor and fake transport in native
   tests. Verify each supported route, full handshake and expected bus trace. Use scripted byte
   streams separately to inject parser and framing faults.
@@ -82,6 +85,10 @@ Test truncated, stale, reordered and duplicate replies, unsolicited startup outp
 swaps, reboot during write, missing backup and unexpected additional devices. A lost reply
 after actual programming must not cause another copy. Make inconclusive, rejected and
 successful campaigns distinguishable in both result data and exit status.
+Exercise the compiled console on both geometries. After a successful
+runner check, inject matching changed preimage reads after a pause
+and before restore. Require a stale result without skip, staging,
+copy or later dispatch. Preserve the original backup and prior debits.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

@@ -31,6 +31,8 @@ traces. Inspect the actual exported headers.
 
 - Compile the same caller scenario against explicit operations and shortcuts. Compare verified
   progress, errors and side effects. Trace every mutating console path to its profile gate.
+  Repeat the paused-job and restore faults in 30 and 33. Reject an
+  ordinary mutation that bypasses the final full-unit comparison.
 - Inspect packaging and example ownership for accidental SDK dependencies, sibling includes,
   unbounded waits and stale success reports. Fix discrepancies at their source.
 

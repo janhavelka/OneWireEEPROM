@@ -128,6 +128,12 @@ Record units, bounds, availability and counter epochs in the catalogue.
   attempts. Apply the update and scratch gates above at **both** endpoints
   for every mutation, including any independently authorized restoration.
   Require a durable verified backup and per-unit reservation before dispatch.
+  Bind each step to the complete expected unit from that backup or the
+  last verified step on that unit. Keep this expectation across pauses.
+  Use [conditional `writeOnce`](27_memory-convenience.md) after admission.
+  For restoration the backup supplies the intended bytes and the last
+  verified state supplies the expected bytes. On drift stop before a
+  skip or staging and retain the backup. Never rebase a job on new reads.
   Recheck authority before each possible mutation. Stop on any fault,
   changed identity or exhausted budget. Preserve uncertain results.
   No interactive confirmation, benchmark or alias supplies authority.

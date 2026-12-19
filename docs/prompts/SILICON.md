@@ -183,10 +183,16 @@ their separately established limits.
   is 10 µs. The standard `tW1L` minimum is 5 µs (DS24B33A: 1 µs). DS2431 allows a 640 µs
   reset maximum (Rev 16 p. 2). Model these as conditional limits and intersect them across
   every admitted profile; no single reset or slot envelope fits all parts.
-- DS24B33A (Rev 6 pp. 2, 4) and DS28EC20A (Rev 10 pp. 3–5) specify a typical initial `CIO` of
-  220 nF when `VPUP` is first applied (original parts: 2000 pF typical), `IL` up to 30 µA and
-  `tOSCWUP` 2 ms: no 1-Wire communication for at least 2 ms after `VPUP` reaches `VPUPMIN`.
-  The 220 nF is a typical initial charge, not a maximum or a steady cable load. Inserting
+- Wait at least 2 ms after `VPUP` reaches the specified minimum before
+  any 1-Wire communication where `tOSCWUP` applies. See [DS24B33A Rev 6,
+  p. 4, note 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4).
+  [DS28EC20 Rev 10, p. 4, note 26](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=4)
+  labels this limit DS28EC20A only. The [3.3 V table, pp. 5–6, note 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=5)
+  gives no variant restriction. Apply the wait to both variants under that table.
+- DS24B33A (Rev 6 pp. 2, 4) and DS28EC20A (Rev 10 pp. 3–5) specify
+  `IL` up to 30 µA and typical initial `CIO` of 220 nF when `VPUP` is
+  first applied (original parts 2000 pF typical). Model initial charging
+  separately from steady cable load. No maximum follows from a typical value. Inserting
   such a part on a shared line is still a bus-wide event that can disturb resets, presence
   and another device's programming floor. Require controlled insertion or demonstrated
   isolation during programming, invalidate bus state after a detected disturbance and mark

@@ -11,7 +11,7 @@ consumers under [COMMON](COMMON.md#checkpoint-and-resume-rules).
 | --- | --- |
 | Code path bounded | Reviewed callback, resource, timing, power and failure bounds for the operation plus native refusal regressions |
 | Target linked | Exact configured target links and the matching structural checks pass |
-| Bench admitted | Matching backend review, applicable electrical and power guarantees, setup worksheet and current private P1 grant for this exact scope |
+| Bench admitted | Matching backend review, applicable electrical and power guarantees, setup worksheet and current private [OWE-D022 grant](../verification.md#bench-authorization) for this exact scope |
 | Measured | Complete, correlated captures and evaluated uncertainty against the procedure |
 | Qualified | Independent review accepts the measurements and margins for the exact advertised scope |
 

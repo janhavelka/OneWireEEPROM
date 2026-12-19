@@ -29,9 +29,19 @@ Keep the initial TEDS comparison above. For stage 35 also check the
 [region capabilities](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md),
 [write and recovery plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/42_onewire-write.md)
 and [extension constraints](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md)
-at the P6 documentation pin. See the [P6 comparison](../reports/pre/P6.md)
-for firmware revisions and remaining owner decisions. These snapshots
-provide no driver release or production dependency.
+at the published documentation pin. Recheck these firmware comparison
+inputs read-only where accessible. Record changes and unavailable inputs.
+
+| Consumer | Comparison revision | Evidence to recheck |
+| --- | --- | --- |
+| SensorCore | `fe49b5712cd54b35702f81accabfed713b06831d` | SensorCore stage 27 readiness, port ownership and provisioning in SensorCore stages 143–145 |
+| FieldCore | `cd9b2a1fde089e57d477456182f148b3e0254db6` | Source manifest and optional composition |
+| MachineCore | `0ecb0a1190928a21d8aa2ccb4005727d645eb6c2` | Local and remote ownership |
+
+These are comparison snapshots only. After publication of a new TEDS
+revision, review its reciprocal links and [refresh the pins together](../references/README.md).
+Keep the [provisioning questions](../consumer-integration.md#sensorcore)
+with the consumer owners.
 
 ## ESP32 comparison
 

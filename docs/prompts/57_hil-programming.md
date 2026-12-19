@@ -91,7 +91,11 @@ No measured margin on one speed qualifies another.
 - Capture the original bytes and adjacent units within the observation grant.
   Test a bounded changed row, partial update,
   cross-unit change and unchanged update. Measure final slot, power hold, readback and bus
-  release. Restore and verify permitted bytes after an unambiguous successful session.
+  release. Use [conditional `writeOnce`](27_memory-convenience.md) with
+  the expected full backup unit initially and the last verified unit
+  thereafter. Restore and verify only with separate authority after
+  unambiguous success. Compare with the last verified state before
+  restoring the original bytes.
 - Use simulation for intentional corruption or power loss unless a separate destructive test
   is explicitly authorized. Quarantine uncertain results for diagnosis. Avoid automatic replay
   or implicit restoration after uncertainty.
@@ -108,6 +112,9 @@ the last grant by one neighbor, insufficient reserve for a second recovery
 copy, 2.8 V before subtracting nonzero error, a hold short by one tick,
 an uncovered handoff and a late release. Reject a changed second read,
 lost completion despite equal bytes and restoration after uncertainty.
+In offline replay change a neighbor consistently in both final reads
+before restore without changing the binding. Require no skip, staging,
+copy or later dispatch and retain the backup.
 
 Compare independent before, written and restored images and measured timing under stated
 conditions. Reject any neighbor change, unexplained result or missing capture. Never treat a

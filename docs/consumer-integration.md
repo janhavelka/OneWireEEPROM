@@ -223,10 +223,17 @@ The off-device record needs the per-unit evidence above. The proposed
 first and last block transitions affect the same intended image if
 provisioned through that adapter. TEDS expects a committed extension on
 update but reserves no on-media marker. The owners must show how the
-field fits the selected format and write order before enabling this path.
-The driver neither reserves bytes nor interprets commit state.
-See the [owner follow-up](reports/pre/P6.md#teds-follow-up)
-for the separate blank-part prerequisite.
+field fits the selected format and write order and test interruption at
+each step before enabling this path. One changed DS24B33 page allows
+only one ordinary copy under D026. Temporary page 0 retains its original
+payload. Neither sequence guarantees two commit-field transitions.
+The driver reserves no bytes and leaves commit state to the owners.
+
+Keep blank-part initialization disabled while the [erased value is
+unknown](#blank-state-and-bench-ownership). A valid ROM CRC cannot
+verify ordinary Read Memory data. Neither [DS2431 Rev 16 p. 21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=21)
+nor [original DS24B33 Rev 6 pp. 12–13, 22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=22)
+returns a payload CRC for that command.
 
 ### FieldCore
 

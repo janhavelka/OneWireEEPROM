@@ -26,9 +26,10 @@ collisions and revision distinctions in `docs/device-support.md`.
 - Create typed profile IDs with manufacturer, revision applicability, region permissions,
   address order, page, scratchpad, copy granularity, timing and power evidence. Separate
   reported silicon facts from available driver operations.
-- Keep DS2431 A1 timing explicit. Distinguish original DS24B33 from DS24B33A and DS2433.
-  Require an exact caller selection or conclusive ROM-only identification
-  before any memory command.
+- Require caller provenance for the [original DS2431 marking and DS24B33
+  variant](SILICON.md). Distinguish an original DS2431 branded A1 from
+  the automotive DS2431-A1 order code. A family code cannot identify
+  either distinction. Require an exact part before any memory command.
 - Implement overflow-safe range and split calculations. Separate ordinary, control and
   reserved ranges. Reject ambiguous combinations before any I/O.
 - Represent command-specific CRC availability, completion pattern, timing origin and read side
@@ -51,6 +52,9 @@ short DS24B33 driver staging and an FFh snapshot as preparation evidence.
 
 Demonstrate the two initial parts cannot inherit each other’s copy size, CRC assumptions or
 programming clock origin. Reject a revision with unresolved limits during write admission.
+Refuse the automotive part on the original path and an unresolved
+DS24B33 versus DS24B33A binding even with a valid ROM. Withhold programming
+on an original DS2431 of unknown marking even if offered a 12.5 ms hold.
 
 Exercise both geometries, full capacity, last byte, zero length, extreme offsets and lengths,
 shared families 0x2D and 0x23 and unsupported revisions. Confirm no writes are advertised

@@ -35,6 +35,10 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
   [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use primary
   sources for protocol and format claims. Name the exact missing source for
   any unresolved behavior. Never invent constants, fixtures or passing tests.
+- For OWE-R014 use the [parity inventory](PARITY.md). Stage 1 creates
+  `docs/peer-api.md`. Each producer checks its assigned rows there and
+  records the feature, revision, test, result and limits in its report.
+  Update the matrix when a disposition changes.
 - Deliver a usable unit with its negative cases, error handling, tests and
   documentation. Register new tests in the relevant test entry point. Update
   affected API comments, examples, CLI, guides, change log and coverage claims.

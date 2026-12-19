@@ -25,7 +25,11 @@ Review the Copy Scratchpad diagram and silicon timing notes from stage 3,
 - Follow [copy admission](SILICON.md#copy-admission) and
   [whole-unit reporting](EVIDENCE.md#mutation-evidence-by-physical-unit).
   Require two independent full-row reads for preservation, ordinary equal
-  skips and post-copy comparison. Never treat a skip as D027 preparation.
+  skips and post-copy comparison. Skip every corroborated equal ordinary
+  row before staging. Never treat a skip as D027 preparation.
+- Support [D045](../decisions.md#pre-promptset-follow-up) in the verified
+  row path. If an owner supplied an expected row, check it against the
+  final paired reads before merging, skipping or staging.
 - Check documented completion evidence and read back the full affected row. Count verified
   caller bytes separately from physical row bytes. Stop at the first uncertain unit and do not
   replay it.
@@ -54,16 +58,19 @@ Distinguish two identical wrong reads as a confirmed mismatch.
 
 Inject zero, short, excessive and contradictory counts after a possible copy. Check that
 disagreement between completion and readback cannot produce success. Recheck generation before
-each copy and inject a replacement between units. Test any equal-row skipping this write path
-implements, including an unchanged row and a mixed changed and unchanged request. Stage 27
-owns the update tests that mix changed and unchanged DS2431 rows.
+each copy and inject a replacement between units. Test ordinary unchanged
+and mixed requests. Trace zero staging and copies for equal rows and
+one copy per successfully changed row. With the same binding, change a
+neighbor in both final reads. Reject the stale expected row without
+skipping or staging, even if the intended bytes now match.
 
 Test lost completion with matching readback, corruption in an untouched byte, a valid
 all-0xFF row and loss of the device while verifying such a row. A generation change after
 possible copy preserves the uncertain unit and stops later rows.
 
 Inject faults before authorization, at the final slot, during hold and on readback. Test the
-A1 timing distinction, a changed neighbour, cancellation between rows and a second-row
+A1 timing distinction, refusal before staging for an unknown marking
+despite a 12.5 ms budget, cancellation between rows and a second-row
 mismatch after a verified first row. Check that the time origin uses `tREHMAX` for the active
 speed and never adds `tREC`, including its overdrive value, as a programming-start offset.
 

@@ -41,9 +41,13 @@ Reject the original's 5 ms hold on DS24B33A (Rev 6 p. 3), DS2433
 typical-only current as a guarantee, a differing second preimage and
 any memory command under ambiguity. Check the physical extent on refusal.
 
-Include a late insertion during initialization, a replacement after a valid staging read and a
-lost completion after possible authorization. Verify that profile-specific waits never
-silently use the shortest duration.
+Simulate late DS24B33A insertion during initialization. Test one tick
+before and at the [startup limit](SILICON.md#reset-speed-and-startup-limits)
+from the supply threshold. No reset or traffic before admission.
+Insert during a peer's powered hold. Preserve the hold and safe release,
+invalidate bus state and retain uncertainty for the exposed unit.
+Cover replacement after a valid staging read and lost completion after
+possible authorization. Never substitute the shortest profile wait.
 
 Use independent vectors for both profiles and the original. Exercise the last byte, page
 crossings, changed scratchpad state, time budgets sufficient for only one revision and

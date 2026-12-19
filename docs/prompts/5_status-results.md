@@ -39,6 +39,9 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
   range, any uncertain range, valid read prefix and the first mismatch offset with expected
   and actual bytes only for permitted ordinary data. Mark fields without observations
   unavailable. Never retain caller pointers in snapshots.
+- Distinguish a stale expected preimage before staging from a mismatch
+  after a possible copy. For a stale unit report no skip or attempt.
+  Preserve earlier progress, the failed unit and any cleanup failure.
 
 ## Verification and exit criteria
 
