@@ -6,24 +6,12 @@ This document defines the intended integration contract. The initial portable
 CRC/ROM utilities do not implement chip transactions or a firmware binding. Every
 integration described below remains planned until its code and evidence exist.
 
-OneWireEEPROM is a reusable chip-access library. [TEDS](https://github.com/janhavelka/TEDS) is the separate, independently versioned codec and storage-mapping library. Its raw format foundation exists; full codecs, adapter and consumer integration remain planned. Firmware consumes both and
-owns the physical port, scheduling and application policy. Neither library depends
-on a complete firmware project.
-
-```mermaid
-flowchart TD
-    F["Firmware port service"] --> T["TEDS codec and storage mapping"]
-    T --> S["Storage contract"]
-    S --> A["Optional OneWireEEPROM adapter"]
-    S --> I["Offline image adapter"]
-    A --> E["OneWireEEPROM chip access"]
-    E --> B["Firmware-owned 1-Wire transport"]
-```
-
-The TEDS core defines its storage needs without importing OneWireEEPROM headers.
-An optional adapter knows both APIs; it is planned as a separate selectable target in TEDS. Offline
-decoding requires neither a physical bus nor the memory driver. Versioned TEDS
-dialects retain distinct codecs and validation rules.
+The [architecture](architecture.md#responsibilities) supports direct chip
+access and an optional adapter built in [TEDS](https://github.com/janhavelka/TEDS).
+TEDS has a raw format foundation and its own read interface. Full codecs,
+adapter and product bindings remain planned. Keep each dialect's validation
+in TEDS. Use the [comparison revisions](prompts/SOURCE_MAP.md#consumer-comparison)
+when checking the contracts.
 
 ## Responsibility boundaries
 
@@ -40,19 +28,56 @@ OneWireEEPROM handles chip addressing and bus integrity. These checks serve
 different purposes. A successful memory read does not prove that the contents are
 valid TEDS or that their calibration is suitable for the measurement chain.
 
-## Bindings, wrappers and adapters
+## Bounded operations
 
-The terms describe roles, not a requirement for three extra layers.
+The adapter binds a single region to a port, ROM, exact profile, binding
+epoch and connection and configuration generations. A logical offset is
+relative to that region. Validate its physical origin and capacity against
+the chip first. Check offset and remaining length before adding the origin.
+Keep format pages, callback lengths and silicon boundaries independent.
 
-| Term | Meaning here | Example |
-| --- | --- | --- |
-| Wrapper | A controlled interface around a library, often hiding its types and limiting the operations exposed to callers. | A firmware memory module exposes read and maintenance commands while keeping its driver instance private. |
-| Adapter | Code that translates between interfaces, including statuses, arguments, deadlines or operation semantics. | A storage adapter turns a TEDS region request into checked OneWireEEPROM operations. |
-| Binding | The concrete connection of an instance to resources, configuration and callbacks. | A product binds one driver instance to a bus owner, ROM address, selected profile and power capability. |
+Use the driver's traffic-free queries for both planning and execution.
+Return the next physical unit and covered bytes, region kind, page size,
+unit size, alignment, complete risk extent, maximum attempts, power and
+time bounds. Include
+caller workspace bytes, alignment and evidence slots for the full request.
+Count retained preimages once when immutable caller storage suffices.
+Report a current, source-bound control observation or unknown. Read controls
+explicitly when required. Refuse an edit if even one affected neighbor is
+outside the authorized region. Never clip a physical footprint.
 
-An adapter can wrap a driver and return a binding. One small object may suffice.
-Borrowed callback contexts and buffers must remain valid for the documented
-operation lifetime.
+The owner checks three limits before admitting work.
+
+1. The entire synchronous call including checks, hold and cleanup must fit
+   the execution context. When running TEDS `readSnapshot` directly, budget
+   its whole loop and callbacks. Smaller chunks provide no scheduling point.
+   Choose a legal shorter operation or a separately budgeted window before
+   starting. Never divide a mandatory interval.
+2. Check wire occupancy, CPU exclusion, power and each upstream transfer
+   against resource windows. A reserved line and master can release the
+   upstream bus between transfers. Reject circular waits, including storage
+   that needs an already reserved resource.
+3. Fit all calls, scheduling gaps, owner checks, persistence and safe exit
+   in one absolute deadline. Recheck remaining time before dispatch.
+
+## Reading a coherent image
+
+For the [TEDS source callback](prompts/SOURCE_MAP.md#consumer-comparison)
+choose a maximum transfer that fits the worst permitted start offset.
+Use bounded `read` under the owner's lease. A two-byte callback can span
+two physical units even with a small maximum. `readOnce` accepts only one.
+Keep the actual count, valid prefix, primary cause and cleanup distinct.
+Any error wins over an exact count. Stop on short, excess or invalid
+results. Keep scratch storage disjoint from the previously published image.
+
+Check the source before reading and after each successful callback,
+including the last. Exclude content changes or check an owner revision
+throughout. For multiple ROMs retain per-source evidence and recheck all
+bindings after the final read. On a Class 1 port the owner switches modes,
+waits for settling, reads, quiesces the bus, restores measurement and waits
+for settling within the same budget. Quarantine an unsafe release.
+Only publish after cleanup, final owner checks and applicable validation.
+On failure preserve the old bytes and mark stale results unusable.
 
 ## Blank state and bench ownership
 
@@ -75,7 +100,9 @@ blank state, requiring verified presence and the documented erased value
 at every byte. Unknown erased value, idle-high data without a verified target,
 partial or conflicting captures, replacement or failed cleanup preclude
 positive evidence. Even confirmed blank media require separate product
-authorization and enrollment before initialization.
+authorization and enrollment before initialization. Unknown erased data
+blocks blank claims, including restoration to blank. Existing validated
+images remain eligible for separately authorized edits.
 
 Under OWE-D030 stages 55–59 cover the driver fixture only. Keep the driver,
 TEDS and each firmware consumer in separate records with their own owner,
@@ -89,11 +116,11 @@ for one setup cannot qualify or authorize another.
 
 The [stage 35 example](prompts/35_consumer-handoff.md) will model an
 external owner. The [TEDS plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/consumer-integration.md#identity-and-write-safety)
-supplies ordered page images. The driver reports checked physical addresses,
-region bounds, page size, alignment, programming granularity, complete
-footprints including neighbors, OTP and protection or lock status (including
-unknown), time and power costs before issue. The driver alone splits,
-merges and programs units. Exclude controls and OTP from ordinary requests.
+supplies ordered page images. Use [bounded operations](#bounded-operations)
+for each step. Only the driver splits, merges and programs physical units.
+Keep controls and OTP outside ordinary requests. Reference the immutable
+original, approved and temporary bytes from the plan without copying
+whole images into each step.
 
 For an aligned 32-byte TEDS page at physical byte B, use the driver's
 [unit queries and single-unit calls](prompts/27_memory-convenience.md).
@@ -139,9 +166,13 @@ For an aligned 32-byte TEDS page at physical byte B, use the driver's
 
 On restart treat an attempt without a durable outcome as possibly issued.
 Missing expected or unreadable records block all potentially affected ports.
-For reconciliation require fresh authority, the original target and binding,
-a complete readback in one fresh stable generation and applicable integrity
-and format checks. Only the driver can resolve chip-specific uncertainty.
+Check unresolved records across the owner's ports. Moving a device cannot
+clear its pending state or transfer a reservation to its replacement.
+Preserve the historical binding. Reconciliation requires fresh authority
+for the proven original target under a freshly checked binding, a complete
+readback in one stable generation and applicable integrity and format checks.
+Ambiguity keeps the affected scope blocked. Never reuse an expired token.
+Only the driver can resolve chip-specific uncertainty.
 Close only after resolving chip effects and recording an
 exact original or approved outcome. Matching bytes cannot supply lost
 completion evidence. TEDS owns any restored-blank classification.
@@ -157,12 +188,6 @@ Each D036 call covers one attempt. Persist every outcome. Only the
 documented first mismatch permits a separate second reservation under
 the same lease and deadline. Loss of either acknowledgement stops the
 sequence. A restart cannot resume it.
-
-In the [stage 35 fault cases](prompts/35_consumer-handoff.md#verification-and-exit-criteria)
-fail saves before issue and after dispatch, exhaust a unit budget and
-replace a target during persistence. Assert zero further dispatches.
-Restart after uncertain dispatch or failed closure and verify the pending
-record, wear charge and refusal to replay on both geometries.
 
 TEDS-D038 as refined by D058 owns the order. Skip unchanged images. For
 one changed page write and verify just that page before final image verification.
@@ -200,6 +225,12 @@ multiple EEPROM writes do not automatically form an atomic update. Protection an
 OTP changes are separate operations. Client timeout does not release a bus or
 programming-power lease that an active operation still needs.
 
+Keep the request ID and a small copied result in the owner. Reference
+larger evidence in owner storage with a checked generation. A client
+timeout can expire delivery. Keep buffers until the operation finishes,
+preserve physical effects through reconciliation and reject late results
+for a reused slot. Recheck generations when consuming a result.
+
 Keep memory traffic outside critical acquisition and motion paths. Apply sensor
 configuration at a controlled boundary. Permissions, calibration suitability,
 recovery and lifetime policy remain firmware concerns. Broad library support allows
@@ -210,11 +241,13 @@ their own transducers.
 
 ### SensorCore
 
-Import a reviewed release tag resolved to an exact revision with provenance and license notices into
-a selected device integration. Compile the shared TEDS sources once. Preserve the
-same portable sources for native tests and ESP-IDF composition. Add a dedicated
-1-Wire transport contract when a concrete selected binding needs it. Products
-without TEDS should omit those dependencies.
+Start with a read-only port owner using the reviewed driver tag resolved
+to an exact revision, with provenance and license notices. Two ports may
+share one executor. Add the independently tagged TEDS adapter for discovery
+using that same driver provider and configuration. Compile each selected
+library once with the same portable sources on host and ESP-IDF. Omit
+unused dependencies. Keep acquisition windows and calibration admission
+under firmware control.
 
 Before provisioning, the SensorCore and TEDS owners must reconcile the
 proposed first-party extension commit state with the
@@ -246,11 +279,11 @@ library through a bounded firmware adapter.
 
 ### MachineCore
 
-MachineCore consumes the same contracts for mainboard-local transducer ports.
-A remote sensor module owns its own memory.
-MachineCore consumes the module's validated descriptors, results and health. It
-does not import the whole sensor firmware or directly operate remote memory as a
-local chip.
+For local ports admit the same calls outside acquisition and control
+deadlines. A remote-only build needs neither library. Consume copied,
+validated descriptors, measurements, calibration generations and health
+from the remote owner. Reject stale generations and apply changes at a
+controlled cycle boundary. Never fall back to a local bus read.
 
 ## Release candidate checklist
 

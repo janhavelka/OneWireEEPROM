@@ -25,6 +25,8 @@ traces. Inspect the actual exported headers.
 - Regenerate both [archives from this candidate](VERIFICATION.md#candidate-archive-identity)
   before testing the stage 27 API. Record both sets of fingerprints,
   rebuild the isolated consumer and test the matching fake separately.
+  Repeat the stage 29 build variants. Deliberately offer a conflicting
+  second driver and confirm rejection before either can be used.
 - Run the stage 29 fixture generator on this candidate. Feed each compiled version
   and revision through the actual stage 30 handshake and stage 33 runner
   in host CI. Exercise each matching pair, then swap only the revision

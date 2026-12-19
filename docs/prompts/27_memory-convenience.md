@@ -41,8 +41,8 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   preparation or DS24B33 interrupted-copy recovery.
 - Ship the helpers as public C++17 APIs via the umbrella header. Keep
   codecs and range utilities in `MemoryHelpers.h` outside command framing.
-  Supply overflow-safe range, unit start and remaining-length queries
-  bounded by both the physical unit and the ordinary region.
+  Forward range, unit start and remaining-length queries to the stage 14
+  calculation settled in 26. Check both unit and ordinary region bounds.
   Preflight the complete ordinary range before traffic. Use bounded
   storage and the same verified transfer path for every I/O helper.
   Carry one absolute deadline through all chunks, checks and cleanup.
@@ -72,6 +72,12 @@ Compare the stage 1 matrix and accepted synchronous driver with 24Cxx
   Block reads retain only the documented valid prefix.
 
 ## Verification and exit criteria
+
+Accept `read` and refuse `readOnce` for two bytes at physical 7 on
+DS2431 and 31 on DS24B33. Repeat with a nonzero region origin in the
+client. Compare the planned costs of a range and a single unit with
+their traces. Check exact-fit, misaligned, overlapping, one-short and
+overflowing workspace or evidence storage before mutation.
 
 For each helper on both profiles compare the detailed result and bus trace
 with explicit operations. Cover rejected bounds, deadline expiry between

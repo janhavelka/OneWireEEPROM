@@ -18,6 +18,13 @@ and ConsoleOutput.h. Use the accepted command and result interfaces.
 
 ## Complete implementation work
 
+- Put bounded job progress, cancellation and terminal results in a small
+  parser-free example in `examples/common`. Use the same step function
+  for manual and automatic polling and [the owner example](35_consumer-handoff.md).
+  Check [admission](../consumer-integration.md#bounded-operations) before
+  dispatch. Keep authorization, storage and output outside that function.
+  Test it without a terminal. Add no queue or scheduler to the driver.
+
 - Implement the [diagnostic commands](CLI_CONTRACT.md#diagnostic-commands).
   Include passive transfer counters and assertions (`xfer_stats`, `xfer_assert`),
   console-loss counters, shell heap reporting, bounded read-only `stress`

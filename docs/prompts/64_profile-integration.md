@@ -40,7 +40,8 @@ producer and revision separately.
   that profile before reset. Never fall back to standard speed.
 - Preserve read-only and privilege boundaries. Allow supported read-only
   lock status. Keep lock changes, secrets, OTP and pulses out of the
-  console. For 50 verify isolation of the simulator
+  console. For DS2430A rerun the [two-region read client](40_ds2430a.md#verification-and-exit-criteria)
+  from the extracted package. For 50 verify isolation of the simulator
   and absence of physical or packaged programming routes. Do not enable
   any feature just to produce a positive trace.
 - When adding a firmware route, refresh the corresponding 31 or 32

@@ -32,8 +32,12 @@ TEDS_LINKS = {
     "docs/device-protocol-reference.md": (SOURCE_REGISTER,),
     "docs/open-questions.md": tuple(TEDS_QUESTIONS),
     "docs/prompts/SOURCE_MAP.md": (
-        "docs/reader-api.md", "docs/prompts/39_storage-contract.md",
-        "docs/prompts/42_onewire-write.md", "docs/prompts/69_extension-recovery.md",
+        "docs/reader-api.md", "include/TEDS/ReadSource.h", "src/ReadSource.cpp",
+        "docs/prompts/39_storage-contract.md", "docs/prompts/40_onewire-read.md",
+        "docs/prompts/41_maintenance-plan.md", "docs/prompts/42_onewire-write.md",
+        "docs/prompts/56_consumer-packaging.md", "docs/prompts/64_hil-class-one.md",
+        "docs/prompts/68_multi-node-adapter.md", "docs/prompts/69_extension-recovery.md",
+        "docs/prompts/72_legacy-register-adapter.md",
     ),
     "docs/consumer-integration.md": (
         "docs/prompts/39_storage-contract.md", "docs/consumer-integration.md#identity-and-write-safety",

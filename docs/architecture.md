@@ -7,29 +7,41 @@ The implemented kernel consists of CRC and ROM-ID helpers only.
 
 ~~~mermaid
 flowchart TD
-  FW["Firmware port service"] --> TEDS["TEDS formats and storage mapping"]
-  TEDS --> STORE["Optional storage adapter"]
+  PC["Offline tool"] --> TEDS["TEDS codec and storage mapping"]
+  TEDS --> FILE["File or RAM image"]
+  FW["Local port owner"] --> TEDS
+  TEDS --> STORE["Optional adapter in TEDS"]
   STORE --> MEM["OneWireEEPROM exact chip driver"]
+  FW -->|Chip access only| MEM
   MEM --> BUS["Caller-owned 1-Wire transport"]
-  FILE["PC file or RAM image"] --> TEDS
-  FW --> BUS
+  REMOTE["Remote client"] --> DATA["Published results from the port owner"]
 ~~~
 
-Arrows show use at runtime. The optional storage adapter depends on both public
-contracts; the TEDS core has no mandatory OneWireEEPROM dependency. Calibration
-admission, maintenance permissions and channel assignment remain firmware policy.
+Arrows show possible calls. Select one source for a TEDS read. Only the
+optional adapter depends on both libraries. A local owner can start with
+chip reads alone. Offline tools and remote clients need no driver. See
+[consumer integration](consumer-integration.md) for admission and publication.
 
 ## Portable core
 
-Use a small managed synchronous driver called from one serialized owner context.
-Each operation is bounded. A firmware that needs asynchronous behavior submits work
-to its own owner and publishes copied results; the driver does not create that
-owner, queue or task. Independent buses can have independent instances.
+Use one synchronous call path from a serialized owner. Keep each piece of
+mutable state in one place. A captured generation is a check against its
+owner's current value.
 
-Planned public types include explicit statuses, byte views, ROM IDs, exact profile
-IDs, region capabilities and operation results. Keep buffers caller-owned. Avoid
-framework objects, dynamic registries, unbounded allocations and implicit retries.
-Add the concrete API only with the first useful read/write implementation.
+| Owner | State and lifetime |
+| --- | --- |
+| Firmware | Physical port, connection and configuration generations, buffers, scheduling, authority and durable records. |
+| Backend | Hardware, shared master generation, route, speed and power state across its lines. |
+| Bus | Borrowed backend, line binding epoch and transient wire selection. A session holds or borrows the reservation and carries one absolute deadline. |
+| Driver | Borrowed bus, configured ROM and exact profile, health and diagnostics. Several drivers can use one bus in turn. |
+
+Bind without traffic. Before any initialization traffic check admission,
+port readiness and lease ownership. For a read on an initialized target,
+check the range and budgets, acquire or borrow the lease, select and read,
+then finish cleanup and return evidence. Only the acquirer releases a
+lease. A firmware owner already executing a request calls directly without
+queuing to itself. Optional bridge commands, faster speeds and programming
+power add no prerequisites to a standard read that does not use them.
 
 The [exact-profile contract](device-profile-contract.md) defines device semantics.
 Do not force devices with different command state machines into a single table of
@@ -63,8 +75,8 @@ The physical backend owns GPIO, hardware bridge, level shifting, pull-up switchi
 and electrical mode changes. It must state whether it can deliver the required
 voltage/current and preserve timing on the selected cable and load. A simple
 write-byte callback followed by a delayed GPIO change may not satisfy the chip's
-programming-power transition. Class 1 TEDS analog/digital switching is an additional
-port capability, not a different CRC algorithm.
+programming-power transition. The firmware owner controls the entire
+[Class 1 mode window](consumer-integration.md#reading-a-coherent-image).
 
 ## Shared masters and power states
 
@@ -89,6 +101,13 @@ See the [master sources](prompts/ENGINEERING.md#master-conformance) and
 
 ## Admission and recovery
 
+Use the [same passive calculation](consumer-integration.md#bounded-operations)
+for caller estimates and execution. Check the duration of a complete
+synchronous call against the owner's blocking limit, each resource against
+its own window and the entire job against its deadline. A longer deadline
+cannot compensate for an overlong call. Refuse before dispatch if any
+required bound is unknown or does not fit.
+
 The [lifecycle contract](prompts/CONVENTIONS.md#ownership-and-hot-plug-behavior)
 defines owner-driven detection, passive diagnostics and explicit recovery.
 An OFFLINE driver refuses ordinary I/O before touching the wire. Recovery
@@ -101,29 +120,22 @@ from read capability and from authorization to change data.
 
 ## Write contract
 
-1. Validate profile, region, bounds, protection, bus/power capability and available
-   deadline before changing anything. Use subtraction-based bounds checks to avoid
-   overflowing address plus length.
-2. Determine the physical extent from both silicon rules and the
-   [chosen profile policy](device-profile-contract.md#first-two-profiles).
-   Authorize and preserve every affected neighbor. Original DS24B33 edits
-   deliberately use a whole page even when a shorter transfer is legal.
-3. Write and read the scratchpad, checking the exact returned data, address, flags
-   and CRC coverage before issuing the authorized copy command.
-4. Hold bus ownership and programming power through the chip's non-interruptible
-   copy interval. Cancellation stops new work; it does not truncate that interval.
-5. Require profile-specific completion evidence and readback where available.
-   Original DS24B33 needs alternating completion and a full page comparison.
-   Report verified progress
-   and any region whose outcome remains uncertain. Do not automatically replay an
-   uncertain mutation.
+1. Preflight the [entire physical exposure](prompts/EVIDENCE.md#mutation-evidence-by-physical-unit)
+   before staging. Retain the checked preimages under the lease. Apply the
+   [profile policy](device-profile-contract.md#first-two-profiles) to every
+   unit, including neighbors and repeated edits.
+2. For ordinary writes compare the final corroborated preimage to any
+   expected bytes, merge, then skip if equal. For scratchpad parts check
+   the complete staged frame before copy. Other protocols own their trigger
+   and effect rules.
+3. Finish the required powered interval and safe release even on cancellation.
+   Require profile-specific completion and verification. Preserve phase,
+   verified progress, uncertain ranges, cause and cleanup. Never replay a
+   possible mutation automatically.
 
-For scratchpad/copy protocols, failure before the copy command means that unit was
-not programmed. Other programming mechanisms need their own phase model. After a copy
-command, lost communication or power may leave its outcome unknown. A result should
-identify completed verified units, the failing/uncertain range, operation phase
-and underlying error. A caller timeout is not proof of rollback. Future TEDS
-writers must preserve a raw backup and validate encoded size before the first copy.
+The [owner's durable handoff](consumer-integration.md#durable-handoff-by-physical-unit)
+surrounds individual calls. No persistence or scheduling hook belongs inside
+the command sequence.
 
 Protection and OTP programming use explicit separate operations. Authentication,
 secret provisioning and add-only EPROM programming require further reviewed APIs.

@@ -20,7 +20,9 @@ rows. Trace every claimed device to its own evidence.
 
 - Refresh every stage 39 [consumer checklist](../consumer-integration.md#release-candidate-checklist)
   row in this report. Compare 60 and 61 with the exact source, archive,
-  CI and physical scope. Test that changed source, package or setup
+  CI and physical scope. Recheck the stage 35 and any selected stage 64
+  clients against the final package. Distinguish host fixtures from real
+  adapter and product tests. Test that changed source, package or setup
   reopens the affected verdict. Specify what can carry to an owner-authorized
   tag and what the consumer still has to verify. Do not create a tag.
 

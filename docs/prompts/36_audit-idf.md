@@ -29,7 +29,8 @@ timeout and teardown.
 - Rebuild the [pinned IDF matrix](VERIFICATION.md#backend-builds)
   including default and PM-enabled clients. Independently break and rerun
   the [structural checks](VERIFICATION.md#structural-ci). Verify local
-  component registration, dependency pins and offline builds. Repeat
+  component registration, dependency pins and offline builds. Check the
+  direct, shared and omitted source and link maps from 31. Repeat
   the [63 mapping tests](ENGINEERING.md#master-conformance) for this image.
 - Record separate read and programming verdicts for each profile, mode
   and build. For the D023 candidate verify the actual board PFET control,

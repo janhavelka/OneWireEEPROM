@@ -110,6 +110,13 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D044 | Reporting rule | Under D040 match [conditional evidence](reports/index.md#conditional-scope) by exact profile, setup, speed and operation. Require one source row per producer, the applicable transition and all supporting integrations for advertised claims. Keep simulator evidence separate. |
 | OWE-D045 | Planned contract | Under D034 compare the expected unit with the final corroborated preimage inside [conditional writeOnce](prompts/27_memory-convenience.md) before either skipping or staging. Expose one [D036 recovery attempt](device-profile-contract.md#interrupted-copy-recovery) per call so the owner can persist each outcome and reservation outside the protected interval. |
 
+## Consumer fit and simplicity
+
+| ID | Status | Decision |
+| --- | --- | --- |
+| OWE-D046 | Planned contract | Use one [checked calculation](consumer-integration.md#bounded-operations) for passive costs, storage, physical units and execution. Distinguish a source callback, a synchronous call and an entire job. The owner admits the work and publishes only after final checks. |
+| OWE-D047 | Planned contract | Keep [one synchronous driver](architecture.md#portable-core). Reuse its range reads and verified unit writes across convenience methods. Keep polling in a small shared example, persistence in the owner and format translation in the optional TEDS adapter. Preserve [D019 parity](prompts/PARITY.md). |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

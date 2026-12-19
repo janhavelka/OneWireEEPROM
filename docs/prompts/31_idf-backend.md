@@ -35,7 +35,9 @@ evidence, examples/README.md and docs/tooling-plan.md.
   [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)
   for ESP-IDF v6.0.1 and v6.1.1, including PM-on and interrupt checks.
   Register and pack `backends/esp32/idf` separately. Verify core-only
-  and opt-in clients with offline dependencies.
+  and opt-in clients with offline dependencies. Reuse stage 29's direct,
+  shared and absent consumers as IDF components. Check source and link
+  maps for a single matching provider when selected and none when omitted.
 - First candidate for DS2431 and original DS24B33 is the ESP32-S3
   open-drain GPIO master with a separately switched board PFET bypass
   at 3.3 V. Implement the opt-in board hook and [stage 12 state machine](12_programming-power.md)

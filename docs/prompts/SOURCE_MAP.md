@@ -24,13 +24,18 @@ Use the applicable primary document for protocol and format semantics.
 
 ## Consumer comparison
 
-Keep the initial TEDS comparison above. For stage 35 also check the
-[reader contract](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/reader-api.md),
-[region capabilities](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md),
-[write and recovery plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/42_onewire-write.md)
-and [extension constraints](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md)
-at the published documentation pin. Recheck these firmware comparison
-inputs read-only where accessible. Record changes and unavailable inputs.
+Keep the initial TEDS comparison above. Use the published documentation
+pin below for the current handoff. Separate existing reader behavior from
+future adapter requirements.
+
+| Driver stages | TEDS inputs |
+| --- | --- |
+| 14–27 | [Reader contract](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/reader-api.md), [ReadSource.h](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/include/TEDS/ReadSource.h), [chunk loop](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/src/ReadSource.cpp), [regions](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md) and [maintenance planning](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/41_maintenance-plan.md) |
+| 29–35 | [Read adapter](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/40_onewire-read.md), [write and recovery](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/42_onewire-write.md), [packaging](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/56_consumer-packaging.md) and [extension constraints](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md) |
+| 35, 40 and 64 | [Class 1 window](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/64_hil-class-one.md), [multiple nodes](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/68_multi-node-adapter.md) and [application register](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/72_legacy-register-adapter.md) |
+
+Recheck these firmware comparisons read-only where accessible. Record
+changes and unavailable inputs.
 
 | Consumer | Comparison revision | Evidence to recheck |
 | --- | --- | --- |

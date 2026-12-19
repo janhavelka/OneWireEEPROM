@@ -40,9 +40,13 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 - Build an external C++17 consumer using the umbrella header and both profiles. Exercise
   discovery, targeted binding, readback, protection refusal, error reporting and teardown
   without any SDK or TEDS dependency.
-- Review status and lifetime consistency, exact timing inputs, region capabilities and failure
-  semantics. Fix gaps and rerun independent traces before recording the accepted API and
-  disposition of OWE-Q001.
+- Exercise the public [D046 queries](../consumer-integration.md#bounded-operations)
+  without traffic. Compare both profiles' predicted physical spans, attempts,
+  workspace, time and power with independent traces. Require the basic
+  client to read across a unit boundary using slot-based selection and
+  participation checks without optional triplet, connector detection
+  or power switching. Check exact counts, lifetime and failure semantics.
+  Fix gaps and rerun independent traces before closing OWE-Q001.
 - Map each requirement to named evidence or its remaining gate. Publish the software contract
   for a future optional adapter in TEDS.
 - Hand off the exact tested native revision, reusable test-only transport and minimal

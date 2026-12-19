@@ -13,146 +13,117 @@ Publish an exact consumer contract usable by the separate TEDS adapter and firmw
 
 ## Source audit
 
-Check docs/consumer-integration.md, the active public headers and the TEDS reader contract.
-Review the current SensorCore stage 27 expectations where accessible and record the
-revision read. The driver neither provides, reserves nor interprets an on-media commit
-marker; image layout and recovery records belong to the consumers. Record any conflict
-between consumer layouts for their owners. Recheck the [consumer revisions](SOURCE_MAP.md#consumer-comparison)
-and [TEDS ordering and lock rules](../consumer-integration.md#durable-handoff-by-physical-unit).
-Test the [SensorCore provisioning limits](../consumer-integration.md#sensorcore)
-with opaque fixtures. A single D026 copy and a temporary page 0 retaining
-the original payload cannot promise two marker transitions. Record the
-unresolved layout and interruption cases. Keep initialization closed on
-unknown erased values even when the ROM CRC passes.
+Compare the [consumer inputs](SOURCE_MAP.md#consumer-comparison) with the
+public headers. Record revisions, licenses and gaps to a reviewed tag.
+Check SensorCore's port, discovery and provisioning stages and MachineCore's
+local and remote paths where accessible. Leave layout conflicts with their
+owners. Do not edit consumers, reserve marker bytes or publish a release.
 
 ## Complete implementation work
 
-- Adapt the peer request/poll API in the external owner example. Run
-  read, write, fill, verify and update jobs one admitted unit at a time
-  after [whole-request preflight](EVIDENCE.md#mutation-evidence-by-physical-unit).
-  Retain the checked images and lease across a multi-unit mutation.
-  Bound time between polls and refuse admission without a scheduling
-  guarantee. Finish mandatory holds and cleanup within the synchronous
-  unit. Expose bounded progress by request ID,
-  cancel, timeout and exactly-once result retrieval. Test stale IDs,
-  cancellation during a hold, busy rejection and no automatic resume
-  after possible programming. Preserve the original deadline and evidence.
-- Exercise the [durable handoff](../consumer-integration.md#durable-handoff-by-physical-unit)
-  with a restartable fake owner store. Use [stage 27](27_memory-convenience.md)
-  unit queries, `readOnce`, `writeOnce` and `verifyOnce`. For a supplied
-  32-byte page show four aligned DS2431 rows at offsets 0, 8, 16 and 24
-  or one full original DS24B33 page under D026. Preflight all exposures,
-  including both page 0 steps. Refuse a stale preimage under the same ROM.
-  Save the pending binding, full original and immutable approved images
-  and ordered plan durably before mutation.
-- Before each possible copy recheck authority and budget, durably record
-  the attempt ID, phase, complete range and possible debit, wait for
-  acknowledgement, then revalidate target, generations, authorization,
-  cancellation, power, protection, budget and deadline before dispatch.
-  Under the lease, corroborate the expected full unit for this step
-  with [D034 reads](EVIDENCE.md#read-integrity-and-preservation) after
-  the wait. Budget both persistence and rechecks in the original deadline.
-  Call conditional `writeOnce` with that exact expected unit, including
-  verified temporary bytes on the return to page 0. Require the driver's
-  own final comparison before a skip or staging. Trace persistence outside every
-  non-interruptible interval. Hold the lease through verification. Persist
-  outcome, uncertainty, progress and cleanup before advancing. Preserve
-  both images and block admission until durable closure after verified
-  completion or successful reauthorized reconciliation under TEDS-D058.
-- Feed opaque page fixtures in TEDS-D038 order. For changes to pages 2
-  and 3 alone, preflight and verify temporary 0, 2, 3 and final 0 in
-  sequence. Compare final 0 with temporary 0 for skip decisions. Match
-  each full page to its planned bytes before advancing and the entire
-  approved image before closure. Simulate the external validation result
-  at each required boundary. TEDS owns temporary checksum invalidation,
-  validation and editing. Report lock state or unknown
-  only where supported. TEDS-D037 leaves irreversible commands solely
-  with a separately authorized owner after verification. Never lock here.
-- Adapt MB85RC `resumeVerifiedWrite` as a separately authorized,
-  read-only reconciliation after safe release. Reject stale IDs and
-  changed bindings. Check current contents with fresh profile evidence.
-  Even a match cannot resolve missing completion evidence. Keep the
-  original failure and prove zero copies, including on mismatch. Keep
-  [D036 recovery](../device-profile-contract.md#interrupted-copy-recovery)
-  separate from this path and from ordinary single-unit helpers.
-
-- Regenerate the [consumer and test-support archives](VERIFICATION.md#candidate-archive-identity)
-  from this candidate. Verify the exact owner example in the consumer
-  package and the fake only in the separate test support. Record the
-  member and content fingerprints of each.
-
-- Check [OWE-D029 and D030](../consumer-integration.md#blank-state-and-bench-ownership)
-  with unknown erased value, incomplete reads, contradictory samples and
-  an idle-high line. Pass through the erased-value source or unknown,
-  exact counts, participation, integrity and cleanup. The TEDS adapter
-  compares complete captures and decides logical blank state. Only the
-  product may authorize initialization. Prove these cases emit no writes.
-  Keep adapter and product qualification evidence distinct.
-- Deliver a native C++17 owner example with exact region, profile, ROM, binding epoch,
-  connection and configuration generations, deadline, verified progress and error mapping. Compile
-  the example logic without a test dependency in the consumer build.
-  Exercise it against the separate reusable fixture for both original
-  chips, with no board, driver framework, SDK or TEDS dependency.
-- Show two ports sharing a simulated executor with a guarded acquisition window. Query total
-  and non-preemptible time, power requirements, backend contention and cleanup costs before
-  admission. Compare the plan with observed trace timestamps. Keep scheduling, deadlines for
-  other devices and any sample-quality decisions with the owner.
-- Demonstrate a read-only binding that denies all mutations. Test lease retention separately
-  with a simulated maintenance operation. Recheck the exact target at each unit and expose
-  per-unit copy attempts for wear accounting. Keep durable backups, enrollment, recovery
-  records and calibration policy outside this library.
-- Publish the driver-side data contract for the optional TEDS adapter. Show local and remote
-  ownership and a product that omits the library. Record the inspected revision, licensing and
-  gates still needed for a reviewed tagged release. Do not edit consumers or publish a
-  release.
+1. **Build a small external owner.** Use public C++17 and the stage 30
+   job logic without a console, SDK, test dependency or TEDS. Bind port,
+   ROM, exact profile, region, epoch and both generations. Keep scheduling,
+   buffers, backups, wear and validation in the caller. Keep the fake clock,
+   transport, restartable store and opaque images in test support.
+2. **Read first.** Demonstrate direct, read-only chip access and a bounded
+   callback following [the reader contract](../consumer-integration.md#reading-a-coherent-image).
+   Mirror the synchronous `noexcept` read (context, offset, destination)
+   and owner check (context) with local types. Borrow only for the call.
+   Use range `read` for arbitrary chunks and `readOnce` for one unit.
+   Document error mapping and evidence available to the future adapter.
+   Deny every mutation on this binding.
+3. **Poll outside the driver.** Adapt peer request/poll behavior for read,
+   write, fill, verify and update. Advance one admitted unit per step after
+   [whole-request preflight](EVIDENCE.md#mutation-evidence-by-physical-unit).
+   Keep the checked images, lease and deadline across a mutation. Bound
+   poll gaps. Report progress by ID, cancellation, timeout and one result
+   retrieval. Finish mandatory holds and cleanup inside the call.
+4. **Simulate maintenance separately.** Follow every step of the
+   [durable handoff](../consumer-integration.md#durable-handoff-by-physical-unit)
+   using conditional `writeOnce` and `verifyOnce`. Trace the owner's
+   post-save D034 check and the driver's own final D045 comparison.
+   Simulate format validation at the specified boundaries. Report lock
+   state or unknown. Never lock a part.
+5. **Reconcile read-only.** Adapt the review portion of MB85RC
+   `resumeVerifiedWrite` after safe release. Require fresh authority and
+   binding. Reject stale IDs and changed targets. Preserve the original
+   failure, issue zero copies and keep any [D036 recovery](../device-profile-contract.md#interrupted-copy-recovery)
+   separate. A match cannot supply missing completion evidence.
 
 ## Verification and exit criteria
 
-With the checkout hidden, exercise both geometries in host CI using
-the extracted example and the matching test-support fixture. Reject
-an older fixture even when its version string matches.
+Regenerate [both archives](VERIFICATION.md#candidate-archive-identity).
+Record both member and content fingerprints and provenance. With the
+checkout hidden, run the extracted example on both originals in host CI.
+Reject an older fixture even with the same version. Repeat the stage 29
+composition checks. Keep adapter and product qualification separate.
 
-- Assert zero mutations on initial save failure or loss of its acknowledgement,
-  insufficient aggregate budget, stale preimage, unsupported order or
-  denial of either page 0 step. Check that a single changed page has no
-  extra page 0 step and an equal image has no debit. Verify separate
-  attempts on a repeated changed unit.
-- Fail the record or lose its acknowledgement before each unit. Exhaust
-  budget, revoke authority, expire the deadline or replace the target
-  during persistence. Also change a neighbor during the wait without a
-  generation change, including on temporary page 0 before its final edit.
-  Separately inject two consistent changed reads inside `writeOnce`
-  after a passing owner check. Require no skip, staging or copy of that
-  unit and no dispatch of later units.
-  Retain earlier verified progress and the original error. Restart once
-  with durable proof the trigger was unsent and once with only the attempt
-  record. Charge zero copies in the first case and one possible copy in
-  the second, even if the simulator observed no dispatch.
-- Change a byte of the temporary page or reject external validation of
-  that page. Neither case may reach page 2. Reject a changed neighbor
-  or failed final validation even if all individual copies succeeded.
-- Lose acknowledgement during copy, fail the outcome save or final close,
-  then restart from durable data alone. Require no replay, retain possible
-  debits and block admission even with matching bytes. Cover a single
-  changed page with exact approved bytes and a torn multi-page image
-  that passes simulated external validation. Missing expected
-  or unreadable records must block every potentially affected port.
-  Trace durable acknowledgement before staging and result storage only
-  after synchronous return, including hold and cleanup failures.
-- Reconcile against the exact original, exact approved and neither image.
-  Require fresh authority, a stable full readback, applicable external
-  checks and resolved chip effects before durable closure of either exact
-  outcome. Refuse closure on a torn image or unresolved dispatch.
-- In a separate D036 fixture retain the original pending operation,
-  fresh recovery plan and each attempt. Lose persistence after a confirmed
-  first mismatch or before a second copy and require no new staging.
-  Interrupt an admitted second copy and restart. Preserve the original
-  and recovery debits, refuse a third attempt and keep admission blocked.
+### Read and scheduling cases
 
-Test guard-window refusal, failed pull-up, stale results after replacement, timeout during a
-powered hold and failed cleanup. Show the read-only example emits no programming commands.
-Confirm unchanged updates consume no copy attempts and uncertain attempts remain visible in
-the separate maintenance simulation. This handoff is a host result only.
+- Reject invalid source ranges before any callback. Cross physical 7/8
+  and 31/32 with two-byte callbacks from a nonzero origin. Inject short,
+  excess and idle-high results, cancellation, failed cleanup and source
+  change after the last chunk. An error wins over exact or misleading
+  counts. Check actual count, valid prefix, participation, integrity,
+  both causes and unchanged prior output. Prove zero mutations.
+- Under [D029](../consumer-integration.md#blank-state-and-bench-ownership)
+  report erased value or unknown. Change one byte between two complete
+  captures on a stable binding. Reject without retry. Keep D034 separate.
+- Read two ROMs under a borrowed lease. Change the first during the last
+  read, including a content revision change within one generation.
+  Test pending maintenance and failed Class 1 restoration.
+  Reject mixed images and quarantine an
+  unsafe port. Exercise two ports on one executor with mixed profiles,
+  then identical ROMs on separate lines. Preserve independent progress.
+- Compare [all three budgets](../consumer-integration.md#bounded-operations)
+  with trace timestamps. Refuse a short dispatch window despite a long
+  deadline, including when each chunk fits but the synchronous snapshot
+  loop does not. Reject acquisition conflicts, circular storage waits and
+  unbounded poll gaps. Show a passing window with upstream contention.
+- Test busy and stale requests, failed pull-up, cancellation or expiry
+  during a hold, slot reuse and late completion. Keep work buffers through
+  cleanup and retain effect evidence without stale delivery. Reconnect the
+  same ROM or change configuration before consumption. In local and
+  remote-only examples reject stale results at the cycle boundary. Remote
+  consumption issues no local I/O.
+
+### Maintenance and restart cases
+
+- For one 32-byte page expect four rows at 0, 8, 16, 24 or one D026 page.
+  Equal images consume no attempts. A single changed page needs no extra
+  step. For changes to 2 and 3 verify temporary 0, 2, 3 and final 0 in
+  order. Compare each complete page with its immutable bytes before
+  advancing. Base final 0 on verified temporary 0. Account for both exposures.
+  Show [why provisioning stays gated](../consumer-integration.md#sensorcore)
+  for two marker changes and for unknown blank state even with a valid ROM CRC.
+- Refuse before mutation on initial save or acknowledgment failure, stale
+  preimage, insufficient aggregate budget, unsupported order or denial of
+  either page 0 step. Before each unit fail the save or acknowledgment,
+  exhaust budget, revoke authority, expire time or replace the target.
+  Change a neighbor while waiting, including on temporary 0. Separately
+  inject two consistent changed reads inside `writeOnce` after a passing
+  owner check. Require no skip, staging or later dispatch. Preserve prior
+  verified progress and error.
+- Supply wrong temporary bytes with a bad checksum and separately a
+  valid checksum. Also fail external validation. None may reach page 2.
+  Reject a changed neighbor or failed final validation despite successful
+  copies. Trace durable acknowledgment before staging and result storage
+  only after return, including hold and cleanup failures.
+- Lose acknowledgment during copy, fail the outcome save or the final
+  close. Restart from durable data alone. Charge zero for proven unsent
+  and one possible copy for an attempt without outcome even if the fake
+  saw no dispatch. Keep admission blocked without replay even for matching
+  approved bytes or a torn image passing external validation.
+- Move the pending target to another port and replace it on the first.
+  Carry no old permission forward. Block all possibly affected ports on
+  missing or unreadable records. Reconcile exact original, exact approved
+  and neither. Require full stable readback, external validation and resolved
+  effects before durable closure of either exact outcome.
+- For D036 retain the original operation, fresh recovery plan and each
+  attempt. Lose persistence after a confirmed first mismatch or before a
+  second copy. Require no new staging. Interrupt the admitted second copy
+  and restart. Preserve all debits, block admission and refuse a third.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

@@ -30,8 +30,12 @@ collisions and revision distinctions in `docs/device-support.md`.
   variant](SILICON.md). Distinguish an original DS2431 branded A1 from
   the automotive DS2431-A1 order code. A family code cannot identify
   either distinction. Require an exact part before any memory command.
-- Implement overflow-safe range and split calculations. Separate ordinary, control and
-  reserved ranges. Reject ambiguous combinations before any I/O.
+- Implement one checked range and next-unit calculation for passive
+  [queries and execution](../consumer-integration.md#bounded-operations).
+  Cover physical origin, region kind and capacity, unit start, size,
+  alignment, covered slice and full risk. Distinguish page, scratchpad
+  and programming boundaries. Separate ordinary, control, OTP and
+  reserved regions. A query never probes or grants authority.
 - Represent command-specific CRC availability, completion pattern, timing origin and read side
   effects separately from memory geometry. Bind each capability to the chosen revision,
   operating window, declared bus population and backend. Keep unavailable or conflicting
@@ -42,7 +46,10 @@ collisions and revision distinctions in `docs/device-support.md`.
 - Model [D026 and D027](../device-profile-contract.md#first-two-profiles)
   separately from silicon geometry. Record legal partial DS24B33 ranges,
   full-page driver policy, DS2431 preparation and distinct activation authority.
-  Compute caller and physical-risk spans including recovery before staging.
+  Combine footprints with stage 6 bounds for time, power, attempts,
+  workspace and evidence capacity. Include recovery before staging.
+  A protection or lock observation needs a matching source and generation.
+  Otherwise report unknown and require explicit checks where applicable.
 
 ## Verification and exit criteria
 
@@ -58,7 +65,9 @@ on an original DS2431 of unknown marking even if offered a 12.5 ms hold.
 
 Exercise both geometries, full capacity, last byte, zero length, extreme offsets and lengths,
 shared families 0x2D and 0x23 and unsupported revisions. Confirm no writes are advertised
-before implementation.
+before implementation. Test a partition starting at byte 1 and one
+ending inside a unit. Allow in-range reads. Reject a first or last byte
+edit exposing an unauthorized neighbor. Check overflow and zero traffic.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

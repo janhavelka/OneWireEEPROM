@@ -44,8 +44,13 @@ generation in SOURCE_MAP.md.
   handled explicitly.
 - Define one portable source inventory and compare CMake, ESP-IDF component and PlatformIO
   declarations statically. Give external native clients direct, installed and relocated
-  `find_package` paths. Compile the selected library exactly once. Include a second client
-  with the library disabled and absent.
+  `find_package` paths using `OneWireEEPROM::OneWireEEPROM`. In a small
+  fixture let direct and adapter-like clients share one selected target.
+  Check source and link inventories. Reject two providers or conflicting
+  revisions and options during composition even if static linking would
+  hide duplicates. Also build direct-only and absent configurations.
+  Reuse the fixture in IDF builds at 31 and the host example at 35
+  without importing TEDS.
 - From a deliberately dirty disposable copy, produce the consumer package
   and a separate native test-support archive containing the reusable fake.
   Derive both from one verified candidate. Independently check their

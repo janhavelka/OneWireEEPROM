@@ -31,9 +31,11 @@ evidence report.
   coexistence client with AT21CS11 and an I²C memory peer to catch macro, include and symbol
   collisions. Do not fetch them during normal builds.
 - Run strict C++17 without exceptions or RTTI and separate sanitizer configurations. Document
-  the selected profiles, static RAM, stack estimates or measured maximum, toolchain and
-  limits. Verify the core introduces no allocator, scheduler, CLI, SDK or test-runner
-  dependency.
+  the selected profiles, static RAM per bus and device, stack estimates or
+  measured maximum, toolchain and limits. Compare D046 workspace estimates
+  for reads and edits with real use. A small read needs no whole-device
+  image. Test safe reuse across two ports. Verify the core introduces no
+  allocator, scheduler, CLI, SDK or test-runner dependency.
 
 ## Verification and exit criteria
 

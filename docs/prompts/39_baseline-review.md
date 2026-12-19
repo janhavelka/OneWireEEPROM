@@ -36,10 +36,11 @@ completed firmware reviews. Record unavailable target evidence separately.
 ## Verification and exit criteria
 
 Run the initial test suite. Inspect exact CI results where available and withhold release
-readiness without them. Confirm the stage 35 driver-side contract builds and runs
-with no TEDS dependency. Record any TEDS adapter evidence by repository revision;
-without it keep end-to-end TEDS claims open. Keep unresolved hardware tests visible. Do not publish a
-release.
+readiness without them. Rerun the stage 35 owner examples without TEDS.
+Check the callback boundary, dispatch limit, stale delivery and unresolved
+write cases against the public contract. Record any TEDS adapter evidence
+by repository revision. Keep end-to-end claims open without it. Keep
+unresolved hardware tests visible. Do not publish a release.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.
