@@ -20,7 +20,11 @@ and tables with the generated command traces, including original DS2431 and DS24
 
 ## Complete implementation work
 
-- Start after all four extension dispositions are resolved. Review each completed extension at its recorded revision; record each retired extension's owner decision and exclude its capabilities. A retirement opens this audit only and supplies no implementation handoff. If all are retired, verify the baseline and the retirement decisions.
+- Start after all four extension dispositions are resolved. Record all
+  four revisions in `inputs`. Include only completed producers in
+  [scope](../reports/index.md#conditional-scope) and only passing rows
+  in `accepted`. Verify every retirement against its owner decision.
+  If all four are retired, verify the baseline and leave both sets empty.
 
 - Review profile selection, region boundaries and protection in one pass. In a separate pass
   examine power, cancellation, verification and read side effects.

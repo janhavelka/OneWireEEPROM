@@ -63,10 +63,19 @@ Update its [progress row](PROGRESS.md) in the same change. Under
 reports, tests and tooling in the repository only. The sequence and
 report index account for numbered additions. Maintain other required
 developer inputs in [the repository checker](../../scripts/check_repository.py).
+Stage 29 supplies the fake separately as native test support.
 For consumer changes update both the exact [manifest](../../library.json)
 and [expected archive](../../scripts/check_package.py). Run the
 [packed-client checks](VERIFICATION.md#plan-documentation-and-package-inventory).
 Keep restricted sources, private inputs and local build products out of both.
+
+Follow the [conditional scope rules](../reports/index.md#conditional-scope)
+when writing each report. Producers in 31–32, 40–43 and 45–53 record
+each delivered operation or transition at its exact revision. Integrations
+64–65 and campaigns 56–58 also record the producer rows in `uses`.
+Reviews 36, 37, 44, 54 and 59 distinguish all reviewed rows from the
+`accepted` subset. Keep missing evidence in the report. An alternative
+opens work only for the rows it actually supplies.
 
 | Status | Meaning |
 | --- | --- |

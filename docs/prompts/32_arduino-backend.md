@@ -23,7 +23,11 @@ backend can be shared privately.
   in both Arduino shells. Test unavailable metrics, queue pressure and
   dropped output with the same machine records as the native engine.
 
-- Own the pinned PlatformIO/Arduino jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each delivered backend combination in the [capability ledger](ASSURANCE.md#capability-ledger), up to target linked.
+- Own the pinned PlatformIO/Arduino jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance).
+  Record each delivered read and programming route in the [capability ledger](ASSURANCE.md#capability-ledger)
+  and [report scope](../reports/index.md#conditional-scope) as
+  `32:setup/profile/speed/operation`. Bind the exact image and configuration
+  to the setup. This stage reaches at most target linked.
 
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
   [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)

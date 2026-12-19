@@ -29,12 +29,17 @@ rows. Trace every claimed device to its own evidence.
   available campaign reviews. Verify reasons for all omissions. Report
   each unmet applicable feature and withhold full parity while any remain.
 
-- Independently regenerate and verify the [candidate archive](VERIFICATION.md#candidate-archive-identity)
-  and verify stage 61 metadata for a release-ready verdict. Record the
-  [full reviewed scope](../reports/index.md#conditional-scope), including
-  unadvertised work. Check every claim in 60 against its accepted rows,
-  including review 36 or 37 for each advertised backend. Limit a partial
-  verdict to the evidenced subset and list the remaining claims as open.
+- Independently regenerate both [candidate archives](VERIFICATION.md#candidate-archive-identity).
+  For release readiness use the exact stage 61 commit even if a later
+  commit updates only reports. Compare both fingerprints per archive
+  and check the recorded metadata. A partial verdict still requires
+  packing the actual reviewed commit.
+- Record [all delivered rows](../reports/index.md#conditional-scope),
+  including unadvertised work. Independently check the advertised subset
+  in 60, its supporting rows and applicable 36 or 37, 54 and 59
+  acceptances. Reopen 60 for unsupported claims even for a partial
+  verdict. Missing 54 or 59 for delivered extensions or campaigns limits
+  the verdict to partial.
 
 - Independently inspect transport cleanup, profile selection, mutation outcomes, public
   conventions, adapter boundaries and package claims. Repair confirmed issues, then repeat
@@ -42,8 +47,10 @@ rows. Trace every claimed device to its own evidence.
 - Produce a per-operation verdict and list remaining gates with exact resumption inputs.
   Preserve this promptset and all progress. Do not tag, publish or edit consuming products.
 - Check 39 and 60, and every delivered extension and hardware campaign against reviews 54 and
-  59 as applicable. Require the exact verification scope of 38 and 61 for release readiness. A
-  change after those checks triggers a fresh candidate run.
+  59 as applicable. Require the exact verification scope of 38 and 61
+  for release readiness. Rerun for a new candidate or changed inputs.
+  Verify a later report-only commit separately without replacing the
+  candidate under review.
 
 ## Verification and exit criteria
 

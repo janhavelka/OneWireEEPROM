@@ -22,7 +22,9 @@ traces. Inspect the actual exported headers.
   and stage 30 diagnostic. Reproduce the runner's soak threshold failures
   offline. Record uncovered routes explicitly.
 
-- Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity) before testing the stage 27 API. Record member and content fingerprints and rebuild the isolated client.
+- Regenerate both [archives from this candidate](VERIFICATION.md#candidate-archive-identity)
+  before testing the stage 27 API. Record both sets of fingerprints,
+  rebuild the isolated consumer and test the matching fake separately.
 - Run the stage 29 fixture generator on this candidate. Feed each compiled version
   and revision through the actual stage 30 handshake and stage 33 runner
   in host CI. Exercise each matching pair, then swap only the revision

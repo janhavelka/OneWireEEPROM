@@ -25,7 +25,11 @@ evidence, examples/README.md and docs/tooling-plan.md.
   from the unpacked distribution. Bind the [heap and console callbacks](CLI_CONTRACT.md#diagnostic-commands)
   in the ESP-IDF shell and test unavailable metrics and output loss.
 
-- Own the pinned ESP-IDF jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance). Record each read and programming combination in the [capability ledger](ASSURANCE.md#capability-ledger). Programming reaches at most target linked here.
+- Own the pinned ESP-IDF jobs and per-target [size records](ASSURANCE.md#parser-and-build-assurance).
+  Record each delivered read and programming route in the [capability ledger](ASSURANCE.md#capability-ledger)
+  and [report scope](../reports/index.md#conditional-scope) as
+  `31:setup/profile/speed/operation`. Bind the exact image and configuration
+  to the setup. Programming reaches at most target linked here.
 
 - Follow the [build matrix](VERIFICATION.md#backend-builds) and
   [programming target](SILICON.md#programming-master). Add [structural CI](VERIFICATION.md#structural-ci)

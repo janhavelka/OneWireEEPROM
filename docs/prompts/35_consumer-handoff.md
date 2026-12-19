@@ -76,7 +76,10 @@ unknown erased values even when the ROM CRC passes.
   [D036 recovery](../device-profile-contract.md#interrupted-copy-recovery)
   separate from this path and from ordinary single-unit helpers.
 
-- Regenerate and verify the [archive from this candidate](VERIFICATION.md#candidate-archive-identity), including the exact owner example, and record its fingerprints.
+- Regenerate the [consumer and test-support archives](VERIFICATION.md#candidate-archive-identity)
+  from this candidate. Verify the exact owner example in the consumer
+  package and the fake only in the separate test support. Record the
+  member and content fingerprints of each.
 
 - Check [OWE-D029 and D030](../consumer-integration.md#blank-state-and-bench-ownership)
   with unknown erased value, incomplete reads, contradictory samples and
@@ -86,8 +89,9 @@ unknown erased values even when the ROM CRC passes.
   product may authorize initialization. Prove these cases emit no writes.
   Keep adapter and product qualification evidence distinct.
 - Deliver a native C++17 owner example with exact region, profile, ROM, binding epoch,
-  connection and configuration generations, deadline, verified progress and error mapping. Run
-  it from a clean source distribution against the reusable test fixture for both original
+  connection and configuration generations, deadline, verified progress and error mapping. Compile
+  the example logic without a test dependency in the consumer build.
+  Exercise it against the separate reusable fixture for both original
   chips, with no board, driver framework, SDK or TEDS dependency.
 - Show two ports sharing a simulated executor with a guarded acquisition window. Query total
   and non-preemptible time, power requirements, backend contention and cleanup costs before
@@ -104,7 +108,9 @@ unknown erased values even when the ROM CRC passes.
 
 ## Verification and exit criteria
 
-Run both geometries with the packaged fixture in host CI.
+With the checkout hidden, exercise both geometries in host CI using
+the extracted example and the matching test-support fixture. Reject
+an older fixture even when its version string matches.
 
 - Assert zero mutations on initial save failure or loss of its acknowledgement,
   insufficient aggregate budget, stale preimage, unsupported order or

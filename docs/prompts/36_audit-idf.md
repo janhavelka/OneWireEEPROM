@@ -22,7 +22,9 @@ timeout and teardown.
   with native transcripts. Verify heap units, loss reporting and refusal
   of an incomplete soak record. Rebuild the packed integration guide's client.
 
-- Record the exact reviewed stage 31 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
+- Copy every completed stage 31 row and its producer revision into the
+  [review scope](../reports/index.md#conditional-scope). List only passing
+  rows in `accepted`. A read verdict cannot admit programming.
 
 - Rebuild the [pinned IDF matrix](VERIFICATION.md#backend-builds)
   including default and PM-enabled clients. Independently break and rerun

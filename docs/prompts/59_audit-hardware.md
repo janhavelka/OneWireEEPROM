@@ -34,7 +34,10 @@ instrument settings and the signed-off experiment scope.
   Reject a programming row if its matching observation from 56 or the
   local read row in 58 fails independent review.
 
-- Record each reviewed campaign and revision in the [evidence record](../reports/index.md#structured-evidence). Record qualification only for exact rows whose captured measurements and margins passed review.
+- Copy all completed campaign rows and their producer revisions into
+  [scope](../reports/index.md#conditional-scope). Put only rows with
+  passing captures and margins in `accepted`. Require the matching
+  read row there before accepting a programming row.
 
 - Independently decode ROMs, commands, observed voltage and timing envelopes. Verify that
   fixture conditions and firmware identity match each claim. Check mutation counts and backup

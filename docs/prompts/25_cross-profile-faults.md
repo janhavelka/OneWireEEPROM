@@ -19,7 +19,9 @@ actual DS2431 and DS24B33 traces.
 
 ## Complete implementation work
 
-- Own the sanitizer CI coverage for all cross-profile fault cases. Extend the existing sanitizer job and keep reduced cases in the native suite.
+- Extend the existing sanitizer job with all cross-profile faults.
+  Run ASan and UBSan with `-fno-sanitize-recover=all` and keep reduced
+  cases in the native suite.
 
 - Exercise the [first two profile policies](../device-profile-contract.md#first-two-profiles)
   with the same one-byte request. Verify the different physical extents,
@@ -53,7 +55,7 @@ preimage buffer. Assert neither unit reaches staging.
 Vary the remaining window just below, at and above the required duration. Confirm unsuitable
 work is rejected before traffic, an admitted hold is never cut short and overlap remains
 observable by timestamp. Reverse port order, verify unrelated memory and buses are unchanged,
-repeat under available sanitizers and retain reduced regression cases.
+repeat in sanitizer CI and retain reduced regression cases.
 
 Apply [verification](VERIFICATION.md) to the changed paths. Record every unavailable
 check with its exact missing input and a reproducible way to resume.

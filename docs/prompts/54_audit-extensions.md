@@ -20,7 +20,10 @@ primary tables. Identify unavailable features explicitly before assigning covera
 
 ## Complete implementation work
 
-- Record each reviewed producer, exact scope and revision in the [evidence record](../reports/index.md#structured-evidence). Reopen when a completed scope is added or changes.
+- Include all completed extension and integration rows at their producer
+  revisions in [scope](../reports/index.md#conditional-scope). Put only
+  passing rows in `accepted`. An accepted integration needs all its
+  reviewed inputs to pass. Verify stage 50 simulator isolation separately.
 
 - Independently repeat the [selection matrix](CONVENTIONS.md#static-profile-selection).
   Require the exact producer and [64 integration](64_profile-integration.md)
@@ -30,8 +33,9 @@ primary tables. Identify unavailable features explicitly before assigning covera
   wait, waveform and power bounds and challenge each denied combination.
   Record verdicts by profile revision, mode, operation, backend, configuration
   and tested build. An alternative opens review only for its own scope.
-  Leave core-only findings separate from integrated claims. Reopen this
-  review when any input changes.
+  For core-only work run the portable matrix, record the missing consumer
+  paths and withhold integrated claims. Reopen for the full matrix when
+  integrations arrive or inputs change.
 
 - Cross-check family collisions, speed transitions, special ROM handling and opcode collisions
   across enabled profiles. Review privileged operations, fault cleanup and secret handling

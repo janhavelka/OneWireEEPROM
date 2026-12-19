@@ -30,7 +30,12 @@ budget, backup and power capability for each selected part.
   and a per-unit cycle budget covering every possible attempt. Test
   these refusals offline. Ordinary scratch permission alone is insufficient.
 
-- Require [bench admitted](ASSURANCE.md#capability-ledger) per programming row and correlate each operation with [validated captures](ASSURANCE.md#capture-and-replay). A missing hardware power guarantee keeps programming disabled.
+- Require [bench admitted](ASSURANCE.md#capability-ledger) per programming
+  row and correlate each operation with [validated captures](ASSURANCE.md#capture-and-replay).
+  In [`uses`](../reports/index.md#conditional-scope) pair the 56 read
+  observation with the accepted programming route on the same backend,
+  setup, profile and image. Record the matching review in `inputs`.
+  A missing hardware power guarantee keeps programming disabled.
 
 - Require the same standard-speed combination observed in 56 **and**
   an explicit programming verdict from its matching 36 or 37 audit.

@@ -33,7 +33,13 @@ and current verification records. Include optional work only when present.
   Include the [consumer checklist](../consumer-integration.md#release-candidate-checklist)
   and reconcile any available stage 39 rows against the advertised scope.
 
-- Publish the exact advertised scope in the report's [structured evidence](../reports/index.md#structured-evidence). Keep planned, measured and qualified capability separate in the [ledger](ASSURANCE.md#capability-ledger).
+- Record the [advertised rows and all supporting rows](../reports/index.md#conditional-scope)
+  at their producer revisions. Require affirmative 36 or 37, 54 and 59
+  reviews as applicable. Include the exact 64 integration for an optional
+  profile and 65 for overdrive, including overdrive-only parts. Exclude
+  stage 50 simulation and standalone stage 45 transitions from claims.
+  Keep missing, planned, measured and qualified capabilities distinct in
+  the [ledger](ASSURANCE.md#capability-ledger).
 
 - Provide compile-tested examples for a single sensor, multidrop discovery, memory size
   selection, bounded read, maintenance write and replacement. Document migration from I²C and

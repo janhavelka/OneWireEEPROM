@@ -46,10 +46,12 @@ generation in SOURCE_MAP.md.
   declarations statically. Give external native clients direct, installed and relocated
   `find_package` paths. Compile the selected library exactly once. Include a second client
   with the library disabled and absent.
-- From a deliberately dirty disposable copy, create a native source archive with an exact file
-  list. Check member paths, file contents, licenses and versions. Exclude untracked sources,
-  build products and private inputs. Ship the reusable fake as test support in the source
-  distribution, separate from the installed production target.
+- From a deliberately dirty disposable copy, produce the consumer package
+  and a separate native test-support archive containing the reusable fake.
+  Derive both from one verified candidate. Independently check their
+  allowlists, paths, bytes, licenses, versions and source identities.
+  Exclude untracked sources, build products and private inputs from both.
+  Keep the fake out of PlatformIO and the production install.
 
 ## Verification and exit criteria
 
@@ -65,6 +67,13 @@ two commits from each stage's own consumer inputs and vary only a
 non-shipped file. Keep fixture evidence separate from the real candidate.
 Stages 30 and 33 can test independently with synthetic identities before
 the package is available.
+
+Prove the consumer works alone. Then build a native test client using
+the same extracted library and the separate fake. Reject a leaked fake,
+a missing fixture and a mixed-revision pair individually. Record the
+consumer fingerprints in `archive` and the test-support fingerprints
+in the evidence. Leave `archive` null and the stage open until the
+actual candidate passes, regardless of the two fixture results.
 
 Build from the extracted archive and moved install prefix with the checkout hidden. A clean
 client needs no Python, Git, SDK or sibling repository. Corrupt a version, remove a required

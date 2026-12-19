@@ -35,7 +35,11 @@ board-specific capability descriptions.
   inputs, denial and tool failure with a fake executor only. No live
   installation in this stage or as part of observation.
 
-- Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay), schema, offline validator and synthetic fixtures. Hand off the format version and validator command to the campaigns.
+- Deliver the versioned [capture and replay interface](ASSURANCE.md#capture-and-replay),
+  schema, offline validator and synthetic fixtures. Register a valid
+  round trip and independent failures for clipping, identity mismatch,
+  missing channels or intervals, stale boots or operations and timing
+  margins lost to uncertainty. Hand off the version and validator command.
 
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Test the grant check offline before allowing a physical campaign.

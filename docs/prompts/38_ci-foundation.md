@@ -18,7 +18,12 @@ changing jobs.
 
 ## Complete implementation work
 
-- Reconcile all [owned jobs](VERIFICATION.md#ci-ownership) through the foundation, including conditional SDKs, size evidence, analyzer and parser checks. Check each outcome at the exact candidate SHA.
+- Reconcile all [owned jobs](VERIFICATION.md#ci-ownership) through the
+  foundation, including strict conversions, Debug GCC analysis, ASan,
+  UBSan, parser checks and SDK size evidence. For every completed 31
+  and 32 row keep its producer SHA in [scope](../reports/index.md#conditional-scope)
+  and record the SDK job on this exact candidate in `ci`. Include
+  unadvertised backend rows here.
 
 - Reconcile the [D024 matrix](VERIFICATION.md#backend-builds) and
   [structural CI](VERIFICATION.md#structural-ci) from 31–32. Require

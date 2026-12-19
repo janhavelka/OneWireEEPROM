@@ -26,6 +26,14 @@ rejects extra root files that PlatformIO would add automatically, then
 prepares a dirty disposable copy with sentinels. Check every member
 and byte before building the independent client from the archive alone.
 
+Keep a passing control for each checker regression. Change one invariant
+per negative fixture and assert its stable diagnostic ID and relevant
+path or row. Preserve coverage for missing checkout files, duplicate
+manifest keys, altered filters, automatic PlatformIO additions, missing
+or leaked members, changed bytes and line endings. Cover portable
+`.c` and `.hpp` inputs, computed and SDK includes, reviewed exceptions,
+empty source registers and unknown citations.
+
 ~~~sh
 python3 scripts/check_package.py build-package
 cmake -S build-package/client -B build-client -DCMAKE_BUILD_TYPE=Release
@@ -45,8 +53,11 @@ Stage 29 delivers the packaging and isolated-client procedure. Run it at
 29, 34, 35, 61 and 62 from the exact candidate checkout with a fresh output
 directory, using the commands above. From 29 verify the [source revision
 member](CONVENTIONS.md#version-and-source-identity) against the candidate
-before hashing the staged contents. Confirm the checkout's consumer inputs
-match the tested commit, or record the exact tested diff for local work.
+before hashing the staged contents. Confirm all selected inputs match
+the tested commit. A local diff or synthetic revision can exercise the
+procedure. Keep those results in prose, leave `archive` null and keep
+the stage open until the real candidate passes. Apply the same rule to
+source identity for linked SDK images.
 Record the candidate SHA, packer version and archive and client check
 results. The packer writes `archive-identity.json` with SHA-256 fingerprints
 of the sorted member names and the sorted mapping of names to hashes of
@@ -55,8 +66,13 @@ timestamps and compression metadata do not affect those fingerprints.
 Pin LF in [.gitattributes](../../.gitattributes) for every shipped text
 file. Reject CRLF inputs before packing and compare the extracted bytes
 unchanged. Check that clean Windows and Linux checkouts agree.
-Record both in the [report](../reports/index.md#structured-evidence) and
-repeat the pack and isolated build after candidate inputs change.
+Record both consumer fingerprints in the [report's archive field](../reports/index.md#structured-evidence).
+From 29 also package the reusable fake separately as native test support
+at the same revision. Verify its own exact inventory and both fingerprints
+in the evidence section. Test the consumer alone first, then combine the
+extracted artifacts for host tests with the checkout hidden. Exclude test
+support from PlatformIO and the production install. Repeat both packs and
+the isolated builds after candidate inputs change.
 
 ## Native code and consumers
 
@@ -128,7 +144,7 @@ as they land. Optional producers extend the jobs for their enabled scope.
 | 25 | Cross-profile faults under ASan and UBSan in `sanitizer` |
 | 26 | Native two-profile consumer, registry and selection checks |
 | 28 | Strict Release external consumer and `native-debug` tests, GCC analysis and sanitizer client coverage |
-| 29 | Source archive membership, version and standalone consumers in `package` and applicable package jobs |
+| 29 | Consumer and native test-support archives, version and standalone clients in `package` and applicable package jobs |
 | 30 | CLI and its deterministic parser regressions in native and sanitizer jobs |
 | 31 | ESP-IDF jobs with structural checks and per-target sizes |
 | 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |
@@ -144,6 +160,10 @@ Audit owners rerun the producer's relevant jobs and challenge their evidence.
 At 38 record every completed backend row and its revision. At 61 repeat the
 foundation jobs and include all applicable extensions and advertised targets.
 Map the actual jobs to the [CI record](../reports/index.md#structured-evidence).
+Record the image digest produced by each SDK job separately from the
+image reviewed in 36 or 37. A rebuild can change the embedded revision.
+Compare actual inputs and images before carrying a review forward. A
+different image needs its own review and measurements for physical claims.
 Physical stages record bench results separately. An advertised SDK build
 needs both the applicable job and the matching independent review. Pending,
 canceled, failed, skipped or unavailable jobs leave the applicable CI gate open.
@@ -233,12 +253,13 @@ runs at CI checkpoints, material integration changes and revised candidates.
 Reuse an applicable run for the same SHA. Keep hardware access, private fixtures
 and restricted material out of public runners.
 
-For stages 38 and 61 use an already pushed candidate with verified
-results. If changes need a new push and the runner only pushes after
-review completion, end the runner session with that gate open. The
-lead can then synchronize the candidate manually, verify its exact
-jobs and resume the checkpoint. Never mark an incomplete review passed
-to trigger a push.
+Stages 38 and 61 require an already pushed candidate with verified
+results. Stages 29, 34, 35, 61 and 62 require a committed candidate
+for archive evidence. The same applies to firmware identity. When a
+needed commit or push would only occur after runner completion, record
+`PARTIAL` or `BLOCKED` with that gate open. Outside the runner session
+the lead can synchronize the candidate, verify its exact jobs and resume
+the checkpoint. Never mark an incomplete review passed to trigger a push.
 
 1. **Verify the candidate.** Run affected local checks. In a manual
    session commit and push the candidate under the AGENTS.md Git workflow.

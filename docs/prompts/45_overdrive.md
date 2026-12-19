@@ -23,6 +23,8 @@ contract.
 - Provide the portable transition and synthetic traces behind the
   [default-off option](CONVENTIONS.md#static-profile-selection). Hand
   actual profile and backend integration to [65](65_overdrive-integration.md).
+  Record the two [transition traces](../reports/index.md#conditional-scope)
+  separately as `45:dual-speed` and `45:overdrive-only`.
   Stage 45 alone enables no firmware route or qualification.
 
 - Require both profile and transport capability. Preserve exclusive ownership across

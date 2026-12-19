@@ -30,7 +30,12 @@ backend review. Inspect the specific board and permitted experiment.
   plan and per-unit cycle budget as in [57](57_hil-programming.md).
   Reject reuse of observation or ordinary scratch permission offline.
 
-- Use [bench admission and capture replay](ASSURANCE.md) for each reviewed extension and record exact measured rows.
+- Use [bench admission and capture replay](ASSURANCE.md) for each reviewed extension.
+  Record [`uses`](../reports/index.md#conditional-scope) per measured row
+  with its accepted backend and required integrations. Include 64 for
+  optional profiles, 65 for overdrive and both for optional overdrive.
+  For each programming row record a separate local read row with the
+  same setup, profile, speed and backend. Match every review in `inputs`.
 
 - Require a completed integration and an independent 54 **pass for that
   integration**. Match each optional profile to its completed producer

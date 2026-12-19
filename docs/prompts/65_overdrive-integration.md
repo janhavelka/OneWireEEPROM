@@ -33,6 +33,10 @@ profile. The two baseline parts can proceed independently.
   dual-speed entry from dedicated overdrive-only lines. Keep read and
   programming decisions separate.
 - Match the stage 45 trace to the [report scope](../reports/index.md#conditional-scope).
+  In `uses` pair each overdrive route with its transition, one exact
+  backend row and, for an optional profile, the matching 64 operation.
+  Refresh 31 or 32 for new routes. Reopen affected reviews 36 or 37,
+  38, 39 and downstream claims when the producer changes.
   For a part without an entry in the checker's `TRANSITIONS` table,
   add the mapping and refusal tests only after reviewing its exact
   source and limits. Leave unmapped combinations disabled.

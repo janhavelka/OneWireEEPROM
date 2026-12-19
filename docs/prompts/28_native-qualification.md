@@ -18,7 +18,9 @@ evidence report.
 
 ## Complete implementation work
 
-- Own the Debug native and strict Release external-client CI checks. Register the client and failures under the sanitizer job too.
+- Exercise the external client in strict Release with conversion and
+  sign-conversion warnings as errors, Debug with GCC `-fanalyzer` and
+  the nonrecovering ASan and UBSan job. Include failure cases in each.
 
 - Build an external CMake client with public include paths only. Add table-driven diagnostic
   and mutation cases for every public ordinary-memory route. Use the stage 7 fixture

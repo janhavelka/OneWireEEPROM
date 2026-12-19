@@ -22,7 +22,9 @@ startup path.
   shells, including heap units, observable loss and refusal of incomplete
   telemetry for soak qualification.
 
-- Record the exact reviewed stage 32 scope and producer revision in the [evidence record](../reports/index.md#structured-evidence).
+- Copy every completed stage 32 row and its producer revision into the
+  [review scope](../reports/index.md#conditional-scope). List only passing
+  rows in `accepted`. A read verdict cannot admit programming.
 
 - Independently break and repeat the [structural checks](VERIFICATION.md#structural-ci)
   for both pinned boards and the bundled SDK. Check offline opt-in

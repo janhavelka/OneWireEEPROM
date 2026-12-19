@@ -26,6 +26,9 @@ producer and revision separately.
   and operation. Keep unresolved entries unavailable. A completed
   alternative supplies no evidence for another row. Reopen for later
   additions and changes.
+  In [`uses`](../reports/index.md#conditional-scope), bind each
+  `64:profile/operation` to exactly one matching producer row and
+  revision. Include every selected alternative in `inputs`.
 - Wire the option, source selection, passive registry query, package
   inventory, standalone client, CLI help and dispatch, runner negotiation
   and replay and both example shells where present. Regenerate packages
@@ -40,6 +43,10 @@ producer and revision separately.
   console. For 50 verify isolation of the simulator
   and absence of physical or packaged programming routes. Do not enable
   any feature just to produce a positive trace.
+- When adding a firmware route, refresh the corresponding 31 or 32
+  producer rows and reopen affected reviews 36 or 37, 38, 39 and
+  downstream claims under [COMMON](COMMON.md#checkpoint-and-resume-rules).
+  Missing firmware remains a gap for that route.
 
 ## Verification and exit criteria
 

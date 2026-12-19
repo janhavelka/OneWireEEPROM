@@ -18,9 +18,13 @@ example, version and deployment paths in SOURCE_MAP.md.
 
 ## Complete implementation work
 
-- Establish the [CI ownership matrix](VERIFICATION.md#ci-ownership), including
-  strict warnings, Debug, sanitizers and the selected GCC analyzer. Register
+- Establish the [CI ownership matrix](VERIFICATION.md#ci-ownership). Retain
+  `-Wconversion -Wsign-conversion -Werror`, Debug GCC `-fanalyzer` and
+  nonrecovering ASan and UBSan in their respective jobs. Register
   the host entry point and pinned Doxygen job. Record gaps and their producers.
+- Run the [checker regressions](VERIFICATION.md#plan-documentation-and-package-inventory)
+  before and after the inventory changes. Retain one passing control
+  and assert the intended diagnostic for each isolated failure.
 
 - Run the existing native tests and offline example. Inventory registration of sources,
   external consumers, version generation, platform wrappers, diagnostic commands and release

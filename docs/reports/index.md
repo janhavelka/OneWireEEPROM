@@ -128,7 +128,10 @@ illustrate a blocked stage with no prerequisites.
 - `archive` at 29, 34, 35, 61 and 62 is an object containing `candidate`,
   `members_sha256` and `contents_sha256` from the exact
   [candidate packaging procedure](../prompts/VERIFICATION.md#candidate-archive-identity).
-  Use null where the check is still open or outside the stage scope.
+  Use the consumer package here. Record the separate native test-support
+  fingerprints for that same commit under Evidence. An uncommitted diff
+  or fixture commit cannot close this check. Use null while the check
+  is open or outside the stage scope.
 - `ci` maps each required job at 38 and 61 to an object with `revision`,
   `result` and `url`. Use the report candidate SHA and a link to the job.
   Results are `success`, `failure`, `cancelled`, `pending`, `skipped` or

@@ -33,7 +33,10 @@ touching the bus.
   incomplete run explicitly. Withhold a passing observation for that
   setup until the complete soak passes. No write soak under observation authority.
 
-- Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence and record exact measured rows and their limits.
+- Use validated [capture and replay](ASSURANCE.md#capture-and-replay) evidence.
+  For each measured row record its limits and [`uses`](../reports/index.md#conditional-scope)
+  with one accepted standard-speed backend read row. List the matching
+  review in `inputs`.
 
 - Recheck the [63 mapping](63_master-mapping.md) and 55 worksheet
   against the exact stage 33 runner, linked image, profile, speed,

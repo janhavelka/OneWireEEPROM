@@ -152,7 +152,9 @@ Keep undocumented candidates absent. A family byte cannot select a row.
   support with reviewed backend, line, current generation and authority
   on every operation. A build flag confers no physical permission.
 
-Stages 54 and 61 repeat the selection matrix from clean builds. Test the
+Stages 54 and 61 repeat the selection matrix from clean builds. A
+core-only review at 54 runs the portable checks and records missing
+integrations. Reopen it for the full matrix as integrations arrive. Test the
 baseline alone, each available addition with its prerequisites, all
 compatible entries, then remove each in turn. Include overdrive off with
 dual-speed profiles retained and reject an overdrive-only dependency
