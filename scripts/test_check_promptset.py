@@ -89,7 +89,8 @@ def check_exports(base):
     package = decode_json((ROOT / "library.json").read_text(encoding="utf-8"))
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
-    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md", "docs/prompts/REUSE.md")
+    handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md",
+                     "docs/peer-api.md", "docs/prompts/REUSE.md")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)

@@ -52,7 +52,7 @@ REQUIRED = (
     "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
-    "docs/audit-2026-12-16.md", "docs/reports/index.md",
+    "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/prompts/SEQUENCE.json",
     "docs/gx2431-compatibility.md",
     "docs/decisions.md", "docs/requirements.md", "docs/architecture.md",
