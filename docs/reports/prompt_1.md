@@ -3,14 +3,22 @@
 | Field | Value |
 | --- | --- |
 | Stage | 1 |
-| Status | COMPLETE |
-| Revision | 12882c4461873352d4d26cf352300e9c2d8987c9 |
+| Status | PARTIAL |
+| Revision | ad0f56247e3ba811e9e84e3da793c1a1676b154b |
 | Outputs | `ecosystem-core-audit`, `sibling-parity` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
 
-2026-12-20 • Reopened and rechecked the initial audit at the revision above,
+2026-12-20 • Reopened stage 1 at the revision above to correct the
+MB85RC version source and incomplete bench procedure mappings. No
+downstream stage had started. Recheck the revised matrix and local
+verification before accepting the handoff.
+
+### First recheck
+
+2026-12-20 • Reopened and rechecked the initial audit at
+`12882c4461873352d4d26cf352300e9c2d8987c9`,
 one commit ahead of local origin/main. The reviewed working diff updates
 [peer-api.md](../peer-api.md), this report and the [index](index.md).
 The [progress row](../prompts/PROGRESS.md) returned to COMPLETE after
@@ -192,7 +200,7 @@ interoperability were not run here. No chip I/O or release claim follows.
 {
   "alternative": null,
   "inputs": {},
-  "reopened": null,
+  "reopened": "2026-12-20",
   "evidence": [
     {"reference": "docs/peer-api.md pinned peer walks and 265 OWE-R014 rows", "result": "PASS"},
     {"reference": "Release crc_and_rom and offline packed_client, each 1/1", "result": "PASS"},

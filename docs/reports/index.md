@@ -6,7 +6,7 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 
 | Stage | Report | Revision | Status |
 | --- | --- | --- | --- |
-| 1 | [report](prompt_1.md) | 12882c4461873352d4d26cf352300e9c2d8987c9 | COMPLETE |
+| 1 | [report](prompt_1.md) | ad0f56247e3ba811e9e84e3da793c1a1676b154b | PARTIAL |
 
 ## Checkpoint format
 
