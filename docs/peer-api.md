@@ -24,9 +24,9 @@ historical tree named by E in `docs/provenance.md`.
 | T | [TMP1x2 scaffold](https://github.com/janhavelka/TMP1x2/tree/a3e567456160079124843aea5ad3ae4738474b6c) `a3e567456160079124843aea5ad3ae4738474b6c` | `include/TMP1x2/` • template comparison only |
 | Local | [OneWireEEPROM](https://github.com/janhavelka/OneWireEEPROM/tree/5152e44530f27b4f33881e7add8fb4d3fb021b13) `5152e44530f27b4f33881e7add8fb4d3fb021b13` | [umbrella](../include/OneWireEEPROM/OneWireEEPROM.h) and [architecture](architecture.md) |
 
-The [reviewed checkout](reports/prompt_1.md) at
-`1906ae31209ceda3bb298cde029f628066e10309` retains the same architecture,
-public headers, implementations, example and native clients as Local.
+The [stage report](reports/prompt_1.md) identifies the reviewed revision.
+Its architecture, public headers, implementations, example and native
+clients match Local.
 
 M's checkout and local tracking ref advanced to
 [`cd95adaf59a9516689ed4b5e51c4497fe605f685`](https://github.com/janhavelka/MB85RC/commit/cd95adaf59a9516689ed4b5e51c4497fe605f685).
@@ -279,7 +279,7 @@ once. No helper opens an inner session or counts an attempt twice.
 | A lastStatus, A/E/M lastError | adopt 5,15 | Driver keeps latest outcome and last failure separately | Successful call leaves failure history available |
 | A SettingsSnapshot lastOkUs and lastErrorUs, E/M lastOkMs and lastErrorMs, all three consecutiveFailures, totalFailures and totalSuccess | adapt 15 | Timestamp units, availability and streak belong to Driver | Clock absent, counter limit, repeated faults and recovery counted once per tracked operation |
 | A snapshot, E settingsSnapshot, getSettingsSnapshot, E/M getConfig, getSettings (both forms) | adapt 15,26 | One passive SettingsSnapshot getSettings() const by value under D032 | Check member type, old snapshot across end, no alias or traffic |
-| A/E/M Status.h Err, Status::Ok, Error, ok, is, E/M bool conversion | adapt 5 | Use explicit ok and is predicates and E/M Error(Err, const char* message, int32_t detail = 0) with static text. A derives text from code | Compile default zero and negative detail, reject A's detail-only call with a nonzero integer |
+| A/E/M Status.h Err, Status::Ok, Error, ok, is, E/M bool conversion | adapt 5 | Keep code, detail and static msg. Use explicit predicates and E/M Error(Err, const char* message, int32_t detail = 0). A derives text from code | Compile default zero and negative detail, reject A's detail-only call with a nonzero integer |
 | A Status.h ProtocolPhase, makeProtocolDetail, protocolDetailPhase, protocolDetailIndex, Transport.h TransferPhase | adapt 5,6 | Preserve phase, index and backend detail independently | Same code at two byte positions, distinct cleanup error |
 | A/E toString, E errorName, transportCodeName, driverStateName, writeCommitName, transferKindName, transferStateName, M DiagnosticCore.h errToStr, stateToStr, addressModelToStr, deviceVariantToStr | adapt 5,30 | Stable names at status and console boundaries | Render known and out-of-range values without dynamic strings |
 | E/M Status.h BusyDetail, inProgress | adapt 5,35 | Separate owner progress, resource busy and terminal failure | Wrong request ID cannot take a result |
@@ -311,8 +311,9 @@ an all-FFh page without verified programming history.
 
 | Peer declaration | Decision and producer | Owner and reason | Acceptance case |
 | --- | --- | --- | --- |
-| A CommandTable.h cmd::EEPROM_SIZE, E/M capacityBytes, maxAddress, M memorySize and CommandTable.h maxAddressForVariant | adapt 14 | Exact ordinary region bounds replace default capacity | Nonzero origin, last byte and overflow |
-| E/M maxWriteDataBytes, maxReadDataBytes, Config TX/RX limits | adapt 6,14,27 | Combine backend limits with nextUnit and evidence space | One-short workspace fails before staging |
+| A CommandTable.h cmd::EEPROM_SIZE, E/M capacityBytes, maxAddress, M CommandTable.h maxAddressForVariant | adapt 14 | checkRange uses the exact ordinary region | Nonzero origin, last byte and overflow |
+| M memorySize, CommandTable.h PRODUCT_ID, MEMORY_SIZE, MAX_MEM_ADDRESS and ADDR_HIGH_MASK | adapt 14,26 | These legacy values describe MB85RC256V. memorySize always returns MEMORY_SIZE. Use identity and bounds from the selected profile | As in M test/test_basic.cpp test_memory_size, change profiles. Byte 128 lies outside DS2431 ordinary memory but inside DS24B33 |
+| E/M maxWriteDataBytes, maxReadDataBytes, Config.h maxTxBytes and maxRxBytes, CommandTable.h MAX_WRITE_DATA_BYTES and MAX_READ_CHUNK, M MAX_WRITE_CHUNK | adapt 6,14,27 | M's write alias counts up to 126 payload bytes. Both peers subtract pointer bytes from TX capacity. Account for each 1-Wire frame's overhead once, separately from nextUnit and evidence storage | Check exact fit and one byte short for each limit. Insufficient workspace fails before staging |
 | E pageSizeBytes, pageRemaining, H pageStart, pageRemaining | adapt 14,27 | nextUnit returns physical unit and caller slice separately | At byte 7 a two-byte request spans two DS2431 rows but one DS24B33 page |
 | H bankRemaining, E Types.h Geometry.wordAddressBytes, bankAddressBits and bankAddressShift, M CommandTable.h cmd::AddressModel and addressHighMaskForVariant | adapt 14,27 | Bound remaining region and command extent without I²C bank bits | End at region limit, reject spill into control bytes |
 | H fitsRange, Y fitsContiguous, addressDetail, M DiagnosticCore.h rangeFits | adapt 14,27 | checkRange subtracts before adding, detail cannot truncate addresses | Maximal offset and end plus one fail without bus activity |
@@ -325,7 +326,7 @@ an all-FFh page without verified programming history.
 | A writeEeprom, B/M write, M writeDetailed, Y writeBytes | adapt 19,24,27 | W uses retained whole-unit images | Denied second unit prevents first staging, fault after two verified units keeps prefix |
 | A writeEepromPage, B/M writeOnce | adapt 27 | W constrained to one unit, conditional input includes neighbors | Crossing or changed expected neighbor prevents trigger even on equality |
 | B/M writeByte, B/Y writeUint8 | adapt 27 | W accepts a single byte slice | Check preserved neighbors and exact copy count |
-| B/M fill, M fillDetailed | adapt 27 | W merges a repeated byte without a range buffer | Unaligned ends and unchanged middle unit |
+| B/M fill, M fillDetailed, CommandTable.h MAX_FILL_CHUNK | adapt 27 | M caps both synchronous and staged fills at the smaller of 64 bytes and maxWriteDataBytes. W merges the repeated byte by physical unit without a range buffer | Fill 65 bytes starting at byte 1 on each profile. Preserve both ends, skip an unchanged middle unit and report the full uncertain unit on a later fault |
 | B update, updateByte | adapt 27 | W compares before every ordinary edit, no optional verify bypass | Equal means zero copies, changed means one per unit |
 | B/M writeVerify | adapt 27 | W already verifies | Identical readback trace to write, including mismatch |
 | B/M fillVerify | adapt 27 | W with fill input | No extra pass, retain timeout evidence |
@@ -367,19 +368,19 @@ self-queue or second driver.
 | Peer declaration | Decision and producer | Owner and reason | Acceptance case |
 | --- | --- | --- | --- |
 | E Types.h TransferKind, TransferState, TransferResult, AUTOMATIC_REQUEST_ID_FIRST, M corresponding job types | adapt 30,35 | Owner scopes IDs and immutable evidence to session and generation | Duplicate, exhausted and stale IDs never dispatch |
-| E/M requestRead, requestWrite, requestFill and requestVerify overloads | adapt 30,35 | Both reserve the high half of the ID space for automatic assignment. Route explicit and generated IDs to the same owner job | Reject zero or a reserved explicit ID. Exhaustion cannot recycle an old cancellation into a new request |
+| E/M requestRead, requestWrite, requestFill and requestVerify overloads | adapt 30,35 | Both automatic allocators wrap within the high half of the ID space. Route explicit and generated IDs to the same owner job | Reject zero or a reserved explicit ID. Require a fresh session on exhaustion so old cancellations cannot reach new requests |
 | E startRead, E/M requestRead | adapt 35 | stepJob → readOnce | Bound output by completed units, reject replacement |
 | E startWrite, E/M requestWrite | adapt 35 | stepJob → conditional writeOnce with expected image | Compare durable intent after restart, stop on drift |
 | E/M requestVerifiedWrite | adapt 35 | E verifies after the write pass. M limits this job to one write and read chunk. Use W verification within each admitted unit | A failed first readback prevents the next copy even with budget left |
 | E startFill, requestVerifiedFill, E/M requestFill | adapt 35 | Same W job with repeated-byte slice | Preserve adjacent bytes and charge changed units |
 | E startVerify, E/M requestVerify | adapt 35 | stepJob → verifyOnce | First mismatch stops without a copy |
 | E startUpdate, requestUpdate | adapt 35 | Same W job checks expectation before skip | Drift to intended data still refuses |
-| E poll, E/M pollTransfer, M examples/common/DiagnosticCore.h pollStagedTransferToCompletion | adapt 30,35 | At most one whole admitted unit per step, callback count can vary | Zero budget issues no traffic. Time still advances and expiry can terminate a paused job. Never pause during a hold |
+| E poll, E/M pollTransfer, M CommandTable.h MAX_TRANSFER_INSTRUCTIONS_PER_POLL and examples/common/DiagnosticCore.h pollStagedTransferToCompletion | adapt 30,35 | E budgets transactions. M clamps a poll to eight instructions. stepJob admits at most one complete physical unit with all required callbacks | Zero budget sends nothing. An oversized budget cannot advance a second unit. Expire a paused job, never pause during a hold |
 | E/M tick | adapt 30,35 | Owner clock advances idle scheduling outside the driver | Expire a paused job with no traffic |
 | E transferSnapshot, E/M isTransferBusy, getTransferStatus, getTransferProgress | adapt 35 | Passive per-ID progress copy | Snapshot unchanged across wrong-ID polls |
 | E cancel, E/M cancelTransfer | adapt 35 | Cancel future units at a safe boundary | During hold finish safe release, retain effects |
 | E/M timeoutTransfer, E admit and poll, B validateBlocking and observeClock | adapt 30,35 | E starts its optional transfer timer at first poll. B requires a clock and wait hook. M exposes owner timeout. Use one absolute deadline from admission | Delay the first poll past expiry, stall the clock or time out after dispatch. No late start, revived job or lost effect |
-| E takeResult, E/M takeTransferResult, M DiagnosticCore.h takeStagedTerminal | adapt 35 | Single terminal take with backpressure | Reject stale take, second take and overwrite |
+| E takeResult, E/M takeTransferResult, M DiagnosticCore.h takeStagedTerminal | adapt 35 | E offers an ID-checked take. M consumes the pending result without an ID argument. Check identity before the owner's single take | A wrong ID leaves the result available. Reject a second take and overwrite |
 | M resumeVerifiedWrite, WAITING_FOR_RECONCILIATION | adapt 35 | After ACCEPTED or INDETERMINATE failure M can promote writeCommit to VERIFIED on a later match while retaining writeStatus. Under D008 use a separate read-only V with fresh authority | Deny wrong ID. Even a match leaves the earlier copy uncertain, with the original error and no replay |
 
 ## Specific omissions
@@ -400,7 +401,10 @@ self-queue or second driver.
 | A CommandContract.h write-page confirmation alone | omit 1,30 | A checks a literal token. D022 requires independent authority for programming | Matching text without a grant issues zero writes |
 | E/B/M unverified write, fill and E/B optional update verification | omit 1,27,30 | D008 and D034 require completion and readback even if the caller accepts an unverified result | No API flag or CLI alias bypasses W verification |
 | E Cli::completeScratch automatic restore after inspection | omit 1,30,33 | D022/D034 require separate restoration authority, durable backup and a fresh expected-state check even after a successful test | Successful inspection alone sends no restore |
-| M IDF runSelfTest and runRandBench, Arduino runRandomBench restoration after a failed write | omit 1,30,33 | D008 and D034 bar further mutation on an unresolved effect | Retain backup on lost reply, no restore dispatch |
+| E tools/hil_bench.py Run.finish and restore_commands | omit 1,33,55 | The host can issue uverify to restore a changed window at campaign end. D022 also applies to the host | Finish a successful run with a changed shadow and no restoration grant. Send zero restore commands and retain the backup |
+| M Arduino randomBenchAddress, runStress, runStressMix, runReadWriteSuite, stagedDemoAddress and stagedDemoLength, IDF runXferDemo | omit 1,30,33 | Moving scratch work to zero or the array tail, or shortening it to fit, changes the authorized plan under D022/D034 | Use a profile too small for the requested window. Even with a writable fallback range, reject before any wire traffic |
+| M Arduino runStress and runStressMix continuing after errors | omit 1,30,33 | D008 bars another iteration after an uncertain write. IDF breaks the loop but still attempts restoration | Lose the first write reply. Keep the primary cause, debit, uncertain extent and backup. No further writes or restore |
+| M IDF runSelfTest, runStress, runStressMix, runRwSuite, runRandBench and runTypedDemo, Arduino runRandomBench restoration after a failed write | omit 1,30,33 | D008 and D034 bar further mutation on an unresolved effect | Retain backup on lost reply, no restore dispatch |
 | M Arduino runSelfTest and runReadWriteSuite continuing after failed backup | omit 1,30,33 | D034 bars the whole job when any required preimage is missing. A default buffer cannot replace it | Fail the last backup read and verify zero staging across all ranges |
 | M Arduino runSelfTest and runStressMix embedded recover | omit 1,30,33 | D028 recovery resets a shared line and requires separate owner action | End a test with failed health without an automatic recovery reset |
 
@@ -526,7 +530,7 @@ on uncertain effect. Separate primary, cleanup and restoration outcomes.
 | E WireTransportHelpers.h discardWireTx and WireTransport::discard | adapt 6,32,37 | E flushes a short staged write, reports NOT_COMMITTED and clears readiness. Distinguish payload from cleanup traffic | Compare missing storage with a discarded prefix. Count zero or one cleanup probe respectively in E. Require evidence of no dispatch before reporting an unsent trigger here |
 | M I2cTransport.h wireWrite and closeTransmission | adapt 6,32,37 | Closing can send a buffered prefix. Preserve the primary error, exact known counts and any possible trigger under D008 | A successful close after a short TX can still leave INDETERMINATE. No fallback or replay |
 | M I2cTransport.h WireContext.resetSafe and interfaceReset | adapt 8,32,37 | A possibly held legacy mutex bars reset. Quarantine a backend that cannot prove release | Refuse reset and rebind after failed cleanup. Keep the borrowed context alive until safe |
-| A platform/esp32/Esp32Transport.h Esp32TransportConfig, begin, descriptor, isInitialized, end | adapt 31,32 | Opt-in backends borrow resources and invalidate descriptors on shutdown | Uninitialized, repeated begin and stale descriptor fail safely |
+| A platform/esp32/Esp32Transport.h Esp32TransportConfig, begin, descriptor, isInitialized, end and Transport.h BACKEND_NOT_INITIALIZED_DETAIL | adapt 31,32 | Opt-in backends borrow resources and invalidate descriptors on shutdown | Reject repeated begin. As in A test/test_bus.cpp assertStaleResult, a stale descriptor reports a distinct error with zero dispatch |
 | A src/platform/esp32/Esp32Transport.cpp _transfer and _releaseTimingLock | adapt 31,32,36,37 | Re-derive cycle guards and PM lock lifetime per provider | Lock failure before slots, balanced release on fault, inspect linked code |
 
 ## Tests, collectors and tools
@@ -551,6 +555,7 @@ expected frames, never a successful collection of zero tests.
 | A security, rom_and_freeze | adapt 17,20,40,42,43,46,48,50,51 | Dedicated protected path tests | Denial and uncertain postcheck never become successful lock |
 | E helpers, core updateSkipsAndVerification, M test/test_basic.cpp | adapt 27,28 | External helper vectors and prefix tests | Recheck unaligned formats, equal skips and mismatch |
 | E core requestIdentityAndStaleActions, M test/test_basic.cpp staged transfers | adapt 30,35 | Example job tests | Reject stale cancellation, take once after disconnect |
+| M test/test_basic.cpp test_transfer_fill_clamps_high_instruction_budget and test_fill_detailed_reports_failed_chunk_and_accepted_prefix | adapt 27,30,35 | Check synchronous and stepped fills against the same physical unit plan | With a poll budget of 255, check at most one admitted unit. Fail the next copy and compare the verified prefix and uncertain neighbors on both paths |
 | M test/test_basic.cpp test_ambiguous_write_waits_zero_io_then_resumes_verify_only_no_replay | adapt 35 | Reconcile only after safe release and new authority | Poll repeatedly without I/O while unresolved. Use V after authorization, never reissue the write or erase its timeout |
 | A example_cli, bringup_cli, example_policy, E cli, test/support/CliFixture.h | adopt 30 | Host shell tests | Reject malformed destructive lines and route confusion |
 | E console, diagnostics, transport, A esp32_transport, M test/stubs/Arduino.h and Wire.h | adapt 30–32 | Simulated shell and provider tests stay outside core | Backpressure, short I/O, lost host and timer faults |
@@ -577,6 +582,8 @@ expected frames, never a successful collection of zero tests.
 | E docs/reference/acquire_references, acquire_sources, update_checksums | adapt 2,3 | Maintainer provenance register and authorized private capture only under D013 | No build fetch, separate changed edition and retain notices |
 | E tools/check_reference_archive | adapt 2,38 | Offline path and hash guard for permitted inventory | Missing path or changed digest fails |
 | E/M tools/hil_runner, test_hil_runner | adapt 33 | Independent framed parser, dry run and replay | Duplicate, partial, reset or out-of-order record fails without hardware |
+| E hil_runner Session.write and run_plan, M hil_runner SerialSession.command and main | adapt 33 | A short outbound write can leave a command waiting for a newline. Stop sending on lost framing and preserve the original error and possible effect under D008 | Truncate a mutation with a stale prompt queued. Accept no success and send no further bytes, including newline, marker, retry, cancellation or restore |
+| E test_hil_runner test_preflight_failure_never_cancels_foreign_work | adopt 33 | Under D006 the runner may act only on its own session and request | Return another owner's active job at preflight. Reject the plan without sending cancel, reset, restore or any further command |
 | E hil_runner main and hil_bench open_serial (--dtr), M hil_runner SerialSession._open_serial | adapt 33,55 | Live runner validates the grant, port and board-specific modem line policy before opening | Simulate control-line setup before open. No implicit reset, discovery or port access during replay |
 | M hil_runner --reset, SerialSession.reset and _reopen_until | adapt 33,55 | Separate authorized board reset before a run from iface_reset and wire recovery. Require safe power release and bounded reopen | Refuse during a hold or on missing authority. Require a fresh boot and handshake. A runtime reconnect ends observation |
 | E tools/hil_identity, test_hil_identity, M hil_runner detect_profile | adapt 33 | Require exact image, full commit, target, protocol and capability handshake | Prefix, stale boot or wrong profile rejected |
@@ -670,14 +677,15 @@ elsewhere. Keep local project conventions unless a named producer changes them.
 
 ## Workflow jobs and reconciliation
 
-All job names below resolve to `.github/workflows/ci.yml` at the named
+All triggers and jobs below resolve to `.github/workflows/ci.yml` at the named
 pin. Follow [CI ownership](prompts/VERIFICATION.md#ci-ownership) and
 the [local workflow](../.github/workflows/ci.yml). Stages 38 and 61
 reconcile terminal results on the exact candidate. Pins supply precedents
 only, including M's legacy compatibility build.
 
-| Peer job | Decision and producer | Local owner and reason | Acceptance case |
+| Peer trigger or job | Decision and producer | Local owner and reason | Acceptance case |
 | --- | --- | --- | --- |
+| A/E/T push and pull_request, E/T workflow_dispatch, M main pushes and pull requests, `v*` tags and workflow_dispatch | adapt 2,60,61 | Local CI runs on main pushes, pull requests and manual dispatch. The push filter leaves tag pushes uncovered. Track the tag check in the release procedure under [AGENTS.md](../AGENTS.md#ci-and-local-verification) | For an owner-authorized release, verify the candidate first. Require a separate successful run on the pushed tag at that SHA before publication. A branch run alone cannot close this gate |
 | A/E/T native, M native-tests | adapt 2,28 | native and native-debug enforce strict conversions, GCC analysis and registered tests | Fail zero tests, missing host suite or warning |
 | A native-sanitize and scripts/configure_native_sanitizers.py, E native sanitizer flags | adapt 25,28 | sanitizer uses nonrecovering ASan and UBSan | Replay both profiles and external clients |
 | A static, M native-tests, E native guards | adapt 2,31,32 | Native boundaries plus backend section checks | SDK leak or missing timing symbol fails |
