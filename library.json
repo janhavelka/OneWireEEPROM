@@ -43,6 +43,7 @@
       "CMakeLists.txt",
       "LICENSE",
       "README.md",
+      "SECURITY.md",
       "examples/README.md",
       "examples/host/rom_crc.cpp",
       "include/OneWireEEPROM/Crc.h",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Document the public helpers and [private reporting route](SECURITY.md).
+  Check generated API pages, registered host tests and offline source integrity.
+
 - Add portable C++17 CRC-8, raw CRC-16 and ROM-ID helpers, native tests and
   an offline example. Provide CMake, core-only ESP-IDF component registration
   and PlatformIO metadata.

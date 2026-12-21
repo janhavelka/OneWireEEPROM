@@ -39,6 +39,8 @@ the range. See the [selection and sources](https://github.com/janhavelka/OneWire
 
 ## Start here
 
+Report suspected vulnerabilities through the [security policy](SECURITY.md).
+
 1. [Decisions](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/decisions.md) and [requirements](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/requirements.md)
 2. [Architecture and transport design](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md)
 3. [Device coverage](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-support.md), [chip documents and protocols](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-protocol-reference.md), and [exact profile contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md)
@@ -75,11 +77,14 @@ checkout, run the following additional commands.
 ~~~sh
 cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON
 cmake --build build
-ctest --test-dir build --output-on-failure --no-tests=error
+python3 scripts/run_host_tests.py build
 python3 scripts/check_repository.py
 git diff --check
 ~~~
 
+The checkout test command requires Python 3.10+ and CTest 3.21+.
+See the [tooling plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/tooling-plan.md)
+for strict builds and API checks. Use `python` on Windows.
 The host example validates a published ROM image. It does not access hardware.
 Tests cover published CRC-8 values, CRC-16 vectors, incremental calculation and
 single-bit corruption. See [test provenance](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/README.md).

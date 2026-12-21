@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The manifest describes what to pack. Review this independent expectation
 # when adding a consumer file. Never derive it from a dirty working tree.
 CONSUMER_FILES = {
-    "CHANGELOG.md", "CMakeLists.txt", "LICENSE", "README.md", "library.json",
+    "CHANGELOG.md", "CMakeLists.txt", "LICENSE", "README.md", "SECURITY.md", "library.json",
     "examples/README.md", "examples/host/rom_crc.cpp",
     "include/OneWireEEPROM/Crc.h", "include/OneWireEEPROM/OneWireEEPROM.h",
     "include/OneWireEEPROM/RomId.h", "src/Crc.cpp", "src/RomId.cpp",
@@ -117,7 +117,8 @@ def prepare_client(output, offline):
         shutil.copyfile(ROOT / name, dirty / name)
     for name in ("private.txt", ".reference-cache/private.pdf", "src/untracked.cpp",
                  "include/OneWireEEPROM/private.h", "examples/host/token.txt",
-                 "AGENTS.md", "docs/peer-api.md", "docs/prompts/SEQUENCE.json", "docs/reports/index.md",
+                 "AGENTS.md", "Doxyfile", "docs/tooling-plan.md", "build/doxygen/html/index.html",
+                 "docs/peer-api.md", "docs/prompts/SEQUENCE.json", "docs/reports/index.md",
                  "scripts/check_repository.py", "tests/test_crc_rom.cpp", "build/a.o"):
         (dirty / name).parent.mkdir(parents=True, exist_ok=True)
         (dirty / name).write_bytes(b"synthetic sentinel\n")
