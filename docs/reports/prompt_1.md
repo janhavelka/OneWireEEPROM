@@ -3,17 +3,65 @@
 | Field | Value |
 | --- | --- |
 | Stage | 1 |
-| Status | PARTIAL |
-| Revision | ad0f56247e3ba811e9e84e3da793c1a1676b154b |
+| Status | COMPLETE |
+| Revision | b89d9b8885a65f57c9edd350bd861c6b89c61c7b |
 | Outputs | `ecosystem-core-audit`, `sibling-parity` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-2026-12-20 • Reopened stage 1 at the revision above to correct the
-MB85RC version source and incomplete bench procedure mappings. No
-downstream stage had started. Recheck the revised matrix and local
-verification before accepting the handoff.
+### Accepted handoff on 2026-12-21
+
+The tested revision above includes both outputs. The closing change
+updates only this report, the [index](index.md) and [progress](../prompts/PROGRESS.md).
+Stage 1 has no prerequisites. No downstream stage had started.
+
+- `ecosystem-core-audit` covers the [read and failed write traces](../peer-api.md#peer-call-traces)
+  and [shared line, independent masters and copy timeout cases](../peer-api.md#1-wire-acceptance-walkthroughs).
+  Repeated both CRC and ROM searches below. The architecture, library,
+  clients and package inputs match the initial base.
+- `sibling-parity` covers [333 decisions](../peer-api.md#reading-the-matrix)
+  with 29 adopt, 284 adapt and 20 omit rows. Checked the producer IDs
+  against SEQUENCE.json and traced the cases back to the [source key](../peer-api.md#source-key).
+  The three memory trees contain 97, 186 and 62 files respectively and
+  23 CI jobs in total. Checked the 75-file historical TMP1x2 scaffold
+  separately. Read-only `git ls-remote` checks of main matched the local
+  tracking refs. TMP11x scripts/pio.cmd also matched its pin at local
+  checkout `c851728ac3f26f7609d29108fa6e4d3e40173e68`.
+
+Repeated the [checkout checks](#initial-audit) and [Release checks](#local-verification)
+with the same Windows tool versions. Used `build-p1-close/native` for the
+native build and these commands for the full package test.
+
+~~~powershell
+& "$HOME/.platformio/penv/Scripts/python.exe" scripts/check_package.py build-p1-close/candidate
+cmake -S build-p1-close/candidate/client -B build-p1-close/client -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build-p1-close/client --config Release --parallel 2
+ctest --test-dir build-p1-close/client -C Release --output-on-failure --no-tests=error
+~~~
+
+PASS for crc_and_rom (1/1), the example (valid ROM, family 0x02),
+PlatformIO Core 6.1.19 CLI validation, all 12 members and their bytes,
+and packed_client (1/1). Both fingerprints matched the original offline
+pack. This resolves the earlier SPDX and temporary directory blocker.
+The inventory and leakage controls, 242 prompt checks and whitespace
+checks passed. The closing records move the next suggestion from 1 to 2.
+
+[Foundation checks](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141)
+passed at the tested revision on Ubuntu 24.04 with GCC 13.3.0, CMake
+3.31.6 and Python 3.12.3. Verified the checkout SHA in each job log.
+[Release](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141/job/156576472809),
+[Debug with GCC analysis](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141/job/156576472562)
+and [ASan/UBSan](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141/job/156576472888)
+each passed crc_and_rom (1/1). The [package job](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141/job/156576472904)
+passed the pinned CLI check (12/12) and packed_client (1/1).
+
+### Reopening history
+
+2026-12-20 • Reopened stage 1 at
+`ad0f56247e3ba811e9e84e3da793c1a1676b154b` to correct the MB85RC
+version source and incomplete bench procedure mappings. The next two
+revisions expanded the matrix from 265 to 294 and then 325 rows.
 
 ### First recheck
 
@@ -135,6 +183,36 @@ Also checked the full working change with
 
 ## Review
 
+### Final review on 2026-12-21
+
+Two independent read-only reviews ran concurrently against the initial
+base through `ec8b7f933620e8cd1a2a95a84deb7de72e147514`. Rechecked
+the interim edits at `1906ae31209ceda3bb298cde029f628066e10309`
+against MB85RC Version.h, Arduino printVersionInfo, IDF handleCommand
+and all eleven procedures in 24Cxx tools/hil_bench.py run_procedures.
+Verified the optional model and write-enabled timeout branches separately.
+
+- **Sources and requirements.** Confirmed the fixed MB85RC256V aliases
+  in CommandTable.h and memorySize against test_memory_size. Separated
+  the payload, fill and poll limits using fillDetailed, pollTransfer and
+  test_transfer_fill_clamps_high_instruction_budget. Traced the 24Cxx host
+  Run.finish → restore_commands path separately from CLI restoration.
+  Added refusal cases for unauthorized restoration and unresolved effects.
+- **Implementation and consumers.** Traced short serial writes in both
+  tools/hil_runner.py implementations and the foreign-job refusal in
+  24Cxx test_hil_runner.py. Added cases for zero follow-up bytes,
+  MB85RC scratch relocation, truncated ranges and both stress failure paths.
+  Compared all workflow triggers. The local main push filter leaves tag
+  pushes uncovered. Stages 2, 60 and 61 own the [release check](../peer-api.md#workflow-jobs-and-reconciliation).
+
+Reread the [full prompt](../prompts/1_ecosystem-core-audit.md) and integrated
+diff. Both reviewers independently cleared the corrected matrix (SHA-256
+`b279283eb95f2fc3efd5e72ce09bc4f3817728a4755b7b80be1535f124f72fd3`).
+No unresolved disagreement. The diagnostic cases are acceptance criteria
+for their producers. No sibling code or hardware was run.
+
+### Initial review on 2026-12-20
+
 Reread the [full prompt](../prompts/1_ecosystem-core-audit.md) and
 reviewed the integrated diff. Compared the three pinned recursive lists,
 public declarations, command tables, handlers and workflow jobs with the
@@ -190,9 +268,8 @@ and cleared their findings. No unresolved disagreement.
 
 [Stage 2](../prompts/2_tooling-peer-audit.md) consumes both outputs.
 Repeat the portable, baseline and complete parity checks at 26, 39 and 62.
-AgentCore will commit and push. The lead checks the exact pushed SHA
-outside this worker. Remote CI, SDK builds, physical tests and independent
-interoperability were not run here. No chip I/O or release claim follows.
+SDK builds, physical tests and independent interoperability remain open.
+No chip I/O, hardware qualification or release claim follows.
 
 ## Evidence record
 
@@ -200,13 +277,14 @@ interoperability were not run here. No chip I/O or release claim follows.
 {
   "alternative": null,
   "inputs": {},
-  "reopened": "2026-12-20",
+  "reopened": null,
   "evidence": [
-    {"reference": "docs/peer-api.md pinned peer walks and 265 OWE-R014 rows", "result": "PASS"},
-    {"reference": "Release crc_and_rom and offline packed_client, each 1/1", "result": "PASS"},
+    {"reference": "docs/peer-api.md pinned peer walks and 333 OWE-R014 rows", "result": "PASS"},
+    {"reference": "Release crc_and_rom and isolated packed_client, each 1/1", "result": "PASS"},
     {"reference": "check_exports and 242 prompt checks with the registered matrix", "result": "PASS"},
     {"reference": "Independent source and consumer rechecks of the revised matrix", "result": "PASS"},
-    {"reference": "PlatformIO CLI SPDX validation, see Local verification", "result": "BLOCKED"}
+    {"reference": "PlatformIO Core 6.1.19 CLI pack and 12 matching members", "result": "PASS"},
+    {"reference": "Foundation checks run 50741169141 at the report revision, 4/4 jobs", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,
