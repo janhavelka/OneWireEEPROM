@@ -132,7 +132,9 @@ def check_warnings():
 
 def main():
     version = subprocess.check_output(["doxygen", "--version"], text=True).strip()
-    require("DOC_VERSION", version == VERSION, f"expected {VERSION}, got {version}")
+    # Release binaries append the source commit in parentheses.
+    require("DOC_VERSION", re.fullmatch(re.escape(VERSION) + r"(?: \([a-f0-9]{40}\))?", version),
+            f"expected {VERSION}, got {version}")
     print(f"Doxygen {version}", flush=True)
     output = ROOT / OUTPUT
     output.mkdir(parents=True, exist_ok=True)
