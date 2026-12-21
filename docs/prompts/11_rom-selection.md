@@ -53,6 +53,7 @@ an unplugged target with a different responding ROM and an idle-high data phase.
 a stale Resume after another selection and two responders producing a plausible wired-AND
 value. Refuse shortcuts where support cannot be established.
 
+Under one borrowed lease select two ROMs in turn.
 Select alternating devices with matching families. Remove one while another still answers
 reset. Exercise bad CRC, selection failure halfway through, an old generation and an attempted
 broadcast write. Inspect every emitted bit. Simulate two identical ROMs with distinct storage:

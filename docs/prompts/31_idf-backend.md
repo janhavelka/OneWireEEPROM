@@ -38,14 +38,20 @@ evidence, examples/README.md and docs/tooling-plan.md.
   and opt-in clients with offline dependencies. Reuse stage 29's direct,
   shared and absent consumers as IDF components. Check source and link
   maps for a single matching provider when selected and none when omitted.
+  Build one more client whose own component, under another name, compiles
+  the core and backend from their shipped source lists with options given
+  as plain definitions.
+- Deliver and check the read path first, then the switched assist, as
+  [separate checkpoints](COMMON.md#deliver-and-review).
 - First candidate for DS2431 and original DS24B33 is the ESP32-S3
   open-drain GPIO master with a separately switched board PFET bypass
   at 3.3 V. Implement the opt-in board hook and [stage 12 state machine](12_programming-power.md)
   where the backend can guarantee independent timed shutoff. Test with
-  the hook absent, a stalled caller and a failed disarm. Without assist
-  evidence remain read-only where reads pass. Require 36 review, then 56–57
-  for baseline standard-speed qualification. Route overdrive through
-  65, independent review in 54 and qualification in 58.
+  the hook absent, a stalled caller and a failed disarm. Without evidence
+  for the assist or a [continuous supply](SILICON.md#copy-admission) remain
+  read-only where reads pass. Refuse original DS24B33 programming through
+  the switch before staging while its handoff limit is open. Require 36
+  review, then 56–57 for baseline standard-speed qualification. Route overdrive through 65, independent review in 54 and qualification in 58.
 - Bind the stage 6 callbacks outside the portable sources. Provide reset,
   presence, bidirectional slots, cancellation, bounded waits and line
   recovery. Run the driver's ROM search over those slots. Keep the

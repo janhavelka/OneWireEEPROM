@@ -27,6 +27,8 @@ Review `tests/README.md`, `tests/test_crc_rom.cpp`, `CMakeLists.txt` and the fai
 - Log timestamps, resource occupancy, transfer counts, mode, copy attempts by unit and
   cleanup. Inject indexed faults, partial or contradictory results, removal, cancellation,
   clock stalls and failed releases. Make truncation or lost trace continuity explicit.
+  Drive generation, cancellation and authority changes through the stage 6
+  owner callback.
 - Use literal source-derived expected traces with provenance. Avoid generating expectations
   from production serializers or CRC routines. Provide a reusable fixture interface that an
   external C++17 client can compile without the test runner, SDK or TEDS. Extend its chip

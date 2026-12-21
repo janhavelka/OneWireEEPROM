@@ -46,6 +46,7 @@ project has its own CTest registration and requires no checkout scripts.
 - check_local_sources validates recorded SHA-256 syntax. An explicit
   `local_path` on a [source row](references/sources.json) requires a regular
   file under the ignored .reference-cache directory with a matching digest.
+  Never commit a `local_path`, since a CI checkout has no cache.
   Use only permitted material and nonidentifying relative paths. No build
   retrieves references. Keep restricted originals and private inventories
   outside the public tree. URL and historical digest entries alone supply
@@ -96,7 +97,7 @@ and include/. Neither path has a target result here. Apply the
 to extracted packages with exactly one core and the selected backend.
 
 - Stage 31 uses ESP-IDF 6.0.1 and 6.1.1 on S3 first, then S2 and P4
-  where supported. Track S31 preview separately. Check default and PM
+  where supported. Track S31, absent from v6.0.1, separately. Check default and PM
   configurations, maps, sections, symbols and sizes. Stage 36 repeats them.
 - Stage 32 uses PlatformIO Core 6.1.19 and pioarduino 55.03.311
   (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and esp32-s2-saola-1.

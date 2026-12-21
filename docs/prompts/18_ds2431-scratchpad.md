@@ -19,9 +19,8 @@ and `tests/README.md`.
 
 ## Complete implementation work
 
-- Track evidence for each explicitly programmed preconditioning row under
-  [OWE-D027](../device-profile-contract.md#first-two-profiles). Scratchpad
-  verification alone cannot prove that a page was programmed.
+- Give staging no [OWE-D027](../device-profile-contract.md#first-two-profiles)
+  preparation credit. Stage 20 owns the preparation record.
 - Use [`nextUnit` and `readEvidence`](REUSE.md#memory-and-profiles) and
   the stage 17 decoder. Check the whole request and protection before
   staging. Keep the merge pure. Copy the checked row to bounded scratch
@@ -38,7 +37,8 @@ and `tests/README.md`.
   generation or disagreement before authorization.
 - For the normal row require the full aligned transfer, expected low three ending bits, clear
   PF and AA and documented fixed bits. Check the Write Scratchpad CRC against the bytes sent
-  and the Read Scratchpad CRC against the returned fields and bytes.
+  and the Read Scratchpad CRC against its `AAh` command byte, the returned
+  fields and bytes. Both are inverted CRC-16 with the low byte first.
   Withhold short or misaligned CRC framing under [Q018](../open-questions.md#silicon-questions).
   Do not insert memory or participation reads between staging and copy.
 

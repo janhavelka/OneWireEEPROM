@@ -56,6 +56,16 @@ collisions and revision distinctions in `docs/device-support.md`.
   Include recovery before staging.
   A protection or lock observation needs a matching source and generation.
   Otherwise report unknown and require explicit checks where applicable.
+  Report a part without protection controls, such as the original
+  DS24B33, as its own value and never as unknown.
+- Own one public, passive query for the
+  [bounds and workspace](../consumer-integration.md#bounded-operations) of a
+  request. Expose it with the stage 16 client. Each operation producer
+  supplies its worst-case factors and tests misaligned, overlapping and
+  short storage. Stages 26, 27 and 30 use the same query.
+- Define the write grant here: region, start, length, maximum copies and
+  both generations. Take workspace and record storage from the caller.
+  Require no buffer beyond the units requested.
 
 ## Verification and exit criteria
 

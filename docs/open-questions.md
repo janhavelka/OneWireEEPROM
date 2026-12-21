@@ -38,6 +38,7 @@ cannot settle a missing guarantee.
 | OWE-Q020 | Stage 50, DS2505 071107 pp. 18–19, 23–24 and DS2506 062100 pp. 20, 24–25 | Obtain each ADI part's maximum permitted pulse and cumulative time per address from ADI. Neither gets a pulse or inherits the DS2502 limit |
 | OWE-Q021 | Stage 42, DS28E07 Rev 7 pp. 2–4, note 20 | Obtain a standard-speed tREHMAX from ADI. Page 2 lists 1.3 µs in the typical column and gives no maximum. Withhold standard-speed copy |
 | OWE-Q022 | Stages 3, 9 and 45, DS24B33 Rev 6 pp. 2–3 vs 14 | ADI corrected legacy-rate threshold and applicable timing rows for 4.5 V vs 4.75 V. Disable legacy shortcuts, retain only full-range rows |
+| OWE-Q023 | Stages 31, 32, 57, 58, 64 and 65, DS24B33 Rev 6 p. 4 notes 18–19, DS2431 Rev 16 p. 4 notes 19–20 and the other zero origins in the [power table](prompts/SILICON.md#programming-power) | ADI's longest permitted time from release of the last E/S slot until IO must hold VPUPMIN where the offset is zero. An owner decision that names a limit and its basis can also close it. Withhold every switched-assist copy with a zero or unstated offset on hardware, including original DS24B33 at both speeds and DS2431 in overdrive |
 
 No blanket TEDS certification, universal reader compatibility, maximum cable length
 or guaranteed transaction latency is established by this repository.

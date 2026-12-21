@@ -33,6 +33,8 @@ owners. Do not edit consumers, reserve marker bytes or publish a release.
    Mirror the synchronous `noexcept` read (context, offset, destination)
    and owner check (context) with local types. Borrow only for the call.
    Use range `read` for arbitrary chunks and `readOnce` for one unit.
+   Read raw with target evidence. The adapter's two complete captures
+   supply the second acquisition.
    Document error mapping and evidence available to the future adapter.
    Deny every mutation on this binding.
 3. **Poll outside the driver.** Adapt peer request/poll behavior for read,
@@ -49,7 +51,7 @@ owners. Do not edit consumers, reserve marker bytes or publish a release.
    and independent expected offsets for tests. Trace the owner's
    post-save D034 check and the driver's own final D045 comparison.
    Simulate format validation at the specified boundaries. Report lock
-   state or unknown. Never lock a part.
+   state, unknown or a part without controls. Never lock a part.
 5. **Reconcile read-only.** Adapt the review portion of MB85RC
    `resumeVerifiedWrite` after safe release. Require fresh authority and
    binding. Reject stale IDs and changed targets. Preserve the original

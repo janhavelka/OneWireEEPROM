@@ -32,10 +32,14 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
 - Independently verify the [stage 63 matrix](63_master-mapping.md) against
   the callback inventory, both profiles and the stage 13 refusal tests.
   An unresolved mandatory requirement blocks settlement, OWE-Q001 closure
-  and completion of 26. Record optional unsupported operations explicitly.
+  and completion of 26. Mandatory means a portable contract or native test
+  requirement of a stage up to 26. A limit that only hardware needs stays
+  with its backend stage as a tested refusal. Record optional unsupported operations explicitly.
 - Settle and test [static profile selection](CONVENTIONS.md#static-profile-selection).
   Freeze stable IDs and the registry query with the baseline client.
   Test a disabled ID, duplicate ID and inconsistent library/client settings.
+  Register the disabled ID in tests only. Compile the client's selection
+  into a value it passes at bind and reject a mismatch there.
 
 - Build an external C++17 consumer using the umbrella header and both profiles. Exercise
   discovery, targeted binding, readback, protection refusal, error reporting and teardown
@@ -51,6 +55,9 @@ Recheck `docs/decisions.md`, `docs/open-questions.md`, `docs/requirements.md`,
   participation checks without optional triplet, connector detection
   or power switching. Check exact counts, lifetime and failure semantics.
   Fix gaps and rerun independent traces before closing OWE-Q001.
+  Publish the worst-case duration at standard speed of a target check, raw
+  and corroborated unit reads, one conditional unit write and a full-image
+  read for both profiles.
 - Trace a minimal read and a failed two-unit write from the public header
   through cleanup. Remove redundant owners, counters or forwarding layers
   while preserving compatibility and independent evidence. Map each

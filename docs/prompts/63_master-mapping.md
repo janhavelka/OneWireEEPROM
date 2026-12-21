@@ -56,7 +56,9 @@ a stalled host and lost bridge state. Compare accelerated and slot search.
 
 Check complete matrix coverage against stage 6. Fix contract gaps and
 rerun affected reviews and traces. Any unresolved mandatory requirement
-blocks settlement at 26. Optional omissions require a tested refusal.
+blocks settlement at 26. Optional omissions and limits that only hardware
+needs, such as the [handoff limit](SILICON.md#copy-admission), require a
+tested refusal and stay with their backend stage.
 This mapping establishes no backend implementation or hardware result.
 
 Run the [applicable checks](VERIFICATION.md).

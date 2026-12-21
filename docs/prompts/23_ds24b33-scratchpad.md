@@ -44,7 +44,8 @@ side effects. Check `include/OneWireEEPROM/Crc.h`.
 
 Exercise protocol fixtures ending at offsets 30 and 31. Only the latter
 offers a write CRC, including a one-byte transfer starting at 31. Reject
-stale tails, altered high address bits and a fictitious read CRC. For an
+stale tails, altered high address bits and a fictitious read CRC. Prove by
+exact slot count that Read Scratchpad ends after the data. For an
 ordinary one-byte edit verify full-page staging and neighbor preservation.
 Reject both shorter fixtures as driver authorization, even with a valid
 CRC. Assert no staging for ambiguous 23h, a disagreement on the second

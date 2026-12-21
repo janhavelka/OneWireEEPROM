@@ -33,13 +33,16 @@ profile. The two baseline parts can proceed independently.
   the driver or CLI. Connect
   entry, speed-specific bounds, selection, search, data transfer, exit
   and recovery to the actual adapter. Recheck [master conformance](ENGINEERING.md#master-conformance)
-  and [copy power](SILICON.md#copy-admission) at speed. Distinguish
+  and [copy power](SILICON.md#copy-admission) at speed. Refuse a
+  switched-assist programming route while its handoff limit is open. Distinguish
   dual-speed entry from dedicated overdrive-only lines. Keep read and
   programming decisions separate.
 - Match the stage 45 trace to the [report scope](../reports/index.md#conditional-scope).
   In `uses` pair each overdrive route with its transition, one exact
   backend row and, for an optional profile, the matching 64 operation.
-  Refresh 31 or 32 for new routes. Reopen affected reviews 36 or 37,
+  Record new 31 or 32 routes in the [two passes of 64](64_profile-integration.md).
+  Set `reopened` in this report while that input is reopened.
+  Reopen affected reviews 36 or 37,
   38, 39 and downstream claims when the producer changes.
   For a part without an entry in the checker's `TRANSITIONS` table,
   add the mapping and refusal tests only after reviewing its exact

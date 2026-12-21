@@ -56,12 +56,13 @@ explicit. Alternative silicon may share a family code without sharing write rule
 | Reset and presence observation | Return observed presence separately from transfer/line faults; never infer a chip type. |
 | Read/write bit slots and byte blocks | Preserve least-significant-bit order and exact speed/timing requirements; support ROM search without guessing byte-only behavior. |
 | Optional search triplet | Take a preferred direction. Return both sampled bits and the direction actually sent, with completion evidence. |
+| Owner state | One passive, bounded query returns the connection and configuration generations, cancellation and authority. The core may call it at any checkpoint, including during a hold. |
 | Shared master and route | Reserve the master across channel selection, configuration, wire traffic, power and cleanup. Bound upstream bus occupancy separately. |
 | Select standard/overdrive speed | Advertise supported modes and switch only with the documented bus/device transition. |
 | Monotonic time and bounded delay | State units, wrap rules and callback completion semantics; propagate a finite deadline. |
 | Write final bits and enable programming power | Allow the backend to perform the time-critical transition atomically with respect to scheduling, then hold required power for the exact profile. |
 | Release programming power and recover | Reach a documented safe bus state; distinguish known cleanup from lost power/unknown state. |
-| Optional EPROM pulse | Separate voltage-specific arm, trigger, autonomous shutoff, return to read supply and verify delay. Disabled on ordinary masters. |
+| Optional EPROM pulse | Separate voltage-specific arm, trigger, autonomous shutoff, return to read supply and verify delay. Kept in test support from [stage 50](prompts/50_eprom-program.md), outside the ordinary descriptor. |
 
 Transport callbacks are borrowed. Their context must outlive the driver and every
 in-flight operation. Byte buffers remain valid through each synchronous call.
@@ -129,6 +130,9 @@ from read capability and from authorization to change data.
    the complete staged frame before copy. Other protocols own their trigger
    and effect rules.
 3. Finish the required powered interval and safe release even on cancellation.
+   Then complete that unit's completion check and readback within its reserved
+   budget, start no further unit and return cancelled with the unit's actual
+   outcome. A generation change leaves the unit uncertain.
    Require profile-specific completion and verification. Preserve phase,
    verified progress, uncertain ranges, cause and cleanup. Never replay a
    possible mutation automatically.

@@ -126,8 +126,11 @@ with all installed public headers. Keep the examples README as a linked
 page and test the link from the main page. Extend patterns and paths for
 each new suffix, opt-in public tree and user guide as delivered. Check
 contributor and planning links separately with the repository checker.
-Exclude private evidence. In disposable copies individually
-remove documentation from a public member, an enum value and a parameter.
+Each stage that adds, renames or removes a public symbol updates the
+expected declarations and compound kinds in
+[check_doxygen.py](../../scripts/check_doxygen.py) in the same change.
+Keep rejecting every unlisted one. Exclude private evidence. In disposable
+copies individually remove documentation from a public member, an enum value and a parameter.
 Require the matching warning and nonzero exit each time. Verify clean
 generation again in 38 and 61. Keep generated output out of source packages.
 
@@ -136,6 +139,16 @@ generation again in 38 and 61. Keep generated output out of source packages.
 The stage that adds a check owns its CI registration and first exact-SHA
 result. Earlier producers register new tests in the existing native suite
 as they land. Optional producers extend the jobs for their enabled scope.
+
+Under [OWE-D049](../decisions.md#dispatch-and-evidence-rules) a stage that
+adds or changes a CI job waits for it on the pushed SHA. So do 25, 28 and
+30, since their sanitizer cases need the Linux runner where the local
+compiler has none. A stage that only adds cases to an existing job can
+finish on passing local checks. Record its CI result as `NOT RUN` in the
+evidence. The next audit that covers the stage verifies those jobs on the
+pushed SHA before it completes. Reviews 39 and 62 can instead list the
+open jobs under a `partial` verdict, and 38 or 61 closes them. A failed
+job reopens its producer and every dependent stage.
 
 | Producer | Owned coverage |
 | --- | --- |
@@ -158,12 +171,19 @@ as they land. Optional producers extend the jobs for their enabled scope.
 
 Audit owners rerun the producer's relevant jobs and challenge their evidence.
 At 38 record every completed backend row and its revision. At 61 repeat the
-foundation jobs and include all applicable extensions and advertised targets.
+foundation jobs and include all applicable extensions and every delivered
+backend row.
 Map the actual jobs to the [CI record](../reports/index.md#structured-evidence).
 Record the image digest produced by each SDK job separately from the
-image reviewed in 36 or 37. A rebuild can change the embedded revision.
-Compare actual inputs and images before carrying a review forward. A
-different image needs its own review and measurements for physical claims.
+image reviewed in 36 or 37. The embedded source revision changes the
+image on every commit. Under [OWE-D050](../decisions.md#dispatch-and-evidence-rules)
+a backend review or measurement carries to a later candidate only if a
+clean rebuild of that candidate with the reviewed `SourceRevision.h`
+reproduces the reviewed image digest under the same SDK and configuration.
+Use that build for comparison only. Record both revisions and digests.
+An Arduino image may differ only in the build metadata fields accepted
+in 37. Any other difference needs a new review and new measurements. Finish
+changes to shipped code before a campaign starts.
 Physical stages record bench results separately. An advertised SDK build
 needs both the applicable job and the matching independent review. Pending,
 canceled, failed, skipped or unavailable jobs leave the applicable CI gate open.
@@ -187,7 +207,8 @@ dependency revisions per job. Build the default core without any SDK.
 Compile ESP32-S3 first, then S2 and P4 where supported on ESP-IDF v6.0.1
 ([8c19b15](https://github.com/espressif/esp-idf/tree/8c19b156084a0753687347cca1f5355782893533), compatibility)
 and v6.1.1 ([051e4c4](https://github.com/espressif/esp-idf/tree/051e4c4eb20346e043cdd47bc388fde75ff8af63), consumer).
-Report S31 preview and unavailable combinations separately.
+ESP32-S31 is a supported target in v6.1.1 and absent from v6.0.1. Report
+it and unavailable combinations separately.
 Use PlatformIO Core 6.1.19 and [pioarduino 55.03.311](https://github.com/pioarduino/platform-espressif32/releases/tag/55.03.311)
 for `esp32-s3-devkitc-1` and `esp32-s2-saola-1`. This Arduino platform
 uses ESP-IDF 5.5.5. Count neither Arduino build as a native IDF 6.x build.
@@ -224,7 +245,13 @@ Use the [AT21CS11 comparison](SOURCE_MAP.md#esp32-comparison).
    configurations. Verify generated configuration,
    effective CPU clock, tick rate and optimization against the job.
    Check the actual bundled Arduino SDK separately. A fixed SDK build
-   cannot stand in for the missing PM variant.
+   cannot stand in for the missing PM variant. Set
+   `CONFIG_APP_REPRODUCIBLE_BUILD=y` for IDF and `PROJECT_VER` from the
+   library version, so no Git description enters the image. Show that two
+   clean builds give one digest. Build Arduino twice from one path. If the
+   images differ, list the offset, field and cause of each difference.
+   Review 37 can accept only build metadata such as a timestamp or a
+   checksum over it, never code, constants or configuration.
 2. Use target `objdump` on objects and linked ELF with a reviewed list
    of required symbols and sections. Fail on missing objects, helpers,
    callees, literals or data in inaccessible flash on cache-off paths.
@@ -260,6 +287,9 @@ needed commit or push would only occur after runner completion, record
 `PARTIAL` or `BLOCKED` with that gate open. Outside the runner session
 the lead can synchronize the candidate, verify its exact jobs and resume
 the checkpoint. Never mark an incomplete review passed to trigger a push.
+In AgentCore end a review that only waits for CI with `RESULT: CI_PENDING`.
+Recording the pass there makes no commit. Once the jobs pass, the lead
+closes the report, index and progress row together in one commit.
 
 1. **Verify the candidate.** Run affected local checks. In a manual
    session commit and push the candidate under the AGENTS.md Git workflow.

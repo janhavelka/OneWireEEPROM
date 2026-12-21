@@ -57,13 +57,14 @@ current and final-slot diagrams. Inspect shared holds in `AT21CS11/include/AT21C
 ## Verification and exit criteria
 
 At each speed test the [stage 57 limits](57_hil-programming.md) exactly
-and just outside them. Reject a nominally adequate source after path loss,
+and just outside them. Overdrive cases are synthetic here. Reject a nominally adequate source after path loss,
 a peer exceeding the load budget, a typical-only limit, arithmetic overflow,
 an unverified speed or a stale board record. Assert zero final slots.
 For original DS24B33, simulate a 3.3 V source, 300 Ω pull-up, 2 mA
 load and no other losses. The unassisted 2.7 V fails the 2.8 V floor
-even if a later bypass covers the rest of the hold. Test a valid
-handoff and reject every unrelated slot while armed.
+unless the bypass takes over within the [handoff limit](SILICON.md#copy-admission).
+Use a synthetic limit. Test it exactly, one tick beyond it and with none
+recorded. Reject every unrelated slot while armed.
 Freeze caller time before and after the trigger. Observe the independent
 timer, earliest allowed end and latest release without host intervention.
 Expire an unused arm on that clock and reject a delayed final slot.
@@ -77,6 +78,9 @@ Reject host-terminated assist before arming.
 Inject a missing final callback after the trigger, stale completion, insufficient power, early
 and late release and a cancellation exactly at the boundary. Verify no competing traffic or
 premature reset can enter and uncertain attempts are visible to the owner.
+
+With both a borrowed and an acquired lease, expire the budget during cleanup
+and fail the release. Recover through the stage 8 path.
 
 Test just-short and exact budgets, missing capability, late activation, interrupted power,
 cancellation on either side of authorization, a competing reset and failed release. Assert

@@ -41,14 +41,15 @@ version 1.1, the ROM search flowcharts from stage 3, `src/RomId.cpp`,
   plausible DIR and prove that it cannot establish completion.
   Reject stale or inconsistent status, timeout and channel change without
   advancing the cursor or replaying a possibly emitted branch.
-- Distinguish normal Search ROM (F0h) from Conditional Search (ECh), which stage 47 needs for
-  the DS28E04-100. Admit ECh only where a profile documents it. Never resume or report a
-  conditional result as a complete inventory.
+- Keep Conditional Search (ECh) out of this stage. [Stage 47](47_ds28e04-100.md) adds it for
+  the DS28E04-100. Refuse to resume a conditional cursor or to report one as an inventory.
 - Check ROM integrity and retain unknown families as observations. Repeated search output
   cannot prove physical uniqueness, because the wire cannot resolve physically identical ROMs.
   Never report discovery as proof that a ROM is unique.
-- Return a valid count and completeness flag. Treat buffer exhaustion or a topology change as
-  incomplete.
+- Return the number of stored observations, the number with a valid ROM CRC and a completeness
+  flag. An observation with a bad CRC uses a slot, keeps its reason and leaves the scan
+  incomplete. The cursor still advances if every slot of that pass succeeded. Treat buffer
+  exhaustion or a topology change as incomplete.
 - Retain the raw ROM for diagnostics even when its ordinary CRC fails. Keep a
   profile-specific validation path for the DS28E04-100 exception in stage 47. Never make an
   invalid or unresolved observation selectable for mutation.
@@ -70,7 +71,8 @@ test an idle-high line, vanished responder and valid ROM. None supplies
 erased-value evidence, a logical blank verdict or initialization authority.
 
 Test the AN187 boundaries: discrepancies at bits 1 and 64, the zero last-discrepancy sentinel,
-the last family discrepancy and the last-device flag after the final branch. Refuse a
+the last family discrepancy and the last-device flag after the final branch. The first 56
+bits fix the CRC byte, so expect one invalid CRC in the bit 64 case. Refuse a
 conditional cursor resumed as a normal search. Simulate two identical ROMs with distinct
 storage and check that discovery never claims the ROM is unique.
 

@@ -28,12 +28,21 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
 - Use scoped `Err` and `Status{code, detail, msg}` for one outcome.
   Supply readable enum names. Preserve `onewireeeprom`, CRC and ROM
   clients. Keep phase, index and backend detail with the transfer.
+  Give distinct codes to confirmed absence, line fault, transport failure,
+  CRC failure, conflicting reads, unsupported profile, stale binding,
+  expired deadline, cancellation and busy. Compare them with the
+  [TEDS reader outcomes](SOURCE_MAP.md#consumer-comparison) so an adapter
+  can map each one without guessing.
   Use the [shared result types](REUSE.md#portable-core) for a read's
   valid prefix and a write's caller-bounded unit records. Derive caller
   progress from unit outcomes, including equal skips. Give `recordAttempt`
   one slot per attempt. Update it as dispatch evidence arrives. Derive
   wear from confirmed and possible copies. Keep programming history out
   of the basic read result.
+- Count physical transfers apart from the request-relative valid prefix.
+  Credit each caller byte once, after its required checks, however many
+  acquisitions read it. State which destination bytes are valid on failure.
+- Add the new types to the [checked public declarations](VERIFICATION.md#public-api-documentation).
 - Define request-relative accepted, completed, verified and skipped counts. Distinguish
   accepted scratchpad data, possible programming, confirmed completion and verified contents.
   Report the caller span and planned [physical-risk span](EVIDENCE.md#mutation-evidence-by-physical-unit)

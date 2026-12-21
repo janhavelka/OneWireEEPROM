@@ -88,18 +88,22 @@ def git_commits(root):
         return None
 
     @lru_cache(maxsize=None)
-    def is_commit(revision):
+    def is_commit(revision, within=None):
+        if within is not None:
+            return run("merge-base", "--is-ancestor", revision, within).returncode == 0
         result = run("cat-file", "-t", revision)
         return result.returncode == 0 and result.stdout.strip() == "commit"
 
     return is_commit
 
 
-def check_revision(revision, context, is_commit):
+def check_revision(revision, context, is_commit, within=None):
     require("REVISION_FORMAT", isinstance(revision, str) and
             re.fullmatch(r"[a-f0-9]{40}", revision), f"{context}: revision must be a full SHA")
     require("REVISION_OBJECT", is_commit is None or is_commit(revision),
             f"{context}: {revision} is not a local Git commit")
+    require("REVISION_HISTORY", is_commit is None or within is None or is_commit(revision, within),
+            f"{context}: {revision} is not in the history of {within}")
 
 
 def unique_keys(pairs):
@@ -358,6 +362,12 @@ def report_instructions(index):
     return instructions
 
 
+def was_complete(n, statuses, reports):
+    """Reopened work may keep citing a producer that finished before."""
+    return statuses[n] in {"COMPLETE", "CLOSED"} or (
+        statuses[n] in {"PARTIAL", "BLOCKED"} and reports[n]["reopened"] is not None)
+
+
 def check_report_inputs(stage, state, report, statuses, reports, is_commit):
     n = stage["id"]
     choices = stage.get("requires_any", [])
@@ -388,8 +398,7 @@ def check_report_inputs(stage, state, report, statuses, reports, is_commit):
             f"{n}: input revisions must identify the required and selected producers")
     for d in required:
         accepted = {"COMPLETE", "CLOSED"} if d in retired else {"COMPLETE"}
-        history = reopened is not None and (statuses[d] == "CLOSED" or
-                   statuses[d] in {"PARTIAL", "BLOCKED"} and reports[d]["reopened"] is not None)
+        history = reopened is not None and was_complete(d, statuses, reports)
         require("PREREQUISITE", statuses[d] in accepted or history, f"{n}: incomplete prerequisite {d}")
         check_revision(inputs[str(d)], f"{n}: input {d}", is_commit)
         require("INPUT_STALE", reopened is not None or inputs[str(d)] == reports[d]["revision"],
@@ -506,6 +515,8 @@ def check_row_inputs(stage, state, report, statuses, reports, is_commit):
             elif producer in stage["requires_any"]:
                 alternatives.add(producer)
             if report["reopened"] is not None:
+                require("ROW_STALE", was_complete(producer, statuses, reports),
+                        f"{n}: {row} cites a row that {producer} never delivered")
                 continue
             require("ROW_STALE", statuses[producer] == "COMPLETE" and
                     reports[producer]["scope"].get(key) == revision,
@@ -563,6 +574,9 @@ def check_claims(n, advertised, statuses, reports):
                     f"{n}: {key} needs its profile integration")
             require("CLAIM_INTEGRATION", speed != "overdrive" or key in integrated,
                     f"{n}: {key} needs its overdrive integration")
+            require("CLAIM_MEASURED", operation == "read" or any(
+                scope_producer(k) in {57, 58} and key in supporting_rows(reports, k) for k in advertised),
+                f"{n}: {key} needs its advertised programming measurement")
 
 
 def check_scopes(stage, state, report, statuses, reports, is_commit):
@@ -571,7 +585,7 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
     require("SCOPE_FORMAT", isinstance(scope, dict) and all(SCOPE_KEY.fullmatch(key) for key in scope),
         f"{n}: scope keys must identify a producer and exact configuration")
     for key, revision in scope.items():
-        check_revision(revision, f"{n}: scope {key}", is_commit)
+        check_revision(revision, f"{n}: scope {key}", is_commit, report["revision"])
     accepted = report.get("accepted", [])
     require("REVIEW_ACCEPTED", isinstance(accepted, list) and
             all(isinstance(k, str) and k in scope for k in accepted) and
@@ -583,9 +597,11 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         require("SCOPE_MEMBERS", not scope, f"{n}: a retired stage supplies no scope")
         return
     if n in SCOPE_PRODUCERS:
+        # An unchanged row keeps the revision its reviews and measurements used.
         require("SCOPE_MEMBERS", (scope or state != "COMPLETE") and all(
-            key.startswith(f"{n}:") and rev == report["revision"] for key, rev in scope.items()),
-            f"{n}: record each delivered scope at the producing revision")
+            key.startswith(f"{n}:") for key in scope), f"{n}: record each delivered scope")
+        require("ROW_TRANSITION", n != 45 or state != "COMPLETE" or len(scope) == 2,
+                "45: record both transitions")
         for key in scope:
             if n in BACKENDS:
                 route(key)
@@ -613,7 +629,7 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
                 sources = supporting_rows(reports, key)
                 require("REVIEW_INPUT", all(s in accepted for s in sources if scope_producer(s) in allowed),
                         f"{n}: unaccepted input of {key}")
-        if state == "COMPLETE" and n in {61, 62}:
+        if state == "COMPLETE" and n in {60, 61, 62}:
             advertised = reports[60]["scope"]
             require("CLAIM_SCOPE", advertised.items() <= scope.items() if n == 62 else scope == advertised,
                     f"{n}: check the full advertised scope from stage 60")
@@ -632,14 +648,11 @@ def check_scopes(stage, state, report, statuses, reports, is_commit):
         require("SCOPE_MEMBERS", not scope, f"{n}: this stage has no conditional scope")
 
 
-def check_target_jobs(n, report):
-    prefixes = {"31": "idf", "32": "arduino"}
-    jobs = set()
-    for key in report["scope"]:
-        producer, config = key.split(":", 1)
-        if producer in prefixes:
-            jobs.add(f"{prefixes[producer]}/{config}")
-    missing = jobs - report["ci"].keys()
+def check_target_jobs(n, statuses, reports):
+    """Every delivered backend row needs its job, advertised or not."""
+    jobs = {f"{prefix}/{scope_id(key)}" for producer, prefix in ((31, "idf"), (32, "arduino"))
+            if statuses[producer] == "COMPLETE" for key in reports[producer]["scope"]}
+    missing = jobs - reports[n]["ci"].keys()
     require("CI_TARGET_SCOPE", not missing, f"{n}: required backend jobs missing: {sorted(missing)}")
 
 
@@ -800,7 +813,7 @@ def validate(root):
         if records[n] is not None:
             check_scopes(stage, status[n], records[n], status, records, is_commit)
             if status[n] == "COMPLETE" and n in {38, 61}:
-                check_target_jobs(n, records[n])
+                check_target_jobs(n, status, records)
     return stages, status
 
 

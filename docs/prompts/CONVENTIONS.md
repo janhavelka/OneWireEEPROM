@@ -108,7 +108,9 @@ Its parser accepts only `X.Y.Z` and emits another namespace. Apply the
 [version contract](#version-and-source-identity) instead. Follow the
 [TMP11x Windows wrapper](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/scripts/pio.cmd), which uses the managed PlatformIO
 installation that `PLATFORMIO_CORE_DIR` selects and otherwise the user-profile
-default. Record the executable and version. Report an unavailable installation
+default. Also check the version. Run the first of the two that reports the
+pinned 6.1.19 and otherwise fail with the versions found.
+Record the executable and version. Report an unavailable installation
 for the affected build. Native checks can proceed independently.
 
 ## Version and source identity

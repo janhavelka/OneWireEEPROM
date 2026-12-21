@@ -47,11 +47,15 @@ Trace the register programming restrictions from stage 3 and
   preparation page separately from the activation register row and its
   [affected permissions](EVIDENCE.md#mutation-evidence-by-physical-unit).
   Require separate authority for the permanent change.
+  Prove that the page stayed unchanged in between by exclusive ownership
+  throughout or an owner content revision for that page. Any possible
+  mutation invalidates the preparation, including one by another driver.
   Test a factory-looking all-FF page with no
   history, stale evidence, an interrupted row and a changed generation.
   Never erase silently. Once emulation is active, model the device AND
-  behavior and reject requested 0-to-1 changes. Keep high-voltage EPROM
-  programming separate.
+  behavior. Provide a separately authorized data edit for that page which
+  accepts only 1-to-0 changes. Ordinary writes never reach it. Keep
+  high-voltage EPROM programming separate.
 - Handle permitted user bytes only through a dedicated register-row edit with an independently
   checked preimage. Preserve factory and frozen fields. Respect page write protection and
   separately gate any supported refresh. Require all intended user and protection settings to
@@ -66,7 +70,8 @@ Trace the register programming restrictions from stage 3 and
 
 Reject swapped or repeated row records, an ordinary equal skip, reuse of
 preparation permission for activation, a changed second page read and
-ambiguous identity. Trace four simulated copies even on all-FFh input,
+ambiguous identity. Modify a prepared page and restore it to FFh. Reject
+its activation. Trace four simulated copies even on all-FFh input,
 followed by no register change without the second grant.
 
 Exercise one non-erased byte at the far end of the page, a user byte protected by the factory

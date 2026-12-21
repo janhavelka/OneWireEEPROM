@@ -50,9 +50,14 @@ producer and revision separately.
   Reuse 49's read entry. Prove programming stays out of the production
   registry, CLI, physical routes and package. Do not enable a feature
   just to produce a positive trace.
-- When adding a firmware route, refresh the corresponding 31 or 32
-  producer rows and reopen affected reviews 36 or 37, 38, 39 and
-  downstream claims under [COMMON](COMMON.md#checkpoint-and-resume-rules).
+- Add a firmware route in two passes. Implement and test it here and leave
+  this stage `PARTIAL`. Reopen 31 or 32, record the new row at its revision
+  and complete that stage again. Then finish this stage against that row.
+  Unchanged rows [keep their revision](../reports/index.md#structured-evidence).
+  Refuse a switched-assist programming route while its
+  [handoff limit](SILICON.md#copy-admission) is open.
+  Reopen affected reviews 36 or 37, 38, 39 and downstream claims under
+  [COMMON](COMMON.md#checkpoint-and-resume-rules).
   Missing firmware remains a gap for that route.
 
 ## Verification and exit criteria

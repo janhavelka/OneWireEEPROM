@@ -24,8 +24,10 @@ and range utilities in `MemoryHelpers.h`. Forward physical bounds, unit
 start and remaining length to the stage 14 calculation reviewed in 26.
 Use [`readRange` and `writeRange`](REUSE.md#memory-and-profiles) through
 the driver's existing entries. Keep `writeUnit` private. For a one-unit
-operation constrain the range before dispatch. Do not implement range
-writes by looping over public `writeOnce` calls with separate preflights.
+operation constrain the range before dispatch. The traversal may take a
+private bounded fill source or chunk consumer for fill, verify and CRC32
+under the same session and deadline. Run no user callback inside a protocol
+sequence. Do not implement range writes by looping over public `writeOnce` calls with separate preflights.
 
 | Public operation | Implementation |
 | --- | --- |

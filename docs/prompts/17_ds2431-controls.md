@@ -40,12 +40,12 @@ Compare `docs/device-profile-contract.md` and `docs/device-protocol-reference.md
 ## Verification and exit criteria
 
 Reject ambiguous 2Dh control access with no memory commands. Lose targeted
-participation after the second matching read and refuse staging. Confirm
+participation after the second matching read and return a refused admission. Confirm
 that open controls and FFh data cannot establish D027 programming history.
 
 Use independent fixtures with individually protected pages, a final register lock and both
 documented factory-byte settings. Inject a single transient control bit error before
-admission. A failed consistency check must prevent staging.
+admission. A failed consistency check must refuse admission.
 
 Check unlocked, protected, emulated, mixed-page and register-lock cases against literal
 controls. Inject truncated reads, stale snapshots and unsupported revisions. Assert no

@@ -27,7 +27,11 @@ detection of a transient disconnect the hardware and owner cannot observe.
 
 OWE-D034 is project policy for preservation, controls, equal-data skips,
 reconciliation and post-mutation verification. A raw read can report bytes
-and their actual evidence but cannot stand in for these checks.
+and their actual evidence but cannot stand in for these checks. An ordinary
+`read` makes one raw acquisition with target checks unless the caller asks
+for corroboration. A corroborated read covers whole extents from the table.
+Require read authority for that physical extent and report it, or refuse.
+Never fall back to a raw read. Return only the requested bytes.
 
 1. Require an exact profile (OWE-D031), an [admitted read envelope](SILICON.md#line-envelope), owner
    assurance of a unique ROM or controlled isolation, and one exclusive
@@ -71,7 +75,8 @@ and their actual evidence but cannot stand in for these checks.
    further attempts. Independent transactions cannot rule out common
    faults or an invisible replacement.
 
-The table gives the acquisition count **per phase and extent**.
+The table gives the acquisition count **per phase and extent**. The extents
+are minimums. One F0 acquisition may cover a longer contiguous range.
 For controls include all fields used in the decision and all preserved
 fields of any writable unit. Deny a mutation if the necessary evidence
 cannot be obtained safely. Page and revision locators refer to the
@@ -139,6 +144,8 @@ the outcome but cannot shorten the interval.
 - Distinguish a trigger known unsent from one sent or possibly sent. Charge uncertain
   attempts conservatively to the caller's wear budget. Never add a guessed device-wide
   lifetime count. Keep per-unit evidence bounded by caller storage or a declared limit.
+- Negative fixtures may hold responses after the failing one. Assert from the
+  trace that the driver never requests them.
 - Test short, excess and contradictory counts alongside timeout and cleanup faults.
   Invalid or conflicting evidence after a possible copy cannot establish success or
   rollback. Retain the primary failure, cleanup result, last verified progress and

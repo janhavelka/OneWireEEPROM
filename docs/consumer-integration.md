@@ -42,9 +42,10 @@ unit size, alignment, complete risk extent, maximum attempts, power and
 time bounds. Include
 caller workspace bytes, alignment and evidence slots for the full request.
 Count retained preimages once when immutable caller storage suffices.
-Report a current, source-bound control observation or unknown. Read controls
-explicitly when required. Refuse an edit if even one affected neighbor is
-outside the authorized region. Never clip a physical footprint.
+Report a current, source-bound control observation, unknown, or that the
+exact profile has no protection controls. Read controls explicitly when
+required. Refuse an edit if even one affected neighbor is outside the
+authorized region. Never clip a physical footprint.
 
 The owner checks three limits before admitting work.
 
@@ -52,7 +53,12 @@ The owner checks three limits before admitting work.
    the execution context. When running TEDS `readSnapshot` directly, budget
    its whole loop and callbacks. Smaller chunks provide no scheduling point.
    Choose a legal shorter operation or a separately budgeted window before
-   starting. Never divide a mandatory interval.
+   starting. Never divide a mandatory interval. Expect long calls. At the
+   65 µs minimum standard slot one targeted search takes about 14 ms. By
+   slot count a bracketed read takes tens of milliseconds and a verified
+   DS2431 row write about a quarter of a second. These are estimates. Use
+   a dedicated worker or a declared maintenance window and take exact
+   bounds from the passive query.
 2. Check wire occupancy, CPU exclusion, power and each upstream transfer
    against resource windows. A reserved line and master can release the
    upstream bus between transfers. Reject circular waits, including storage
@@ -64,8 +70,10 @@ The owner checks three limits before admitting work.
 
 For the [TEDS source callback](prompts/SOURCE_MAP.md#consumer-comparison)
 choose a maximum transfer that fits the worst permitted start offset.
-Use bounded `read` under the owner's lease. A two-byte callback can span
-two physical units even with a small maximum. `readOnce` accepts only one.
+Use bounded raw `read` with target evidence under the owner's lease. The
+adapter's two complete captures supply the second acquisition. A
+corroborated callback would double every transfer. A two-byte callback can
+span two physical units even with a small maximum. `readOnce` accepts only one.
 Keep the actual count, valid prefix, primary cause and cleanup distinct.
 Any error wins over an exact count. Stop on short, excess or invalid
 results. Keep scratch storage disjoint from the previously published image.
@@ -239,6 +247,12 @@ their own transducers.
 
 ## Consumer build patterns
 
+The planned backends cover ESP32 GPIO and timer paths. No bridge backend is
+delivered, so a board with an external 1-Wire master stays unsupported until
+one exists. A Git reference or copied sources report an `unverified`
+identity. Use the packed archive of the pinned commit where a
+[verified identity](prompts/CONVENTIONS.md#version-and-source-identity) is required.
+
 ### SensorCore
 
 Start with a read-only port owner using the reviewed driver tag resolved
@@ -316,9 +330,10 @@ planned. An external adoption gap limits the corresponding claim only.
   56 for baseline reads, 57 for programming or 58 for extensions and 59
   review for physical claims. Keep unmeasured rows open. A software tag
   cannot substitute for consumer qualification.
-- Only the owner can authorize tagging or publication. Carry evidence to a
-  tag only if its resolved commit, archive identities and tested configuration
-  match. Recheck all release commits and tag CI under [AGENTS.md](../AGENTS.md#ci-and-local-verification).
+- Only the owner can authorize tagging or publication. Carry CI and archive
+  evidence to a tag only if its resolved commit, archive identities and tested
+  configuration match. Carry backend reviews and measurements only through the
+  [image comparison](prompts/VERIFICATION.md#ci-ownership). Recheck all release commits and tag CI under [AGENTS.md](../AGENTS.md#ci-and-local-verification).
   On drift reopen affected reviews, rebuild, retest and requalify changed
   setups before claiming coverage. Record the actual tag and resolved SHA
   downstream. Never fetch a moving dependency during a build.

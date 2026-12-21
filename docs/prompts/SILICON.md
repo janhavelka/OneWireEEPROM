@@ -22,7 +22,7 @@ device at intake. A source comparison supplies no physical qualification.
 
 | Source | Distinctions to preserve in tests |
 | --- | --- |
-| [DS2431 Rev 16, pp. 3–4, notes 19–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=4) | Budget the specified `tREHMAX` offset from the last E/S slot rising edge before `tPROG`. Units branded A1 need 12.5 ms and A2 or later 10 ms. The brand is a package marking that no ROM, register or memory byte reports, so it is caller-declared provenance. An unresolved marking keeps programming refused; a longer hold is not a substitute. The AEC-Q100 DS2431-A1 (19-8224 Rev 2, 4.5–5.25 V) is a different ordering part outside the original profile. |
+| [DS2431 Rev 16, pp. 3–4, notes 19–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=4) | Budget the specified `tREHMAX` offset from the last E/S slot rising edge before `tPROG`. Units branded A1 need 12.5 ms and A2 or later 10 ms. The brand is a package marking that no ROM, register or memory byte reports, so it is caller-declared provenance. By project policy an unresolved marking keeps programming refused, although 12.5 ms would cover both brands. The AEC-Q100 DS2431-A1 (19-8224 Rev 2, 4.5–5.25 V) is a different ordering part outside the original profile. |
 | [DS2431 Rev 16, pp. 7–9](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=8) | The page must first be programmed to FFh. Under OWE-D027 require evidence for all four row operations plus a fresh full-page check. The emulated write combines existing and supplied bits by AND. Distinguish page protection, refresh and final copy lock. |
 | [DS2431 Rev 16, pp. 9–12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=12) | The transmitted and staged rows can differ on protected areas. Check each scratchpad CRC against its own frame. Require copy completion and full-row readback. |
 | [DS24B33 Rev 6, pp. 3–4, notes 18–19 and 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4) | The programming interval starts at the last E/S slot rising edge. Check the separate DS24B33A startup limit. The datasheet documents no electronic distinction between DS24B33 and DS24B33A, so the variant is caller-declared and an unresolved variant keeps programming refused. |
@@ -116,7 +116,8 @@ profile conditions below. [AN4255, 17 Jun 2008](https://www.analog.com/en/resour
    including leakage, parasitic charging and board loads. Require available
    current ≥ Iload. For a resistive path require
    `Vsource,min − Iload × (Rsource,max + Rdrive,max + Rloop,max) − Vloss,max ≥ Vfloor`
-   at the device throughout programming. For each phase use the actual
+   at the device throughout programming, apart from the two intervals named
+   in item 4. For each phase use the actual
    guaranteed drive path for Rdrive, including the pull-up resistor while
    unassisted and switch resistance while bypassed. Include fixed drops
    and droop in Vloss without double counting. Require
@@ -130,12 +131,31 @@ profile conditions below. [AN4255, 17 Jun 2008](https://www.analog.com/en/resour
    and load assumptions or refuse. Do not equate its supply with a chip floor.
 4. Require the guaranteed power interval to cover the earliest possible
    programming start through the latest possible end, with continuous
-   supply across any switch delay. Bound the latest safe release before
+   supply across any switch delay. Only the final slot's own rise, bounded
+   by the line envelope, and the handoff in item 5 may be below the floor.
+   Bound the latest safe release before
    further traffic. Preflight every unit and recheck the same configuration,
    generation, authority and remaining deadline immediately before the final
    slot. Refuse missing, stale or overflowing inputs before triggering. After
    a possible trigger preserve the hold, charge exposure and mark a lost
    guarantee uncertain. A failed release blocks traffic.
+5. A zero timing offset leaves no stated time to switch on a bypass. Both
+   original parts start `tPROG` after the trailing rising edge and require
+   `VPUPMIN` during it ([DS24B33 Rev 6 p. 4, notes 18–19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4),
+   [DS2431 Rev 16 p. 4, notes 19–20](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=4)). A switch
+   that never overlaps the low slot leaves the line below the floor for a
+   moment. Under [OWE-D051](../decisions.md#dispatch-and-evidence-rules)
+   bound the time from line release until the device reaches the floor,
+   including dead time, rise and target load. Require it within a recorded
+   handoff limit for that part and speed. Count the hold from the instant
+   the floor is reached. No source states such a limit, so
+   [OWE-Q023](../open-questions.md#silicon-questions) withholds switched
+   copies on hardware for every row above with a zero or unstated offset
+   at the selected speed. Of the original parts these are DS24B33 at both
+   speeds and DS2431 in overdrive. The same notes allow an ordinary pull-up
+   that holds the floor by itself. It has no handoff and needs only items
+   1–4, as does DS28E04-100 with proven VCC power. Host tests use a
+   synthetic limit.
 
 For programming trials in 57–58 use the stage 55 worksheet. Apply these
 inequalities to worst measured extrema including instrument error,
@@ -183,12 +203,24 @@ their separately established limits.
   is 10 µs. The standard `tW1L` minimum is 5 µs (DS24B33A: 1 µs). DS2431 allows a 640 µs
   reset maximum (Rev 16 p. 2). Model these as conditional limits and intersect them across
   every admitted profile; no single reset or slot envelope fits all parts.
+- After every reset low keep the line free of slots and further resets for
+  `tRSTH`, even when presence is already seen. It lasts at least
+  `tPDHMAX + tPDLMAX + tRECMIN`, at standard speed 60 + 240 + 5 = 305 µs for
+  either original part alone. For a mixed population both datasheets ask for
+  at least 480 µs at standard speed and 48 µs in overdrive
+  ([DS2431 Rev 16 pp. 2, 16](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=16),
+  [DS24B33 Rev 6 pp. 2–3, 18](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=18)). Apply the longer interval
+  unless the population is proven to be one of these types.
+- The power-up presence pulse of a DS2431 (Rev 16 p. 3, note 15) or original
+  DS24B33 (Rev 6 p. 4, note 15) ends within 2 ms after power-up. Keep this
+  bound separate from `tOSCWUP` below.
 - Wait at least 2 ms after `VPUP` reaches the specified minimum before
   any 1-Wire communication where `tOSCWUP` applies. See [DS24B33A Rev 6,
   p. 4, note 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4).
   [DS28EC20 Rev 10, p. 4, note 26](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=4)
   labels this limit DS28EC20A only. The [3.3 V table, pp. 5–6, note 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=5)
   gives no variant restriction. Apply the wait to both variants under that table.
+  It also applies to the DS28E54 (Rev 2 p. 4, note 19).
 - DS24B33A (Rev 6 pp. 2, 4) and DS28EC20A (Rev 10 pp. 3–5) specify
   `IL` up to 30 µA and typical initial `CIO` of 220 nF when `VPUP` is
   first applied (original parts 2000 pF typical). Model initial charging
@@ -342,6 +374,8 @@ Contradictions within one source:
   reading continues through the end of the scratchpad. They agree only for a full row.
 - DS24B33 Rev 6, legacy rates: p. 14 states them for `VPUP` ≥ 4.75 V, while the p. 3 table
   conditions use `VPUP` ≥ 4.5 V. Use only the full-range timing rows until clarified.
+- DS24B33 Rev 6, Copy Scratchpad: Fig. 7b (p. 12) marks the authorization bytes
+  as received by the master, while p. 10 has the master send them. Follow p. 10.
 - DS28E07 Rev 7, revision byte: pp. 8 and 13 list a chip revision code at `00FF`, while
   Fig. 7b (p. 12) returns 1s from `0090`.
 - TMF0020 SLVSJQ4 and TMF0064 SLVSJQ6A, pp. 16, 20–21: the Extended Read text names `1FC4` while the flowcharts

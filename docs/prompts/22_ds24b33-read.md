@@ -53,6 +53,7 @@ participation, integrity and generations independently of that metadata.
 Never claim a payload CRC for Read Memory. Return no logical blank verdict
 or initialization authority.
 
+Repeat the stage 16 transfer count and read extent cases with whole pages.
 Test a read of 0x0200 cannot alias address zero and an interrupted read cannot
 leave a valid copy token.
 

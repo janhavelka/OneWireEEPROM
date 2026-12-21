@@ -52,7 +52,8 @@ Use the [profile reference](SILICON.md) for per-chip exceptions.
 ## Master conformance
 
 Stages 13 and 63 use these comparison cases. Recheck the [source editions](../references/sources.json)
-and record exact pages or SDK commit, file and lines for each result.
+and record exact pages for each result. In 63 also record the SDK commit,
+file and lines.
 These are candidates for the contract. No row grants a capability.
 
 | Master | Evidence to map | Restriction |

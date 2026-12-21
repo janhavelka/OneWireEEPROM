@@ -32,7 +32,8 @@ evidence report.
 - Compile every public header in isolation and together. Link a minimal application against
   the portable target alone. Where reviewed sibling checkouts exist, also build a separate
   coexistence client with AT21CS11 and an I²C memory peer to catch macro, include and symbol
-  collisions. Do not fetch them during normal builds.
+  collisions. Use a disposable directory with copied sources. Never build in or change a
+  sibling checkout. Do not fetch them during normal builds.
 - Run strict C++17 without exceptions or RTTI and separate sanitizer configurations. Document
   the selected profiles, static RAM per bus and device, stack estimates or
   measured maximum, toolchain and limits. Compare D046 workspace estimates

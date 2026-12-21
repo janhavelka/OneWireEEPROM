@@ -30,7 +30,8 @@ after 38.
   then the stage 35 owner with matching test support.
   Reconcile the [CI matrix](VERIFICATION.md#ci-ownership). Require the
   exact advertised scope from 60, including all supporting rows, the
-  applicable 36 or 37, 54 and 59 acceptances and the matching SDK jobs.
+  applicable 36 or 37, 54 and 59 acceptances. Require SDK jobs for every
+  delivered 31 and 32 row, advertised or not.
   Reopen 60 for unsupported claims. Deliver [release-candidate metadata](ASSURANCE.md#parser-and-build-assurance).
 
 - Repeat the [stage 54 selection matrix](CONVENTIONS.md#static-profile-selection)

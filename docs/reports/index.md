@@ -118,16 +118,20 @@ illustrate a blocked stage with no prerequisites.
   for each owner-closed extension. An owner-closed report has empty inputs
   and a null alternative.
 - `reopened` is null for fresh work. Use an ISO date for a reopened report
-  and record the reason, prior evidence and affected scopes in prose. Retain
+  or an unfinished one that reopened its own completed input. Record the
+  reason, prior evidence and affected scopes in prose. Retain
   prior input revisions during reopening. Complete reports must cite current
   complete inputs, with owner retirement accepted only as a disposition at 44.
 - `evidence` lists concrete references to artifacts, commands with results
   or logged blockers. Use the same result vocabulary as `Checks`. Include
   passing evidence for a completed stage. Explain any uncommitted candidate
   diff and remaining limits in the prose sections.
-- `scope` maps each exact `producer-stage:scope-id` to the producer's report
-  revision. Use lower-case identifiers with letters, digits, dot, underscore,
-  slash or hyphen. Document how each ID resolves to the exact device, revision,
+- `scope` maps each exact `producer-stage:scope-id` to the revision at which
+  the producer delivered or last changed that row. Each revision must be in
+  the history of the report revision. An unchanged row keeps its
+  revision when the report adds others. For a backend row that requires the
+  [image comparison](../prompts/VERIFICATION.md#ci-ownership). Use lower-case
+  identifiers with letters, digits, dot, underscore, slash or hyphen. Document how each ID resolves to the exact device, revision,
   mode, operation, backend, board and configuration as applicable. Stages
   31–32, 40–43, 45–53, 56–58 and 64–65 record delivered rows.
   Leave `scope` empty where none applies. Apply the additional
@@ -144,9 +148,9 @@ illustrate a blocked stage with no prerequisites.
   Results are `success`, `failure`, `cancelled`, `pending`, `skipped` or
   `unavailable`. Only terminal success counts, and unavailable jobs may have
   an empty link. Include `native`, `native-debug`, `sanitizer`, `package`,
-  `runner`, `doxygen` and all applicable SDK jobs. For completed SDK rows at 38
-  and advertised SDK rows at 61 use `idf/<scope-id>` or `arduino/<scope-id>`
-  as the required result key.
+  `runner`, `doxygen` and all applicable SDK jobs. For every completed SDK
+  row at 38 and 61, advertised or not, use `idf/<scope-id>` or
+  `arduino/<scope-id>` as the required result key.
   Record every required variant and its link even when several contribute to
   the same scope. Use an empty object in other stages.
 - `verdict` at completed stage 62 is `partial` or `release-ready`. The latter
@@ -157,6 +161,8 @@ illustrate a blocked stage with no prerequisites.
 
 Copy all rows from complete producers in the indicated set, retaining their
 original revisions. Reopen affected reviews when rows change or arrive later.
+A producer that delivers no row stays `BLOCKED` until evidence arrives or
+the owner retires it.
 
 | Stage | Required scope |
 | --- | --- |
@@ -171,7 +177,7 @@ original revisions. Reopen affected reviews when rows change or arrive later.
 Only 36, 37, 44, 54 and 59 add an `accepted` array of unique keys from
 their reviewed scope. Use an empty array until the audit completes. Accept
 a row only if its inputs reviewed in this audit also passed. Record refusals
-and unavailable evidence in prose. Both 61 and 62 check the claims
+and unavailable evidence in prose. Stages 60, 61 and 62 check the claims
 in 60 against affirmative decisions from 36 or 37 for each backend, 54 for
 extensions and integrations, and 59 for campaigns. Exclude unsupported
 claims and record the gaps in the partial verdict.
@@ -197,7 +203,7 @@ no rows have been delivered.
   Review simulator isolation in 54 and 62. No physical or advertised
   path may use it. In 45 distinguish `45:dual-speed` from `45:overdrive-only`.
   Match the [applicable transition](../prompts/SILICON.md#reset-speed-and-startup-limits)
-  in 65. The original profiles use dual-speed entry and DS28E05 requires
+  in 65. Completed 45 records both. The original profiles use dual-speed entry and DS28E05 requires
   the overdrive-only path. Extend the checker with each new mapping.
 
 | Stage | Inputs per row |
@@ -214,8 +220,9 @@ as `31:s3-build-a/ds2431/standard/program`. The observation must use
 
 Advertise complete sets of supporting rows in 60 and 61. Each optional
 profile claim includes its 64 integration and producer. Each overdrive
-claim includes 45, its exact 65 integration and backend. Keep core-only
-or disabled work in the review inventory. At 59 accept an extended
+claim includes 45, its exact 65 integration and backend. Advertise a
+backend programming row only with its accepted measurement from 57 or 58.
+Keep core-only or disabled work in the review inventory. At 59 accept an extended
 programming measurement only with its matching read measurement. At
 62 require completed 54 and 59 reviews for delivered extensions and
 campaigns respectively before a release-ready verdict. A partial product
@@ -226,5 +233,5 @@ in a checkout with history. Reviewers verify artifact contents, exact
 configuration, test logs, links, physical evidence and authorization.
 Keep private details out of the report.
 Qualify references to other plans by project, for example `TEDS stage 69`
-or `SensorCore stages 143–145`. Verify them at the cited external revision.
+or `SensorCore stage 27`. Verify them at the cited external revision.
 Unqualified stage numbers refer to this repository.

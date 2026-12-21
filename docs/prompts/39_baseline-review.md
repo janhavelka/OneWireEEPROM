@@ -34,7 +34,8 @@ completed firmware reviews. Record unavailable target evidence separately.
 - Create a claim matrix per chip and operation. Split implemented, host tested, target built,
   measured and reader-tested evidence. Identify any missing behavior and repair first-profile
   software regressions.
-- Exercise a real downstream build from the reviewed artifact. Keep board tests and wider
+- Build the stage 29 isolated client and the stage 35 owner from the reviewed archive. Builds
+  of TEDS or another sibling are not a prerequisite. Keep board tests and wider
   device support separate from the software verdict.
 
 ## Verification and exit criteria

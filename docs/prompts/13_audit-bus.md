@@ -36,8 +36,8 @@ the actual transport, search and reservation code.
   [stage 63](63_master-mapping.md). Independently trace stage 6 callbacks,
   triplets, shared leases, reset scope and all power states. Check read
   waveforms against every participant's conditional limits including
-  uncertainty. Trace SDK locks, internal waits, abort, quiescence and
-  buffer release against a single deadline. Supply reusable conformance
+  uncertainty. Trace synthetic lock, wait, abort and quiescence paths and
+  buffer release against a single deadline. Leave pinned SDK sources to 63. Supply reusable conformance
   cases for 31–32 and independent reruns in 36–37. Mark unproved paths
   unavailable. No SDK link or board is required here.
 - Reproduce defects, add failing cases before fixes and rerun affected suites. Keep electrical

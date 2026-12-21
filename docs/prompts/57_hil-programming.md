@@ -74,7 +74,11 @@ budget, backup and power capability for each selected part.
   guaranteed power and confirmed release on the same timeline.
 
 For each speed under test let `[e_min, e_max]` bound the device edge
-including measurement error. The table gives offset and duration.
+including measurement error. With a zero offset take both at the instant
+the rise reaches the floor. With a switched assist check the release-to-floor
+time against the [handoff limit](SILICON.md#copy-admission) and refuse the
+row while that limit is open. Otherwise check it against the line envelope.
+The table gives offset and duration.
 Require continuous power from `e_min + offset` through
 `e_max + offset + duration`, including across handoff. Demonstrate
 source capacity for the stated target current **plus** all other loads.
@@ -96,6 +100,9 @@ meet the backend bound and precede the next slot with the required
 recovery. Withhold an unreviewed speed, unresolved marking or variant.
 No measured margin on one speed qualifies another.
 
+- Decide before the first mutation which units need restoration. Check the
+  separate restoration authority and cycles in the same preflight. Without
+  them run no vector that needs restoring and record that part `BLOCKED`.
 - Capture the original bytes and adjacent units within the observation grant.
   Test a bounded changed row, partial update,
   cross-unit change and unchanged update. Measure final slot, power hold, readback and bus

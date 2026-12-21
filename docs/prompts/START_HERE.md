@@ -41,6 +41,15 @@ no selected work can advance. Report tested revisions and remaining gates.
 Do not tag, publish or delete the promptset.
 ~~~
 
+## Finish the two original parts first
+
+Optional profiles do not block a release of the two original parts. For
+that scope select stages 1–25, 63, 26–39, 55–57 and 59–62 with at least
+one of the two backends and its review. Leave the other stages
+`NOT_STARTED`. `--next` always follows the full array and suggests 40
+after 39, so select these prompts explicitly. Any extension completed
+later reopens 62.
+
 ## Run one stage
 
 ~~~text

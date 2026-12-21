@@ -27,6 +27,11 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
   effect types. Check a callback's phase, count and effect in one place
   before forwarding the result. No callback may retain borrowed buffers,
   re-enter or retry secretly.
+- Supply one passive, bounded and non-reentrant owner callback for the
+  [owner state](../architecture.md#proposed-transport-boundary): connection
+  and configuration generations, cancellation and authority. Let the core
+  call it at every checkpoint, including during a hold. Later stages read
+  live owner state only through it.
 - Use [`remaining`](REUSE.md#portable-core) for acquisition, waits and
   cleanup against one finite deadline. Bound wrap, tick conversion,
   stalled clocks and checked sums. Implement passive bounds
@@ -45,25 +50,18 @@ Read `docs/architecture.md`, `AT21CS11/include/AT21CS/Bus.h` and
   from the same completed command. Preserve bit-slot fallback only before
   dispatch. Never replay a partly executed triplet.
 - Implement the [master and power states](../architecture.md#shared-masters-and-power-states).
+  Keep that state in the backend context. One passive query returns the
+  master identity, generation, route, speed and assist state. The core
+  compares captured generations and owns no separate master object.
   Bind each line to a master identity, channel and configuration epoch.
   Arbitrate across lines. Distinguish bridge reset from wire reset and
   invalidate cached speed, APU, assist and routing across the master.
   Require confirmed disarm before any reset. Permit only the authorized
   final slot while armed and no slots or resets while active or uncertain.
-- Keep the [D035 pulse interface](SILICON.md#add-only-programming) in
-  test support for [simulation in 50](50_eprom-program.md). Ordinary
-  drivers need no pulse data or handlers. Bind the voltage-specific
-  capability to the physical path, profile, address, generation and
-  reservation. Declare VPP range, current, temperature, rise/fall,
-  pre-delay, pulse width, bounded autonomous shutoff, return to read
-  voltage and verify delay with uncertainty. Separate arm, disarm,
-  single trigger, observed return and verify-ready states. Report unsent,
-  sent or possibly sent, duration bounds and release evidence separately.
-  Exclude copy assist throughout. While armed permit only the reserved
-  trigger or disarm. Block traffic and resets across the shared master
-  until confirmed disarm without a trigger or verified safe return and
-  elapsed verify delay after a possible pulse.
-  Neither an ordinary copy callback nor a voltage argument can enable it.
+- Keep EPROM pulses out of this contract. No descriptor flag, copy assist
+  or voltage argument can request one. [Stage 50](50_eprom-program.md)
+  defines the separate [D035](SILICON.md#add-only-programming) interface
+  in test support.
 
 ## Verification and exit criteria
 
@@ -75,8 +73,8 @@ window. Require refusal, then repeat with sufficient time for the same call.
 
 Reject unsupported triplet results, competing channel selection and an
 armed reset. Use synthetic descriptors for the [ordinary masters](ENGINEERING.md#master-conformance).
-Refuse a pulse even on a copy-capable descriptor. Test failed disarm and
-return reports separately. Leave the bridge model to 7 and pulse traces to 50.
+Show that a copy-capable descriptor cannot request a pulse. Test failed disarm
+and release reports separately. Leave the bridge model to 7 and pulses to 50.
 
 Run the [applicable checks](VERIFICATION.md).
 

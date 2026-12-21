@@ -26,12 +26,19 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
   binding epoch, deadline and ownership once. Check borrowed scope with
   stage 6's remaining budget. Never reacquire or queue to the same owner.
   Route all exits after acquisition through the same cleanup path.
+  Define `BusConfig` and the borrowed lease here. Reuse the stage 6 deadline.
 - Separate the bus binding epoch from transient selection state and caller-supplied connection
   and configuration generations. A bus reset invalidates selection on that wire. A successful
   backend replacement or end invalidates old binding tokens. Preserve good bindings after
   invalid rebind attempts. Prevent a wrapped epoch from reviving stale handles.
-- Reject reentry, active rebinds and unsafe teardown. Failed release must preserve enough
-  state for explicit recovery and keep the affected bus unavailable until safe. Document
+- Unlock an acquired lease once, and only after a confirmed safe state.
+  Never unlock a borrowed one. After a failed release the Bus blocks the
+  line and keeps any lease it acquired. Its explicit recovery uses that
+  lease or the caller's borrowed one, confirms release through the backend
+  and resets the wire. It then unlocks only an acquired lease, once.
+  Stage 9 moves this reset onto `resetLine` with its admitted envelope.
+  [Driver recovery](15_driver-lifecycle.md) calls it before checking the target.
+- Reject reentry, active rebinds and unsafe teardown. Document
   reverse shutdown and how long the borrowed backend must remain live.
 - Reserve the shared master before selecting a channel. Keep that lease
   through cleanup even between upstream transactions. Reject competing
@@ -46,7 +53,8 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
 Use two buses and two clients sharing one bus. Inject acquisition failure, nested access,
 epoch exhaustion, a bus reset, stale selection and failed release. Assert one release per
 acquired lease, no release of borrowed ownership, no stale handle reuse after rebind and no
-cross-bus leakage. Under one borrowed lease select two ROMs in turn.
+cross-bus leakage. Under one borrowed lease run two simulated client operations in turn.
+Recover once from a failed release and reject a second unlock.
 Allow an independent upstream transfer between commands while preventing
 a channel change. Reject a wait that would need the held master.
 

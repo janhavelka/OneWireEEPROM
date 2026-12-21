@@ -1,6 +1,7 @@
 # Implementation and independent review
 
-The lead owns shared contracts, integrated changes, Git, progress and reporting.
+The lead owns shared contracts, integrated changes, progress and reporting.
+Git follows the [ownership rules](COMMON.md#ownership).
 Contributors may implement disjoint files against frozen interfaces. Keep
 reviewers read-only and independent of the changes they assess. Give each
 reviewer the original prompt, stage IDs, exact revision and any uncommitted
@@ -22,6 +23,9 @@ revision and diff without the author's verdict or each other's notes.
 Collect each result before comparing them. Use only reviewers permitted
 to see the material. No external service is required. The runner's own
 single audit cannot stand in for these two independent scopes.
+Some AgentCore providers start sessions without a subagent tool. Dispatch
+an audit stage only to a provider that can start two reviewers. Otherwise
+the lead runs both reviews on the pushed revision and records them.
 
 1. **Source and requirements review.** Reconstruct expected behavior from
    primary sources and derive a test expectation independently of production code.

@@ -25,7 +25,8 @@ manufacturer PDFs.
   limits.
 - Record the original part separately from A revisions. Derive annotated literal reference
   transactions independently of library code, including failing E/S and short power budget.
-  Preserve restricted source material outside Git.
+  Preserve restricted source material outside Git. Record digests in
+  docs/references/sources.json without a `local_path`, which would fail in CI.
 - Compare both parts' reset, Match ROM, F0 read, scratchpad and copy
   sequences side by side. Mark identical steps for [reuse](REUSE.md#memory-and-profiles)
   and the first differing byte, side effect or timing origin. Hand the

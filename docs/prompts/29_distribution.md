@@ -40,9 +40,11 @@ generation in SOURCE_MAP.md.
   release notes and any component manifest against the same full version.
   Test stale metadata independently of a stale header.
 - Add a Windows `scripts/pio.cmd` wrapper following the TMP11x wrapper in
-  [conventions](CONVENTIONS.md), with arguments, missing installation and exit codes
-  handled explicitly.
-- Extend `onewireeeprom_sources` in the root CMake file. Statically check
+  [conventions](CONVENTIONS.md#tooling), with arguments, a missing installation, a wrong
+  version and exit codes handled explicitly.
+- Move `onewireeeprom_sources` to an includable, packaged
+  `cmake/OneWireEEPROMSources.cmake` that the root CMake file uses. A
+  consumer can then compile the sources in its own component. Statically check
   native, IDF and PlatformIO source declarations against this inventory.
   Add the public stage 26 calls to [the existing client](../../tests/package_client/CMakeLists.txt).
   Keep its CRC/ROM checks. Exercise direct, installed and relocated
@@ -53,6 +55,12 @@ generation in SOURCE_MAP.md.
   hide duplicates. Also build direct-only and absent configurations.
   Reuse the fixture in IDF builds at 31 and the host example at 35
   without importing TEDS.
+- Cover consumers that pin a Git reference or copy the sources. PlatformIO
+  ignores `export` for a Git install. Build one PlatformIO client from a
+  local Git reference and one CMake client from copied sources. Show that
+  neither compiles tests or backends and that both report `unverified`.
+  Document the command that packs a pinned commit into an archive with a
+  verified identity.
 - From a deliberately dirty disposable copy, produce the consumer package
   and a separate native test-support archive containing the reusable fake.
   Extend `prepare_client` in [the packer check](../../scripts/check_package.py).

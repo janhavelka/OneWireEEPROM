@@ -29,6 +29,7 @@ backend review. Inspect the specific board and permitted experiment.
   to the selected setup. Require a separate write-soak grant, bounded
   plan and per-unit cycle budget as in [57](57_hil-programming.md).
   Reject reuse of observation or ordinary scratch permission offline.
+  Apply 57's restoration preflight before any scratch operation.
 
 - Use [bench admission and capture replay](ASSURANCE.md) for each reviewed extension.
   Use the [stage 33 runner](REUSE.md#tests-and-tools) with negotiated commands from the applicable
@@ -45,9 +46,10 @@ backend review. Inspect the specific board and permitted experiment.
   and [64](64_profile-integration.md) row. Every overdrive trial also
   needs completed 45 and [65](65_overdrive-integration.md) evidence.
   Baseline overdrive needs no optional profile. A review of portable
-  code alone leaves 58 blocked. Require the exact
-  operation, speed, profile revision, backend and image in both 54 and the
-  applicable 36 or 37 verdict. For writes require a programming verdict
+  code alone leaves 58 blocked. Require 54 to accept the exact operation
+  and profile revision, with the setup and speed of any 65 row. Require the
+  applicable 36 or 37 verdict to accept the exact setup, profile, speed,
+  operation and image. For writes require a programming verdict
   naming the assist, autonomous release proof, reviewed local read evidence
   and a passing nonprogramming load test for this setup. No prior baseline
   campaign is required. Reject substitution of another alternative,
@@ -63,7 +65,9 @@ backend review. Inspect the specific board and permitted experiment.
   storage only within the bench grant.
 - Use the [line envelope and per-part power table](SILICON.md#copy-admission)
   at the exact speed. Substitute that part's current, voltage, timing
-  origin and hold in the stage 57 measurement procedure. Require
+  origin and hold in the stage 57 measurement procedure. Refuse a
+  switched-assist programming row while its [handoff limit](SILICON.md#copy-admission)
+  is open. Require
   [profile-specific corroboration and whole-unit grants](EVIDENCE.md)
   including recovery and restoration. For ordinary maintenance repeat
   the [expected-unit and restore checks](57_hil-programming.md) with

@@ -34,13 +34,17 @@ backend can be shared privately.
   for PlatformIO Core 6.1.19, pioarduino 55.03.311 and both board IDs.
   Register and pack `backends/esp32/arduino` separately. Check bundled
   SDK configuration, core-only and opt-in clients with offline dependencies.
+  Document and test the `platformio.ini` lines that select the backend from
+  a packed archive and from a Git reference.
 - Evaluate the ESP32-S3 open-drain GPIO master with a separately switched
   3.3 V board PFET bypass for DS2431 and original DS24B33. Repeat both
   [master conformance tests](ENGINEERING.md#master-conformance) on this
   SDK even for reads. Implement the opt-in board hook and [stage 12
   state machine](12_programming-power.md) where the backend can guarantee
   autonomous cutoff. Exercise an absent hook, caller stall and failed
-  disarm. Without assist evidence remain read-only where reads pass.
+  disarm. Without evidence for the assist or a [continuous supply](SILICON.md#copy-admission)
+  remain read-only where reads pass. Refuse original DS24B33 programming
+  through the switch before staging while its handoff limit is open.
   Require 37 review, then 56–57 for baseline
   standard-speed qualification. Route overdrive through 65, independent
   review in 54 and qualification in 58.

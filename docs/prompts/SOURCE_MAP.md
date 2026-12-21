@@ -30,7 +30,7 @@ future adapter requirements.
 
 | Driver stages | TEDS inputs |
 | --- | --- |
-| 14–27 | [Reader contract](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/reader-api.md), [ReadSource.h](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/include/TEDS/ReadSource.h), [chunk loop](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/src/ReadSource.cpp), [regions](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md) and [maintenance planning](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/41_maintenance-plan.md) |
+| 5 and 14–27 | [Reader contract](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/reader-api.md), [ReadSource.h](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/include/TEDS/ReadSource.h), [chunk loop](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/src/ReadSource.cpp), [regions](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/39_storage-contract.md) and [maintenance planning](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/41_maintenance-plan.md) |
 | 29–35 | [Read adapter](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/40_onewire-read.md), [write and recovery](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/42_onewire-write.md), [packaging](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/56_consumer-packaging.md) and [extension constraints](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/69_extension-recovery.md) |
 | 35, 40 and 64 | [Class 1 window](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/64_hil-class-one.md), [multiple nodes](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/68_multi-node-adapter.md) and [application register](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/prompts/72_legacy-register-adapter.md) |
 
@@ -39,7 +39,7 @@ changes and unavailable inputs.
 
 | Consumer | Comparison revision | Evidence to recheck |
 | --- | --- | --- |
-| SensorCore | `fe49b5712cd54b35702f81accabfed713b06831d` | SensorCore stage 27 readiness, port ownership and provisioning in SensorCore stages 143–145 |
+| SensorCore | `fe49b5712cd54b35702f81accabfed713b06831d` | SensorCore stage 27 readiness, port ownership and provisioning in SensorCore prompts 143–145 |
 | FieldCore | `cd9b2a1fde089e57d477456182f148b3e0254db6` | Source manifest and optional composition |
 | MachineCore | `0ecb0a1190928a21d8aa2ccb4005727d645eb6c2` | Local and remote ownership |
 

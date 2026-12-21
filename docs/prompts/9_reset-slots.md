@@ -23,6 +23,7 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
   in [`resetLine`](REUSE.md#portable-core) on the stage 8 session. Report
   clean absence, line stuck, timeout and transport error distinctly.
   Invalidate prior selection on every reset attempt and failed transition.
+  Route the stage 8 recovery reset through it.
 - Give `transferBlock` one slot implementation in least-significant-bit
   order and an optional block fast path. Reuse stage 6 deadline and count
   checks in both. Define short-read output. Compare bytes, counts and
@@ -42,6 +43,13 @@ Use the reset and timing diagrams selected in stage 3, `docs/device-protocol-ref
   Recheck identity and validity on use. Recompute on any relevant change.
   AN148 lengths are examples. Decline legacy timing
   shortcuts and TMF hard reset under [Q022 and Q015](../open-questions.md#silicon-questions).
+- Accept one value type in the core with the derived waveform and recovery
+  limits, envelope ID and generation. [Stage 14](14_exact-profiles.md)
+  supplies the same type per profile. Keep field checks of the worksheet in
+  host support for 55. Part numbers in this stage are test data.
+- Hold the line free for the whole [reset-high interval](SILICON.md#reset-speed-and-startup-limits),
+  even once presence is seen. Use the mixed-population value unless the
+  population is proven.
 - Model conditional limits as constraints, not one flat window. Intersect every applicable
   minimum and maximum for the declared population, `VPUP` and preceding recovery.
   Expand the predicted waveform by the backend's uncertainty and require
@@ -69,6 +77,9 @@ envelope, DS24B33 legacy rows at 4.5 V and a requested TMF >5 ms low
 with no fallback traffic.
 With a guaranteed 5 µs preceding recovery, reject a DS24B33 reset
 predicted at 640 ± 1 µs. A 639 ± 1 µs pulse passes this upper bound alone.
+
+After a 240 µs presence pulse reject a slot or a reset one tick before the
+reset-high interval ends. Repeat with a mixed population.
 
 Test an early power-up pulse, slow rise, invalid presence width, incompatible mixed timing,
 marginal recovery and a release that never returns high. Only report timing details the

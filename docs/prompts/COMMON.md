@@ -9,9 +9,9 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
 
 1. Read [AGENTS.md](../../AGENTS.md), the [decisions](../decisions.md),
    [requirements](../requirements.md), [architecture](../architecture.md), the
-   original stage prompt and its shared contracts. Inspect the branch, HEAD,
-   upstream and local changes. Preserve concurrent work. Leave synchronization to
-   AgentCore during runner sessions. In manual sessions fast-forward only when safe.
+   original stage prompt and the shared contract sections it links. Inspect
+   the branch, HEAD, upstream and local changes. Preserve concurrent work.
+   Leave synchronization to AgentCore during runner sessions. In manual sessions fast-forward only when safe.
 2. Run `python3 scripts/check_promptset.py --next`. Check [progress](PROGRESS.md)
    and the [reports](../reports/index.md). Work in array order among eligible
    stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
@@ -47,6 +47,12 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
   effects and cleanup as well as output. For design work use a walkthrough.
   Leave missing required producer work with its owning stage under the
   [reopening rules](#checkpoint-and-resume-rules). Avoid a parallel workaround.
+- A later stage may extend earlier code additively. Rerun that code's tests
+  and record the change in its own report. Reopen the producer only if its
+  reported behavior, its tests or an audited claim changes.
+- Split a large stage into checkpoints that each build and pass, such as a
+  read path before its programming path. Between them leave the stage
+  `PARTIAL` with the next action.
 - Follow [conventions](CONVENTIONS.md), [engineering](ENGINEERING.md),
   [evidence](EVIDENCE.md) and [coverage](FULL_COVERAGE.md). Use primary
   sources for protocol and format claims. Name the exact missing source for
@@ -67,9 +73,10 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
   available. Audit stages require at least two concurrent independent
   reviewers. Reproduce findings, retest fixes and record unresolved claims.
 - Use the [verification procedure](VERIFICATION.md) for affected checks and
-  remote CI. A missing toolchain, device, publication or remote run blocks
-  the work or claim that requires it. Continue independent local checks,
-  development and reviews. For each unavailable check name the exact
+  remote CI. It names the [stages that wait for CI](VERIFICATION.md#ci-ownership).
+  A missing toolchain, device, publication or remote run blocks the work or
+  claim that requires it. Continue independent local checks, development
+  and reviews. For each unavailable check name the exact
   missing input and a reproducible way to resume. Preserve CI triggers
   and checks. In CI stages 38 and 61 keep implementation, evidence review
   and [Git ownership](#ownership) separate.
@@ -144,6 +151,7 @@ and staged diffs, then commits and pushes each verified, scoped chunk under the
 [AGENTS.md Git workflow](../../AGENTS.md#git-workflow) (OWE-D020). Verify upstream
 status and identify any unsynced commit. Never force-push, modify sibling
 projects, retire the promptset, tag or publish through these prompts.
+Tests may create commits only in a fresh disposable repository without a remote.
 
 Use the [bench authorization rules](../verification.md#bench-authorization)
 for every physical action, including discovery. Keep the grant private.

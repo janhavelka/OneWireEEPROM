@@ -32,6 +32,8 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
   timestamp, counter or health changes from the getter.
 - Implement bus-silent `bind`, explicit `initialize`, read-only `probe`,
   `recover` and `end`. Compose `begin` from `bind` and `initialize`.
+  Define `Config` here with ROM, exact profile, DS2431 marking, uniqueness
+  assurance and health thresholds. `recover` starts with stage 8 bus recovery.
   Use the [stage 8 session and stage 11 `checkTarget`](REUSE.md#portable-core)
   for active checks. Centralize passive epoch and generation comparison
   so diagnostics can use it without touching the wire. Reject invalid

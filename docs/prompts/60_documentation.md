@@ -36,7 +36,8 @@ and current verification records. Include optional work only when present.
 
 - Record the [advertised rows and all supporting rows](../reports/index.md#conditional-scope)
   at their producer revisions. Require affirmative 36 or 37, 54 and 59
-  reviews as applicable. Include the exact 64 integration for an optional
+  reviews as applicable. A programming route also needs its accepted 57 or
+  58 measurement. Include the exact 64 integration for an optional
   profile and 65 for overdrive, including overdrive-only parts. Exclude
   stage 50 simulation and standalone stage 45 transitions from claims.
   Keep missing, planned, measured and qualified capabilities distinct in

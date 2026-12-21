@@ -25,8 +25,17 @@ datasheets.
   limits and disabled operations. Cite the source pages and refusal tests.
   Label all programming simulation-only. Provide no live pulse recipe.
 
-- Extend the stage 7 fake in `tests/support` for the
-  [stage 6 pulse contract](6_transport-contract.md). Use stage 49's
+- Define the voltage-specific pulse interface in `tests/support`, apart from
+  the [stage 6 descriptor](6_transport-contract.md). Bind it to the physical
+  path, profile, address, generation and reservation. Declare VPP range,
+  current, temperature, rise and fall, pre-delay, pulse width, bounded
+  autonomous shutoff, return to read voltage and verify delay with
+  uncertainty. Separate arm, disarm, single trigger, observed return and
+  verify-ready states. Report unsent, sent or possibly sent, duration bounds
+  and release evidence separately. While armed permit only the reserved
+  trigger or disarm. Block traffic and resets across the shared master until
+  confirmed disarm or verified safe return and the elapsed verify delay.
+- Extend the stage 7 fake for that interface. Use stage 49's
   physical reads. Compare [`recordAttempt`](REUSE.md#portable-core)
   results with the fake's independent pulse trace per byte. Keep the
   pulse sequence and exposure ledger in simulation, outside `writeUnit`
