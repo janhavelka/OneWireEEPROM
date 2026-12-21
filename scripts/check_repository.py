@@ -6,6 +6,7 @@ This does not fetch links, check normative compliance or qualify hardware.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 import re
 import sys
@@ -47,7 +48,8 @@ TEDS_LINKS = {
 SHARED_DOCS = tuple(f"docs/prompts/{name}.md" for name in SHARED)
 REQUIRED = (
     "README.md", "AGENTS.md", "LICENSE", "library.json", "CMakeLists.txt",
-    "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md",
+    "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md", "SECURITY.md", "Doxyfile",
+    "docs/tooling-plan.md", "scripts/run_host_tests.py", "scripts/check_doxygen.py",
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml",
     "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
@@ -118,6 +120,55 @@ def check_portable_includes(root):
                     seen_exceptions.add(exception)
     require("FRAMEWORK_EXCEPTION", seen_exceptions == FRAMEWORK_EXCEPTIONS.keys(),
             "remove unused framework include exceptions")
+
+
+def check_production(root):
+    # Match markers at word, underscore and camel-case boundaries. A naive
+    # case-insensitive substring search also flags names such as toDouble.
+    markers = re.compile(r"(?<![a-zA-Z])(?i:todo|fixme)(?![a-z])|"
+                         r"(?i:placeholder|not[\s_-]*implemented|unimplemented)|"
+                         r"(?:(?<![a-zA-Z])|(?<=[a-z])(?=[A-Z]))(?i:stub(?:bed|s)?)(?![a-z])")
+    for folder in ("include", "src", "backends"):
+        if folder != "backends":
+            require("PRODUCTION_ROOT", (root / folder).is_dir(), f"missing {folder}")
+        for path in code_files(root, folder):
+            name = path.relative_to(root).as_posix()
+            text = path.read_text(encoding="utf-8-sig")
+            hit = markers.search(text)
+            if hit:
+                line = text.count("\n", 0, hit.start()) + 1
+                raise CheckError("PRODUCTION_STUB", f"{name}:{line}: unfinished implementation")
+
+
+def check_local_sources(root, register):
+    """Only explicit local_path entries require bytes in the ignored cache."""
+    cache = root / ".reference-cache"
+    checked = 0
+    for source in register["sources"]:
+        identity = source["id"]
+        if "sha256" in source or "local_path" in source:
+            digest = source.get("sha256")
+            require("SOURCE_DIGEST", isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest),
+                    f"{identity}: expected SHA-256")
+        if "local_path" not in source:
+            continue
+        name = source["local_path"]
+        # Portable relative paths only. Reject traversal, drives, streams and links.
+        require("SOURCE_PATH", isinstance(name, str) and all(
+            re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*", part) and not part.endswith(".")
+            and not re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", part.split(".")[0], re.I)
+            for part in name.split("/")), f"{identity}: invalid local_path")
+        path = cache / name
+        require("SOURCE_PATH", path.resolve() == root.resolve() / ".reference-cache" / name,
+                f"{identity}: redirected local_path")
+        require("SOURCE_MISSING", path.is_file(), f"{identity}: missing local file")
+        checksum = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(65536), b""):
+                checksum.update(block)
+        require("SOURCE_HASH", checksum.hexdigest() == digest, f"{identity}: SHA-256 mismatch")
+        checked += 1
+    return checked
 
 
 def check_sources(register, references):
@@ -234,7 +285,8 @@ def main() -> int:
         errors.append(str(error))
     documents = {}
     for path in files():
-        if path.suffix not in {".md", ".json", ".h", ".hpp", ".c", ".cpp", ".py", ".yml"}:
+        if path.name != "Doxyfile" and path.suffix not in {
+                ".md", ".json", ".h", ".hpp", ".c", ".cpp", ".py", ".yml"}:
             continue
         label = path.relative_to(ROOT).as_posix()
         try:
@@ -265,6 +317,7 @@ def main() -> int:
 
     try:
         check_portable_includes(ROOT)
+        check_production(ROOT)
     except (CheckError, OSError, UnicodeError) as error:
         errors.append(str(error))
 
@@ -284,6 +337,8 @@ def main() -> int:
     try:
         register = documents.get(SOURCE_REGISTER)
         check_sources(register, references)
+        checked = check_local_sources(ROOT, register)
+        print(f"Offline source files verified: {checked}. URL-only evidence is not checked.")
         check_teds_links(ROOT, register)
     except (CheckError, OSError, UnicodeError) as error:
         errors.append(str(error))

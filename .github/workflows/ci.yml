@@ -14,6 +14,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  doxygen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and provision Doxygen 1.13.2
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL https://github.com/doxygen/doxygen/releases/download/Release_1_13_2/doxygen-1.13.2.linux.bin.tar.gz -o doxygen.tar.gz
+          echo "f2c0a349403bc5b5ade3f501301e32b49ea31b3182666954bc398452fbc0dd1c  doxygen.tar.gz" | sha256sum --check --strict
+          tar -xzf doxygen.tar.gz
+          echo "$RUNNER_TEMP/doxygen-1.13.2/bin" >> "$GITHUB_PATH"
+      - name: Generate API docs, verify declarations and test warning failures
+        run: python3 scripts/check_doxygen.py
+
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -28,11 +45,13 @@ jobs:
       - name: Check packed files from a dirty copy
         run: build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package"
       - name: Configure isolated C++17 client
-        run: cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
       - name: Build isolated client
         run: cmake --build build-client --parallel 2
       - name: Test isolated client
         run: ctest --test-dir build-client --output-on-failure --no-tests=error
+      - name: Run packed example
+        run: ./build-client/OneWireEEPROM/rom_crc_example
 
   native:
     runs-on: ubuntu-24.04
@@ -63,7 +82,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 2
       - name: Test
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+        run: python3 scripts/run_host_tests.py build
       - name: Run offline example
         run: ./build/rom_crc_example
 
@@ -85,7 +104,7 @@ jobs:
       - name: Build and analyze
         run: cmake --build build-debug --parallel 2
       - name: Test
-        run: ctest --test-dir build-debug --output-on-failure --no-tests=error
+        run: python3 scripts/run_host_tests.py build-debug -C Debug
 
   sanitizer:
     runs-on: ubuntu-24.04
@@ -105,4 +124,4 @@ jobs:
       - name: Build
         run: cmake --build build-sanitizer --parallel 2
       - name: Test
-        run: ctest --test-dir build-sanitizer --output-on-failure --no-tests=error
+        run: python3 scripts/run_host_tests.py build-sanitizer -C Debug

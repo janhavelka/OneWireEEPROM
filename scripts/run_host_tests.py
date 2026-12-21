@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Run all registered native suites and require actual execution."""
+
+import argparse
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+
+from check_promptset import require
+
+
+def run_suites(build, config):
+    build = build.resolve()
+    require("HOST_BUILD", (build / "CTestTestfile.cmake").is_file(),
+            "configure the build with ONEWIRE_EEPROM_BUILD_TESTS=ON")
+    # CTest can succeed for an entirely disabled or skipped suite. Inspect
+    # fresh results from this invocation, never an old Testing/ log.
+    with TemporaryDirectory(dir=build) as temp:
+        report = Path(temp) / "results.xml"
+        result = subprocess.run(["ctest", "--test-dir", str(build), "-C", config,
+                                 "--output-on-failure", "--no-tests=error",
+                                 "--output-junit", str(report)])
+        require("HOST_CTEST", result.returncode == 0, f"CTest exited {result.returncode}")
+        cases = ET.parse(report).findall(".//testcase")
+        ran = [case.get("name") for case in cases if case.get("status") == "run"
+               and case.find("skipped") is None]
+        require("HOST_EMPTY", ran, "zero tests executed")
+        require("HOST_REQUIRED", "crc_and_rom" in ran, "crc_and_rom did not execute")
+        require("HOST_SKIPPED", len(ran) == len(cases), "disabled or skipped host test")
+        print(f"PASS: {len(ran)} host tests executed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path)
+    parser.add_argument("-C", "--config", default="Release")
+    args = parser.parse_args()
+    try:
+        run_suites(args.build, args.config)
+    except (OSError, ValueError, ET.ParseError) as error:
+        parser.exit(1, f"ERROR: {error}\n")

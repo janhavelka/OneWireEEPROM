@@ -1,0 +1,110 @@
+# Tooling and verification baseline
+
+Only CRC and ROM helpers ship today. Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
+and the [Foundation checks](../.github/workflows/ci.yml) job that tests each path.
+The [stage report](reports/prompt_2.md) records actual runs and missing evidence.
+
+## Reproduce the host checks
+
+Use a fresh build directory per configuration. CMake 3.16 suffices for
+library consumers. Use CMake and CTest 3.21+ and Python 3.10+ for the
+checkout checks (`python` on Windows). These commands use GCC and a
+single-configuration generator.
+
+~~~sh
+python3 scripts/check_repository.py
+python3 scripts/test_check_promptset.py
+cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
+cmake --build build --config Release --parallel 2
+python3 scripts/run_host_tests.py build -C Release
+./build/rom_crc_example
+python3 scripts/check_doxygen.py
+~~~
+
+| Current job | Path and acceptance check |
+| --- | --- |
+| native | [CMake](../CMakeLists.txt) passes `onewireeeprom_sources` (Crc.cpp and RomId.cpp) to the C++17 static library. The alias `OneWireEEPROM::OneWireEEPROM` exposes include/. `onewireeeprom_tests` links the same library. Its CTest registration `crc_and_rom` runs the [fixed vectors](../tests/README.md), corruption and split-seed cases with explicit failures even under NDEBUG. `rom_crc_example` must succeed for the published ROM, family 0x02. |
+| native-debug | Repeat with Debug, g++, the same flags plus `-fanalyzer` and `-C Debug`. A compiler finding or test error fails the job. |
+| sanitizer | Separate Debug build with the common strict flags plus `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. Run the same tests with `-C Debug`. |
+| package | Run the [packed-client commands](prompts/VERIFICATION.md#plan-documentation-and-package-inventory) with PlatformIO Core 6.1.19. [prepare_client](../scripts/check_package.py) calls validate_exports against the independent CONSUMER_FILES list, packs a dirty copy and calls verify_archive before using any output. Build the [isolated client](../tests/package_client/CMakeLists.txt) against the extracted tree alone. `packed_client` checks all five names through the umbrella. Enable `ONEWIRE_EEPROM_BUILD_EXAMPLES` there to repeat the example from packed sources. |
+| doxygen | Require the pinned version, zero generation warnings, the shipped header and declaration inventory, linked pages and all three negative cases below. |
+
+[run_suites](../scripts/run_host_tests.py) runs unfiltered CTest with
+`--no-tests=error` and reads a new JUnit report. Empty, disabled, skipped,
+missing baseline and failing tests are errors. Register additions with
+`add_test` in the same build. [check_host_runner](../scripts/test_check_promptset.py)
+exercises two registrations, then each failure separately. The package
+project has its own CTest registration and requires no checkout scripts.
+
+## Repository and API checks
+
+- [check_repository.py](../scripts/check_repository.py) checks developer
+  files separately from shipped bytes, local links, manifest version grammar,
+  license and portable includes. check_production rejects deferred work markers
+  in headers, sources and opt-in backends. This textual check cannot determine
+  whether a plausible function body implements its contract.
+- check_local_sources validates recorded SHA-256 syntax. An explicit
+  `local_path` on a [source row](references/sources.json) requires a regular
+  file under the ignored .reference-cache directory with a matching digest.
+  Use only permitted material and nonidentifying relative paths. No build
+  retrieves references. Keep restricted originals and private inventories
+  outside the public tree. URL and historical digest entries alone supply
+  no local bytes. [check_offline_guards](../scripts/test_check_promptset.py)
+  tests traversal, missing files, bad digests and stubs with synthetic data.
+  check_exports tests lost user files, developer leaks and changed bytes.
+- Run [check_doxygen.py](../scripts/check_doxygen.py) from a checkout
+  with build/doxygen absent or empty. It creates that directory, checks
+  `doxygen --version` and runs `doxygen Doxyfile` at the root. Inspect
+  build/doxygen/html/index.html. Compare the XML with all installed
+  headers, the namespace, RomId, familyCode, romCrcValid, crc8 and crc16.
+  Extend the independent declaration list and [Doxyfile](../Doxyfile) inputs
+  as APIs, suffixes and guides land. Keep the example and security links
+  working. A disposable documented header supplies the member and enum
+  missing from today's API. Remove one member, enum value or parameter
+  comment at a time and require its precise diagnostic and failed exit.
+  Compile examples and review signatures separately.
+- CI verifies the [Doxygen 1.13.2 release](https://github.com/doxygen/doxygen/releases/tag/Release_1_13_2)
+  Linux archive before extraction against SHA-256
+  `f2c0a349403bc5b5ade3f501301e32b49ea31b3182666954bc398452fbc0dd1c`
+  from [TMP11x CI](https://github.com/janhavelka/TMP11x/blob/922cc94d9bb517f137aa8f408d4b7b57686f5c08/.github/workflows/ci.yml#L43-L49).
+  The [GPL v2 tool](https://www.doxygen.nl/license.html) and generated
+  output stay outside the MIT consumer archive.
+
+## Peer choices and outstanding jobs
+
+Use the [source key](peer-api.md#source-key) and [tool paths](prompts/SOURCE_MAP.md#tooling-and-project-files).
+Keep the [CI ownership matrix](prompts/VERIFICATION.md#ci-ownership) authoritative.
+Each producer adds the tests with its feature. These are future checks.
+
+| Producer | Choice and next evidence |
+| --- | --- |
+| 3, 5–24, 27, 63 | Stage 3 verifies source editions and access gaps. Extend native tests for commands, fault traces and compile boundaries. Stage 6 checks timing ownership and 20 checks irreversible-operation warnings. |
+| 25, 26, 28 | Run cross-profile faults under sanitizers, then the two-profile public client and strict external Release, analysis and sanitizer builds. Challenge allocation and logging in the portable core. |
+| 29 | [library.json](../library.json) alone supplies the development version. No generator, Version.h, revision member, install target or separate test-support archive yet. Adapt E's sync/check/set/bump names using valid_version and the [prerelease rules](prompts/CONVENTIONS.md#version-and-source-identity). Reject stale generated files and wrong candidate revisions in isolated clients. |
+| 30, 34, 35 | Share command parsing, output, counters and diagnostics in examples/common as E shares Eeprom24CxxCli and M shares DiagnosticCore. Test transcripts, malformed input, packaged identity and the external owner example. Keep pins, power switches, transports and scheduling in board-local configuration and startup, following TMP1x2 BoardConfig and A's separate shells. No CLI, board defaults or memory access today. |
+| 31, 32 | Add separate opt-in IDF and Arduino jobs below. Follow TMP11x scripts/pio.cmd for the managed PLATFORMIO_CORE_DIR or user-profile fallback. Test missing installation and exit propagation. No wrapper, platformio.ini, managed component manifest or backend here yet. |
+| 33, 55 | No serial runner or capture schema yet. Test framing, timeout, soak, correlation, flash dry run and replay offline in runner CI. Use E/M runner precedents without granting hardware access. |
+| 40–43, 45–53, 64–65 | Add enabled and disabled selection builds, applicable target variants and stage 49 redirection fuzz tests. |
+| 38, 60–62 | Reconcile producer jobs at 38 and 61. At 60 recompile every documented example and check versions. Challenge release claims at 62 against exact jobs and archive fingerprints. |
+
+## Separate target and physical evidence
+
+The other CMake branch passes the same list to `idf_component_register`
+with public include/ and C++17 on COMPONENT_LIB. PlatformIO selects src/
+and include/. Neither path has a target result here. Apply the
+[SDK pins and structural checks](prompts/VERIFICATION.md#backend-builds)
+to extracted packages with exactly one core and the selected backend.
+
+- Stage 31 uses ESP-IDF 6.0.1 and 6.1.1 on S3 first, then S2 and P4
+  where supported. Track S31 preview separately. Check default and PM
+  configurations, maps, sections, symbols and sizes. Stage 36 repeats them.
+- Stage 32 uses PlatformIO Core 6.1.19 and pioarduino 55.03.311
+  (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and esp32-s2-saola-1.
+  Verify actual SDK configuration, linked provider and size at 37.
+- Stages 56–59 need separate private authorization, exact setups and
+  measured timing and power evidence. Device selection, product admission
+  and independent interoperability remain separate decisions.
+- Main pushes, pull requests and manual dispatch run CI. Tag pushes
+  have no automatic trigger here. For an authorized release follow
+  [the release gates](../AGENTS.md#ci-and-local-verification), including
+  a successful run on the pushed tag before publication.

@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Generate the public API, check its inventory and exercise strict warnings."""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+
+from check_package import CONSUMER_FILES
+from check_promptset import require
+from test_check_promptset import must_fail
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = Path("build/doxygen")
+VERSION = "1.13.2"
+
+
+def check_public_pages(output):
+    xml = output / "xml"
+    html = output / "html"
+    home = (html / "index.html").read_text(encoding="utf-8")
+    headers = sorted(name for name in CONSUMER_FILES if name.startswith("include/"))
+    files = []
+    members = []
+    linked = set()
+    for entry in ET.parse(xml / "index.xml").findall("compound"):
+        kind = entry.get("kind")
+        if kind == "dir":
+            continue
+        name = entry.findtext("name")
+        require("DOC_COMPOUND", kind in {"file", "page"} or
+                (kind == "namespace" and name == "onewireeeprom"),
+                f"unexpected public {kind} {name}")
+        ref = entry.attrib["refid"]
+        node = ET.parse(xml / f"{ref}.xml").find("compounddef")
+        source = node.find("location").get("file")
+        if kind == "page":
+            if (html / f"{ref}.html").is_file() and f'href="{ref}.html"' in home:
+                linked.add(source)
+            continue
+        if kind == "file":
+            if not source.startswith("include/"):
+                continue
+            files.append(source)
+        for member in node.findall("sectiondef/memberdef"):
+            symbol = member.findtext("qualifiedname") or member.findtext("name")
+            members.append((member.find("location").get("file"), symbol))
+        require("DOC_DESCRIPTION", node.find("detaileddescription/para") is not None
+                or node.find("briefdescription/para") is not None, f"undocumented {ref}")
+    expected = [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
+                for header, names in (("Crc.h", ("crc8", "crc16")),
+                                      ("RomId.h", ("RomId", "familyCode", "romCrcValid")))
+                for name in names]
+    require("DOC_HEADERS", sorted(files) == headers, f"expected {headers}, found {files}")
+    require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
+    for page in ("examples/README.md", "SECURITY.md"):
+        require("DOC_LINK", page in linked, f"missing generated link to {page}")
+    print(f"PASS: {len(headers)} headers, {len(members)} declarations, example and security links")
+
+
+# The shipped API has no public data members or enums yet.
+FIXTURE = """/// @file
+/// Documentation regression fixture.
+
+/// Example state.
+struct Probe {
+    /// Number of observations.
+    unsigned observations;
+};
+
+/// Example result.
+enum class Outcome {
+    /// Operation completed.
+    Finished
+};
+
+/// Update the state.
+/// @param state State to update.
+/// @param amount Increment.
+void update(Probe& state, unsigned amount);
+"""
+
+
+def check_inventory_failures(root):
+    header = root / "include/OneWireEEPROM/Crc.h"
+    original = header.read_text(encoding="utf-8")
+    for extra, code, name in (
+        ("namespace onewireeeprom {\n/// Public value.\nstruct Foo {};\n}", "DOC_COMPOUND", "onewireeeprom::Foo"),
+        ("/// Other operation.\nvoid other();", "DOC_MEMBERS", "other"),
+    ):
+        header.write_text(original + "\n" + extra + "\n", encoding="utf-8")
+        subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
+        must_fail(code, check_public_pages, root / OUTPUT, detail=name)
+    header.write_text(original, encoding="utf-8")
+    home = root / "README.md"
+    markdown = home.read_text(encoding="utf-8")
+    home.write_text(markdown.replace("[offline example](examples/README.md)", "offline example"),
+                    encoding="utf-8")
+    subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
+    must_fail("DOC_LINK", check_public_pages, root / OUTPUT, detail="examples/README.md")
+    home.write_text(markdown, encoding="utf-8")
+    print("PASS: unexpected public type, global function and missing example link rejected")
+
+
+def check_warnings():
+    with TemporaryDirectory(dir=ROOT / "build") as directory:
+        root = Path(directory)
+        for name in {"Doxyfile", *CONSUMER_FILES}:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, root / name)
+        (root / OUTPUT).mkdir(parents=True)
+        check_inventory_failures(root)
+        probe = root / "include/Probe.hpp"
+        probe.write_text(FIXTURE, encoding="utf-8")
+        subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
+        for line, diagnostic in (
+            ("    /// Number of observations.\n", r"Member observations.*is not documented"),
+            ("    /// Operation completed.\n", r"Documentation for enum member 'Outcome::Finished' is missing"),
+            ("/// @param amount Increment.\n", r"The following parameter of update.*not documented:\s+parameter 'amount'"),
+        ):
+            probe.write_text(FIXTURE.replace(line, ""), encoding="utf-8")
+            run = subprocess.run(["doxygen", "Doxyfile"], cwd=root, text=True,
+                                 stderr=subprocess.STDOUT, stdout=subprocess.PIPE)
+            require("DOC_WARNING", run.returncode != 0 and
+                    re.search(r"Probe\.hpp:\d+: error: " + diagnostic, run.stdout, re.I | re.S),
+                    f"expected {diagnostic}, got {run.stdout}")
+    print("PASS: documented control and missing member, enum value and parameter failures")
+
+
+def main():
+    version = subprocess.check_output(["doxygen", "--version"], text=True).strip()
+    require("DOC_VERSION", version == VERSION, f"expected {VERSION}, got {version}")
+    print(f"Doxygen {version}", flush=True)
+    output = ROOT / OUTPUT
+    output.mkdir(parents=True, exist_ok=True)
+    require("DOC_OUTPUT", not any(output.iterdir()), f"use an empty {OUTPUT} directory")
+    subprocess.run(["doxygen", "Doxyfile"], cwd=ROOT, check=True)
+    check_public_pages(output)
+    check_warnings()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ERROR: {error}")

@@ -17,8 +17,8 @@ from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECI
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate)
 from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
-                              check_portable_includes, check_sources, check_teds_links,
-                              prose, source_references, valid_version)
+                              check_local_sources, check_portable_includes, check_production,
+                              check_sources, check_teds_links, prose, source_references, valid_version)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -90,7 +90,8 @@ def check_exports(base):
     validate_exports(ROOT, package)
     paths = package["export"]["include"]
     handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md",
-                     "docs/peer-api.md", "docs/prompts/REUSE.md")
+                     "docs/peer-api.md", "docs/prompts/REUSE.md", "docs/tooling-plan.md",
+                     "Doxyfile", "scripts/run_host_tests.py", "scripts/check_doxygen.py")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
@@ -205,6 +206,57 @@ def check_exports(base):
     print("PASS: independent checkout, export and packed membership and content checks")
 
 
+def check_host_runner(base):
+    base.mkdir()
+    runner = [sys.executable, str(ROOT / "scripts/run_host_tests.py"), str(base)]
+    command = Path(shutil.which("cmake")).as_posix()
+    suite = f'add_test(crc_and_rom "{command}" -E true)\n'
+    other = f'add_test(second "{command}" -E true)\n'
+    for tests, expected in (
+        (suite + other, "PASS: 2 host tests executed"),
+        ("", "[HOST_CTEST]"),
+        (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
+        (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
+        (other, "[HOST_REQUIRED]"),
+        (suite + other + "set_tests_properties(second PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
+        (suite + other.replace("-E true", "-E false"), "[HOST_CTEST]"),
+    ):
+        (base / "CTestTestfile.cmake").write_text(tests, encoding="utf-8")
+        result = subprocess.run(runner, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if (result.returncode == 0) != expected.startswith("PASS") or expected not in result.stdout:
+            raise RuntimeError(f"expected {expected} for {tests}, got {result.stdout}")
+    print("PASS: CTest discovery, failure, empty, missing, skipped and disabled suites")
+
+
+def check_offline_guards(base):
+    code = base / "src/Driver.cpp"
+    code.write_text("double toDouble(int n) { return n; }\n", encoding="utf-8")
+    check_production(base)
+    for marker in ("// STUB", "// Todo", "// fixme", "// placeholder", "// not implemented",
+                   "// NotImplemented", "void stub_read() {}", "void readStub() {}", "// stubbed read"):
+        code.write_text(marker + "\n", encoding="utf-8")
+        must_fail("PRODUCTION_STUB", check_production, base, detail="src/Driver.cpp:1")
+    code.unlink()
+    source = {"id": "FIXTURE", "local_path": "note.txt",
+              "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+    cache = base / ".reference-cache"
+    cache.mkdir()
+    path = cache / "note.txt"
+    path.write_bytes(b"abc")
+    register = {"sources": [source]}
+    if check_local_sources(base, register) != 1:
+        raise RuntimeError("skipped local source")
+    for name in ("../note.txt", "/note.txt", "C:/note.txt", "a\\note.txt", "NUL.txt", ""):
+        must_fail("SOURCE_PATH", check_local_sources, base,
+                  {"sources": [{**source, "local_path": name}]}, detail="FIXTURE")
+    for digest, code_id in (("bad", "SOURCE_DIGEST"), ("0" * 64, "SOURCE_HASH")):
+        must_fail(code_id, check_local_sources, base,
+                  {"sources": [{**source, "sha256": digest}]}, detail="FIXTURE")
+    path.unlink()
+    must_fail("SOURCE_MISSING", check_local_sources, base, register, detail="FIXTURE")
+    print("PASS: production markers and offline reference paths, files and digests")
+
+
 def check_repository_rules(base):
     base.mkdir()
     for version in ("0.1.0-dev.1", "0.1.0", "12.34.56-rc-1.0.01a"):
@@ -250,6 +302,7 @@ def check_repository_rules(base):
     backend.parent.mkdir()
     backend.write_text("#include <driver/gpio.h>\n", encoding="utf-8")
     check_portable_includes(base)
+    check_offline_guards(base)
 
     register = decode_json((ROOT / SOURCE_REGISTER).read_text(encoding="utf-8"))
     check_teds_links(ROOT, register)
@@ -307,6 +360,7 @@ def check_git_revisions():
 def main():
     check_git_revisions()
     with workspace() as base:
+        check_host_runner(base / "host")
         check_exports(base / "package")
         check_repository_rules(base / "repository")
         folder = base / "docs" / "prompts"

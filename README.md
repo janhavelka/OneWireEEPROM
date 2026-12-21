@@ -57,8 +57,8 @@ From the repository or the unpacked source package, build the library and
 [offline example](examples/README.md) with a C++17 compiler and CMake.
 
 ~~~sh
-cmake -S . -B build -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
-cmake --build build
+cmake -S . -B build -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
 ~~~
 
 To use the unpacked library from another CMake project, place it in a
@@ -76,7 +76,7 @@ checkout, run the following additional commands.
 
 ~~~sh
 cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON
-cmake --build build
+cmake --build build --config Release
 python3 scripts/run_host_tests.py build
 python3 scripts/check_repository.py
 git diff --check
@@ -110,7 +110,7 @@ code to build. Proposed interfaces in documentation are not a stable API.
 
 ## License
 
-[MIT](LICENSE), matching the existing THYMOS portable chip-library convention.
+[MIT](https://github.com/janhavelka/OneWireEEPROM/blob/main/LICENSE), matching the existing THYMOS portable chip-library convention.
 Referenced standards, datasheets, trademarks and third-party material retain their
 owners' rights. This repository contains original code and design notes, not copies
 of licensed normative standards. 1-Wire is an Analog Devices/Maxim trademark.
