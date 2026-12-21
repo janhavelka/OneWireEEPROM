@@ -12,7 +12,7 @@ alone cannot tell a caller which EEPROM bytes survived a failed copy.
 Each letter in a row carries this exact tree and path prefix. A shared row
 applies separately to each named peer. Paths outside the header directory
 are relative to that tree. See the [source map](prompts/SOURCE_MAP.md) for
-direct file links. At the 2026-12-20 recheck all four worktrees were clean.
+direct file links. At the 2026-12-21 recheck all four worktrees were clean.
 A and E matched their local tracking refs at the pins below. T is the
 historical tree named by E in `docs/provenance.md`.
 
@@ -25,7 +25,7 @@ historical tree named by E in `docs/provenance.md`.
 | Local | [OneWireEEPROM](https://github.com/janhavelka/OneWireEEPROM/tree/5152e44530f27b4f33881e7add8fb4d3fb021b13) `5152e44530f27b4f33881e7add8fb4d3fb021b13` | [umbrella](../include/OneWireEEPROM/OneWireEEPROM.h) and [architecture](architecture.md) |
 
 The [reviewed checkout](reports/prompt_1.md) at
-`ad0f56247e3ba811e9e84e3da793c1a1676b154b` retains the same architecture,
+`1906ae31209ceda3bb298cde029f628066e10309` retains the same architecture,
 public headers, implementations, example and native clients as Local.
 
 M's checkout and local tracking ref advanced to
@@ -65,20 +65,22 @@ Bus::bind copies a transport descriptor and Driver::bind claims address
 bits without traffic. Keep the backend and user context alive through successful
 Bus::end or replacement, the bus through Driver::end and caller buffers through
 each call. No callback may retain scratch storage. End drivers before bus
-and backend. Both initialize (also via begin) and recover run
+and backend. An optional connector check can stop initialize (also via
+begin) or recover before reset. Otherwise both run
 _runInitializationSequence with reset/discovery and manufacturer
 ID. probe reads and classifies ID and can resynchronize speed. A tracks
 probe outcomes via _finishOperation. A successful probe can restore READY.
 D028 keeps probes health-neutral and requires explicit recovery from OFFLINE.
 Each dispatched reset invalidates earlier speed knowledge by advancing
-generation. A successful reset establishes high speed. Changing to
-standard speed requires an exclusive claim and is refused for AT21CS11.
+generation. A successful reset establishes high speed. Standard speed
+requires an AT21CS01 with the sole Driver claim. The caller must also
+ensure it is physically alone. The address mask cannot prove this.
 Bus replacement advances the binding epoch but retains address claims.
 
 - For one byte pass length one to readEeprom or writeEeprom. Within the
   128-byte EEPROM, writeEepromPage rejects an eight-byte page crossing
   before traffic. readEeprom checks bounds and state, synchronizes, then _readRandomRangeRaw
-  splits into _readRandomRaw frames. Bus::_execute calls transfer with an
+  splits into _readRandomRaw frames of up to eight bytes. Bus::_execute calls transfer with an
   opcode/address, memory pointer and repeated read address. The range scratch
   buffer defers output until the full read succeeds.
 - writeEeprom at byte 7 for two bytes splits in _writeRange. Let the first
@@ -132,8 +134,8 @@ flag selecting later transfers without touching the bus clock.
 Keep callback contexts until successful replacement or end. Callback
 buffers expire on return. Keep synchronous data through the call and job
 buffers valid with immutable input through terminal status, including
-any reconciliation pause. end cancels active work,
-retains a pending pointer-free result and drops ID, pointer, speed and sleep
+any reconciliation pause. end cancels active work, retains the terminal
+result without caller buffers and drops ID, pointer, speed and sleep
 caches. For iface_reset, IDF's initializeDriverInterface uses resetAndRebind
 to end first and require successful reset, wake and recovery delay before
 beginDriver. The Arduino shell calls transport::interfaceReset, then
@@ -156,7 +158,10 @@ on failure. A failed reset prevents identification on both platforms.
 E and M can mark a passive bind READY. Their isOnline getters test binding
 or initialization even when health says OFFLINE. E's track and M's
 _updateHealth count tracked transfers, so one block can affect the counters
-several times. Here bind permits no ordinary I/O until initialization.
+several times. In M, _i2cSpecialTracked can record a successful transfer
+and restore READY before recover returns DEVICE_ID_MISMATCH. Here bind
+permits no ordinary I/O until initialization. Recovery must validate
+the identity and generations before restoring READY.
 Count each tracked call once and keep physical attempt counts separate.
 
 ## 1-Wire acceptance walkthroughs
@@ -258,6 +263,7 @@ once. No helper opens an inner session or counts an attempt twice.
 | A Transport.h ReadPresenceFn, Bus.h hasPresenceIndicator, readPresenceIndicator | adapt 15,30,31,32 | Owner samples optional connector separately | Disabled, failed and logically absent samples differ from a ROM reply |
 | A NowUsFn, WaitUntilUsFn, E/M Config.h NowMsFn, B WaitMsFn | adapt 6,12 | Transport.h remaining budget and backend clock protect the whole interval | Wrap, stall, oversleep and late callback cannot renew time |
 | A WriteCycleResult, BusSnapshot.writeHighUntilUs | adapt 12,19,24 | Bus::finishPoweredSlot owns atomic handoff, hold and release | Inject lost final bit evidence and failed disarm, bar other traffic |
+| A src/Bus.cpp _completeWriteHighHold, E SettingsSnapshot.writeCyclePending and writeReadyAtMs | adapt 8,12,15 | Bus retains unsafe power state independently of the driver, job and transient selection | A failed wait or clock overflow blocks reuse. End, rebind, elapsed host time and taking a result cannot clear an unconfirmed release |
 | E/M Config.h I2cWriteFn, I2cWriteReadFn, E I2cProbeFn | adapt 6,9,11 | Explicit slots, triplets and checkTarget replace byte bus and ACK | Short, excess or inconsistent counts fail even on success code |
 | M Config.h I2cSpecialOp, I2cSpecialTransfer, I2cSpecialFn | adapt 6,45,65 | Explicit capability and mode paths prevent generic escape | Missing capability refuses without dispatch |
 | A/E/M Config.h Config, A Driver, E EEPROM24Cxx, M MB85RC | adopt 6,8,15 | Noncopyable bindings and borrowed context avoid duplicate ownership | Reject copy and move, keep context valid until last release |
@@ -269,24 +275,26 @@ once. No helper opens an inner session or counts an attempt twice.
 | A/E/M recover | adapt 8,15 | Explicit safe reset, selection loss and identity recheck | OFFLINE refuses ordinary I/O, replacement cannot restore READY |
 | A/E isBound, A/E/M isInitialized, isOnline | adapt 15 | Separate configured, initialized and reachable states | E/M flags alone cannot authorize an absent target |
 | A/E Types.h DriverState, M MB85RC.h DriverState, A/E/M state, E/M driverState | adapt 15 | Driver owns one health transition per tracked call | Threshold crossing, invalid input and recovery follow D028 |
+| A/E/M Config.h offlineThreshold, A _finishOperation, E track, M _updateHealth | adapt 15 | Separate the configurable failure threshold from eligibility for I/O. A can enter FAULT on an identity mismatch. E/M OFFLINE alone does not block ordinary access | Exercise zero, just below and at threshold. A successful transport with the wrong identity cannot reopen access |
 | A lastStatus, A/E/M lastError | adopt 5,15 | Driver keeps latest outcome and last failure separately | Successful call leaves failure history available |
 | A SettingsSnapshot lastOkUs and lastErrorUs, E/M lastOkMs and lastErrorMs, all three consecutiveFailures, totalFailures and totalSuccess | adapt 15 | Timestamp units, availability and streak belong to Driver | Clock absent, counter limit, repeated faults and recovery counted once per tracked operation |
 | A snapshot, E settingsSnapshot, getSettingsSnapshot, E/M getConfig, getSettings (both forms) | adapt 15,26 | One passive SettingsSnapshot getSettings() const by value under D032 | Check member type, old snapshot across end, no alias or traffic |
-| A/E/M Status.h Err, Status::Ok, Error, ok, is, E/M bool conversion | adapt 5 | Keep explicit predicates and E/M Error(Err, const char* message, int32_t detail = 0) with static text. A derives text from code | Compile default zero and negative detail, reject A's detail-only call |
+| A/E/M Status.h Err, Status::Ok, Error, ok, is, E/M bool conversion | adapt 5 | Use explicit ok and is predicates and E/M Error(Err, const char* message, int32_t detail = 0) with static text. A derives text from code | Compile default zero and negative detail, reject A's detail-only call with a nonzero integer |
 | A Status.h ProtocolPhase, makeProtocolDetail, protocolDetailPhase, protocolDetailIndex, Transport.h TransferPhase | adapt 5,6 | Preserve phase, index and backend detail independently | Same code at two byte positions, distinct cleanup error |
 | A/E toString, E errorName, transportCodeName, driverStateName, writeCommitName, transferKindName, transferStateName, M DiagnosticCore.h errToStr, stateToStr, addressModelToStr, deviceVariantToStr | adapt 5,30 | Stable names at status and console boundaries | Render known and out-of-range values without dynamic strings |
 | E/M Status.h BusyDetail, inProgress | adapt 5,35 | Separate owner progress, resource busy and terminal failure | Wrong request ID cannot take a result |
 | A Transport.h TransferResult, E Types.h and M Config.h TransportResult, TransportCode | adapt 5,6 | Keep A's phase and possible acceptance, E/M completedTxBytes and completedRxBytes as physical evidence apart from logical completion | Error plus full byte count cannot promote success |
 | A Status.h NACK_DEVICE_ADDRESS, NACK_MEMORY_ADDRESS, NACK_DATA, E/M Status.h I2C_NACK, I2C_NACK_ADDR, I2C_NACK_DATA | adapt 5,6,9,11 | Retain actual backend cause and phase. A Dallas slot has no I²C ACK | Distinguish upstream bridge failure, reset absence, line fault and missing targeted responder |
 | A detectedPart, manufacturerId, siliconRevision, Types.h PartType, E/M variantName, M deviceId | adapt 14,15 | Passive configured and observed fields with availability | Family 23h gives no exact capacity or vendor |
+| A Config.h expectedPart, SerialNumberInfo.productIdOk and crcOk | adapt 10,11,15 | A checks a product byte and serial CRC separately. Keep ROM integrity, observed identity and exact-profile admission separate | Good CRC on an unexpected ROM fails targeting. A correct ROM with uncertain silicon permits inventory only |
 | A readManufacturerId, readSerialNumber, SerialNumberInfo, M readDeviceId, readDeviceIdRaw, DeviceIdRaw, DeviceId, decodeDeviceId | adapt 10,11,15 | Search full RomId and decode only evidenced fields | Corrupt CRC, swapped serial and shared family leave memory closed |
-| A crc8Maxim | adopt 10 | Reuse existing crc8 and romCrcValid | Published ROM and all-zero negative presence case |
+| A crc8Maxim | adapt 10 | Reuse crc8 and romCrcValid for valid inputs. A returns zero for a null nonempty span. Local Crc.h forbids it | Check published ROM, empty seed and all-zero negative presence case. Reject missing nonempty input before calling crc8 |
 | A/E/M CommandTable.h, E Types.h DeviceVariant, Geometry, geometryFor, M CommandTable.h DeviceVariant, cmd::VariantInfo, KNOWN_VARIANTS, VARIANT_COUNT and MB85RC.h variantInfo | adapt 14,25,26,64 | Immutable registry of compiled exact profiles with stable IDs, regions and commands | Removing an optional profile changes the count without renumbering or exposing its commands |
 | E Config.h customGeometry, Types.h CUSTOM and generic presets | adapt 14,26,64 | Require a reviewed profile for a new geometry under D031 | Reject an otherwise valid size and unit layout without exact command evidence |
 | M Config.h expectedVariant, CommandTable.h AUTO, findVariantByProductId, src/MB85RC.cpp _selectVariant | adapt 10,14,15,26 | Inventory reports candidates. Check independent exact selection before memory access | Equal family bytes or a disabled profile cannot select a fallback |
 | A Types.h SpeedMode, speedMode, isSpeedKnown, M maxNormalBusHz, maxHighSpeedBusHz, supportsHighSpeedMode, highSpeedModeEnabled | adapt 14,45,65 | Expose eligible and active bus mode separately | Lost configuration invalidates speed, read support grants no programming |
-| A Config.h startupSpeed, src/Bus.cpp _reserveStandardSpeed | adapt 45,65 | Bus admits mode changes against the entire attached population under one lease | Refuse an incompatible participant or unproven broadcast with no transition |
-| A setSpeedMode, M setHighSpeedMode, enterHighSpeedMode, exitHighSpeedMode | adapt 45,65 | Bus owns explicit overdrive entry and exit. A may send a frame, M selects a callback path | Test loss during transition and invalidate selection even on an interrupted exit |
+| A Config.h startupSpeed, src/Bus.cpp _reserveStandardSpeed | adapt 45,65 | Bus admits mode changes against the entire attached population under one lease | An unclaimed incompatible device or unproven broadcast bars transition even with only one software claim |
+| A setSpeedMode, M setHighSpeedMode, enterHighSpeedMode, exitHighSpeedMode | adapt 45,65 | Bus owns explicit overdrive entry and exit. A can send a frame or silently retain a known mode. M selects a callback path | A passive no-op adds no health evidence. Test loss during transition and invalidate selection even on an interrupted exit |
 
 ## Memory and helpers
 
@@ -303,11 +311,12 @@ an all-FFh page without verified programming history.
 
 | Peer declaration | Decision and producer | Owner and reason | Acceptance case |
 | --- | --- | --- | --- |
-| A cmd::EEPROM_SIZE, E/M capacityBytes, maxAddress, M memorySize, maxAddressForVariant | adapt 14 | Exact ordinary region bounds replace default capacity | Nonzero origin, last byte and overflow |
+| A CommandTable.h cmd::EEPROM_SIZE, E/M capacityBytes, maxAddress, M memorySize and CommandTable.h maxAddressForVariant | adapt 14 | Exact ordinary region bounds replace default capacity | Nonzero origin, last byte and overflow |
 | E/M maxWriteDataBytes, maxReadDataBytes, Config TX/RX limits | adapt 6,14,27 | Combine backend limits with nextUnit and evidence space | One-short workspace fails before staging |
 | E pageSizeBytes, pageRemaining, H pageStart, pageRemaining | adapt 14,27 | nextUnit returns physical unit and caller slice separately | At byte 7 a two-byte request spans two DS2431 rows but one DS24B33 page |
-| H bankRemaining, M cmd::AddressModel, addressHighMaskForVariant | adapt 14,27 | Bound remaining region and command extent without SLA bank bits | End at region limit, reject spill into control bytes |
-| H fitsRange, Y fitsContiguous, addressDetail, M DiagnosticCore.h rangeFits | adapt 14,27 | checkRange subtracts before adding, detail cannot truncate addresses | Zero length and maximal offset, no bus activity |
+| H bankRemaining, E Types.h Geometry.wordAddressBytes, bankAddressBits and bankAddressShift, M CommandTable.h cmd::AddressModel and addressHighMaskForVariant | adapt 14,27 | Bound remaining region and command extent without I²C bank bits | End at region limit, reject spill into control bytes |
+| H fitsRange, Y fitsContiguous, addressDetail, M DiagnosticCore.h rangeFits | adapt 14,27 | checkRange subtracts before adding, detail cannot truncate addresses | Maximal offset and end plus one fail without bus activity |
+| E read, readOnce and src/EEPROM24Cxx.cpp admit, A readEeprom, M read, Y fitsContiguous | adapt 14,26,27 | E permits an empty range at capacity and can finish an empty job on admission. E readOnce, A and M reject empty reads | Specify and test each public entry at length zero, at the end and beyond. No traffic or exposure. Empty range CRC32 is zero |
 | A readEeprom, E/B/M read, Y readBytes | adapt 16,22 | R returns only documented valid prefix | Fail final frame, withhold unvalidated bytes |
 | E/B/M readByte, B/Y readUint8 | adapt 27 | R with length one | Preserve output on release failure |
 | E/B/M readOnce | adapt 27 | R constrained by nextUnit, still allows required callbacks | Reject two bytes at row or page end, ordinary read succeeds |
@@ -327,7 +336,7 @@ an all-FFh page without verified programming history.
 | A writeSecurityUserPage, writeSecurityUser | adapt 20,40,51,64 | Dedicated user-region edit. Stage 20 merges permitted bytes into the corroborated DS2431 register row. A copy-and-lock at 40 needs its own authority | Preserve factory and frozen fields. Reject a factory-protected byte, a crossing or any implicit lock |
 | A readSecurityLockState | adapt 17,40,46,51 | Fresh documented lock evidence | Contradictory samples yield unknown |
 | A readRomZoneState | adapt 17,42,43,46,48,49,52 | Exact control decoder per region | Reject invalid zone, check page, block and partial-block boundaries |
-| A permanentlyLockSecurity, MutationResult, Types.h MutationEffect | adapt 20,40,51 | Separate authorized permanent operation or explicit refusal | Already set, denied and uncertain postcheck are distinct |
+| A permanentlyLockSecurity, MutationResult.alreadyApplied, Types.h MutationEffect | adapt 20,40,51 | Separate authorized permanent operation or explicit refusal | Already set, denied and uncertain postcheck are distinct. ACCEPTED without verified postcheck never suffices |
 | A permanentlyEnableRomZone | adapt 20,42,43,46,48,50 | A protects one 32-byte zone. Use the exact page or block and separate write-protection authority | Simulate protection, verify adjacent settings stay unchanged and reject ordinary edits to the protected range |
 | A permanentlyFreezeRomZones | adapt 20,42,43,46,50 | A freezes the zone settings. Apply a supported final control lock last, separately from protecting data | At 46 preserve three neighboring nibbles and refuse later protection changes. Reject unsupported freezes and keep add-only pulses simulated |
 | H and M DiagnosticCore.h crc32Update | adopt 27 | Pure streaming reflected accumulator separate from wire CRC | Every split of 123456789 agrees |
@@ -358,6 +367,7 @@ self-queue or second driver.
 | Peer declaration | Decision and producer | Owner and reason | Acceptance case |
 | --- | --- | --- | --- |
 | E Types.h TransferKind, TransferState, TransferResult, AUTOMATIC_REQUEST_ID_FIRST, M corresponding job types | adapt 30,35 | Owner scopes IDs and immutable evidence to session and generation | Duplicate, exhausted and stale IDs never dispatch |
+| E/M requestRead, requestWrite, requestFill and requestVerify overloads | adapt 30,35 | Both reserve the high half of the ID space for automatic assignment. Route explicit and generated IDs to the same owner job | Reject zero or a reserved explicit ID. Exhaustion cannot recycle an old cancellation into a new request |
 | E startRead, E/M requestRead | adapt 35 | stepJob → readOnce | Bound output by completed units, reject replacement |
 | E startWrite, E/M requestWrite | adapt 35 | stepJob → conditional writeOnce with expected image | Compare durable intent after restart, stop on drift |
 | E/M requestVerifiedWrite | adapt 35 | E verifies after the write pass. M limits this job to one write and read chunk. Use W verification within each admitted unit | A failed first readback prevents the next copy even with budget left |
@@ -368,7 +378,7 @@ self-queue or second driver.
 | E/M tick | adapt 30,35 | Owner clock advances idle scheduling outside the driver | Expire a paused job with no traffic |
 | E transferSnapshot, E/M isTransferBusy, getTransferStatus, getTransferProgress | adapt 35 | Passive per-ID progress copy | Snapshot unchanged across wrong-ID polls |
 | E cancel, E/M cancelTransfer | adapt 35 | Cancel future units at a safe boundary | During hold finish safe release, retain effects |
-| E/M timeoutTransfer | adapt 35 | Absolute owner deadline | Late step cannot extend or revive work |
+| E/M timeoutTransfer, E admit and poll, B validateBlocking and observeClock | adapt 30,35 | E starts its optional transfer timer at first poll. B requires a clock and wait hook. M exposes owner timeout. Use one absolute deadline from admission | Delay the first poll past expiry, stall the clock or time out after dispatch. No late start, revived job or lost effect |
 | E takeResult, E/M takeTransferResult, M DiagnosticCore.h takeStagedTerminal | adapt 35 | Single terminal take with backpressure | Reject stale take, second take and overwrite |
 | M resumeVerifiedWrite, WAITING_FOR_RECONCILIATION | adapt 35 | After ACCEPTED or INDETERMINATE failure M can promote writeCommit to VERIFIED on a later match while retaining writeStatus. Under D008 use a separate read-only V with fresh authority | Deny wrong ID. Even a match leaves the earlier copy uncertain, with the original error and no replay |
 
@@ -389,7 +399,10 @@ self-queue or second driver.
 | A BringupCli.h handleReadSecurity byte dump | omit 1,30 | D007 forbids exposing secret regions through diagnostics | No dump on unsupported query |
 | A CommandContract.h write-page confirmation alone | omit 1,30 | A checks a literal token. D022 requires independent authority for programming | Matching text without a grant issues zero writes |
 | E/B/M unverified write, fill and E/B optional update verification | omit 1,27,30 | D008 and D034 require completion and readback even if the caller accepts an unverified result | No API flag or CLI alias bypasses W verification |
-| E/M automatic scratch restoration | omit 1,30,33 | D008 forbids replay on an unresolved effect | Retain backup on lost reply, no restore dispatch |
+| E Cli::completeScratch automatic restore after inspection | omit 1,30,33 | D022/D034 require separate restoration authority, durable backup and a fresh expected-state check even after a successful test | Successful inspection alone sends no restore |
+| M IDF runSelfTest and runRandBench, Arduino runRandomBench restoration after a failed write | omit 1,30,33 | D008 and D034 bar further mutation on an unresolved effect | Retain backup on lost reply, no restore dispatch |
+| M Arduino runSelfTest and runReadWriteSuite continuing after failed backup | omit 1,30,33 | D034 bars the whole job when any required preimage is missing. A default buffer cannot replace it | Fail the last backup read and verify zero staging across all ranges |
+| M Arduino runSelfTest and runStressMix embedded recover | omit 1,30,33 | D028 recovery resets a shared line and requires separate owner action | End a test with failed health without an automatic recovery reset |
 
 ## Console and example matrix
 
@@ -398,6 +411,9 @@ Resolve command names against A `examples/common/CommandContract.h`
 `examples/common/Eeprom24CxxCli.cpp` (canonicalCommand, Cli::printHelp, Cli::processCommand and Cli::advance),
 M `tools/_contract_data.py` MANDATORY_COMMANDS and both main.cpp
 handlers below. File basenames in this section default to `examples/common/`.
+Arduino means `examples/01_basic_bringup_cli/main.cpp`. IDF means
+`examples/esp_idf/basic/main/main.cpp` for A/E and
+`examples/espidf_basic/main/main.cpp` for M, including in the omissions.
 Use [CLI_CONTRACT](prompts/CLI_CONTRACT.md) for all rows. Stage 30 owns
 findCommand, stepJob and emitResult shared by the shells. Stage 33 checks
 transcripts independently, 34 reviews the packed route. Commands in the
@@ -436,7 +452,8 @@ recover.
 | A/E/M probe | adapt 30 | Driver::probe only | Other responder cannot mask loss |
 | E probe with address, Eeprom24CxxCli.h Platform::probeAddress | adapt 11,30 | Use Search::checkTarget for an explicit full ROM without changing the configured target | An absent requested ROM leaves the original binding and health intact |
 | A/E/M recover | adapt 30 | Require explicit D028 action | No copy or implicit restoration |
-| E/M iface_reset, E BusRecovery.h, Esp32BusRecovery.h, M I2cTransport.h interfaceReset and DiagnosticCore.h resetAndRebind | adapt 30–32 | Owner checks shared resource before reset and verifies configuration and target afterwards | Uncertain power bars reset, failed reset bars reuse |
+| E/M iface_reset, M DiagnosticCore.h resetAndRebind | adapt 30–32 | Owner checks shared resource before reset and verifies configuration and target afterwards | Uncertain power bars reset, failed reset bars reuse |
+| E BusRecovery.h recoverOpenDrainBus, Esp32BusRecovery.h recoverEsp32Bus, M I2cTransport.h interfaceReset | adapt 9,15,31,32 | E uses up to nine clocks then START and STOP. M sends nine clocks and STOP. Use bounded line release and the 1-Wire reset sequence under D028 | A stuck line fails distinctly from absence. No I²C recovery clocks on the 1-Wire line |
 | A manufacturer, serial, M id, idraw | adapt 30 | Private ROM bytes and decoded CRC evidence | Distinguish observed, configured and unavailable fields |
 | E/M size, E geometry, timing | adapt 30 | Show passive region, unit, timing and limits from the same profile | Distinguish staged and active geometry without a read |
 | E page | adapt 14,30 | nextUnit supplies physical start, offset and remaining extent instead of bank and pointer encoding | Check last ordinary byte and nonzero origin. Refuse out-of-range input without traffic |
@@ -475,12 +492,14 @@ recover.
 | E scratch | adapt 30 | Show retained backup status safely | Survives disconnect, no raw image |
 | E restore, M DiagnosticCore.h restoreVerified | adapt 30,33 | Separately authorized W uses backup as intent and last verified state as expectation | Drift preserves backup and primary failure |
 | M stress | adapt 30,33 | Separate maintenance write/read loop | Reject via read-only stress, bound per-byte wear |
-| M selftest | adapt 30,33 | Separate destructive scratch test | Read-only selftest never reaches it |
-| E/M rw_suite | adapt 30,33 | Predeclare pattern, fill and update sequence | Check whole window and retained backup on fault |
-| E/M xfer_demo | adapt 30,33 | Exercise staged transfer ownership | Zero budget, wrong ID, backpressure and one terminal result |
-| E/M typed_demo | adapt 30,33 | Run stage 27 encoded vectors via W | Independent layout bytes, refused crossing |
-| E/M stress_mix | adapt 30,33 | Finite list of distinct operations | Check exact per-operation totals and timing |
-| E/M randbench | adapt 30,33 | Seeded plan with independent shadow | Detect collateral corruption before authorized restore |
+| M selftest, both runSelfTest handlers | adapt 30,33 | Separate maintenance job. IDF tests byte zero. Arduino also touches blocks at 10h and 20h and both array ends. Use explicit addresses for boundary checks | Read-only selftest never reaches it. Refuse missing tail authority before touching byte zero. Count repeated edits of the first unit |
+| E rw_suite, Cli::scheduleScratch and completeScratch | adapt 30,33 | Plan pattern, read, fill, verify and changed and equal updates through W, R and V | Verify the whole window and zero copies for the equal update. Keep the backup on fault |
+| M rw_suite, Arduino runReadWriteSuite and IDF runRwSuite | adapt 30,33 | Arduino covers scratch, fill and tail ranges. IDF backs up one window before write, verify and fill. Preflight the union of complete affected units | Deny just the tail and expect no staging anywhere. Fail the IDF backup and require no writes. Preserve disjoint effects on interruption |
+| E xfer_demo, M Arduino runTransferDemo and IDF runXferDemo | adapt 30,33 | Exercise staged read, write, verify and fill through stepJob | Zero and excessive budgets, wrong ID, backpressure and one terminal result |
+| E typed_demo, M Arduino runTypedDemo and IDF runTypedDemo | adapt 30,33 | E checks two layouts. M Arduino uses Y, IDF writes fixed bytes. Exercise stage 27 codecs via W in both shells | Compare with independent bytes, including both byte orders. Refuse an end crossing before traffic |
+| E stress_mix, Cli::scheduleScratch | adapt 30,33 | Keep writes, reads, fills, verification, changed and equal updates and a neutral probe. Use explicit positions for pointer cases | Check per-operation totals and timing, including a zero-copy skip |
+| M stress_mix, both runStressMix handlers | adapt 30,33 | Arduino mixes byte, block, fill, identity and settings calls. IDF verifies a shadow after each fill or byte edit. Use addressed reads and leave recovery separate | Stop at the first discrepancy, preserve all debits and check unaffected bytes |
+| E randbench, M Arduino runRandomBench and IDF runRandBench | adapt 30,33 | Seeded plan with independent shadow. Cover separate write and read passes and immediate readback | Compare operation counts, timings and final window. Detect collateral corruption before authorized restore |
 
 For every maintenance row require both endpoints to check the immutable plan,
 generation, deadline, private authority, verified durable backup and per-unit
@@ -499,8 +518,14 @@ on uncertain effect. Separate primary, cleanup and restoration outcomes.
 | A/E BoardConfig.h pin assertions, A src/platform/esp32/Esp32Transport.cpp _pinNumbersInRange | adapt 31,32 | Each backend validates its board pins before configuration | Reject invalid or conflicting data, power and detect pins before I/O, including collisions across lines |
 | A platform/esp32/Esp32Transport.h Esp32TransportConfig.presencePin and presenceActiveHigh, _readPresence | adapt 31,32 | Keep optional connector polarity with the board | Exercise both polarities, disabled input and sample failure independently of reset presence |
 | A/E examples/esp_idf/basic/main/main.cpp, M examples/espidf_basic/main/main.cpp (app_main) | adapt 31,36 | IDF shell uses same parser and bounded output | Link pinned configurations, compare help and failure replies |
+| A IDF configureConsole and readChar, M IDF app_main | adapt 31,36 | A sets up nonblocking input before CLI startup. M blocks on fgets. Keep owner deadlines independent of input | Fail setup before CLI start. Preserve the first byte and resume after an empty read. An idle console cannot stall expiry |
+| E both main.cpp initializeConsole, Arduino consoleEvent and loop, IDF checkConsoleInput | adapt 31,32,36,37 | Give each console one owner. E uses S3 USB Serial/JTAG and S2 Arduino CDC with reboot disabled or IDF UART0 | Reject competing SDK defaults. On overflow, framing loss or reconnect discard queued fragments and require a fresh command. Test loss just before end of line |
 | E IdfTransportHelpers.h, RtosTimeout.h, M IdfI2cTransport.h | adapt 31 | Borrowed IDF callbacks and checked clock conversion | Tick rounding and late callback cannot overrun borrowed storage |
-| E WireTransportHelpers.h, M I2cTransport.h | adapt 32 | Arduino owns resources, no implicit Wire dependency | Failed setup and partial transfer unwind once |
+| E IdfTransportHelpers.h IdfResultMapper::transaction, M IdfI2cTransport.h ResultMapper::mapI2cFailureCommit | adapt 6,31,36 | Provider records SDK cause separately from dispatch and possible effect | Contrast a rejected argument with timeout after submission. Never infer the failing byte from a generic NACK |
+| E WireTransportHelpers.h WireTransport::Timeout, M I2cTransport.h ScopedWireTimeout | adapt 6,32,37 | Arduino owns resources and restores temporary timeout settings under the lease | Fail setup and each callback. Verify the original setting, bounded lock time and one cleanup per acquisition |
+| E WireTransportHelpers.h discardWireTx and WireTransport::discard | adapt 6,32,37 | E flushes a short staged write, reports NOT_COMMITTED and clears readiness. Distinguish payload from cleanup traffic | Compare missing storage with a discarded prefix. Count zero or one cleanup probe respectively in E. Require evidence of no dispatch before reporting an unsent trigger here |
+| M I2cTransport.h wireWrite and closeTransmission | adapt 6,32,37 | Closing can send a buffered prefix. Preserve the primary error, exact known counts and any possible trigger under D008 | A successful close after a short TX can still leave INDETERMINATE. No fallback or replay |
+| M I2cTransport.h WireContext.resetSafe and interfaceReset | adapt 8,32,37 | A possibly held legacy mutex bars reset. Quarantine a backend that cannot prove release | Refuse reset and rebind after failed cleanup. Keep the borrowed context alive until safe |
 | A platform/esp32/Esp32Transport.h Esp32TransportConfig, begin, descriptor, isInitialized, end | adapt 31,32 | Opt-in backends borrow resources and invalidate descriptors on shutdown | Uninitialized, repeated begin and stale descriptor fail safely |
 | A src/platform/esp32/Esp32Transport.cpp _transfer and _releaseTimingLock | adapt 31,32,36,37 | Re-derive cycle guards and PM lock lifetime per provider | Lock failure before slots, balanced release on fault, inspect linked code |
 
@@ -519,6 +544,8 @@ expected frames, never a successful collection of zero tests.
 | A status_and_contract, bus | adapt 5–9 | Native status, callback and session tests | Reject bad counts and duplicate release |
 | A bus test_address_claims_and_transactional_rebind, lifecycle test_address_claims_are_per_bus_and_transactional | adapt 8,15,35 | Exercise competing owners separately from physical uniqueness | A failed move to a claimed target preserves both bindings. Ending one frees only its own claim |
 | A lifecycle, health_state, multi_device, E detection | adapt 11,15 | Native replacement and reset tests | Repeat shared and independent walkthroughs |
+| M test/test_basic.cpp test_semantic_recover_failure_does_not_create_admission_latch and test_offline_health_is_diagnostic_and_does_not_gate_owner_write | adapt 15,26 | Apply D028 to the same failures in the public client | Force OFFLINE then return a successful transfer with the wrong identity. Neither step permits an ordinary write |
+| A src/AT21CS.cpp incrementSaturating, E src/EEPROM24Cxx.cpp increment, M test/test_basic.cpp test_lifetime_counters_wrap_and_consecutive_failures_saturate | adapt 15,30 | A/E saturate totals. M wraps totals but saturates the failure streak. Driver and console must agree on overflow and availability | Cross the counter limit while offline. No accidental recovery or misleading success rate |
 | A reads_identity_speed, E core synchronousReadContracts | adapt 16,22,45 | Profile and mode tests | Remove target mid-read and refuse disabled transition |
 | A eeprom_writes, E core writeEvidenceAndNoReplay, M test_write_detailed_reports_failed_chunk_and_accepted_prefix in test/test_basic.cpp | adapt 19,24,25 | Native fault matrix tracks physical effects | Inject each callback fault and second-unit timeout |
 | A security, rom_and_freeze | adapt 17,20,40,42,43,46,48,50,51 | Dedicated protected path tests | Denial and uncertain postcheck never become successful lock |
@@ -527,17 +554,25 @@ expected frames, never a successful collection of zero tests.
 | M test/test_basic.cpp test_ambiguous_write_waits_zero_io_then_resumes_verify_only_no_replay | adapt 35 | Reconcile only after safe release and new authority | Poll repeatedly without I/O while unresolved. Use V after authorization, never reissue the write or erase its timeout |
 | A example_cli, bringup_cli, example_policy, E cli, test/support/CliFixture.h | adopt 30 | Host shell tests | Reject malformed destructive lines and route confusion |
 | E console, diagnostics, transport, A esp32_transport, M test/stubs/Arduino.h and Wire.h | adapt 30–32 | Simulated shell and provider tests stay outside core | Backpressure, short I/O, lost host and timer faults |
+| E transport main, M test/test_basic.cpp test_example_transport_maps_wire_errors and test_example_transport_short_staging_restores_callback_timeout | adapt 32,37 | Replay the separate short TX paths above against the provider | Inspect payload, cleanup traffic, timeout restoration and uncertain extent independently |
+| M test/test_basic.cpp test_example_transport_refuses_reset_with_a_possibly_held_legacy_mutex and test_example_bus_reset_bounds_stuck_lines_and_detaches_wire | adapt 8,32,37 | Test resource release separately from line recovery | Prohibit reset until ownership is safe, then bound a stuck line and keep the original failure |
+| E transport main, M test/test_basic.cpp test_idf_transport_maps_error_codes_and_memory_write_commit | adapt 31,36 | Test the IDF error mapping without hardware | Distinguish invalid input, generic rejection and a possibly dispatched copy |
 | A esp32_transport test_esp32_public_begin_end_and_presence_paths and test_esp32_timing_profiles_and_pin_ranges_are_exact | adapt 31,32,36,37 | Exercise actual descriptor setup and board validation with simulated inputs | Confirm polarity inversion and pin refusal, then check an ended backend cannot supply a valid sample |
 | A test/test_main.cpp, unity_config.h, E test/test_custom_runner.py, M test/test_basic.cpp | adapt 2,28 | Register native suites in CTest and host entry point | Propagate failing case, reject empty discovery |
 | A test/consumer/core_only/main.cpp, E test/core_no_arduino/compile_main.cpp, M test/test_public_contracts.cpp | adopt 26,28,29 | Public-only compile and packed client | No SDK, internal include or TEDS, assert ownership traits |
 | A test/consumer/phy_smoke/arduino and idf | adapt 31,32 | Separate opt-in clean consumers | Inspect provider linkage and teardown paths |
 | E test/cli_host/main.cpp and tools/test_cli_transcript | adopt 30,33 | Run real native parser against independent host checker | Truncated terminal record fails even with prompt |
 | A/M tools/check_cli_contract, M tools/_contract_data | adapt 30,34 | Check help, dispatch and risk against contract | Remove alias handler or change permission |
-| A/M tools/check_idf_example_contract, A test_check_idf_example_contract | adapt 31,36 | Check shell, defaults and component dependencies | Reject wrong backend and missing console contract |
+| A/M tools/check_idf_example_contract, A check_console, check_shell and tools/test_check_idf_example_contract test_nonblocking_console_paths | adapt 31,36 | Check shell, defaults and component dependencies | Reject wrong backend, blocking input or startup before successful console setup |
 | A/M tools/check_core_timing_guard, E tools/check_contracts | adapt 2,6,38 | Extend check_portable_includes and timing boundary | Inject SDK include and hidden wait in core |
+| A tools/check_core_timing_guard check_transport_guards and check_idf_component | adapt 29,31,32 | Verify provider selection and component registration against the portable source list | Reject a runtime stub, duplicate registration or loss of the public C++17 requirement |
 | E tools/check_contracts main | adapt 2,28,31 | Check allocation, logging and framework dependencies at their actual boundaries | Inject heap use or serial output in portable code and an Arduino dependency in the IDF shell |
 | A tools/check_no_production_placeholders | adapt 2,38 | Production source guard | Synthetic stub fails, real code passes |
-| A tools/check_docs | adapt 2,60 | check_repository.py and Doxygen verify links and public surface | Break example link or drop member docs |
+| A tools/check_docs check_links, check_versions and check_doxygen | adapt 2,29,60 | check_repository.py and Doxygen verify links, metadata and public surface | Break example link, change one version or drop member docs |
+| A tools/check_docs check_public_symbols and tools/check_core_timing_guard FORBIDDEN_V1_PUBLIC_PATTERNS | adapt 2,26,60 | Compare installed declarations with current guidance and keep retired names in migration notes | Fail a missing public declaration or an obsolete example even when Doxygen succeeds |
+| A tools/check_docs check_safety_guidance | adapt 2,20,60 | Check public headers and guides for permanent effects, replay risk and operation without a connector indicator | Remove one warning or make a detect pin mandatory in the guide. Reject each fixture |
+| A tools/check_docs check_idf_guide and check_examples | adapt 31,32,38,60 | Compare documented boards, settings, cadence and timing claims to the examples and actual evidence | Fail a changed pin or a physical claim supported only by a link result |
+| A tools/check_docs check_artifacts | adapt 2,38 | Check permitted local source digests and obsolete paths offline under D013 | Reject a changed reference or retired artifact. Keep restricted originals outside the checkout |
 | A tools/check_esp32_iram_sections | adapt 31,32,36,37 | Inspect objects and linked ELF for required symbols, helpers, callees, literals and PM references | Fail missing symbol or misplaced code and wrong PM dependency |
 | E docs/reference/acquire_references, acquire_sources, update_checksums | adapt 2,3 | Maintainer provenance register and authorized private capture only under D013 | No build fetch, separate changed edition and retain notices |
 | E tools/check_reference_archive | adapt 2,38 | Offline path and hash guard for permitted inventory | Missing path or changed digest fails |
@@ -548,6 +583,8 @@ expected frames, never a successful collection of zero tests.
 | E tools/hil_guards, test_hil_guards | adopt 33 | Passive refusal plan | Reject success or counter change on invalid range |
 | E tools/test_hil_transfer, hil_runner validate_transfer_record | adapt 33 | Check operation and physical-unit evidence independently | Forged verified count or missing uncertain span fails |
 | E hil_runner build_plan, run_plan, validate_stage_records | adapt 33,55 | Finite read-only preflight and final whole-image check. Separate any authorized scratch plan and its independent comparison | Missing stage, altered neighbor or mismatch with the durable backup after authorized restoration fails the run |
+| E hil_runner durable_write and run_plan, E Cli::abortScratch | adapt 33,35,55 | E's CLI backup lives in RAM. Its host flushes the preimage to disk and checks it before programming. The owner must retain whole units and intent across restart | Remove or alter the saved image before a step. Refuse dispatch and retain the pending operation without implicit restoration |
+| M hil_runner make_functional_steps, profile_command and payload_failure_reason | adapt 33,55 | Even without optional stress, M schedules recovery, mode commands and mutating demos. Split by authority and validate each terminal payload | Generate both platform plans with stress off. No implicit mutations or recovery in observation. A missing comparison or restore result fails an authorized run |
 | M tools/test_hil_health_snapshot, hil_runner health_failure_reason | adapt 33 | Require complete telemetry for both shells | Missing or duplicated counter invalidates sample |
 | E hil_runner qualification_context, M hil_runner strict_failure_reasons and parser_self_test | adapt 33 | Compare framework, capacity, transfer limits, health and heap with the declared run | Reject wrong SDK, changed limits, missing heap sample or reset. A dry run fails a required-live check |
 | E tools/hil_artifacts collect_provenance, render_markdown, test_hil_artifacts, M hil_runner write_json, write_markdown | adapt 33,55 | Bind effective options, runner revision and baseline digest to private evidence and redacted reports | Reject stale artifacts. Keep raw target data and private identifiers out of summaries |
@@ -616,6 +653,8 @@ elsewhere. Keep local project conventions unless a named producer changes them.
 | A tools/check_package.py validate_package_links, E/M tools/check_package_contents.py main | adapt 29,60 | Check Markdown targets against extracted files. Use repository URLs for developer documents | A relative link to a checkout-only report fails even when that report exists locally |
 | A tools/check_package.py reject_checkout_text, validate_framework_text | adapt 29,60,61 | Check distributed text for private paths and claims beyond the tested frameworks | Inject a checkout path and an unsupported SDK claim separately. Reject both |
 | A tools/check_package.py repository_snapshot, describe_repository_change, main | adapt 29,61 | Verify status, index and tracked and untracked input bytes before and after the pack, including failures | In a disposable checkout change an already dirty file without changing its status. Detect drift and withhold the archive |
+| A tools/check_package.py build_platform_neutral and clean_compiler_environment | adapt 29,61 | Isolate the client from checkout include paths and inspect its compiler dependencies | Seed a checkout include path and remove one packed header. The build cannot borrow the missing file |
+| A tools/check_package.py export_archive and archive_checksum | adapt 29,61 | Check archive bytes across job transfers separately from reproducible member and content fingerprints | Reject a modified payload before extraction. Refuse to replace an unrelated file at the destination |
 | E/T examples/README.md and docs/README.md, A/E/M/T README.md | adapt 2,35,60 | Public start guide separates offline host, board and owner instructions | Compile shipped commands with only stated inputs |
 | A/E/M/T Doxyfile | adapt 2,38 | Strict Doxygen 1.13.2 following E CI | Fail missing enum, parameter or member docs and check example page |
 | A docs/ESP_IDF.md and example README, M docs/IDF_PORT.md, E/T docs/integration.md | adapt 31,32,35,60 | Document lease, bindings and per-backend integration | Compile both shells, test shutdown on failure |
