@@ -15,9 +15,11 @@
       "id": "DS2431",
       "type": "manufacturer_datasheet",
       "title": "DS2431",
-      "edition": "Rev 16, May 2021",
+      "edition": "19-4675 Rev 16, May 2021, 27 pages",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf",
-      "use": "Initial exact chip profile and reliability baseline"
+      "sha256": "17faab651646bde679172e60068bcfe7b4471cda3bcb4e0f59b1bb5cb2141e98",
+      "provenance": "Complete cached Maxim Integrated PDF, two byte-identical copies. Edition and protocol checked against ADI on 2026-12-22.",
+      "use": "Original DS2431, A1 versus A2 marking, register protection, scratchpad CRCs and programming timing"
     },
     {
       "id": "DS2431-A1",
@@ -31,7 +33,7 @@
       "id": "DS24B33",
       "type": "manufacturer_datasheet",
       "title": "DS24B33 and DS24B33A",
-      "edition": "Rev 6, September 2024",
+      "edition": "19-5759 Rev 6, September 2024, 24 pages",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf",
       "sha256": "4864c10c7f1d2d251faa78f01a0003981a331ba0d18f5ffb5d3e666a7e07a952",
       "provenance": "ADI datasheet via Web Archive capture 20250709033630.",

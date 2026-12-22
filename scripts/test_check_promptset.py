@@ -91,6 +91,7 @@ def check_exports(base):
     paths = package["export"]["include"]
     handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md",
                      "docs/peer-api.md", "docs/prompts/REUSE.md", "docs/tooling-plan.md",
+                     "docs/first-profile-evidence.md",
                      "Doxyfile", "scripts/run_host_tests.py", "scripts/check_doxygen.py")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
