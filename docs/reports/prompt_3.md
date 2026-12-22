@@ -4,13 +4,14 @@
 | --- | --- |
 | Stage | 3 |
 | Status | COMPLETE |
-| Revision | 7b90b15871b74ec6d76f78444ef5fcbec94db046 |
+| Revision | 3ee065f52ba94a5d284d421245006d27e76441ef |
 | Outputs | `first-profile-evidence` |
 | Checks | PASS |
 
 ## Evidence
 
-2026-12-22, main at the recorded base and local origin/main. AgentCore
+2026-12-22, initial base and local origin/main at
+`7b90b15871b74ec6d76f78444ef5fcbec94db046`. AgentCore
 owns synchronization and Git writes. No alternative input.
 Rechecked [stage 1](prompt_1.md) at the input below. Its
 `ecosystem-core-audit` [walkthroughs](../peer-api.md#1-wire-acceptance-walkthroughs)
@@ -21,7 +22,7 @@ the packed client added the 0xBB3D case and architecture clarified
 cancellation and the optional pulse boundary. Retain the reviewed
 shared-lease, targeting and uncertain-copy cases.
 
-The working diff adds [first-profile-evidence](../first-profile-evidence.md),
+The checkpoint adds [first-profile-evidence](../first-profile-evidence.md),
 updates the [source register](../references/sources.json), registers
 the document in scripts/check_repository.py REQUIRED and in
 scripts/test_check_promptset.py check_exports, and updates this report,
@@ -55,12 +56,33 @@ doxygen jobs NOT RUN under D052. Lead verification on the exact pushed
 commit remains open. Cleanup approval was unavailable for this run's
 ignored build/doxygen output and failed build-promptset fixture.
 
+### Checkpoint verification on 2026-12-22
+
+The revision above contains the entire stage 3 change. The follow-up
+diff updates only this report and its index. Recomputed the stage 1
+matrix hash and the four-file review fingerprint below. Both matched,
+so both independent retests still apply. Rechecked ADI's published
+revisions, timing notes, staging boundaries and search algorithm.
+Retained the previous binary hash checks for the unchanged sources.
+
+An independent Python calculation from the literal blocks reproduced
+both ROMs, 128 search choices, the data and control merges, all 17
+CRC-16 frames and the earlier 8CAD failure. Checked reset recovery,
+programming windows and voltage loss at both example loads. The
+acquisition and exposure counts agree with the profile contract.
+
+The checkout Doxygen check stopped at `DOC_OUTPUT` because the earlier
+output was still present. Reran `python scripts/check_doxygen.py` with
+Python 3.11.5 in a fresh byte-checked copy of all 142 tracked files
+under build. Doxygen 1.13.2 passed the same coverage and negative cases.
+Cleanup approval for this ignored copy was unavailable.
+
 ## Review
 
-No prior stage 3 report or reviews. Current manufacturer revisions
+At initial intake there was no stage 3 report or review. Manufacturer revisions
 checked against the product listings and PDF histories.
 
-Two concurrent independent read-only reviews covered the base plus the
+Two concurrent independent read-only reviews covered the initial base plus the
 four changed inputs above (excluding progress, index and this report).
 Fingerprint each by hashing the concatenation in sorted path order of
 UTF-8 repository-relative path with forward slashes, one NUL and raw
