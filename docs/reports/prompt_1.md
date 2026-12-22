@@ -56,6 +56,13 @@ and [ASan/UBSan](https://github.com/janhavelka/OneWireEEPROM/actions/runs/507411
 each passed crc_and_rom (1/1). The [package job](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741169141/job/156576472904)
 passed the pinned CLI check (12/12) and packed_client (1/1).
 
+### Delivery check on 2026-12-22
+
+The [closing commit](https://github.com/janhavelka/OneWireEEPROM/commit/fd123ec7dc4f1985d85fe81ac0a34765048ef3c3)
+changed only the three checkpoint files. All four [Foundation jobs](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50741578035)
+passed there. The stage 2 candidate at `20b7aa0` still has the same
+333-row matrix and SHA-256 as the final stage 1 review.
+
 ### Reopening history
 
 2026-12-20 • Reopened stage 1 at
