@@ -68,7 +68,13 @@ one copy per successfully changed row. With the same binding, change a
 neighbor in both final reads. Reject the stale expected row without
 skipping or staging, even if the intended bytes now match.
 
-Test lost completion with matching readback, corruption in an untouched byte, a valid
+Repeat the stage 12 final-bit cases with the real authorization.
+After safe power release require the first eight completion slots to
+give AAh before reset. Reject 55h despite alternation. On missing or
+invalid completion leave matching readback queued and the row uncertain.
+A later authorized read cannot repair the lost result.
+
+Test corruption in an untouched byte, a valid
 all-0xFF row and loss of the device while verifying such a row. A generation change after
 possible copy preserves the uncertain unit and stops later rows.
 

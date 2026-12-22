@@ -32,10 +32,14 @@ owner's current value.
 | --- | --- |
 | Firmware | Physical port, connection and configuration generations, buffers, scheduling, authority and durable records. |
 | Backend | Hardware, shared master generation, route, speed and power state across its lines. |
-| Bus | Borrowed backend, line binding epoch and transient wire selection. A session holds or borrows the reservation and carries one absolute deadline. |
+| Bus | Borrowed backend, line binding epoch, bounded driver claims in caller storage and transient wire selection. A session holds or borrows the reservation and carries one absolute deadline. |
 | Driver | Borrowed bus, configured ROM and exact profile, health and diagnostics. Several drivers can use one bus in turn. |
 
-Bind without traffic. Before any initialization traffic check admission,
+Bind without traffic. Under [D053](decisions.md#foundation-audit) use one
+Bus per physical route. A claim excludes competing software bindings.
+Memory access also needs independent assurance of unique responders or
+controlled isolation, an exact profile and current permission.
+Before any initialization traffic check admission,
 port readiness and lease ownership. For a read on an initialized target,
 check the range and budgets, acquire or borrow the lease, select and read,
 then finish cleanup and return evidence. Only the acquirer releases a
@@ -130,9 +134,10 @@ from read capability and from authorization to change data.
    the complete staged frame before copy. Other protocols own their trigger
    and effect rules.
 3. Finish the required powered interval and safe release even on cancellation.
-   Then complete that unit's completion check and readback within its reserved
-   budget, start no further unit and return cancelled with the unit's actual
-   outcome. A generation change leaves the unit uncertain.
+   On cancellation alone finish the current unit's completion check and
+   readback within the reserved budget. Start no further unit and report
+   cancellation with the actual outcome. Unsafe release, lost identity
+   or missing completion stops verification and leaves the unit uncertain.
    Require profile-specific completion and verification. Preserve phase,
    verified progress, uncertain ranges, cause and cleanup. Never replay a
    possible mutation automatically.

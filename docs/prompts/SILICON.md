@@ -371,7 +371,10 @@ Contradictions within one source:
 
 - DS2431 Rev 16, Read Scratchpad CRC: p. 12 and Fig. 7a (p. 10) place it after
   `E[2:0] − T[2:0] + 1` data bytes, while pp. 19–20 and the p. 21 example send it only when
-  reading continues through the end of the scratchpad. They agree only for a full row.
+  reading continues through the end of the scratchpad. The counts agree
+  when E = 7, even for T = 6 (two bytes). For T = 0 and E = 6 they give
+  seven versus eight. Keep Q018 open. Only an aligned full row is
+  eligible for copy (p. 9), regardless of that arithmetic.
 - DS24B33 Rev 6, legacy rates: p. 14 states them for `VPUP` ≥ 4.75 V, while the p. 3 table
   conditions use `VPUP` ≥ 4.5 V. Use only the full-range timing rows until clarified.
 - DS24B33 Rev 6, Copy Scratchpad: Fig. 7b (p. 12) marks the authorization bytes

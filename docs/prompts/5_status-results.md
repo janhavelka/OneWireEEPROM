@@ -24,7 +24,10 @@ Compare `AT21CS11/include/AT21CS/Status.h`, 24Cxx `Status.h` and `Types.h` and
   `Status::Error(Err, const char* message, int32_t detail = 0)` from
   a public client. Check the exact function types, default zero and
   explicit negative detail, static message lifetime, `ok()` and `is()`.
-  Reject accidental substitution of the AT21CS11 detail-only form.
+  Reject the AT21CS11 detail-only form with a nonzero integer.
+  In C++17 literal zero can bind to the message pointer. Test both
+  `Error(err, 0)` and `Error(err, nullptr)` with a safe static fallback
+  message and the original error code. Keep one factory signature.
 - Use scoped `Err` and `Status{code, detail, msg}` for one outcome.
   Supply readable enum names. Preserve `onewireeeprom`, CRC and ROM
   clients. Keep phase, index and backend detail with the transfer.

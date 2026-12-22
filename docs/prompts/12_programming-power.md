@@ -79,6 +79,12 @@ Inject a missing final callback after the trigger, stale completion, insufficien
 and late release and a cancellation exactly at the boundary. Verify no competing traffic or
 premature reset can enter and uncertain attempts are visible to the owner.
 
+Use synthetic E/S bytes 07h and 1Fh. Count exactly eight slots each,
+with the final zero under backend timing control. Never send a complete
+byte and then repeat bit eight. Lose the reply with zero whole bytes
+reported. If bit eight could have gone out, require the full hold and
+one debit. Prove an unsent final bit costs zero copies.
+
 With both a borrowed and an acquired lease, expire the budget during cleanup
 and fail the release. Recover through the stage 8 path.
 

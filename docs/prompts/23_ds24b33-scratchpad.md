@@ -10,7 +10,7 @@ Consumes: `ds24b33-read`.
 Construct DS24B33 scratchpad transactions according to the original device rules. Derive the
 legal copy range separately from DS2431 row behavior.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R007, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R007, OWE-R008, OWE-R009, OWE-R012
 
 ## Source audit
 
@@ -48,8 +48,9 @@ stale tails, altered high address bits and a fictitious read CRC. Prove by
 exact slot count that Read Scratchpad ends after the data. For an
 ordinary one-byte edit verify full-page staging and neighbor preservation.
 Reject both shorter fixtures as driver authorization, even with a valid
-CRC. Assert no staging for ambiguous 23h, a disagreement on the second
-preimage or a caller grant excluding any exposed neighbor.
+CRC. Assert zero memory commands for ambiguous 23h, no staging for a
+disagreement on the second preimage or a grant excluding any exposed
+neighbor, and no copy in any staging test.
 
 Exercise every starting offset, one-byte edits, full pages, page crossings and the final
 address. Inject stale staging, short packets, CRC faults and wrong authorization bytes. Prove

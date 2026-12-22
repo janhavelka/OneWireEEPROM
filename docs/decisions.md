@@ -127,6 +127,12 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D051 | Planned contract | Under D033 require a recorded [handoff limit](prompts/SILICON.md#copy-admission) wherever a switched assist serves a zero programming offset. Until OWE-Q023 closes, withhold those switched copies on hardware, including original DS24B33 and overdrive DS2431. Host simulation, reads, standard-speed DS2431 copies and lines whose ordinary pull-up holds the floor proceed. |
 | OWE-D052 | Temporary owner direction, 2026-12-22 | [Defer remote CI](prompts/VERIFICATION.md#development-with-ci-deferred) during initial development while both CI prompts are archived in the sequence. This defers D049 timing only. Keep local verification, test registration and exact-candidate merge and release requirements. |
 
+## Foundation audit
+
+| ID | Status | Decision |
+| --- | --- | --- |
+| OWE-D053 | Planned contract | Under D006, D028 and D031 keep [software claims](prompts/8_session-lifecycle.md) for a route and ROM separate from physical uniqueness and [operation authority](prompts/14_exact-profiles.md). A failed move preserves the old claim. Neither a claim nor matching generation numbers can transfer a grant. [Driver recovery](prompts/15_driver-lifecycle.md) keeps one reservation through safe release, targeted search and identity checks so a competing client cannot change the route between them. |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

@@ -41,10 +41,10 @@ Inspect `docs/device-profile-contract.md`, `docs/consumer-integration.md`,
   generation on both sides of a transfer. Keep normal reset and reselection within a reserved
   operation possible. Reject stale, missing or inconclusive evidence for verification or
   mutation.
-- Full Match ROM, search verification and a valid CRC cannot exclude physically identical
-  ROMs. Where duplicates cannot be excluded, admit mutation only under an owner-declared
-  uniqueness assumption or controlled isolation of the target, recorded with the binding.
-  Refuse mutation while uniqueness is unresolved.
+- Full Match ROM, search verification and a valid CRC cannot exclude
+  physically identical ROMs. Require owner assurance of uniqueness or
+  controlled isolation for any memory access under [D034](EVIDENCE.md).
+  A software claim alone permits no memory command. Keep inventory available.
 
 ## Verification and exit criteria
 
@@ -57,8 +57,8 @@ Under one borrowed lease select two ROMs in turn.
 Select alternating devices with matching families. Remove one while another still answers
 reset. Exercise bad CRC, selection failure halfway through, an old generation and an attempted
 broadcast write. Inspect every emitted bit. Simulate two identical ROMs with distinct storage:
-selection evidence must not claim uniqueness, and mutation is refused without a declared
-uniqueness assumption or controlled isolation.
+selection evidence must not claim uniqueness. Without isolation or
+uniqueness assurance refuse both reads and mutations before memory traffic.
 
 Run the [applicable checks](VERIFICATION.md).
 

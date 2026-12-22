@@ -33,13 +33,20 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
 - Implement bus-silent `bind`, explicit `initialize`, read-only `probe`,
   `recover` and `end`. Compose `begin` from `bind` and `initialize`.
   Define `Config` here with ROM, exact profile, DS2431 marking, uniqueness
-  assurance and health thresholds. `recover` starts with stage 8 bus recovery.
+  assurance and health thresholds. Take the [stage 8 claim](8_session-lifecycle.md)
+  at bind, preserve it across absence and release it on a successful
+  rebind to another target or `end`. Check it before every active use.
   Use the [stage 8 session and stage 11 `checkTarget`](REUSE.md#portable-core)
   for active checks. Centralize passive epoch and generation comparison
   so diagnostics can use it without touching the wire. Reject invalid
   configuration changes without disturbing the current binding. Retain the
   configured ROM and profile through temporary absence. Recheck the binding epoch and targeted
   presence before restoring trust.
+- For `recover` reuse stage 8's safe-release check within one session.
+  For standard speed let `checkTarget` issue the sole reset followed by
+  Search ROM. Keep the lease through the target and generation checks.
+  Never call a standalone Bus recovery that would finish before search.
+  Restore READY only on complete success including cleanup.
 - Update health once at the tracked operation's exit. A composed call
   must not count the same fault twice. Expose cached settings, last
   status, last error, timestamps or explicit unavailability, and
@@ -57,6 +64,16 @@ Read `AT21CS11/include/AT21CS/AT21CS.h`, `24Cxx/include/EEPROM24Cxx/Types.h`,
 
 Test invalid rebind, absent startup, probe neutrality, threshold edges, counter overflow,
 disconnect, replacement, return of the original ROM, failed recovery and reverse shutdown.
+Repeat the claim conflicts from 8. After an inconclusive probe of a READY
+driver, keep health unchanged and have the owner withhold ordinary I/O
+through its authority check. Test zero traffic on refusal even with
+unchanged generations. Recheck the target before readmission.
+
+Recover with newly acquired, retained and borrowed leases. Check one
+reset, no intervening channel switch or reacquisition and one unlock by
+the acquirer after safe cleanup. Leave borrowed leases to their owner.
+Remove the target while a peer still answers reset. Refuse READY.
+Fail power release again and assert zero resets and zero unlocks.
 Ensure getters generate no traffic and a reset clears selection without forgetting the
 configured ROM.
 

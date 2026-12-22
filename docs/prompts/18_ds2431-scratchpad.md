@@ -10,7 +10,7 @@ Consumes: `ds2431-controls`.
 Prepare an aligned eight-byte row and validate its scratchpad evidence in the active session.
 Keep Copy Scratchpad unreachable in these staging tests.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R007, OWE-R008, OWE-R012
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R005, OWE-R007, OWE-R008, OWE-R009, OWE-R012
 
 ## Source audit
 
@@ -44,7 +44,8 @@ and `tests/README.md`.
 
 ## Verification and exit criteria
 
-Reject ambiguous identity, caller-only authority, a missing second preimage
+Reject ambiguous identity without memory traffic. Reject caller-only
+authority, a missing second preimage
 and any short scratchpad fixture even with a plausible CRC. Show that
 staging an FFh row creates no preparation credit.
 

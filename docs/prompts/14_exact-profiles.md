@@ -10,7 +10,7 @@ Consumes: `audit-bus`.
 Represent both device geometries and capability limits without selecting a destructive
 operation from a ROM family code.
 
-[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R008, OWE-R009, OWE-R011
+[Requirements](FULL_COVERAGE.md) · OWE-R003, OWE-R004, OWE-R008, OWE-R009, OWE-R011, OWE-R012
 
 ## Source audit
 
@@ -63,13 +63,20 @@ collisions and revision distinctions in `docs/device-support.md`.
   request. Expose it with the stage 16 client. Each operation producer
   supplies its worst-case factors and tests misaligned, overlapping and
   short storage. Stages 26, 27 and 30 use the same query.
-- Define the write grant here: region, start, length, maximum copies and
-  both generations. Take workspace and record storage from the caller.
-  Require no buffer beyond the units requested.
+- Bind the caller's grant to route, bus epoch, ROM, exact profile,
+  connection and configuration generations, operation and allowed region
+  and span. Include all exposed units and maximum copies for mutations.
+  Check scope against the request and current stage 6 owner state before
+  traffic and recheck before each trigger. Keep permission policy in the
+  owner. Size caller workspace and records for the complete physical plan.
+  Require no storage for unrelated units.
 
 ## Verification and exit criteria
 
 Reject ambiguous reads, controls and writes even at a common address.
+With identical spans and generations, substitute a grant for another
+ROM, route, epoch, profile or operation, one at a time. Refuse each
+without traffic. Repeat on the real bindings as operations land.
 Compare a one-byte edit with row-only and page-wide authority. Reject
 short DS24B33 driver staging and an FFh snapshot as preparation evidence.
 

@@ -26,13 +26,15 @@ Use [`readRange` and `writeRange`](REUSE.md#memory-and-profiles) through
 the driver's existing entries. Keep `writeUnit` private. For a one-unit
 operation constrain the range before dispatch. The traversal may take a
 private bounded fill source or chunk consumer for fill, verify and CRC32
-under the same session and deadline. Run no user callback inside a protocol
-sequence. Do not implement range writes by looping over public `writeOnce` calls with separate preflights.
+under the same session and deadline. Keep the [stage 6 transport and passive
+owner checks](6_transport-contract.md). Never call user fill, stream,
+logging or persistence hooks inside a protocol sequence. Do not implement
+range writes by looping over public `writeOnce` calls with separate preflights.
 
 | Public operation | Implementation |
 | --- | --- |
 | `read`, `readByte`, typed reads | Read a bounded range. Decode successful results in the caller's requested representation. |
-| `verify` | Read and compare, preserving the first mismatch. Never program. |
+| `verify` | Corroborate each required extent with `readEvidence`, then compare the requested slice. Report the first mismatch as a failure. Never program. |
 | `write`, `update`, `writeVerify` | Use one verified range write. Compare before programming and return both programming and readback results. |
 | `writeByte`, `updateByte`, typed writes | Encode once and call the corresponding range operation. |
 | `fill`, `fillVerify` | Fill the caller slice in the existing unit merge step. Keep preflight and all neighboring bytes. No range-sized fill buffer. |
@@ -85,6 +87,12 @@ redundant traffic. Pure helpers and passive refusals issue no I/O.
   unchanged output sentinels, expiry between units and a failed final chunk.
   For buffer and device CRC32 check ASCII `123456789` gives `0xCBF43926`
   across chunk splits. Test the empty range.
+- **Comparisons.** Run `verify` and `verifyOnce` on the same slice.
+  When two identical full units differ from the expected slice, report
+  the first differing request offset, expected and actual bytes. A disagreement even on
+  a neighbor gives conflicting reads, no conclusive mismatch. Assert
+  identical traces, no third acquisition and no writes. Repeat through
+  the console and owner jobs at 30 and 35.
 - **Codecs.** Repeat the [offset 7 write](REUSE.md#memory-and-profiles)
   with `0x1234` in both byte orders. Use independent byte vectors at
   unaligned and cross-unit offsets. Cover integer extrema, boolean normalization,

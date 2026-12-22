@@ -74,8 +74,9 @@ insufficient two-copy budget, equal preimage, changed image or address,
 reused staging and first-attempt success. Trace a confirmed mismatch then
 fresh success, two failures with no third attempt, and lost evidence on
 either attempt. No generic update, reconnect or reset can start recovery.
-Lose alternation with matching bytes and with mismatching bytes. Neither
-case admits a second copy. Reopen an exhausted record after restart and
+Lose alternation with matching bytes and with mismatching bytes queued.
+Read neither fixture. Neither case admits a second copy.
+Reopen an exhausted record after restart and
 interrupt a recovery copy. Reject both a renewed budget for the same
 interruption and a nested recovery for the uncertain attempt.
 Lose the first result acknowledgement, lose the second reservation
@@ -92,7 +93,10 @@ one copy per successfully changed page. With the same binding, change
 a neighbor in both final reads. Reject the stale expected page without
 skipping or staging, even if the intended bytes now match.
 
-Test a lost pattern with matching bytes, a correct pattern with corruption outside the edited
+Repeat the stage 12 final-bit and stage 19 completion tests with E/S 1Fh.
+Require AAh before reset. Reject 55h and leave the verification pair
+unread on lost or invalid completion, even if a later authorized read matches.
+Test a correct pattern with corruption outside the edited
 span, target loss during all-FF page verification and a generation change during the powered
 interval. Simulate an interrupted copy and independent recovery without converting the
 original result into success.

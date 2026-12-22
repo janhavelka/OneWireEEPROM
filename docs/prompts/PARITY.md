@@ -17,7 +17,13 @@ A missing tool, optional stage or unavailable device leaves an applicable
 feature open. Only protocol inapplicability or a specific safety conflict
 justifies omission. Cite the controlling contract or primary evidence.
 
-Each producer updates its rows with the revision, checks and limitations
+The OWE-R014 owners in [FULL_COVERAGE](FULL_COVERAGE.md) cover the
+minimum groups below. Also look up the current stage in the producer
+column of the [detailed matrix](../peer-api.md#reading-the-matrix),
+including ranges. Supporting stages supply evidence for those owners
+even without a separate R014 label. For example, 8 tests route claims,
+15 exercises them through the driver and 26 checks the public client.
+Each producer records its rows, revision, checks and limitations
 in its report. Independently compare the inventory against the pins and
 the candidate at 26 (portable contract), 39 (baseline delivery) and 62
 (all rows). Record added, removed and changed features and challenge every

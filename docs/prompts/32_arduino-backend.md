@@ -35,7 +35,10 @@ backend can be shared privately.
   Register and pack `backends/esp32/arduino` separately. Check bundled
   SDK configuration, core-only and opt-in clients with offline dependencies.
   Document and test the `platformio.ini` lines that select the backend from
-  a packed archive and from a Git reference.
+  a packed archive and from a Git reference. Compare effective source
+  filters, including inherited ones, with actual compiler inputs for
+  each board and shell. Reject a second main, native IDF entry or
+  backend in the core-only build. Repeat at 37.
 - Evaluate the ESP32-S3 open-drain GPIO master with a separately switched
   3.3 V board PFET bypass for DS2431 and original DS24B33. Repeat both
   [master conformance tests](ENGINEERING.md#master-conformance) on this

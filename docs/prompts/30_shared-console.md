@@ -82,6 +82,12 @@ Run the compiled parser over a native fake bus. Test single and multi-device rou
 arity, malformed and overflowing numbers, long and fragmented lines, embedded controls,
 duplicate sequence IDs and reconnects. Assert zero wire activity for passive commands and
 invalid requests, and zero programming during startup and read-only operations.
+Repeat the [peer demo cases](../peer-api.md#console-and-example-matrix)
+in the native shell and runner at 33. Reject confirmation alone. Lose
+the first write response and assert no follow-up fill, write or restore.
+With a terminal result awaiting collection, refuse a new job and a
+wrong-ID take without traffic or changes to result or output storage.
+Allow one matching take. Passive display remains available.
 After a pause and before restoration, separately inject two matching
 reads of a changed neighbor with the same ROM and generations. Assert
 no equal skip, staging or copy for that unit, no later dispatch and
