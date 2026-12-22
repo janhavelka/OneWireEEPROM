@@ -3,12 +3,41 @@
 | Field | Value |
 | --- | --- |
 | Stage | 2 |
-| Status | PARTIAL |
-| Revision | 511e0be3632dc8e2da0813402417c387137a3350 |
+| Status | COMPLETE |
+| Revision | 20b7aa007ec10fc5be7c24760cb0e155c1508813 |
 | Outputs | `tooling-peer-audit` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
+
+### Verified candidate on 2026-12-22
+
+The [Linux documentation check](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50834594997/job/156890442589)
+at `5bdcab4` rejected Doxygen 1.13.2 because the binary reported its source
+commit in parentheses. [Fix 9e86b11](https://github.com/janhavelka/OneWireEEPROM/commit/9e86b11643d1dada02a2e7d9d77f175a93855a39)
+accepts that optional 40-digit hexadecimal suffix and retains the exact
+version and archive checksum checks. [All five jobs passed](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50908006757)
+on the fix.
+
+Verified the checkout SHA in all five logs of [Foundation checks](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122)
+at the report revision. This candidate includes the revised tooling plan,
+evidence rules and checker regressions. Consumer files match `5bdcab4`.
+
+| Ubuntu 24.04 job | Verified result |
+| --- | --- |
+| [native](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122/job/157161143677) | GCC 13.3.0, CMake 3.31.6, Python 3.12.3. Release crc_and_rom 1/1, valid ROM example (0x02), repository checks, runner and inventory controls and 249 prompt cases passed. |
+| [native-debug](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122/job/157161143654) | Debug GCC analysis passed, crc_and_rom 1/1. |
+| [sanitizer](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122/job/157161142995) | Nonrecovering ASan and UBSan passed, crc_and_rom 1/1. |
+| [package](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122/job/157161143466) | PlatformIO 6.1.19 CLI verified 13/13 members and their bytes. Isolated packed_client 1/1 and packed ROM example (0x02) passed. |
+| [doxygen](https://github.com/janhavelka/OneWireEEPROM/actions/runs/50912689122/job/157161143464) | Verified the Linux archive checksum and Doxygen 1.13.2. Three headers, five declarations, both links, the documented control and all six negative cases passed. |
+
+Repeated the Windows Release commands below in `build-p2-close/native`
+with the same tools and `-C Release` on the test runner. The clean build,
+crc_and_rom (1/1), offline example (0x02), Doxygen 1.13.2 checks and
+249 prompt cases passed. The stage 1 delivery record added in `0b1095d`
+changes only its report.
+
+### Initial work on 2026-12-21
 
 2026-12-21 • Initial base fd123ec7dc4f1985d85fe81ac0a34765048ef3c3.
 The [stage 1 report](prompt_1.md) supplies `ecosystem-core-audit` and
@@ -21,7 +50,7 @@ Before inventory edits, `python scripts/check_promptset.py --next`
 selected 2 and `python scripts/test_check_promptset.py` passed the
 checkout, export and archive controls and 242 prompt checks.
 
-Resumed at the revision above on main, matching local origin/main,
+Resumed at `511e0be3632dc8e2da0813402417c387137a3350` on main, matching local origin/main,
 with no later edits. Verified the stage 1 matrix hash against both final
 reviews. Replayed the initial base with `git archive` and
 `python build-pre2/scripts/test_check_promptset.py`. Inventory controls
@@ -112,8 +141,8 @@ git diff --cached --check
 The checkout regression suite passed before the new developer inventory
 and after registration, including the Git object fixture and 242 prompt
 checks. Repeated after the review fixes. PASS for the 65-stage plan,
-repository and whitespace checks including new files. Stage 2 stays
-PARTIAL for CI. Cleanup approval failed for ignored build-pre2 and
+repository and whitespace checks including new files. Stage 2 remained
+PARTIAL pending CI. Cleanup approval failed for ignored build-pre2 and
 build-stage2 outputs. The latter holds the generated pages in docs-final
 so build/doxygen is available for a fresh run.
 
@@ -137,12 +166,23 @@ Compared the three headers and five declarations with the packed files
 and check_public_pages output. The example and security links resolve.
 check_warnings passed the documented fixture and three isolated removals
 after matching the actual promoted error wording. The [Linux pin and license](../tooling-plan.md#repository-and-api-checks)
-were reviewed separately. Download access was denied locally. CI must
-verify that archive before use. MinGW lacks libasan and libubsan and WSL
-is absent. Run the separate sanitizer job on Ubuntu. No SDK, serial,
+were reviewed separately. Download access was denied locally. MinGW
+lacks libasan and libubsan and WSL is absent. The Ubuntu jobs above
+verified the Linux archive and ran the sanitizers. No SDK, serial,
 hardware or interoperability result claimed.
 
 ## Review
+
+### Final review on 2026-12-22
+
+Reread the full prompt and checked the changes since `5bdcab4`. Two
+independent reviews at `20b7aa0` found no remaining stage 2 issues.
+The tooling review checked the five job logs and exercised the version
+check with both valid forms and nine invalid inputs. The handoff review
+recomputed the stage 1 matrix hash, the historical 17-file review digest
+and both package fingerprints. All matched.
+
+### Initial review on 2026-12-21
 
 No prior stage 2 reviews. Two independent read-only reviews ran
 concurrently on the initial base through 511e0be plus the working diff,
@@ -176,10 +216,10 @@ with 20 and 60, retired names with 26 and 60, version generation with
 
 ## Next action
 
-AgentCore owns Git writes. After push the lead must verify native,
-native-debug, sanitizer, package and doxygen on the exact candidate
-and record links, versions and counts before closing this row, index
-and progress together. Stage 4 repeats the baseline once eligible.
+[Stage 3](../prompts/3_first-profile-evidence.md) checks both original
+device profiles against manufacturer sources. [Stage 4](../prompts/4_audit-foundations.md)
+consumes the tooling plan and repeats the baseline after stage 3 passes.
+SDK builds, physical qualification and interoperability remain open.
 
 ## Evidence record
 
@@ -195,7 +235,8 @@ and progress together. Stage 4 repeats the baseline once eligible.
     {"reference": "Doxygen 1.13.2 pages, three warning failures and three inventory failures", "result": "PASS"},
     {"reference": "Host runner, offline guards, checkout and archive regressions", "result": "PASS"},
     {"reference": "Two independent reviews and focused retests on e2d332d1 fingerprint", "result": "PASS"},
-    {"reference": "Foundation checks on the final pushed SHA await AgentCore and lead verification", "result": "BLOCKED"}
+    {"reference": "Foundation checks run 50912689122 at the report revision, 5/5 jobs including Linux Doxygen and sanitizers", "result": "PASS"},
+    {"reference": "Final tooling and handoff reviews, Windows Release, Doxygen and 249 prompt cases", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,

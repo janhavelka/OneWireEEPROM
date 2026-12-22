@@ -8,7 +8,7 @@ stable even where a later addition appears earlier in the sequence.
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
 | [1](1_ecosystem-core-audit.md) | Compare memory APIs and single-wire ownership | COMPLETE [report](../reports/prompt_1.md) |
-| [2](2_tooling-peer-audit.md) | Map build and test conventions to this package | PARTIAL [report](../reports/prompt_2.md) |
+| [2](2_tooling-peer-audit.md) | Map build and test conventions to this package | COMPLETE [report](../reports/prompt_2.md) |
 | [3](3_first-profile-evidence.md) | Pin DS2431 and original DS24B33 protocol evidence | NOT_STARTED |
 | [4](4_audit-foundations.md) | Audit peer alignment and first-profile evidence | NOT_STARTED |
 | [5](5_status-results.md) | Define synchronous status and memory results | NOT_STARTED |
