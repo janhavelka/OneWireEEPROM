@@ -13,8 +13,10 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
    the branch, HEAD, upstream and local changes. Preserve concurrent work.
    Leave synchronization to AgentCore during runner sessions. In manual sessions fast-forward only when safe.
 2. Run `python3 scripts/check_promptset.py --next`. Check [progress](PROGRESS.md)
-   and the [reports](../reports/index.md). Work in array order among eligible
-   stages. Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
+   and the [reports](../reports/index.md). Skip entries with `archived: true`
+   and follow the [CI deferral](VERIFICATION.md#development-with-ci-deferred)
+   when reported. Work in array order among eligible stages.
+   Every ID in `depends_on` must be `COMPLETE`. If `requires_any` is
    present, at least one ID from that flat list must also be `COMPLETE`.
    Record which alternative supplied the evidence for each delivered row.
    Other alternatives keep their own status and scope. Stage 44 alone uses `requires_resolved` to

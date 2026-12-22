@@ -5,6 +5,12 @@ source of project guidance; `CLAUDE.md` imports it.
 
 ## CI and local verification
 
+- For numbered development and promptset maintenance run
+  `python scripts/check_promptset.py --next` first. When it reports
+  [deferred CI](docs/prompts/VERIFICATION.md#development-with-ci-deferred),
+  run local checks and keep test registration, but omit remote dispatch,
+  polling and CI waits even for major changes. This temporary exception
+  leaves merge and release requirements, hooks and automatic triggers intact.
 - Work with CI in mind from the start: inspect the relevant workflows and checks
   before implementation, reuse their commands, and keep changes compatible with
   their platforms, pinned dependencies, generated files and test registration.

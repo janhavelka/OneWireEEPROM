@@ -51,6 +51,7 @@ CLAIM_AUDIT = {31: 36, 32: 37, **dict.fromkeys(EXTENSIONS, 54),
 SCOPED_DECISIONS = set(CLAIM_AUDIT.values()) | {44}
 SCOPE_KEY = re.compile(r"[1-9][0-9]*:[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*")
 ARCHIVE_STAGES = {29, 34, 35, 61, 62}
+CI_STAGES = {38, 61}
 CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
 PARITY_REVIEWS = {4, 26, 39, 62}
 
@@ -339,7 +340,7 @@ def check_report(docs, stage, cell, indexed, is_commit, template):
             (n == 62 and state == "COMPLETE" and verdict == "release-ready"),
             f"{filename}: final review must give a partial or release-ready product verdict")
     ci = record["ci"]
-    require("CI_RECORD", isinstance(ci, dict) and (not ci or n in {38, 61}) and
+    require("CI_RECORD", isinstance(ci, dict) and (not ci or n in CI_STAGES) and
             all(isinstance(job, dict) and set(job) == {"revision", "result", "url"} and
                 job["revision"] == revision and
                 job["result"] in ("success", "failure", "cancelled", "pending", "skipped", "unavailable") and
@@ -347,7 +348,7 @@ def check_report(docs, stage, cell, indexed, is_commit, template):
                                                  job["result"] == "unavailable" and not job["url"])
                 for job in ci.values()),
             f"{filename}: record exact candidate job results and links")
-    if n in {38, 61} and state == "COMPLETE":
+    if n in CI_STAGES and state == "COMPLETE":
         require("CI_TERMINAL", CI_JOBS <= ci.keys() and all(job["result"] == "success" for job in ci.values()),
                 f"{filename}: required CI jobs must report terminal success")
     return state, {**record, "revision": revision}
@@ -750,6 +751,9 @@ def validate(root):
         name, title, kind = stage["file"], stage["title"], stage["kind"]
         require("STAGE_FILENAME", re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name), f"{n}: invalid filename")
         require("STAGE_KIND", kind in {"software", "physical", "ci", "audit"}, f"{n}: invalid kind")
+        require("STAGE_ARCHIVED", type(stage.get("archived", False)) is bool and
+                (not stage.get("archived") or (kind == "ci" and n in CI_STAGES)),
+                f"{n}: archived must be boolean and only CI stages 38 and 61 may be deferred")
         deps = stage.get("depends_on")
         require("DEPENDENCIES", isinstance(deps, list) and all(type(d) is int and d in links for d in deps)
                 and len(set(deps)) == len(deps), f"{n}: dependencies must be unique earlier IDs")
@@ -798,6 +802,9 @@ def validate(root):
         if records[n] is not None:
             check_report_inputs(stage, status[n], records[n], status, records, is_commit)
 
+    deferred = {stage["id"] for stage in stages if stage.get("archived")}
+    require("CI_SELECTION", not deferred or deferred == CI_STAGES,
+            "defer or restore CI stages 38 and 61 together")
     require("REPORT_INDEX_ORDER", list(indexed) == [n for n in links if status[n] != "NOT_STARTED"],
             "report index must follow sequence order")
     actual_reports = {p.name for p in (docs / "reports").glob("prompt_*.md")}
@@ -812,7 +819,7 @@ def validate(root):
         n = stage["id"]
         if records[n] is not None:
             check_scopes(stage, status[n], records[n], status, records, is_commit)
-            if status[n] == "COMPLETE" and n in {38, 61}:
+            if status[n] == "COMPLETE" and n in CI_STAGES:
                 check_target_jobs(n, status, records)
     return stages, status
 
@@ -831,8 +838,12 @@ def main():
         print(f"ERROR: [PLAN_FILE] {error}", file=sys.stderr)
         return 1
     print(f"PASS: {len(stages)} stages, dependencies, handoffs, progress and requirement coverage")
+    if any(stage.get("archived") for stage in stages):
+        print("Remote CI deferred for development. AgentCore omits stages 38 and 61.")
     if args.next:
         for stage in stages:
+            if stage.get("archived"):
+                continue
             if status[stage["id"]] in {"NOT_STARTED", "PARTIAL"} and available(stage, status):
                 print("Next candidate: docs/prompts/" + stage["file"])
                 break

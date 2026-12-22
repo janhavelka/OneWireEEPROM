@@ -691,6 +691,7 @@
     {
       "id": 38,
       "file": "38_ci-foundation.md",
+      "archived": true,
       "title": "Run the first two profile CI matrix",
       "phase": "Continuous integration",
       "kind": "ci",
@@ -1179,6 +1180,7 @@
     {
       "id": 61,
       "file": "61_ci-final.md",
+      "archived": true,
       "title": "Verify the integrated driver and distribution",
       "phase": "Continuous integration",
       "kind": "ci",

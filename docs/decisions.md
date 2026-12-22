@@ -125,6 +125,7 @@ manufacturer limits from project policy. They grant no physical permissions.
 | OWE-D049 | Reporting rule | Under D041 a stage that adds or changes a CI job waits for it on the pushed SHA. Other producers finish on local checks and the [next covering audit](prompts/VERIFICATION.md#ci-ownership) verifies their jobs. A runner pushes only after a session ends, so waiting everywhere would stop each stage. |
 | OWE-D050 | Planned contract | Carry a backend review or measurement to a later candidate only through a [reproducible image comparison](prompts/VERIFICATION.md#ci-ownership). D043 embeds the source revision, so the image digest changes with every commit. |
 | OWE-D051 | Planned contract | Under D033 require a recorded [handoff limit](prompts/SILICON.md#copy-admission) wherever a switched assist serves a zero programming offset. Until OWE-Q023 closes, withhold those switched copies on hardware, including original DS24B33 and overdrive DS2431. Host simulation, reads, standard-speed DS2431 copies and lines whose ordinary pull-up holds the floor proceed. |
+| OWE-D052 | Temporary owner direction, 2026-12-22 | [Defer remote CI](prompts/VERIFICATION.md#development-with-ci-deferred) during initial development while both CI prompts are archived in the sequence. This defers D049 timing only. Keep local verification, test registration and exact-candidate merge and release requirements. |
 
 ## Consequences
 

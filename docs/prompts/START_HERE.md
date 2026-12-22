@@ -16,8 +16,9 @@ In AgentCore compare the proposed queue with `--next` and the current
 reports before each run. Select eligible prompts explicitly, including
 reopened work. A previous runner completion can outlive a reopened row.
 Check alternative and retirement prerequisites here even if the runner
-only checks file order. Follow the [CI checkpoints](VERIFICATION.md#remote-ci-and-release-readiness)
-when the candidate requires a push before review can finish.
+only checks file order. When `--next` reports [deferred CI](VERIFICATION.md#development-with-ci-deferred),
+**All remaining prompts** omits 38 and 61. Local checks and independent
+reviews still apply. Otherwise follow the [CI checkpoints](VERIFICATION.md#remote-ci-and-release-readiness).
 
 ## Run the sequence or resume
 
@@ -27,7 +28,7 @@ COMMON.md, SEQUENCE.json, PROGRESS.md, HANDOFFS.md and REUSE.md in docs/prompts.
 Recheck blocked items and the actual predecessor artifacts before resuming.
 Before adding code, trace the existing function, caller and test. Extend
 that path where it fits. Hand off the actual symbols and regression tests.
-Execute every eligible unfinished prompt in array order. Require all depends_on
+Skip archived entries. Execute eligible unfinished prompts in array order. Require all depends_on
 entries and at least one requires_any entry when that list is present.
 For stage 44, require a completed report or owner retirement for every
 requires_resolved entry. Use only completed extensions as implementation inputs.

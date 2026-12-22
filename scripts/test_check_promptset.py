@@ -683,6 +683,34 @@ def main():
             history(through(last, blocked))
             run(f"skip {blocked}", candidate(by_id[expected]))
 
+        def ci_selection(changes):
+            plan = json.loads(original)
+            for item in plan["prompts"]:
+                item.pop("archived", None)
+                if item["id"] in changes:
+                    item["archived"] = changes[item["id"]]
+            return json.dumps(plan)
+
+        history(through(37))
+        reject(manifest, original, ci_selection({39: True}), "STAGE_ARCHIVED", detail="39:")
+        reject(manifest, original, ci_selection({38: "true"}), "STAGE_ARCHIVED", detail="38:")
+        reject(manifest, original, ci_selection({61: True}), "CI_SELECTION", detail="38 and 61")
+        manifest.write_text(ci_selection({38: True, 61: True}), encoding="utf-8")
+        run("defer foundation CI", candidate(by_id[39]))
+        history(through(60))
+        run("defer final CI after foundation CI ran", candidate(by_id[62]))
+        local = {**through(62), 38: "NOT_STARTED", 61: "NOT_STARTED"}
+        history(local)
+        run("deferred jobs remain open", "Next candidate: none. Unresolved stages: 38, 61")
+        history(local, {62: {"verdict": "release-ready"}})
+        run("deferred CI cannot authorize a release", code="RELEASE_CI", detail="62:")
+        manifest.write_text(ci_selection({}), encoding="utf-8")
+        history(local)
+        run("restore foundation CI", candidate(by_id[38]))
+        history({**local, 38: "COMPLETE"})
+        run("restore final CI", candidate(by_id[61]))
+        manifest.write_text(original, encoding="utf-8")
+
         def incomplete(last, blocked):
             states = through(last, blocked, invalid=last)
             # Test entry to the stage without also inventing any delivered rows.
@@ -949,7 +977,9 @@ def main():
         run("advertised programming without a measurement", code="CLAIM_MEASURED", detail="60:")
         programming.update(revisions(f"31:{baseline_read}", f"56:{baseline_read}", f"57:{baseline_write}"))
         history(through(60), {60: {"scope": programming}})
+        manifest.write_text(ci_selection({}), encoding="utf-8")
         run("advertised programming with its campaign", candidate(by_id[61]))
+        manifest.write_text(original, encoding="utf-8")
         for key in ("40:ds2430a/read", "45:dual-speed", f"31:{fast_read}", f"31:{extra_read}",
                     "50:ds2502/program"):
             code = "CLAIM_SIMULATOR" if key.startswith("50:") else "CLAIM_INTEGRATION"

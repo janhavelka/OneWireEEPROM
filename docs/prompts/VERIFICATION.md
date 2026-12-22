@@ -134,6 +134,28 @@ copies individually remove documentation from a public member, an enum value and
 Require the matching warning and nonzero exit each time. Verify clean
 generation again in 38 and 61. Keep generated output out of source packages.
 
+## Development with CI deferred
+
+When [SEQUENCE.json](SEQUENCE.json) marks both 38 and 61 with
+`"archived": true`, [OWE-D052](../decisions.md#dispatch-and-evidence-rules)
+overrides the remote waits below and in individual development prompts.
+The checker and AgentCore skip those two prompts. Leave their progress
+and evidence untouched. Automatic GitHub checks can still run on push.
+
+- Keep registering tests and jobs. Run applicable local checks and record
+  any remote-only coverage as `NOT RUN` with the job name and reason.
+  Do not dispatch, poll or wait for remote CI during development, including
+  audits and stages 25, 28 and 30. Fix known failures.
+- Complete a stage once its local checks, reviews and other prerequisites
+  pass. Deferred CI alone does not require `RESULT: CI_PENDING`. Keep
+  archive identity, SDK evidence, hardware authorization and all other
+  gates in force. Without exact CI evidence, reviews 39 and 62 can issue
+  only a partial product verdict.
+- To restore normal CI, remove both `archived` fields, rerun
+  `python scripts/check_promptset.py --next` and refresh the AgentCore
+  selection. Reconcile deferred jobs at 38 and 61 before claiming release
+  readiness. Required merge and release checks always apply.
+
 ## CI ownership
 
 The stage that adds a check owns its CI registration and first exact-SHA
