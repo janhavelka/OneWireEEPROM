@@ -4,20 +4,20 @@
 | --- | --- |
 | Stage | 4 |
 | Status | PARTIAL |
-| Revision | 812b680e48cb33b2dc1fe5f7e731e714d3615a60 |
+| Revision | 693a14722a465bd94c204863391a1142f27f4e7b |
 | Outputs | `audit-foundations` |
 | Checks | PASS |
 
 ## Evidence
 
-### 2026-12-25 · Planning audit
+### 2026-12-25 · Phase b planning audit
 
 Resumed the interrupted work from `43d95e18e039d7d8f4071dfe809c5b123d4d2903`
 through `85d4968393690144e4e6a0cffb10e3d17ab004e3`. The 21-file change
 at `96130a2` had no checkpoint or review credit. The subsequent changelog
-merge and runner changes left those files intact. The revision above is
-the inspected base on main, matching local origin/main. The working diff
-adds this report, index and progress entry and refines the tests in
+merge and runner changes left those files intact. The phase b base was
+`812b680e48cb33b2dc1fe5f7e731e714d3615a60`. Its working diff
+added this report, index and progress entry and refined the tests in
 peer-api.md and prompts 8 and 35. No alternative input.
 
 Checked the producer prompts, reports and Git objects at the three input
@@ -199,8 +199,10 @@ No SDK, fixture, bench, interoperability or release claim.
 
 ## Review
 
+### Phase b
+
 Two fresh concurrent read-only reviews covered the complete range from
-`43d95e1` through `812b680` before this working diff.
+`43d95e1` through `812b680` before the phase b edits.
 
 - Source and requirements review reproduced both ROM and scratchpad
   vectors, timing origins, dispatch and missing-completion outcomes.
@@ -222,7 +224,7 @@ and report evidence. Both confirmed the 003F CRCs, the PF refusal,
 same-owner reuse coverage and the three data pairs on success versus
 two on an equal skip. No remaining findings in these scopes.
 
-### Focused checks
+#### Focused checks
 
 Windows, Git 2.52.0.windows.1 and Python 3.12.10. Reread the
 [original prompt](../prompts/4_audit-foundations.md) and reviewed the
@@ -244,13 +246,66 @@ controls and 258 prompt metadata, evidence and resume cases.
 Remote native, native-debug, sanitizer, package and doxygen jobs
 NOT RUN under D052. No native acceptance receipt supplied for this base.
 
+### Phase c independent review
+
+Two fresh read-only reviewers worked concurrently on all 35 files from
+`43d95e1` through `693a147`, including `96130a2`, the changelog merge,
+runner and regression changes, the functional audit and the phase b
+checkpoint. The wrapper confirmed main and origin/main at the revision
+above. This follow-up changes only this report and its index. The
+[progress row](../prompts/PROGRESS.md) remains PARTIAL.
+
+- **Source and requirements.** The reviewer checked both registered
+  PDF hashes before reading D Rev 16 and B Rev 6. Independent 003F
+  calculations, authorization checks, hold origins and uncertainty on
+  lost completion agreed with the traces above.
+- **Implementation and consumer.** The reviewer checked the peer
+  declarations, package boundary and both proposed clients. Stage 8
+  requires a new claim to survive stale release by the same owner.
+  Stage 16 gives no credit for a split read if closing search fails. Stage 35
+  requires three data pairs on a successful change and two on an equal
+  skip, excluding preflight, controls and whole-image validation.
+
+Neither review found a defect or invalidated producer evidence. I reread
+the [prompt](../prompts/4_audit-foundations.md) and integrated diff,
+rechecked the three producer revisions and walked the claim, recovery,
+read and conditional write cases against the cited contracts. The
+functional audit at `812b680` covers the helper baseline only.
+
+#### Phase c checks
+
+- On Windows with Python 3.12.10, checked the 341 decisions and all
+  13 + 5 + 5 job names against the pinned trees. Compared the 14
+  FULL_COVERAGE rows with the requirement labels in sequence order.
+  All matched. Rechecked both PDF hashes before inspection with
+  PyMuPDF 1.27.2.2. Independent polynomial division reproduced the two
+  ROMs, all 17 stage 3 CRC-16 frames and the four 003F frames including
+  PF. All 21 complete frames gave B001. The 128 search directions and
+  the three standard-speed hold boundaries also matched.
+- `python scripts/check_doxygen.py` passed with Python 3.11.5 and
+  Doxygen 1.13.2 on a fresh byte-checked copy of 144 tracked files.
+  Checked three headers, five declarations, both links and six refusals.
+- `python scripts/check_package.py <build>/pack --offline` with PlatformIO
+  Core 6.1.19 matched all 13 members and their bytes. Used the
+  [isolated client procedure](../prompts/VERIFICATION.md#plan-documentation-and-package-inventory)
+  with examples enabled, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0.
+  Release `packed_client` passed 1/1 and the packed example returned
+  valid ROM, family 02. Online CLI manifest validation NOT RUN.
+- `python scripts/check_promptset.py --next` passed on the report diff
+  with candidate 4. `git diff --check` passed from the stage base and
+  from HEAD. The cached diff was empty.
+- The supplied documentation receipt at `9311962` passed inventory,
+  whitespace, eligibility, repository and prompt regression checks.
+  It predates `693a147`. Remote native, native-debug, sanitizer,
+  package and doxygen jobs NOT RUN under D052. No hardware access.
+
 ## Next action
 
-Phase c reviews the entire stage from `43d95e1` including this checkpoint
-with fresh independent scopes. Phase d needs the wrapper's passing
-committed baseline including strict Release, `crc_and_rom`, offline
-example and checker regressions before closure. Git writes and upstream
-confirmation remain with the wrapper. Keep stage 5 pending.
+Phase d needs a passing wrapper acceptance receipt on the committed
+revision including this checkpoint. Check strict Release, the registered
+host suite including `crc_and_rom`, the offline example and prompt
+regressions. Any repair needs fresh acceptance. Keep Q018, Q022 and
+Q023 open and stage 5 pending. Git writes remain with the wrapper.
 
 ## Evidence record
 
@@ -267,6 +322,8 @@ confirmation remain with the wrapper. Keep stage 5 pending.
     {"reference": "Pinned peer declarations, 341 matrix rows and producer comparison", "result": "PASS"},
     {"reference": "Both registered PDF hashes and independent 0027 and 003F calculations", "result": "PASS"},
     {"reference": "Concurrent source and consumer reviews through 812b680 plus independent delta rechecks", "result": "PASS"},
+    {"reference": "Fresh concurrent D021 reviews of 43d95e1..693a147 and lead verification of 21 CRC-16 frames", "result": "PASS"},
+    {"reference": "693a147 Doxygen checks, offline pack, isolated packed_client and packed example", "result": "PASS"},
     {"reference": "Doxygen 1.13.2 public inventory and negative cases", "result": "PASS"},
     {"reference": "Repository, whitespace, prompt checks and 258 regression cases", "result": "PASS"},
     {"reference": "Committed native acceptance receipt pending", "result": "NOT RUN"}
