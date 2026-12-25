@@ -3,12 +3,35 @@
 | Field | Value |
 | --- | --- |
 | Stage | 4 |
-| Status | PARTIAL |
-| Revision | 693a14722a465bd94c204863391a1142f27f4e7b |
+| Status | COMPLETE |
+| Revision | 93f5ec69efdd8e68f61a521148230696f74f2e61 |
 | Outputs | `audit-foundations` |
 | Checks | PASS |
 
 ## Evidence
+
+### 2026-12-25 · Phase d acceptance
+
+The wrapper verified main and origin/main at `93f5ec6`. Its acceptance
+receipt for that clean revision passed all eight checks. Since `693a147`
+only the phase c report and index changed. The package and Doxygen
+inputs are unchanged. This closure updates the report, index and progress.
+
+- CMake 4.0.1 configured Release with GCC 15.1.0, C++17 without
+  extensions and the [strict native flags](../../.github/workflows/ci.yml).
+  Ninja 1.12.1 found the build up to date. With Python 3.12.10,
+  `scripts/run_host_tests.py` executed `crc_and_rom` (1/1 passed).
+  The offline `rom_crc_example` reported a valid ROM and family 02.
+- `git diff --check HEAD`, `scripts/check_promptset.py --next`,
+  `scripts/check_repository.py` and `scripts/test_check_promptset.py`
+  passed. The repository check covered 1,667 local link targets and
+  three JSON files. Regression checks included the host runner, export,
+  production and reference controls and 258 prompt cases.
+
+Remote native, native-debug, sanitizer, package and doxygen jobs
+NOT RUN under D052. Acceptance covers the engineering plan and existing
+host helpers. Chip I/O, target builds and physical qualification remain
+open.
 
 ### 2026-12-25 · Phase b planning audit
 
@@ -251,9 +274,8 @@ NOT RUN under D052. No native acceptance receipt supplied for this base.
 Two fresh read-only reviewers worked concurrently on all 35 files from
 `43d95e1` through `693a147`, including `96130a2`, the changelog merge,
 runner and regression changes, the functional audit and the phase b
-checkpoint. The wrapper confirmed main and origin/main at the revision
-above. This follow-up changes only this report and its index. The
-[progress row](../prompts/PROGRESS.md) remains PARTIAL.
+checkpoint. The wrapper confirmed main and origin/main at `693a147`.
+The phase c report and index kept stage 4 PARTIAL pending acceptance.
 
 - **Source and requirements.** The reviewer checked both registered
   PDF hashes before reading D Rev 16 and B Rev 6. Independent 003F
@@ -299,13 +321,29 @@ functional audit at `812b680` covers the helper baseline only.
   It predates `693a147`. Remote native, native-debug, sanitizer,
   package and doxygen jobs NOT RUN under D052. No hardware access.
 
+### Phase d review
+
+Two fresh concurrent D021 reviewers checked `43d95e1..93f5ec6`.
+The source reviewer confirmed both 003F vectors, authorization and
+power limits. The consumer reviewer confirmed same-owner reclaim,
+single-session recovery, split-read failure and maintenance pair counts.
+Neither found a defect. No repair or producer reopening was needed.
+
+I reread the [prompt](../prompts/4_audit-foundations.md), checked the
+final diff and receipt logs, reopened all three peer pins and matched
+all 14 requirement rows to their producers. After verifying both PDF
+hashes separately, I rechecked the cited editions and reproduced both
+ROM checks and eight CRC-16 frames for 0027 and 003F, including both
+PF refusals. Each frame gave B001.
+
 ## Next action
 
-Phase d needs a passing wrapper acceptance receipt on the committed
-revision including this checkpoint. Check strict Release, the registered
-host suite including `crc_and_rom`, the offline example and prompt
-regressions. Any repair needs fresh acceptance. Keep Q018, Q022 and
-Q023 open and stage 5 pending. Git writes remain with the wrapper.
+[Stage 5](../prompts/5_status-results.md) takes `audit-foundations`
+into the provisional status and result types. Test the D032 factory,
+separate primary and cleanup failures, and distinguish verified progress
+from possible copies. Preserve `crc_and_rom` and both umbrella clients.
+Keep [Q018, Q022 and Q023](../open-questions.md#silicon-questions) open
+under the limits above. The wrapper owns the closure commit and push.
 
 ## Evidence record
 
@@ -326,7 +364,8 @@ Q023 open and stage 5 pending. Git writes remain with the wrapper.
     {"reference": "693a147 Doxygen checks, offline pack, isolated packed_client and packed example", "result": "PASS"},
     {"reference": "Doxygen 1.13.2 public inventory and negative cases", "result": "PASS"},
     {"reference": "Repository, whitespace, prompt checks and 258 regression cases", "result": "PASS"},
-    {"reference": "Committed native acceptance receipt pending", "result": "NOT RUN"}
+    {"reference": "Concurrent D021 source and consumer reviews of 43d95e1..93f5ec6", "result": "PASS"},
+    {"reference": "93f5ec6 wrapper acceptance, strict Release, crc_and_rom 1/1, offline example, repository and 258 prompt cases", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,
