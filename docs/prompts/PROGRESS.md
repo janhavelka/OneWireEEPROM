@@ -11,7 +11,7 @@ stable even where a later addition appears earlier in the sequence.
 | [2](2_tooling-peer-audit.md) | Map build and test conventions to this package | COMPLETE [report](../reports/prompt_2.md) |
 | [3](3_first-profile-evidence.md) | Pin DS2431 and original DS24B33 protocol evidence | COMPLETE [report](../reports/prompt_3.md) |
 | [4](4_audit-foundations.md) | Audit peer alignment and first-profile evidence | COMPLETE [report](../reports/prompt_4.md) |
-| [5](5_status-results.md) | Define synchronous status and memory results | PARTIAL [report](../reports/prompt_5.md) |
+| [5](5_status-results.md) | Define synchronous status and memory results | COMPLETE [report](../reports/prompt_5.md) |
 | [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | NOT_STARTED |
 | [7](7_fake-bus.md) | Build a deterministic native bus simulator | NOT_STARTED |
 | [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | NOT_STARTED |

@@ -3,12 +3,35 @@
 | Field | Value |
 | --- | --- |
 | Stage | 5 |
-| Status | PARTIAL |
-| Revision | 4a11ade9b60f312152cf99b793ff13059ab73ad1 |
+| Status | COMPLETE |
+| Revision | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 |
 | Outputs | `status-results` |
 | Checks | PASS |
 
 ## Evidence
+
+### 2026-12-26 · Phase d acceptance
+
+The wrapper verified main and origin/main at `74d8a24` and passed all
+eight acceptance checks on that clean commit, including the phase c
+repairs. This closure changes only the report, index and progress.
+
+- CMake 4.0.1 configured strict C++17 Release with GCC 15.1.0, extensions
+  off and the [native flags](../../.github/workflows/ci.yml). Ninja
+  1.12.1 found the build up to date. With Python 3.12.10,
+  `scripts/run_host_tests.py` passed `crc_and_rom` and `status_results`
+  (2/2). The offline example reported valid ROM, family 02.
+- `git diff --check HEAD`, `scripts/check_promptset.py --next`,
+  `scripts/check_repository.py` and `scripts/test_check_promptset.py`
+  passed. The repository check covered 1,697 link targets and three JSON
+  files. Regressions covered host test execution, packaging, production
+  and reference checks and 258 prompt cases.
+- Compared the phase c Doxygen inputs, all 16 offline archive members,
+  extracted bytes and isolated client sources with the accepted Git
+  objects. All matched. `check_public_pages` passed five headers,
+  110 declarations and both links. Repeated the strict `-fsyntax-only`
+  check and confirmed rejection of `Status::Error(Err::Busy, 7)`.
+  Online PlatformIO manifest validation remains untested.
 
 ### 2026-12-25 · Phase b
 
@@ -131,7 +154,7 @@ below. The wrapper verified main and origin/main at `4a11ade`. Its
 2026-12-25 native receipt for the phase b working tree on `5924fe8`
 passed inventory, whitespace, strict Release configure and build,
 `crc_and_rom` and `status_results` (2/2), prompt and repository checks.
-Acceptance of the repaired commit remains open.
+Acceptance of the repaired commit was pending at that checkpoint.
 
 Rechecked the stage 4 acceptance revision, client traces, helper calls
 and tests. No producer claims changed. Reopened the five pinned status
@@ -206,6 +229,16 @@ claims a skip. A supported first comparison preserves a stale refusal at
 8. Independent rechecks confirmed both corrections. The focused retests
 above passed.
 
+### Phase d review
+
+Reread the prompt and checked the committed repairs against the full
+stage change from `5924fe8`. Rechecked the pinned factories, 24Cxx
+counts, profile contract and TEDS reader mapping. The independent
+reviews and follow-up checks above cover the delivered behavior.
+The accepted tests preserve the first failing range, cleanup and wear
+when the preimages leave too few bytes for conclusive readback.
+No further source repair or producer reopening was needed.
+
 These are synthetic observations only. No transport, target, hardware
 or interoperability evidence. Remote native, native-debug, sanitizer,
 package and doxygen jobs NOT RUN under OWE-D052. The public API remains provisional
@@ -213,12 +246,10 @@ under D014. Q018, Q022 and Q023 remain open.
 
 ## Next action
 
-The wrapper owns Git and the registered native and repository checks.
-In phase d verify synchronization and clean acceptance on the new commit,
-including both suites, offline example and prompt regressions. Repeat
-acceptance after any source repair. After closure, 6 consumes these outcomes and checks
-callback counts and effects. Rerun both host suites and the isolated
-client when extending the shared types.
+[Stage 6](../prompts/6_transport-contract.md) consumes `status-results`.
+Use `Transfer` and `CopyState` when checking callback phases, exact
+counts and effects. Rerun both host suites and the isolated client when
+extending the shared types. The wrapper owns the closure commit and push.
 
 ## Evidence record
 
@@ -234,7 +265,9 @@ client when extending the shared types.
     {"reference": "Offline 16-member pack, isolated packed_client and ROM example", "result": "PASS"},
     {"reference": "Phase b wrapper native receipt on 5924fe8 plus working diff, both host suites", "result": "PASS"},
     {"reference": "Independent reviews through 4a11ade and rechecks of the working repairs", "result": "PASS"},
-    {"reference": "Phase c focused reproducer, GCC analysis, status_results, 110 declarations and isolated offline client", "result": "PASS"}
+    {"reference": "Phase c focused reproducer, GCC analysis, status_results, 110 declarations and isolated offline client", "result": "PASS"},
+    {"reference": "74d8a24 clean wrapper acceptance, both host suites, ROM example, repository and 258 prompt cases", "result": "PASS"},
+    {"reference": "74d8a24 Doxygen and archive input comparison, public pages and nonzero integer refusal", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,
