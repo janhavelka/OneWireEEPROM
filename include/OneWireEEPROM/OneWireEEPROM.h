@@ -2,10 +2,12 @@
 #pragma once
 
 /// @file
-/// Public entry point for the portable CRC and ROM helpers.
+/// Public entry point for the portable helpers and provisional results.
 
 /// @namespace onewireeeprom
 /// Portable operations on caller-owned 1-Wire data.
 
 #include "OneWireEEPROM/Crc.h"
 #include "OneWireEEPROM/RomId.h"
+#include "OneWireEEPROM/Status.h"
+#include "OneWireEEPROM/Types.h"

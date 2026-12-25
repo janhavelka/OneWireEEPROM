@@ -26,8 +26,9 @@ def run_suites(build, config):
         ran = [case.get("name") for case in cases if case.get("status") == "run"
                and case.find("skipped") is None]
         require("HOST_EMPTY", ran, "zero tests executed")
-        require("HOST_REQUIRED", "crc_and_rom" in ran, "crc_and_rom did not execute")
         require("HOST_SKIPPED", len(ran) == len(cases), "disabled or skipped host test")
+        for name in ("crc_and_rom", "status_results"):
+            require("HOST_REQUIRED", name in ran, f"{name} did not execute")
         print(f"PASS: {len(ran)} host tests executed")
 
 

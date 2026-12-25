@@ -16,6 +16,42 @@ from test_check_promptset import must_fail
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path("build/doxygen")
 VERSION = "1.13.2"
+STRUCTS = {
+    "Status": "code detail msg ok is Ok Error",
+    "Range": "offset length",
+    "Transfer": "primary cleanup phase index txBytes rxBytes status",
+    "ReadResult": "requested validPrefix transfer failed recordChunk status",
+    "Mismatch": "offset expected actual",
+    "UnitResult": ("physical compare skipped stagedBytes write attempt copy verify mismatch "
+                   "recordAttempt recordReadback"),
+    "WriteResult": ("request risk transfer accepted completed verified skipped possibleCopies "
+                    "confirmedCopies failed uncertain mismatch wear status"),
+}
+ENUMS = {
+    "Err": ("Ok InvalidArgument OutOfRange BufferTooSmall NoDevice LineFault Transport Protocol "
+            "Crc ConflictingReads UnsupportedProfile StaleBinding Timeout Cancelled Busy Protected "
+            "PowerUnavailable StalePreimage VerifyMismatch Uncertain"),
+    "ProtocolPhase": "None Reset Select Read Compare Stage Copy Verify Cleanup",
+    "AttemptKind": "Ordinary Correction Recovery Restoration",
+    "CopyState": "Unsent Possible Confirmed",
+}
+
+
+def expected_declarations():
+    headers = {
+        "Crc.h": ["crc8", "crc16"],
+        "RomId.h": ["RomId", "familyCode", "romCrcValid"],
+        "Status.h": [],
+        "Types.h": ["checkUnits", "summarizeWrite"],
+    }
+    for name, fields in {**STRUCTS, **ENUMS}.items():
+        symbols = headers["Status.h" if name in {"Status", "Err"} else "Types.h"]
+        symbols.append(name)
+        symbols.extend(f"{name}::{field}" for field in fields.split())
+        if name in ENUMS:
+            symbols.append(f"toString({name})")
+    return [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
+            for header, names in headers.items() for name in names]
 
 
 def check_public_pages(output):
@@ -32,6 +68,7 @@ def check_public_pages(output):
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
+                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS}) or
                 (kind == "namespace" and name == "onewireeeprom"),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]
@@ -45,15 +82,20 @@ def check_public_pages(output):
             if not source.startswith("include/"):
                 continue
             files.append(source)
+        if kind == "struct":
+            members.append((source, name))
         for member in node.findall("sectiondef/memberdef"):
             symbol = member.findtext("qualifiedname") or member.findtext("name")
-            members.append((member.find("location").get("file"), symbol))
+            location = member.find("location").get("file")
+            if symbol == "onewireeeprom::toString":
+                types = ["".join(p.itertext()) for p in member.findall("param/type")]
+                symbol += "(" + ",".join(types) + ")"
+            members.append((location, symbol))
+            for value in member.findall("enumvalue"):
+                members.append((location, symbol + "::" + value.findtext("name")))
         require("DOC_DESCRIPTION", node.find("detaileddescription/para") is not None
                 or node.find("briefdescription/para") is not None, f"undocumented {ref}")
-    expected = [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
-                for header, names in (("Crc.h", ("crc8", "crc16")),
-                                      ("RomId.h", ("RomId", "familyCode", "romCrcValid")))
-                for name in names]
+    expected = expected_declarations()
     require("DOC_HEADERS", sorted(files) == headers, f"expected {headers}, found {files}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):
@@ -61,7 +103,7 @@ def check_public_pages(output):
     print(f"PASS: {len(headers)} headers, {len(members)} declarations, example and security links")
 
 
-# The shipped API has no public data members or enums yet.
+# Isolate warning tests from changes in the shipped API.
 FIXTURE = """/// @file
 /// Documentation regression fixture.
 
@@ -95,6 +137,16 @@ def check_inventory_failures(root):
         subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
         must_fail(code, check_public_pages, root / OUTPUT, detail=name)
     header.write_text(original, encoding="utf-8")
+    header = root / "include/OneWireEEPROM/Types.h"
+    original = header.read_text(encoding="utf-8")
+    for anchor, extra, name in (
+        ("struct Transfer {", "unsigned extra; ///< Extra field.", "Transfer::extra"),
+        ("enum class CopyState : std::uint8_t {", "Extra, ///< Extra state.", "CopyState::Extra"),
+    ):
+        header.write_text(original.replace(anchor, anchor + "\n    " + extra), encoding="utf-8")
+        subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
+        must_fail("DOC_MEMBERS", check_public_pages, root / OUTPUT, detail=name)
+    header.write_text(original, encoding="utf-8")
     home = root / "README.md"
     markdown = home.read_text(encoding="utf-8")
     home.write_text(markdown.replace("[offline example](examples/README.md)", "offline example"),
@@ -102,7 +154,7 @@ def check_inventory_failures(root):
     subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
     must_fail("DOC_LINK", check_public_pages, root / OUTPUT, detail="examples/README.md")
     home.write_text(markdown, encoding="utf-8")
-    print("PASS: unexpected public type, global function and missing example link rejected")
+    print("PASS: unexpected type, function, field, enum value and missing example link rejected")
 
 
 def check_warnings():

@@ -1,7 +1,7 @@
 # Requirements
 
-These requirements govern future chip I/O. Only CRC and ROM helpers currently have
-executable implementation. Requirement status follows the [verification](verification.md)
+These requirements govern future chip I/O. The core implements CRC and ROM helpers
+and provisional result accounting. Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 
 | ID | Requirement | Acceptance evidence |

@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MIT
+#include "OneWireEEPROM/Types.h"
+
+#include <algorithm>
+#include <limits>
+
+namespace onewireeeprom {
+
+const char* toString(Err value) noexcept {
+    switch (value) {
+    case Err::Ok: return "Ok";
+    case Err::InvalidArgument: return "InvalidArgument";
+    case Err::OutOfRange: return "OutOfRange";
+    case Err::BufferTooSmall: return "BufferTooSmall";
+    case Err::NoDevice: return "NoDevice";
+    case Err::LineFault: return "LineFault";
+    case Err::Transport: return "Transport";
+    case Err::Protocol: return "Protocol";
+    case Err::Crc: return "Crc";
+    case Err::ConflictingReads: return "ConflictingReads";
+    case Err::UnsupportedProfile: return "UnsupportedProfile";
+    case Err::StaleBinding: return "StaleBinding";
+    case Err::Timeout: return "Timeout";
+    case Err::Cancelled: return "Cancelled";
+    case Err::Busy: return "Busy";
+    case Err::Protected: return "Protected";
+    case Err::PowerUnavailable: return "PowerUnavailable";
+    case Err::StalePreimage: return "StalePreimage";
+    case Err::VerifyMismatch: return "VerifyMismatch";
+    case Err::Uncertain: return "Uncertain";
+    }
+    return "Unknown";
+}
+
+const char* toString(ProtocolPhase value) noexcept {
+    switch (value) {
+    case ProtocolPhase::None: return "None";
+    case ProtocolPhase::Reset: return "Reset";
+    case ProtocolPhase::Select: return "Select";
+    case ProtocolPhase::Read: return "Read";
+    case ProtocolPhase::Compare: return "Compare";
+    case ProtocolPhase::Stage: return "Stage";
+    case ProtocolPhase::Copy: return "Copy";
+    case ProtocolPhase::Verify: return "Verify";
+    case ProtocolPhase::Cleanup: return "Cleanup";
+    }
+    return "Unknown";
+}
+
+const char* toString(AttemptKind value) noexcept {
+    switch (value) {
+    case AttemptKind::Ordinary: return "Ordinary";
+    case AttemptKind::Correction: return "Correction";
+    case AttemptKind::Recovery: return "Recovery";
+    case AttemptKind::Restoration: return "Restoration";
+    }
+    return "Unknown";
+}
+
+const char* toString(CopyState value) noexcept {
+    switch (value) {
+    case CopyState::Unsent: return "Unsent";
+    case CopyState::Possible: return "Possible";
+    case CopyState::Confirmed: return "Confirmed";
+    }
+    return "Unknown";
+}
+
+namespace {
+constexpr auto inconsistent = Status::Error(Err::Protocol, "Inconsistent evidence");
+
+bool fits(std::size_t start, std::size_t length) noexcept {
+    return length <= std::numeric_limits<std::size_t>::max() - start;
+}
+
+bool validPhase(const Transfer& transfer) noexcept {
+    return transfer.phase <= ProtocolPhase::Cleanup &&
+           (transfer.phase != ProtocolPhase::None || !transfer.index);
+}
+
+bool completedCopy(const UnitResult& unit) noexcept {
+    return unit.compare && unit.compare->ok() && !unit.skipped &&
+           unit.stagedBytes == unit.physical.length && unit.write && unit.write->ok() &&
+           unit.attempt && *unit.attempt <= AttemptKind::Restoration && unit.copy == CopyState::Confirmed;
+}
+} // namespace
+
+Status Transfer::status() const noexcept {
+    if (!primary.ok()) return primary;
+    if (cleanup && !cleanup->ok()) return *cleanup;
+    return validPhase(*this) ? Status::Ok() : inconsistent;
+}
+
+Status ReadResult::status() const noexcept {
+    const auto result = transfer.status();
+    if (!result.ok()) return result;
+    return !failed && validPrefix == requested && validPrefix <= transfer.rxBytes
+               ? Status::Ok() : inconsistent;
+}
+
+Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer observed) noexcept {
+    if (!transfer.status().ok()) return transfer.status();
+    if (transfer.cleanup || failed || slice.offset != validPrefix || validPrefix > requested ||
+        slice.length == 0 || slice.length > requested - validPrefix || expectedRx < slice.length) {
+        transfer.primary = Status::Error(Err::InvalidArgument, "Invalid read slice");
+        return transfer.primary;
+    }
+
+    const bool exact = observed.rxBytes == expectedRx;
+    const bool countsFit = fits(transfer.txBytes, observed.txBytes) &&
+                           fits(transfer.rxBytes, observed.rxBytes);
+    if (countsFit) {
+        observed.txBytes += transfer.txBytes;
+        observed.rxBytes += transfer.rxBytes;
+    } else {
+        // Keep the last representable totals. Never wrap into a plausible count.
+        observed.txBytes = transfer.txBytes;
+        observed.rxBytes = transfer.rxBytes;
+    }
+    if (observed.primary.ok() && (!countsFit || !validPhase(observed) || !exact)) {
+        observed.primary = inconsistent;
+    }
+    transfer = observed;
+    if (transfer.primary.ok()) validPrefix += slice.length;
+    else failed = slice;
+    return transfer.status();
+}
+
+Status UnitResult::recordAttempt(AttemptKind kind, CopyState state) noexcept {
+    if (kind > AttemptKind::Restoration || state > CopyState::Confirmed ||
+        (attempt && *attempt != kind) || state < copy || skipped || verify ||
+        (!attempt && write && !write->ok()) ||
+        !compare || !compare->ok() || physical.length == 0 ||
+        !fits(physical.offset, physical.length) || stagedBytes != physical.length) {
+        return inconsistent;
+    }
+    attempt = kind;
+    copy = state;
+    return Status::Ok();
+}
+
+Status UnitResult::recordReadback(const std::uint8_t* expected, const std::uint8_t* actual,
+                                  std::size_t length, bool discloseOrdinary) noexcept {
+    if (verify || mismatch || !completedCopy(*this)) {
+        return inconsistent;
+    }
+    if (!expected || !actual || expected == actual || !length ||
+        length != physical.length || !fits(physical.offset, length)) {
+        verify = Status::Error(Err::InvalidArgument, "Invalid readback");
+        return *verify;
+    }
+    verify = Status::Ok();
+    for (std::size_t i = 0; i < length; ++i) {
+        if (expected[i] == actual[i]) continue;
+        verify = Status::Error(Err::VerifyMismatch, "Readback differs");
+        if (discloseOrdinary) mismatch = Mismatch{physical.offset + i, expected[i], actual[i]};
+        break;
+    }
+    return *verify;
+}
+
+Status checkUnits(Range request, std::optional<Range> risk,
+                  const UnitResult* units, std::size_t count) noexcept {
+    if (!fits(request.offset, request.length)) return Status::Error(Err::OutOfRange, "Request wraps");
+    if (!risk) return Status::Error(Err::UnsupportedProfile, "Unknown exposure");
+    if (!fits(risk->offset, risk->length)) return Status::Error(Err::OutOfRange, "Exposure wraps");
+    if (count && !units) return Status::Error(Err::InvalidArgument, "Missing unit records");
+    if (!request.length) return !risk->length && !count ? Status::Ok() : inconsistent;
+
+    const auto end = request.offset + request.length;
+    const auto limit = risk->offset + risk->length;
+    if (request.offset < risk->offset || end > limit) return inconsistent;
+    auto next = risk->offset;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto unit = units[i].physical;
+        if (!unit.length || unit.offset != next || unit.length > limit - next ||
+            next >= end || next + unit.length <= request.offset) return inconsistent;
+        next += unit.length;
+    }
+    if (next != limit) return Status::Error(Err::BufferTooSmall, "Incomplete unit plan");
+    return Status::Ok();
+}
+
+namespace {
+Status unitStatus(const UnitResult& unit) noexcept {
+    if (!unit.compare) return inconsistent;
+    if (!unit.compare->ok()) return *unit.compare;
+    if (unit.skipped) {
+        return !unit.stagedBytes && !unit.write && !unit.attempt &&
+               unit.copy == CopyState::Unsent && !unit.verify && !unit.mismatch
+                   ? Status::Ok() : inconsistent;
+    }
+    if (!unit.write && unit.copy == CopyState::Possible && !unit.verify) {
+        return Status::Error(Err::Uncertain, "Copy outcome unknown");
+    }
+    if (!unit.write || unit.stagedBytes > unit.physical.length) return inconsistent;
+    if (!unit.write->ok()) return *unit.write;
+    if (!completedCopy(unit) || !unit.verify) return inconsistent;
+    if (unit.mismatch && !unit.verify->is(Err::VerifyMismatch)) return inconsistent;
+    return *unit.verify;
+}
+
+void accountUnit(WriteResult& result, const UnitResult& unit) noexcept {
+    const auto range = unit.physical;
+    const auto start = std::max(range.offset, result.request.offset);
+    const auto end = std::min(range.offset + range.length,
+                              result.request.offset + result.request.length);
+    const auto bytes = end - start;
+    const auto status = unitStatus(unit);
+
+    // Keep wear even on contradictory evidence. A failed verification can
+    // leave the contents unknown despite confirmed programming completion.
+    if (unit.copy == CopyState::Confirmed) {
+        ++result.confirmedCopies;
+    } else if (unit.copy != CopyState::Unsent) {
+        ++result.possibleCopies;
+    }
+    const bool completed = completedCopy(unit);
+    const bool mismatch = completed && status.is(Err::VerifyMismatch);
+    if (unit.copy != CopyState::Unsent && !(completed && status.ok()) &&
+        !mismatch && !result.uncertain) {
+        result.uncertain = range;
+    }
+
+    if (result.failed) return;
+    if (unit.compare && unit.compare->ok() && !unit.skipped &&
+        unit.stagedBytes <= range.length) {
+        const auto stagedEnd = std::min(end, range.offset + unit.stagedBytes);
+        if (stagedEnd > start) result.accepted += stagedEnd - start;
+    }
+    if (completed) result.completed += bytes;
+    if (status.ok()) {
+        result.verified += bytes;
+        if (unit.skipped) {
+            result.skipped += bytes;
+            result.completed += bytes;
+        }
+        return;
+    }
+
+    result.failed = range;
+    if (result.transfer.primary.ok()) result.transfer.primary = status;
+    if (mismatch && unit.mismatch) {
+        const auto& difference = *unit.mismatch;
+        if (difference.offset >= range.offset && difference.offset < range.offset + range.length &&
+            difference.actual != difference.expected) result.mismatch = difference;
+    }
+}
+} // namespace
+
+Status WriteResult::status() const noexcept {
+    const auto outcome = transfer.status();
+    if (!outcome.ok()) return outcome;
+    if (!risk || failed || uncertain || mismatch || possibleCopies ||
+        !fits(request.offset, request.length) || !fits(risk->offset, risk->length) ||
+        (request.length == 0) != (risk->length == 0) ||
+        (request.length && (risk->offset > request.offset ||
+                            risk->offset + risk->length < request.offset + request.length)) ||
+        completed != request.length || verified != completed || skipped > verified ||
+        accepted != verified - skipped || confirmedCopies > accepted ||
+        (accepted != 0) != (confirmedCopies != 0)) return inconsistent;
+    return Status::Ok();
+}
+
+WriteResult summarizeWrite(Range request, std::optional<Range> risk,
+                           const UnitResult* units, std::size_t count, Transfer transfer) noexcept {
+    WriteResult result{request, risk, transfer};
+    const auto plan = checkUnits(request, risk, units, count);
+    if (!plan.ok()) {
+        if (transfer.primary.ok()) result.transfer.primary = plan;
+        return result;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& unit = units[i];
+        // A successful preflight comparison alone earns no progress and
+        // must not mask a later unit's refusal.
+        if ((!unit.compare || unit.compare->ok()) && !unit.skipped && !unit.stagedBytes && !unit.write &&
+            !unit.attempt && unit.copy == CopyState::Unsent && !unit.verify && !unit.mismatch) {
+            continue;
+        }
+        accountUnit(result, unit);
+    }
+    if (result.transfer.primary.ok() && result.verified != request.length) {
+        result.transfer.primary = inconsistent;
+    }
+    return result;
+}
+
+} // namespace onewireeeprom

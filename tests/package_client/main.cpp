@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
+#include <type_traits>
 
 int main() {
+    using namespace onewireeeprom;
+    static_assert(std::is_same_v<decltype(&Status::Ok), Status (*)()>);
+    static_assert(std::is_same_v<decltype(&Status::Error),
+                                 Status (*)(Err, const char*, std::int32_t)>);
+    static_assert(Status::Ok().ok() && Status::Error(Err::Busy, "busy").detail == 0);
+    static_assert(Status::Error(Err::Transport, "bridge", -42).detail == -42);
+    ReadResult read{1};
+    if (!read.recordChunk({0, 1}, 2, {Status::Ok(), {}, ProtocolPhase::Read, {}, 0, 2}).ok() ||
+        !read.status().ok() || read.validPrefix != 1) return 1;
+    const auto refusal = summarizeWrite({7, 1}, {}, nullptr, 0, {});
+    if (!refusal.status().is(Err::UnsupportedProfile) || refusal.wear() != 0) return 1;
     const onewireeeprom::RomId rom{{0x02, 0x1C, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xA2}};
     if (!onewireeeprom::romCrcValid(rom) || onewireeeprom::familyCode(rom) != 0x02) {
         return 1;

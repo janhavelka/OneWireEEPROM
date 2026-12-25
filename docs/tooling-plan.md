@@ -1,6 +1,6 @@
 # Tooling and verification baseline
 
-Only CRC and ROM helpers ship today. Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
+CRC and ROM helpers and provisional results ship today. Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
 and the [Foundation checks](../.github/workflows/ci.yml) job that tests each path.
 The [stage report](reports/prompt_2.md) records actual runs and missing evidence.
 
@@ -23,11 +23,11 @@ python3 scripts/check_doxygen.py
 
 | Current job | Path and acceptance check |
 | --- | --- |
-| native | [CMake](../CMakeLists.txt) passes `onewireeeprom_sources` (Crc.cpp and RomId.cpp) to the C++17 static library. The alias `OneWireEEPROM::OneWireEEPROM` exposes include/. `onewireeeprom_tests` links the same library. Its CTest registration `crc_and_rom` runs the [fixed vectors](../tests/README.md), corruption and split-seed cases with explicit failures even under NDEBUG. `rom_crc_example` must succeed for the published ROM, family 0x02. |
+| native | [CMake](../CMakeLists.txt) builds Crc.cpp, RomId.cpp and Types.cpp into the C++17 static library. The alias `OneWireEEPROM::OneWireEEPROM` exposes include/. Require both [native suites](../tests/README.md) under NDEBUG. `crc_and_rom` checks fixed vectors, corruption and split seeds. `status_results` checks synchronous outcomes and counts. `rom_crc_example` must succeed for the published ROM, family 0x02. |
 | native-debug | Repeat with Debug, g++, the same flags plus `-fanalyzer` and `-C Debug`. A compiler finding or test error fails the job. |
 | sanitizer | Separate Debug build with the common strict flags plus `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. Run the same tests with `-C Debug`. |
-| package | Run the [packed-client commands](prompts/VERIFICATION.md#plan-documentation-and-package-inventory) with PlatformIO Core 6.1.19. [prepare_client](../scripts/check_package.py) calls validate_exports against the independent CONSUMER_FILES list, packs a dirty copy and calls verify_archive before using any output. Build the [isolated client](../tests/package_client/CMakeLists.txt) against the extracted tree alone. `packed_client` checks all five names through the umbrella. Enable `ONEWIRE_EEPROM_BUILD_EXAMPLES` there to repeat the example from packed sources. |
-| doxygen | Require the pinned version, zero generation warnings, the shipped header and declaration inventory, linked pages and all three negative cases below. |
+| package | Run the [packed-client commands](prompts/VERIFICATION.md#plan-documentation-and-package-inventory) with PlatformIO Core 6.1.19. [prepare_client](../scripts/check_package.py) calls validate_exports against the independent CONSUMER_FILES list, packs a dirty copy and calls verify_archive before using any output. Build the [isolated client](../tests/package_client/CMakeLists.txt) against the extracted tree alone. `packed_client` checks the CRC, ROM and result APIs through the umbrella. Enable `ONEWIRE_EEPROM_BUILD_EXAMPLES` there to repeat the example from packed sources. |
+| doxygen | Require the pinned version, zero generation warnings, the shipped header and declaration inventory, linked pages and all inventory and warning regressions. |
 
 [run_suites](../scripts/run_host_tests.py) runs unfiltered CTest with
 `--no-tests=error` and reads a new JUnit report. Empty, disabled, skipped,
@@ -57,11 +57,10 @@ project has its own CTest registration and requires no checkout scripts.
   with build/doxygen absent or empty. It creates that directory, checks
   `doxygen --version` and runs `doxygen Doxyfile` at the root. Inspect
   build/doxygen/html/index.html. Compare the XML with all installed
-  headers, the namespace, RomId, familyCode, romCrcValid, crc8 and crc16.
+  headers, the namespace, functions, types, members and enum values.
   Extend the independent declaration list and [Doxyfile](../Doxyfile) inputs
   as APIs, suffixes and guides land. Keep the example and security links
-  working. A disposable documented header supplies the member and enum
-  missing from today's API. Remove one member, enum value or parameter
+  working. In a disposable header remove one member, enum value or parameter
   comment at a time and require its precise diagnostic and failed exit.
   Compile examples and review signatures separately.
 - CI verifies the [Doxygen 1.13.2 release](https://github.com/doxygen/doxygen/releases/tag/Release_1_13_2)

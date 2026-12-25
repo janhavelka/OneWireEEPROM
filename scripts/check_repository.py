@@ -53,6 +53,7 @@ REQUIRED = (
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml",
     "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
+    "tests/test_status_results.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/first-profile-evidence.md",

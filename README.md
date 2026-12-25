@@ -5,7 +5,8 @@ EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
-CRC-16 and ROM-ID helpers. Memory discovery, chip reads/writes and platform
+CRC-16 and ROM-ID helpers plus provisional synchronous result types.
+Memory discovery, chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -93,11 +94,38 @@ CMake also provides core-only ESP-IDF component registration. PlatformIO metadat
 selects the same portable source. These packaging paths do not establish an
 ESP-IDF or Arduino target-build result; see the verification record.
 
+## Interpreting provisional results
+
+These types describe observations supplied by a caller. They perform no
+bus I/O. Use `status()` on the complete result. A timeout can accompany
+full physical counts, and failed cleanup can prevent success after all
+requested bytes were verified. Inspect `transfer.primary` and
+`transfer.cleanup` separately. Use only static strings with `Status::Error`.
+
+- For reads, call `ReadResult::recordChunk` once per checked slice with
+  the combined physical counts from all its acquisitions. Only destination
+  bytes before `validPrefix` are valid. Discard a failed snapshot.
+- For a write in one region, supply the caller range, the planned exposure
+  and a fresh `UnitResult` for each whole unit. Run `checkUnits` before
+  traffic. An absent risk range means unknown exposure. A zero-length
+  range means known empty. Exact profile geometry and permission checks
+  remain the producer's responsibility.
+- After successful comparison and staging, reserve an unsent attempt with
+  `recordAttempt`. Update that same slot as dispatch and completion become
+  known. Stop on failure. Give each separately authorized repeat its own
+  record. Pass only corroborated bytes to `recordReadback`. It omits byte
+  details unless disclosure of ordinary data is expressly enabled.
+- `summarizeWrite` counts only the caller's portion of each unit. A verified
+  equal skip counts as completed and verified with zero wear. A staged
+  byte can be accepted with no copy. A one-byte change in a 32-byte page
+  can expose all 32 bytes. Each possible or confirmed copy costs one
+  wear charge even when verification fails.
+
 ## Full repository layout
 
 | Path | Role |
 | --- | --- |
-| `include/OneWireEEPROM/` | Public portable headers; current CRC and ROM helpers |
+| `include/OneWireEEPROM/` | CRC and ROM helpers, provisional status and result types |
 | `src/` | Portable implementation |
 | `tests/` | Native executable tests and test-source notes |
 | `examples/host/` | Executable offline example |

@@ -1,7 +1,14 @@
 # Native test provenance
 
-The current tests exercise CRC and ROM helpers only. They open no hardware and do
-not implement a simulated memory chip.
+The native suites exercise CRC and ROM helpers and provisional result
+accounting. They open no hardware and do not simulate a memory chip.
+
+The [status_results client](test_status_results.cpp) uses synthetic
+observations from the [unit evidence rules](../docs/prompts/EVIDENCE.md).
+The edit at offset 7 spans two eight-byte rows. The edit at 35 exposes
+the whole page starting at 32. Repeated attempts are separate calls with
+fresh slots. The tests supply the phase outcomes and literal counts.
+Protocol, identity and timing checks belong to later drivers.
 
 The fixed ROM bytes and CRC-8 prefix values come from Table 1 of Analog Devices'
 [CRC application note](https://www.analog.com/en/resources/technical-articles/understanding-and-using-cyclic-redundancy-checks-with-maxim-1wire-and-ibutton-products.html)

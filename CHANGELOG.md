@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add provisional synchronous status and result types for valid read
+  prefixes, per-unit write progress, uncertain copies and cleanup failures.
 - Add portable C++17 CRC-8, raw CRC-16 and ROM-ID helpers, native tests and
   an offline example. Provide CMake, core-only ESP-IDF component registration
   and PlatformIO metadata.

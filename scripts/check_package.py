@@ -19,7 +19,8 @@ CONSUMER_FILES = {
     "CHANGELOG.md", "CMakeLists.txt", "LICENSE", "README.md", "SECURITY.md", "library.json",
     "examples/README.md", "examples/host/rom_crc.cpp",
     "include/OneWireEEPROM/Crc.h", "include/OneWireEEPROM/OneWireEEPROM.h",
-    "include/OneWireEEPROM/RomId.h", "src/Crc.cpp", "src/RomId.cpp",
+    "include/OneWireEEPROM/RomId.h", "include/OneWireEEPROM/Status.h",
+    "include/OneWireEEPROM/Types.h", "src/Crc.cpp", "src/RomId.cpp", "src/Types.cpp",
 }
 # PlatformIO Core 6.1.19 appends these root names to the filters even
 # with an explicit include list. Check the checkout before making a copy.

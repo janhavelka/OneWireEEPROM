@@ -1,7 +1,8 @@
 # Architecture and transport design
 
 Status: accepted boundaries; transport and chip I/O interfaces remain proposed.
-The implemented kernel consists of CRC and ROM-ID helpers only.
+The portable core implements CRC and ROM-ID helpers and provisional
+[synchronous results](../include/OneWireEEPROM/Types.h).
 
 ## Responsibilities
 
