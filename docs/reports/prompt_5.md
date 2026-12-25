@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 5 |
 | Status | PARTIAL |
-| Revision | 5924fe8d031d7edce4f8bd10b672db9c8ac0e5ae |
+| Revision | 4a11ade9b60f312152cf99b793ff13059ab73ad1 |
 | Outputs | `status-results` |
 | Checks | PASS |
 
@@ -12,7 +12,8 @@
 
 ### 2026-12-25 · Phase b
 
-Focused checks cover the working diff on the base above. The wrapper
+Focused checks cover the working diff on
+`5924fe8d031d7edce4f8bd10b672db9c8ac0e5ae`. The wrapper
 verified main against origin/main. [Stage 4](prompt_4.md) supplied
 `audit-foundations` at `93f5ec6` with eight passing acceptance checks.
 Only its closing report, index and progress changed up to this base.
@@ -123,7 +124,45 @@ and withhold publication. No codec or adapter executed here.
 - `python scripts/check_promptset.py --next` passed with candidate 5.
   `git diff --check` passed and the cached diff was empty.
 
+### 2026-12-26 · Phase c
+
+Reviewed all 23 files from `5924fe8` through `4a11ade` and the repairs
+below. The wrapper verified main and origin/main at `4a11ade`. Its
+2026-12-25 native receipt for the phase b working tree on `5924fe8`
+passed inventory, whitespace, strict Release configure and build,
+`crc_and_rom` and `status_results` (2/2), prompt and repository checks.
+Acceptance of the repaired commit remains open.
+
+Rechecked the stage 4 acceptance revision, client traces, helper calls
+and tests. No producer claims changed. Reopened the five pinned status
+headers, E Types.h and the pinned TEDS reader and planning inputs
+read-only. The TEDS reader code still matches the tracking ref at
+`2e7fbc6`. Its revised storage plan agrees with the mapping above.
+Excluded local TEDS and TMP11x edits. No dependency or adapter added.
+
+The following checks ran on the working diff over `4a11ade` on Windows
+with Python 3.12.10.
+
+- GCC 15.1.0 passed a standalone reproducer and the focused
+  `tests/test_status_results.cpp` client with `src/Types.cpp`, strict
+  C++17 flags as above and `-fanalyzer` for the suite. The nonzero
+  detail-only client failed `-fsyntax-only` as expected.
+- `python -B scripts/check_doxygen.py` with Doxygen 1.13.2 on a fresh
+  byte-checked copy passed five headers, 110 declarations, both links
+  and eight negative cases. The final source and test edits left the
+  documentation inputs unchanged.
+- Repeated the offline pack and isolated Release procedure above on the
+  final repair. PlatformIO 6.1.19 matched 16 members. CMake 4.0.1,
+  Ninja 1.12.1 and GCC 15.1.0 built the strict client. CTest passed
+  `packed_client` 1/1 and the packed example reported valid ROM, family
+  02. Online CLI manifest validation NOT RUN.
+- `python scripts/check_promptset.py --next` passed with candidate 5.
+  `git diff --check` passed from HEAD and the stage base. The cached
+  diff was empty.
+
 ## Review
+
+### Phase b
 
 Reread the [full prompt](../prompts/5_status-results.md) and reviewed
 the integrated diff. The first focused run lost accepted bytes while
@@ -134,18 +173,50 @@ unit and that an aliased readback cannot verify itself. Retests above
 passed. The two-row edit at 7 retains one verified byte after a lost
 second copy. The one-byte edit at 35 exposes all of bytes 32–63.
 
+### Phase c independent review
+
+Two concurrent read-only reviews covered `5924fe8..4a11ade`. I
+reproduced all five findings with a public client, added regressions
+and reread the full prompt and integrated diff.
+
+- **Consumer and transfer review.** In `reads`, a later acquisition
+  could hide a prefix larger than the prior receive total. In
+  [Types.cpp](../../src/Types.cpp) `ReadResult::recordChunk` now clears
+  that invalid prefix and fails. An overflowing counter previously
+  discarded both increments. Each now saturates independently with
+  `txOverflow` or `rxOverflow` in [Types.h](../../include/OneWireEEPROM/Types.h).
+  Retained the primary failure, cleanup detail and other total. Updated
+  README and the checked declarations.
+- **Mutation review.** `recordAttempt` could advance a cancelled slot
+  and `recordReadback` accepted partly overlapping images. The former
+  rejects refinement after a terminal write failure. The latter rejects
+  either overlap direction and accepts adjacent images. `summarizeWrite`
+  and `WriteResult::status` now reject impossible physical totals, including
+  zero traffic for a verified write. See `attempts`, `writes` and
+  `multiUnit`. Exact framing and acquisition counts remain profile checks.
+
+Fresh independent checks of the working diff confirmed the read fixes
+and found two further write cases. Both failed before correction.
+Reserve all successful preimages before crediting readback, including
+comparison-only rows. For two eight-byte rows and one readback, 23
+received bytes leave the copy uncertain with wear and cleanup retained.
+At 24 a corroborated mismatch can be reported. With seven bytes the
+first unsupported comparison fails at offset 0 even if the second row
+claims a skip. A supported first comparison preserves a stale refusal at
+8. Independent rechecks confirmed both corrections. The focused retests
+above passed.
+
 These are synthetic observations only. No transport, target, hardware
 or interoperability evidence. Remote native, native-debug, sanitizer,
-package and doxygen jobs NOT RUN under OWE-D052. No stage 5 wrapper
-receipt or independent review yet. The public API remains provisional
+package and doxygen jobs NOT RUN under OWE-D052. The public API remains provisional
 under D014. Q018, Q022 and Q023 remain open.
 
 ## Next action
 
 The wrapper owns Git and the registered native and repository checks.
-In phase c verify the checkpoint and receipt, then independently review
-the entire stage from the base above. Phase d requires acceptance on
-committed source. After closure, 6 consumes these outcomes and checks
+In phase d verify synchronization and clean acceptance on the new commit,
+including both suites, offline example and prompt regressions. Repeat
+acceptance after any source repair. After closure, 6 consumes these outcomes and checks
 callback counts and effects. Rerun both host suites and the isolated
 client when extending the shared types.
 
@@ -160,7 +231,10 @@ client when extending the shared types.
     {"reference": "D032 pinned signatures and TEDS ReadSource comparison", "result": "PASS"},
     {"reference": "Strict focused status_results, GCC analysis and integer rejection", "result": "PASS"},
     {"reference": "Host runner controls and Doxygen 1.13.2 inventory and warning regressions", "result": "PASS"},
-    {"reference": "Offline 16-member pack, isolated packed_client and ROM example", "result": "PASS"}
+    {"reference": "Offline 16-member pack, isolated packed_client and ROM example", "result": "PASS"},
+    {"reference": "Phase b wrapper native receipt on 5924fe8 plus working diff, both host suites", "result": "PASS"},
+    {"reference": "Independent reviews through 4a11ade and rechecks of the working repairs", "result": "PASS"},
+    {"reference": "Phase c focused reproducer, GCC analysis, status_results, 110 declarations and isolated offline client", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,

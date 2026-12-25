@@ -35,6 +35,8 @@ struct Transfer {
     std::optional<std::size_t> index{}; ///< Zero-based position in that phase, if known.
     std::size_t txBytes{};           ///< Physical bytes transmitted, including framing.
     std::size_t rxBytes{};           ///< Physical bytes received, including repeated reads.
+    bool txOverflow{};               ///< Exact transmit total unavailable. txBytes saturated.
+    bool rxOverflow{};               ///< Exact receive total unavailable. rxBytes saturated.
 
     /// @return Primary error first. Cleanup alone can prevent success.
     Status status() const noexcept;
@@ -108,7 +110,7 @@ struct UnitResult {
     std::optional<Status> verify{};   ///< Readback outcome after completion.
     std::optional<Mismatch> mismatch{}; ///< Omit unless ordinary byte disclosure is allowed.
 
-    /// Reserve or refine this slot without discarding earlier dispatch evidence.
+    /// Reserve or refine this slot before recording a terminal write failure.
     /// @param kind Fixed intent for this slot.
     /// @param state Current trigger evidence.
     /// @return Failure for an invalid transition. No automatic replay.
@@ -116,7 +118,7 @@ struct UnitResult {
 
     /// Compare a complete, already corroborated readback once after completion.
     /// @param expected Intended unit image borrowed for this call.
-    /// @param actual Separate corroborated unit image borrowed for this call.
+    /// @param actual Corroborated unit image borrowed for this call. Must not overlap expected.
     /// @param length Available bytes in each image. Must equal the physical length.
     /// @param discloseOrdinary True only for ordinary data with disclosure permission.
     /// @return Verification status. Retain at most the first permitted difference.
@@ -161,7 +163,7 @@ Status checkUnits(Range request, std::optional<Range> risk,
 /// @param risk Planned physical extent, independent of execution.
 /// @param units Borrowed records as for checkUnits. No pointer is retained.
 /// @param count Number of records available.
-/// @param transfer Whole-call transport evidence, including cleanup if attempted.
+/// @param transfer Whole-call totals covering preimages, staging and readback, plus any cleanup.
 /// @return Independent snapshot. Refusals preserve the input spans and cause.
 WriteResult summarizeWrite(Range request, std::optional<Range> risk,
                            const UnitResult* units, std::size_t count, Transfer transfer) noexcept;

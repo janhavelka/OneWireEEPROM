@@ -101,6 +101,9 @@ bus I/O. Use `status()` on the complete result. A timeout can accompany
 full physical counts, and failed cleanup can prevent success after all
 requested bytes were verified. Inspect `transfer.primary` and
 `transfer.cleanup` separately. Use only static strings with `Status::Error`.
+If a physical counter overflows, its value saturates and `txOverflow`
+or `rxOverflow` marks the exact total unavailable. The other counter
+continues to accumulate.
 
 - For reads, call `ReadResult::recordChunk` once per checked slice with
   the combined physical counts from all its acquisitions. Only destination
@@ -112,10 +115,14 @@ requested bytes were verified. Inspect `transfer.primary` and
   remain the producer's responsibility.
 - After successful comparison and staging, reserve an unsent attempt with
   `recordAttempt`. Update that same slot as dispatch and completion become
-  known. Stop on failure. Give each separately authorized repeat its own
-  record. Pass only corroborated bytes to `recordReadback`. It omits byte
+  known, before recording a terminal write failure. Give each separately
+  authorized repeat its own record. Pass disjoint intended and corroborated
+  images to `recordReadback`. It omits byte
   details unless disclosure of ordinary data is expressly enabled.
-- `summarizeWrite` counts only the caller's portion of each unit. A verified
+- Supply whole-call physical totals to `summarizeWrite`. They must cover
+  at least one full image per successful comparison and conclusive readback
+  plus the bytes staged. The profile checks exact frame sizes and required
+  repeats. Progress counts only the caller's portion of each unit. A verified
   equal skip counts as completed and verified with zero wear. A staged
   byte can be accepted with no copy. A one-byte change in a 32-byte page
   can expose all 32 bytes. Each possible or confirmed copy costs one

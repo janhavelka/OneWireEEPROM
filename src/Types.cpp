@@ -2,6 +2,7 @@
 #include "OneWireEEPROM/Types.h"
 
 #include <algorithm>
+#include <functional>
 #include <limits>
 
 namespace onewireeeprom {
@@ -73,8 +74,13 @@ bool fits(std::size_t start, std::size_t length) noexcept {
     return length <= std::numeric_limits<std::size_t>::max() - start;
 }
 
-bool validPhase(const Transfer& transfer) noexcept {
-    return transfer.phase <= ProtocolPhase::Cleanup &&
+void addCount(std::size_t previous, std::size_t& total, bool& overflow) noexcept {
+    overflow = overflow || !fits(previous, total);
+    total = overflow ? std::numeric_limits<std::size_t>::max() : previous + total;
+}
+
+bool validTransfer(const Transfer& transfer) noexcept {
+    return !transfer.txOverflow && !transfer.rxOverflow && transfer.phase <= ProtocolPhase::Cleanup &&
            (transfer.phase != ProtocolPhase::None || !transfer.index);
 }
 
@@ -88,7 +94,7 @@ bool completedCopy(const UnitResult& unit) noexcept {
 Status Transfer::status() const noexcept {
     if (!primary.ok()) return primary;
     if (cleanup && !cleanup->ok()) return *cleanup;
-    return validPhase(*this) ? Status::Ok() : inconsistent;
+    return validTransfer(*this) ? Status::Ok() : inconsistent;
 }
 
 Status ReadResult::status() const noexcept {
@@ -100,24 +106,21 @@ Status ReadResult::status() const noexcept {
 
 Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer observed) noexcept {
     if (!transfer.status().ok()) return transfer.status();
-    if (transfer.cleanup || failed || slice.offset != validPrefix || validPrefix > requested ||
+    if (validPrefix > transfer.rxBytes || validPrefix > requested) {
+        validPrefix = 0;
+        transfer.primary = inconsistent;
+        return transfer.primary;
+    }
+    if (transfer.cleanup || failed || slice.offset != validPrefix ||
         slice.length == 0 || slice.length > requested - validPrefix || expectedRx < slice.length) {
         transfer.primary = Status::Error(Err::InvalidArgument, "Invalid read slice");
         return transfer.primary;
     }
 
     const bool exact = observed.rxBytes == expectedRx;
-    const bool countsFit = fits(transfer.txBytes, observed.txBytes) &&
-                           fits(transfer.rxBytes, observed.rxBytes);
-    if (countsFit) {
-        observed.txBytes += transfer.txBytes;
-        observed.rxBytes += transfer.rxBytes;
-    } else {
-        // Keep the last representable totals. Never wrap into a plausible count.
-        observed.txBytes = transfer.txBytes;
-        observed.rxBytes = transfer.rxBytes;
-    }
-    if (observed.primary.ok() && (!countsFit || !validPhase(observed) || !exact)) {
+    addCount(transfer.txBytes, observed.txBytes, observed.txOverflow);
+    addCount(transfer.rxBytes, observed.rxBytes, observed.rxOverflow);
+    if (observed.primary.ok() && (!validTransfer(observed) || !exact)) {
         observed.primary = inconsistent;
     }
     transfer = observed;
@@ -129,7 +132,7 @@ Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer obs
 Status UnitResult::recordAttempt(AttemptKind kind, CopyState state) noexcept {
     if (kind > AttemptKind::Restoration || state > CopyState::Confirmed ||
         (attempt && *attempt != kind) || state < copy || skipped || verify ||
-        (!attempt && write && !write->ok()) ||
+        (write && !write->ok()) ||
         !compare || !compare->ok() || physical.length == 0 ||
         !fits(physical.offset, physical.length) || stagedBytes != physical.length) {
         return inconsistent;
@@ -144,8 +147,10 @@ Status UnitResult::recordReadback(const std::uint8_t* expected, const std::uint8
     if (verify || mismatch || !completedCopy(*this)) {
         return inconsistent;
     }
-    if (!expected || !actual || expected == actual || !length ||
-        length != physical.length || !fits(physical.offset, length)) {
+    const std::less<const std::uint8_t*> before;
+    if (!expected || !actual || !length || length != physical.length ||
+        !fits(physical.offset, length) ||
+        (before(expected, actual + length) && before(actual, expected + length))) {
         verify = Status::Error(Err::InvalidArgument, "Invalid readback");
         return *verify;
     }
@@ -200,13 +205,31 @@ Status unitStatus(const UnitResult& unit) noexcept {
     return *unit.verify;
 }
 
-void accountUnit(WriteResult& result, const UnitResult& unit) noexcept {
+bool consume(std::size_t& remaining, std::size_t bytes) noexcept {
+    if (bytes > remaining) return false;
+    remaining -= bytes;
+    return true;
+}
+
+void accountUnit(WriteResult& result, const UnitResult& unit, bool compared,
+                 std::size_t& txLeft, std::size_t& readbackLeft) noexcept {
     const auto range = unit.physical;
     const auto start = std::max(range.offset, result.request.offset);
     const auto end = std::min(range.offset + range.length,
                               result.request.offset + result.request.length);
     const auto bytes = end - start;
-    const auto status = unitStatus(unit);
+    auto status = unitStatus(unit);
+
+    // Each successful comparison and conclusive readback needs at least
+    // one whole image. The profile checks exact frame and acquisition counts.
+    const bool staged = compared && !unit.skipped && unit.stagedBytes <= range.length &&
+                        consume(txLeft, unit.stagedBytes);
+    const bool confirmed = completedCopy(unit);
+    const bool completed = staged && confirmed;
+    if (status.ok() || (confirmed && status.is(Err::VerifyMismatch))) {
+        const bool supported = unit.skipped ? compared : completed && consume(readbackLeft, range.length);
+        if (!supported) status = inconsistent;
+    }
 
     // Keep wear even on contradictory evidence. A failed verification can
     // leave the contents unknown despite confirmed programming completion.
@@ -215,7 +238,6 @@ void accountUnit(WriteResult& result, const UnitResult& unit) noexcept {
     } else if (unit.copy != CopyState::Unsent) {
         ++result.possibleCopies;
     }
-    const bool completed = completedCopy(unit);
     const bool mismatch = completed && status.is(Err::VerifyMismatch);
     if (unit.copy != CopyState::Unsent && !(completed && status.ok()) &&
         !mismatch && !result.uncertain) {
@@ -223,8 +245,7 @@ void accountUnit(WriteResult& result, const UnitResult& unit) noexcept {
     }
 
     if (result.failed) return;
-    if (unit.compare && unit.compare->ok() && !unit.skipped &&
-        unit.stagedBytes <= range.length) {
+    if (staged) {
         const auto stagedEnd = std::min(end, range.offset + unit.stagedBytes);
         if (stagedEnd > start) result.accepted += stagedEnd - start;
     }
@@ -259,6 +280,11 @@ Status WriteResult::status() const noexcept {
         completed != request.length || verified != completed || skipped > verified ||
         accepted != verified - skipped || confirmedCopies > accepted ||
         (accepted != 0) != (confirmedCopies != 0)) return inconsistent;
+    // A snapshot alone cannot locate skipped neighbors. summarizeWrite
+    // checks the full physical length of each individual unit.
+    const auto programmed = skipped ? accepted : risk->length;
+    if (transfer.txBytes < programmed || transfer.rxBytes < risk->length ||
+        transfer.rxBytes - risk->length < programmed) return inconsistent;
     return Status::Ok();
 }
 
@@ -270,15 +296,25 @@ WriteResult summarizeWrite(Range request, std::optional<Range> risk,
         if (transfer.primary.ok()) result.transfer.primary = plan;
         return result;
     }
+    // Reserve all successful preimages before spending any RX bytes on
+    // readback. checkUnits bounds their sum by the physical risk length.
+    std::size_t preimages = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (units[i].compare && units[i].compare->ok()) preimages += units[i].physical.length;
+    }
+    auto preimageLeft = std::min(preimages, transfer.rxBytes);
+    auto readbackLeft = transfer.rxBytes - preimageLeft;
+    auto txLeft = transfer.txBytes;
     for (std::size_t i = 0; i < count; ++i) {
         const auto& unit = units[i];
+        const bool compared = unit.compare && unit.compare->ok() && consume(preimageLeft, unit.physical.length);
         // A successful preflight comparison alone earns no progress and
         // must not mask a later unit's refusal.
-        if ((!unit.compare || unit.compare->ok()) && !unit.skipped && !unit.stagedBytes && !unit.write &&
+        if ((!unit.compare || compared) && !unit.skipped && !unit.stagedBytes && !unit.write &&
             !unit.attempt && unit.copy == CopyState::Unsent && !unit.verify && !unit.mismatch) {
             continue;
         }
-        accountUnit(result, unit);
+        accountUnit(result, unit, compared, txLeft, readbackLeft);
     }
     if (result.transfer.primary.ok() && result.verified != request.length) {
         result.transfer.primary = inconsistent;

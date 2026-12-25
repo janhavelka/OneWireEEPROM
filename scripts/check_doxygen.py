@@ -19,7 +19,7 @@ VERSION = "1.13.2"
 STRUCTS = {
     "Status": "code detail msg ok is Ok Error",
     "Range": "offset length",
-    "Transfer": "primary cleanup phase index txBytes rxBytes status",
+    "Transfer": "primary cleanup phase index txBytes rxBytes txOverflow rxOverflow status",
     "ReadResult": "requested validPrefix transfer failed recordChunk status",
     "Mismatch": "offset expected actual",
     "UnitResult": ("physical compare skipped stagedBytes write attempt copy verify mismatch "
