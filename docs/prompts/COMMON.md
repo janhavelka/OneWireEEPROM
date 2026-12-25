@@ -131,12 +131,15 @@ implementation handoff.
 On resume, revisit earlier blocked items against new evidence. If ready, change
 the row, report and index together to `PARTIAL` before continuing. In whole-set
 mode, record a blocker once and continue to the next independent eligible stage.
+In [AgentCore](START_HERE.md#agentcore), a blocked review pauses dispatch.
+Select independent eligible work in the next run.
 When no selected stage can advance, report the remaining inputs. Do not retry
 the same blocked work indefinitely.
 
 If evidence becomes stale, reopen the producer and every affected downstream
 stage transitively as `PARTIAL` or `BLOCKED` in one consistent update. Include
 reviews, package and CI results, conditional consumers and final claims.
+When reopening stage 4, remove its `archived` flag in the same update.
 Check whether an alternative still covers the actual inputs. Retain dated
 history and repeat the invalidated tests before restoring completion. In the
 [structured record](../reports/index.md#structured-evidence), set the reopening
@@ -149,7 +152,7 @@ An owner may record a retirement at any time without claiming that work began.
 ## Ownership
 
 Keep the existing branch unless directed otherwise. During a scheduled
-[Codex run](START_HERE.md#standalone-codex-runner) or AgentCore session,
+[Codex run](START_HERE.md#standalone-codex-runner) or [AgentCore](START_HERE.md#agentcore) session,
 the runner owns all Git writes. In a manual session the lead reviews working
 and staged diffs, then commits and pushes each verified, scoped chunk under the
 [AGENTS.md Git workflow](../../AGENTS.md#git-workflow) (OWE-D020). Verify upstream

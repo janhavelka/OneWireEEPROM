@@ -151,7 +151,7 @@ and evidence untouched. Automatic GitHub checks can still run on push.
   archive identity, SDK evidence, hardware authorization and all other
   gates in force. Without exact CI evidence, reviews 39 and 62 can issue
   only a partial product verdict.
-- To restore normal CI, remove both `archived` fields, rerun
+- To restore normal CI, remove the `archived` fields on 38 and 61, rerun
   `python scripts/check_promptset.py --next` and refresh the active runner's
   selection. Reconcile deferred jobs at 38 and 61 before claiming release
   readiness. Required merge and release checks always apply.

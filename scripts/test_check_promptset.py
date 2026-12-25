@@ -380,8 +380,12 @@ def main():
         index_template = re.sub(r"^\|\s*\d+\s*\|.*\n", "", ledger, flags=re.M) + "\n## " + remainder
         progress = folder / "PROGRESS.md"
         manifest = folder / "SEQUENCE.json"
-        original = manifest.read_text(encoding="utf-8")
-        stages = json.loads(original)["prompts"]
+        plan = json.loads(manifest.read_text(encoding="utf-8"))
+        stages = plan["prompts"]
+        # A fresh synthetic history has no standalone foundation audit yet.
+        next(stage for stage in stages if stage["id"] == 4).pop("archived", None)
+        original = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+        manifest.write_text(original, encoding="utf-8")
         first, second, third = stages[:3]
         command = [sys.executable, "-X", "utf8", str(ROOT / "scripts" / "check_promptset.py"),
                    "--root", str(base), "--next"]
@@ -399,7 +403,7 @@ def main():
             else:
                 selection = (len(candidates) == 1 and candidates[0].startswith(expected)
                              if expected.startswith("Next candidate: none.") else candidates == [expected])
-                deferred = any(stage.get("archived") for stage in
+                deferred = any(stage["id"] == 38 and stage.get("archived") for stage in
                                json.loads(manifest.read_text(encoding="utf-8"))["prompts"])
                 valid = (result.returncode == 0 and selection and
                          ("Remote CI deferred for development." in result.stdout) == deferred)
@@ -692,7 +696,7 @@ def main():
             history(through(last, blocked))
             run(f"skip {blocked}", candidate(by_id[expected]))
 
-        def ci_selection(changes):
+        def archive_selection(changes):
             plan = json.loads(original)
             for item in plan["prompts"]:
                 item.pop("archived", None)
@@ -700,11 +704,27 @@ def main():
                     item["archived"] = changes[item["id"]]
             return json.dumps(plan)
 
+        manifest.write_text(archive_selection({4: True, 38: True, 61: True}), encoding="utf-8")
+        for state in ("NOT_STARTED", "PARTIAL", "BLOCKED", "CLOSED"):
+            history({**through(3), 4: state})
+            run(f"cannot hide {state} audit", code="STAGE_ARCHIVED", detail="4:")
+        history(through(4))
+        run("standalone audit accepted, stage 5 still due", candidate(by_id[5]))
+        reject(reports / "prompt_4.md", "| Checks | PASS |", "| Checks | FAIL |", "REPORT_CHECKS", detail="4:")
+        history(through(5))
+        run("AgentCore takeover after stage 5", candidate(by_id[6]))
+        manifest.write_text(archive_selection({4: True}), encoding="utf-8")
         history(through(37))
-        reject(manifest, original, ci_selection({39: True}), "STAGE_ARCHIVED", detail="39:")
-        reject(manifest, original, ci_selection({38: "true"}), "STAGE_ARCHIVED", detail="38:")
-        reject(manifest, original, ci_selection({61: True}), "CI_SELECTION", detail="38 and 61")
-        manifest.write_text(ci_selection({38: True, 61: True}), encoding="utf-8")
+        run("archived audit alone does not defer CI", candidate(by_id[38]))
+        manifest.write_text(original, encoding="utf-8")
+        history({**through(3), 4: "PARTIAL"}, {4: {"reopened": "2026-12-25"}})
+        run("reopened audit returns to the queue", candidate(by_id[4]))
+        history(through(37))
+        for number in (5, 13, 39):
+            reject(manifest, original, archive_selection({number: True}), "STAGE_ARCHIVED", detail=f"{number}:")
+        reject(manifest, original, archive_selection({38: "true"}), "STAGE_ARCHIVED", detail="38:")
+        reject(manifest, original, archive_selection({61: True}), "CI_SELECTION", detail="38 and 61")
+        manifest.write_text(archive_selection({38: True, 61: True}), encoding="utf-8")
         run("defer foundation CI", candidate(by_id[39]))
         history(through(60))
         run("defer final CI after foundation CI ran", candidate(by_id[62]))
@@ -713,7 +733,7 @@ def main():
         run("deferred jobs remain open", "Next candidate: none. Unresolved stages: 38, 61")
         history(local, {62: {"verdict": "release-ready"}})
         run("deferred CI cannot authorize a release", code="RELEASE_CI", detail="62:")
-        manifest.write_text(ci_selection({}), encoding="utf-8")
+        manifest.write_text(archive_selection({}), encoding="utf-8")
         history(local)
         run("restore foundation CI", candidate(by_id[38]))
         history({**local, 38: "COMPLETE"})
@@ -986,7 +1006,7 @@ def main():
         run("advertised programming without a measurement", code="CLAIM_MEASURED", detail="60:")
         programming.update(revisions(f"31:{baseline_read}", f"56:{baseline_read}", f"57:{baseline_write}"))
         history(through(60), {60: {"scope": programming}})
-        manifest.write_text(ci_selection({}), encoding="utf-8")
+        manifest.write_text(archive_selection({}), encoding="utf-8")
         run("advertised programming with its campaign", candidate(by_id[61]))
         manifest.write_text(original, encoding="utf-8")
         for key in ("40:ds2430a/read", "45:dual-speed", f"31:{fast_read}", f"31:{extra_read}",

@@ -38,13 +38,44 @@ When [CI is deferred](VERIFICATION.md#development-with-ci-deferred), skip
 
 ## AgentCore
 
-Select `docs/prompts` and compare the proposed queue with `--next` and the current
-reports before each run. Select eligible prompts explicitly, including
-reopened work. A previous runner completion can outlive a reopened row.
-Check alternative and retirement prerequisites here even if the runner
-only checks file order. When `--next` reports [deferred CI](VERIFICATION.md#development-with-ci-deferred),
-**All remaining prompts** omits 38 and 61. Local checks and independent
-reviews still apply. Otherwise follow the [CI checkpoints](VERIFICATION.md#remote-ci-and-release-readiness).
+Use one runner at a time. AgentCore 0.8.1 commits all working changes
+after each session, even on interruption. Check for unrelated edits
+before starting. Select `docs/prompts` in **Run Prompts** and compare the
+first proposed task with `--next`, the reports and the actual prerequisites.
+Check alternatives, retirements and reopened work before each dispatch.
+An earlier Git result can outlive a reopened row. Use **Choose prompts**
+to select the eligible work explicitly if the queue differs.
+
+For the handover, let the standalone runner finish review and acceptance
+of [stage 5](5_status-results.md). Confirm its report, index and progress
+are `COMPLETE` and synchronized on `main`. Stop the schedule before it
+starts another stage. With [CI deferred](VERIFICATION.md#development-with-ci-deferred),
+**All remaining prompts** should then begin with [stage 6](6_transport-contract.md).
+Stage 5 stays in the sequence. AgentCore uses its progress row because
+it has no earlier AgentCore commit. The deferred queue accepts stage 3's
+local review at `43d95e1`. Its `ci-pending` result supplies no CI evidence.
+
+AgentCore gives its interrupted stage 4 commit `85d4968` priority over
+the progress row. The [foundation audit](../reports/prompt_4.md) passed
+at `93f5ec6` and closed in `5924fe8`. Its `archived` flag in
+[SEQUENCE.json](SEQUENCE.json) removes only that completed audit from
+dispatch. The checker still verifies the report and every dependency.
+Remove the flag when [reopening](COMMON.md#checkpoint-and-resume-rules)
+stage 4. CI stages 38 and 61 have separate deferral rules.
+
+Work only on the assigned stage. Run the [local checks](VERIFICATION.md)
+and update the [report, index and progress](COMMON.md#checkpoint-and-resume-rules)
+together. Use a short `CHECKPOINT:` line for evidence paths and outstanding
+work. Leave Git writes to AgentCore. Its fresh review checks the full
+change and any fixes. Audit stages still need [two concurrent independent
+reviewers](DELEGATION.md#audit-stages).
+
+End the review with `RESULT: COMPLETE` only after all applicable gates pass.
+Use `RESULT: INCOMPLETE: <reason>` for local work and
+`RESULT: BLOCKED: <missing input>` for an external prerequisite.
+A blocker pauses the queue. Select independent eligible work in a new run.
+Use `RESULT: CI_PENDING` only for a [required final CI check](VERIFICATION.md#remote-ci-and-release-readiness)
+when CI has been restored. Neither runner grants physical access.
 
 ## Run the sequence or resume
 

@@ -35,8 +35,9 @@ source of project guidance; `CLAUDE.md` imports it.
 
 ## Git workflow
 
-In the [standalone Codex runner](docs/prompts/START_HERE.md#standalone-codex-runner)
-and AgentCore, the runner alone owns fetch, synchronization, staging,
+In [AgentCore](docs/prompts/START_HERE.md#agentcore) and the
+[standalone Codex runner](docs/prompts/START_HERE.md#standalone-codex-runner),
+the runner alone owns fetch, synchronization, staging,
 commits and pushes. This applies when the session is dispatched by a runner.
 Use read-only Git commands, leave reviewed changes in place and report
 local results against the base and diff. Follow the dispatch instructions

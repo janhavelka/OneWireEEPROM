@@ -664,6 +664,10 @@ def available(stage, status):
             (not alternatives or any(status[d] == "COMPLETE" for d in alternatives)))
 
 
+def deferred_ci(stages):
+    return {stage["id"] for stage in stages if stage["kind"] == "ci" and stage.get("archived")}
+
+
 def requirement_label(stage):
     required = ", ".join(map(str, stage["depends_on"])) or "—"
     if "requires_any" in stage:
@@ -751,9 +755,8 @@ def validate(root):
         name, title, kind = stage["file"], stage["title"], stage["kind"]
         require("STAGE_FILENAME", re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name), f"{n}: invalid filename")
         require("STAGE_KIND", kind in {"software", "physical", "ci", "audit"}, f"{n}: invalid kind")
-        require("STAGE_ARCHIVED", type(stage.get("archived", False)) is bool and
-                (not stage.get("archived") or (kind == "ci" and n in CI_STAGES)),
-                f"{n}: archived must be boolean and only CI stages 38 and 61 may be deferred")
+        require("STAGE_ARCHIVED", type(stage.get("archived", False)) is bool,
+                f"{n}: archived must be boolean")
         deps = stage.get("depends_on")
         require("DEPENDENCIES", isinstance(deps, list) and all(type(d) is int and d in links for d in deps)
                 and len(set(deps)) == len(deps), f"{n}: dependencies must be unique earlier IDs")
@@ -801,8 +804,13 @@ def validate(root):
         status[n], records[n] = check_report(docs, stage, row[2], indexed, is_commit, template)
         if records[n] is not None:
             check_report_inputs(stage, status[n], records[n], status, records, is_commit)
+        if stage.get("archived") and not (kind == "ci" and n in CI_STAGES):
+            # The standalone runner finished the interrupted AgentCore audit.
+            # Keep its evidence and all dependencies subject to normal checks.
+            require("STAGE_ARCHIVED", n == 4 and kind == "audit" and status[n] == "COMPLETE",
+                    f"{n}: only the COMPLETE stage 4 audit may be archived outside CI")
 
-    deferred = {stage["id"] for stage in stages if stage.get("archived")}
+    deferred = deferred_ci(stages)
     require("CI_SELECTION", not deferred or deferred == CI_STAGES,
             "defer or restore CI stages 38 and 61 together")
     require("REPORT_INDEX_ORDER", list(indexed) == [n for n in links if status[n] != "NOT_STARTED"],
@@ -838,7 +846,7 @@ def main():
         print(f"ERROR: [PLAN_FILE] {error}", file=sys.stderr)
         return 1
     print(f"PASS: {len(stages)} stages, dependencies, handoffs, progress and requirement coverage")
-    if any(stage.get("archived") for stage in stages):
+    if deferred_ci(stages):
         print("Remote CI deferred for development. Skipping archived stages 38 and 61.")
     if args.next:
         for stage in stages:

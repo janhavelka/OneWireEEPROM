@@ -53,6 +53,7 @@
     {
       "id": 4,
       "file": "4_audit-foundations.md",
+      "archived": true,
       "title": "Audit peer alignment and first-profile evidence",
       "phase": "Independent review",
       "kind": "audit",
