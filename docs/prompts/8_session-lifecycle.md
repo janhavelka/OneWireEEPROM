@@ -34,8 +34,9 @@ Compare `AT21CS11/include/AT21CS/Bus.h` and its README ownership section with
 - Under [D053](../decisions.md#foundation-audit) keep bounded claims in
   caller storage on the single Bus for a physical route. Reserve a ROM
   for one driver, independent of profile or speed. Validate a move before
-  relinquishing the old claim. Only the matching owner and binding epoch
-  can free a claim. A reset clears selection but preserves claims. Refuse
+  relinquishing the old claim. Only the current claim's owner can free
+  it within the matching bus epoch. Prevent stale release even if the
+  same owner reuses the slot. A reset clears selection but preserves claims. Refuse
   teardown with live claims. On safe bus replacement invalidate old
   claims with the old epoch. Use synthetic owners here and real bindings at 15.
 - Unlock an acquired lease once, and only after a confirmed safe state.
@@ -66,6 +67,9 @@ cross-bus leakage. Under one borrowed lease run two simulated client operations 
 Recover once from a failed release and reject a second unlock.
 Test duplicate and exhausted claims, a failed move to an occupied ROM,
 the same ROM on another route and stale teardown after slot reuse.
+Have the same owner release and reclaim the same ROM without rebinding
+the Bus. Show that the old release cannot be retained or that replaying
+it leaves the new claim intact. A competing bind must still fail.
 Assert no traffic and no loss of a valid claim on refusal.
 Allow an independent upstream transfer between commands while preventing
 a channel change. Reject a wait that would need the held master.

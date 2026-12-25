@@ -46,8 +46,10 @@ owners. Do not edit consumers, reserve marker bytes or publish a release.
    retrieval. Finish mandatory holds and cleanup inside the call.
 4. **Simulate maintenance separately.** Follow every step of the
    [durable handoff](../consumer-integration.md#durable-handoff-by-physical-unit)
-   using conditional `writeOnce` and `verifyOnce`. Surround the shared
-   step with the owner's saves. Use public unit queries for the plan
+   using `verifyOnce` for the owner's post-save comparison of the expected
+   unit. Pass the same expectation to conditional `writeOnce`. Use its
+   verified result directly. Surround the shared step with the owner's
+   saves. Use public unit queries for the plan
    and independent expected offsets for tests. Trace the owner's
    post-save D034 check and the driver's own final D045 comparison.
    Simulate format validation at the specified boundaries. Report lock
@@ -112,6 +114,11 @@ composition checks. Keep adapter and product qualification separate.
   inject two consistent changed reads inside `writeOnce` after a passing
   owner check. Require no skip, staging or later dispatch. Preserve prior
   verified progress and error.
+- For a changed unit count the owner's post-save data pair, the driver's
+  final preimage pair and the driver's readback pair separately. An equal
+  skip needs only the first two pairs. Reject a redundant `verifyOnce`
+  after either result. Count control reads, job preflight and complete
+  image validation separately.
 - Supply wrong temporary bytes with a bad checksum and separately a
   valid checksum. Also fail external validation. None may reach page 2.
   Reject a changed neighbor or failed final validation despite successful

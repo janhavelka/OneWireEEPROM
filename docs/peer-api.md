@@ -256,7 +256,7 @@ once. No helper opens an inner session or counts an attempt twice.
 | --- | --- | --- | --- |
 | A Bus.h BusConfig, Bus::bind, isBound, end | adapt 8 | Bus borrows one descriptor and preserves resource lifetime | Refuse teardown with users or pending power |
 | A Bus.h BusSnapshot, snapshot, generation | adapt 8–9 | Bus separates binding epoch from reset state | Rebind makes old drivers stale even on the same address |
-| A BusSnapshot.claimedAddressMask, src/Bus.cpp _claimAddress, Driver::bind | adapt 8,15,35 | One owner per route and ROM prevents conflicting bindings without a global registry | Duplicate claim or conflicting rebind leaves original usable with zero traffic. Same ROM on a separate line succeeds |
+| A BusSnapshot.claimedAddressMask, src/Bus.cpp _claimAddress, Driver::bind | adapt 8,15,35 | One owner per route and ROM prevents conflicting bindings without a global registry | Duplicate claim or conflicting rebind leaves original usable with zero traffic. Stale teardown cannot free a later claim by the same driver. Same ROM on a separate line succeeds |
 | A BusSnapshot.previousTransfer, lastTransfer, lastWriteCycle | adapt 5,8,12 | Session result keeps phase and hold evidence across cleanup | A release fault cannot overwrite the failed frame or double-count an attempt |
 | A Transport.h SingleWireTransport, SingleWireTransfer, TransferFn | adapt 6,9 | Transport.h and Bus::transferBlock use slots, exact counts and bit order | Compare block and bit paths, no fallback on partial dispatch |
 | A ResetDiscoverFn | adapt 9–11 | Bus::resetLine, Search::searchPass separate presence from ROM discovery | Fault vs absent vs two conflicting bits, no silent truncation |
