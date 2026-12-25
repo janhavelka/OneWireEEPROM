@@ -35,12 +35,14 @@ source of project guidance; `CLAUDE.md` imports it.
 
 ## Git workflow
 
-In AgentCore sessions the runner alone owns fetch, synchronization,
-staging, commits and pushes. That exception takes precedence over manual
-Git steps in this repository. Leave the reviewed changes in place and
-report local results against the base and diff. The lead verifies the
-exact pushed SHA outside the worker. Keep required CI gates open until
-then. In manual sessions perform the Git steps below directly.
+In the [standalone Codex runner](docs/prompts/START_HERE.md#standalone-codex-runner)
+and AgentCore, the runner alone owns fetch, synchronization, staging,
+commits and pushes. This applies when the session is dispatched by a runner.
+Use read-only Git commands, leave reviewed changes in place and report
+local results against the base and diff. Follow the dispatch instructions
+for handing off checked files. The lead verifies any required remote checks
+on the exact pushed SHA outside the worker. In manual sessions perform the
+Git steps below directly.
 
 - Before editing, inspect status, branch, HEAD, configured remote and upstream.
   Fetch and check incoming changes; fast-forward only when safe.

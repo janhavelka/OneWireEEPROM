@@ -4,7 +4,7 @@ Read [AGENTS.md](../../AGENTS.md), the [index](README.md) and
 [execution contract](COMMON.md). Run `python3 scripts/check_promptset.py --next`
 from the repository root (`python` on Windows). The command suggests a
 stage without executing it. Use [REUSE.md](REUSE.md) to locate the
-shared code for that stage. Select `docs/prompts` in AgentCore. A fresh
+shared code for that stage. A fresh
 sequence begins at [1](1_ecosystem-core-audit.md).
 
 Stage 26 reviews the shared API and hands off the native two-profile
@@ -12,7 +12,33 @@ client. Stage 35 adds the packaged owner example.
 The host archive, SDK builds and physical campaigns have separate evidence
 requirements.
 
-In AgentCore compare the proposed queue with `--next` and the current
+## Standalone Codex runner
+
+Run one queue per checkout. The scheduled runner compares its private
+handoff with the single `Next candidate:` line from a successful `--next`.
+Use the stage ID from the filename and follow array order. If they disagree,
+check the reports and correct the handoff before resuming. Keep runner
+files and logs outside the repository.
+
+- **b** covers assessment and delivery. Resume any checked work and keep
+  the stage `PARTIAL` until review and acceptance succeed.
+- **c** reviews the whole stage in a fresh session. Audits still require
+  [two concurrent independent reviewers](DELEGATION.md#audit-stages).
+- **d** checks the committed source. After a repair repeat acceptance on
+  the new commit. Only close a stage when all applicable checks pass.
+  Update the report, index and progress together and supply the completion
+  marker requested by the runner.
+
+Work only on the assigned stage and phase. Follow the runner header for
+the private commit request and handoff. Leave [Git writes](COMMON.md#ownership)
+to the wrapper. After a completion or recorded blocker, rerun `--next`.
+Hand off the next eligible stage at b, or idle if no candidate remains.
+When [CI is deferred](VERIFICATION.md#development-with-ci-deferred), skip
+38 and 61 and retain the local checks. This queue grants no hardware access.
+
+## AgentCore
+
+Select `docs/prompts` and compare the proposed queue with `--next` and the current
 reports before each run. Select eligible prompts explicitly, including
 reopened work. A previous runner completion can outlive a reopened row.
 Check alternative and retirement prerequisites here even if the runner

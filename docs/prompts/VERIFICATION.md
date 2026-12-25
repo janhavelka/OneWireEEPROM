@@ -139,7 +139,7 @@ generation again in 38 and 61. Keep generated output out of source packages.
 When [SEQUENCE.json](SEQUENCE.json) marks both 38 and 61 with
 `"archived": true`, [OWE-D052](../decisions.md#dispatch-and-evidence-rules)
 overrides the remote waits below and in individual development prompts.
-The checker and AgentCore skip those two prompts. Leave their progress
+The checker and both runners skip those two prompts. Leave their progress
 and evidence untouched. Automatic GitHub checks can still run on push.
 
 - Keep registering tests and jobs. Run applicable local checks and record
@@ -152,7 +152,7 @@ and evidence untouched. Automatic GitHub checks can still run on push.
   gates in force. Without exact CI evidence, reviews 39 and 62 can issue
   only a partial product verdict.
 - To restore normal CI, remove both `archived` fields, rerun
-  `python scripts/check_promptset.py --next` and refresh the AgentCore
+  `python scripts/check_promptset.py --next` and refresh the active runner's
   selection. Reconcile deferred jobs at 38 and 61 before claiming release
   readiness. Required merge and release checks always apply.
 
@@ -315,7 +315,7 @@ closes the report, index and progress row together in one commit.
 
 1. **Verify the candidate.** Run affected local checks. In a manual
    session commit and push the candidate under the AGENTS.md Git workflow.
-   In AgentCore, record the base, diff and local evidence, leaving remote
+   In either runner, record the base, diff and local evidence, leaving remote
    checks pending. The runner owns commits and pushes. After the push the
    lead verifies the exact SHA outside the worker. In either case identify
    the matching workflow. Inspect each required job to a terminal result. Record the SHA,

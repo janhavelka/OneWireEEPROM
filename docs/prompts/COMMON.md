@@ -11,7 +11,8 @@ and a separate transport. Keep TEDS parsing and product policy outside the drive
    [requirements](../requirements.md), [architecture](../architecture.md), the
    original stage prompt and the shared contract sections it links. Inspect
    the branch, HEAD, upstream and local changes. Preserve concurrent work.
-   Leave synchronization to AgentCore during runner sessions. In manual sessions fast-forward only when safe.
+   Leave synchronization to the dispatching runner. In manual sessions
+   fast-forward only when safe.
 2. Run `python3 scripts/check_promptset.py --next`. Check [progress](PROGRESS.md)
    and the [reports](../reports/index.md). Skip entries with `archived: true`
    and follow the [CI deferral](VERIFICATION.md#development-with-ci-deferred)
@@ -147,8 +148,9 @@ An owner may record a retirement at any time without claiming that work began.
 
 ## Ownership
 
-Keep the existing branch unless directed otherwise. In AgentCore the runner
-owns all Git writes. In a manual session the lead reviews working
+Keep the existing branch unless directed otherwise. During a scheduled
+[Codex run](START_HERE.md#standalone-codex-runner) or AgentCore session,
+the runner owns all Git writes. In a manual session the lead reviews working
 and staged diffs, then commits and pushes each verified, scoped chunk under the
 [AGENTS.md Git workflow](../../AGENTS.md#git-workflow) (OWE-D020). Verify upstream
 status and identify any unsynced commit. Never force-push, modify sibling

@@ -839,7 +839,7 @@ def main():
         return 1
     print(f"PASS: {len(stages)} stages, dependencies, handoffs, progress and requirement coverage")
     if any(stage.get("archived") for stage in stages):
-        print("Remote CI deferred for development. AgentCore omits stages 38 and 61.")
+        print("Remote CI deferred for development. Skipping archived stages 38 and 61.")
     if args.next:
         for stage in stages:
             if stage.get("archived"):

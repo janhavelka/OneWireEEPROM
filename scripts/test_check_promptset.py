@@ -390,11 +390,18 @@ def main():
             nonlocal count
             result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
             output = result.stdout + result.stderr
+            # The standalone runner dispatches only a single, unambiguous selection.
+            candidates = [line for line in result.stdout.splitlines() if line.startswith("Next candidate:")]
             if code is not None:
-                valid = (result.returncode == 1 and result.stderr.startswith(f"ERROR: [{code}] ") and
+                valid = (result.returncode == 1 and not candidates and result.stderr.startswith(f"ERROR: [{code}] ") and
                          (detail is None or detail in result.stderr))
             else:
-                valid = result.returncode == 0 and expected in result.stdout
+                selection = (len(candidates) == 1 and candidates[0].startswith(expected)
+                             if expected.startswith("Next candidate: none.") else candidates == [expected])
+                deferred = any(stage.get("archived") for stage in
+                               json.loads(manifest.read_text(encoding="utf-8"))["prompts"])
+                valid = (result.returncode == 0 and selection and
+                         ("Remote CI deferred for development." in result.stdout) == deferred)
             if not valid:
                 raise RuntimeError(f"{label} expected {expected or code}, got {output}")
             count += 1
