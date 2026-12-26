@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | PARTIAL |
-| Revision | 299c73fed5e414b05825fbdbc8a32d95cf70e4e0 |
+| Status | COMPLETE |
+| Revision | 1e25bf0cc777cce32a343c51a87f377cd58f7e0a |
 | Outputs | `exact-profiles` |
 | Checks | PASS |
 
@@ -85,7 +85,10 @@ No consumer or SDK dependency was added.
 
 ### Integrated checks
 
-Tested the working diff over 299c73f using Windows x64, Python 3.12.10,
+Tested the diff over 299c73f and repeated the native builds, documentation,
+package and repository checks in fresh directories at clean 1e25bf0.
+Independently compared all 26 packed files byte for byte with that Git tree.
+Used Windows x64, Python 3.12.10,
 GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1. Kept local results under
 `build/p14` until review. No target, bench or interoperability tests.
 
@@ -103,7 +106,9 @@ GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1. Kept local results under
   negative fixtures under Doxygen 1.13.2.
 - PASS for `python -B scripts/check_promptset.py --next`,
   `python -B scripts/check_repository.py`, `git diff --check` and
-  `git diff --cached --check`.
+  `git diff --cached --check`. On the integrated changes,
+  `python -B scripts/test_check_promptset.py` passed the host registration,
+  package, source and 269 prompt regression checks.
 - BLOCKED locally for the workflow sanitizer configuration. MinGW
   lacks libasan and libubsan. Rerun the workflow commands on Linux
   with these runtimes. Remote CI NOT RUN under D052.
@@ -130,7 +135,7 @@ finding in this stage.
 
 ## Next action
 
-Repeat the checks on the clean implementation revision. [Stage 15](../prompts/15_driver-lifecycle.md)
+Implementation synchronized with origin/main. [Stage 15](../prompts/15_driver-lifecycle.md)
 owns live device binding. Stages 16–24 must use these plans and repeat
 the refusals on actual operation routes. Retain the same deadline
 and forward traversal through each physical attempt. Programming,
@@ -147,7 +152,7 @@ protection changes and interrupted-page recovery remain unavailable.
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},
     {"reference": "Initial corroboration, staging, preparation and trigger regressions", "result": "FAIL"},
     {"reference": "Independent source and scope reviews after repairs", "result": "PASS"},
-    {"reference": "Strict Release, analysis Debug, package and API checks on integrated changes", "result": "PASS"},
+    {"reference": "Strict Release, analysis Debug, package and API checks at 1e25bf0", "result": "PASS"},
     {"reference": "MinGW sanitizer configuration missing libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
