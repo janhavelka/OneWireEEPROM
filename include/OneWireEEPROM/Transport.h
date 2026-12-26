@@ -270,6 +270,7 @@ struct TransportCall {
     Transfer finish() noexcept;
 
 private:
+    friend struct Session;
     const Transport* port_{};
     TransportPlan plan_{};
     Deadline job_{}, call_{};

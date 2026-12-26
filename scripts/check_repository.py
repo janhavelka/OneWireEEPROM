@@ -55,7 +55,7 @@ REQUIRED = (
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
     "tests/test_status_results.cpp", "tests/test_transport.cpp",
     "tests/support/FakeBus.h", "tests/support/FakeBus.cpp",
-    "tests/test_fake_bus.cpp", "tests/fake_client.cpp",
+    "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/first-profile-evidence.md",

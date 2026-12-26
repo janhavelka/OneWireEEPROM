@@ -1,8 +1,9 @@
 # Architecture and transport design
 
 The portable core implements CRC and ROM-ID helpers, provisional
-[synchronous results](../include/OneWireEEPROM/Types.h) and a
-[transport contract](../include/OneWireEEPROM/Transport.h). Chip I/O
+[synchronous results](../include/OneWireEEPROM/Types.h), a
+[transport contract](../include/OneWireEEPROM/Transport.h) and
+[Bus sessions](../include/OneWireEEPROM/Bus.h). Chip I/O
 and platform implementations remain planned.
 
 ## Responsibilities
@@ -53,6 +54,46 @@ The [exact-profile contract](device-profile-contract.md) defines device semantic
 Do not force devices with different command state machines into a single table of
 capacity constants. Share proven protocol operations and keep variant behavior
 explicit. Alternative silicon may share a family code without sharing write rules.
+
+### Session ownership
+
+Start backend, Bus and drivers in that order. Serialize all access,
+including passive checks and changes to either end of a claim move.
+Dedicate the caller's slot array to the Bus. The full ROM identifies a
+software claim within that route. A fresh serial distinguishes even the
+same owner reclaiming the same slot. A successful Bus replacement retires
+the old epoch and claims. Exhausting the epoch permits final shutdown
+only. A stale driver must discard its old token before a fresh bind.
+
+[Session](../src/Session.h) is internal. Open once, pass by reference
+and return through `finishSession` even on failed admission. Selection
+expires at session exit or a reset attempt. Check cursor stamps against
+the live connection, configuration, binding and shared master generation
+on use. A cursor can span wire resets. Use `Session::wait` only with
+independent resources. Callers must also exclude indirect wait cycles.
+
+For a borrowed job the owner reserves and verifies the route first.
+Pass the original deadline including gaps and the remaining work plan.
+The owner alone can release the reservation after confirmed safe cleanup.
+With library acquisition the stationary Bus supplies the private key,
+which survives the call. Explicit recovery uses that key if retained.
+For a borrowed recovery retain the owner's key. Recovery may restore
+a reset master under the same reservation. Refresh the master generation
+before further ordinary work. With a new job window the owner must
+explicitly admit recovery and account for the entire outstanding hold.
+
+If the owner's configuration changes during a failed release, the old
+reservation cannot authorize traffic under the new configuration.
+Preserve the possible effect, keep the backend alive and the master
+blocked. The backend owner must independently establish safe idle and
+resolve the old reservation before rebinding. Never force a reset,
+replay a write or change a generation back to regain access.
+
+Shut down drivers, then end each Bus and finally stop the backend.
+Release borrowed reservations before shutdown. Keep contexts, slots
+and keys alive through successful teardown. Destruction does no I/O.
+Standalone recovery uses one checked reset. Driver recovery will keep
+the session open for the targeted search to supply that reset.
 
 ## Proposed transport boundary
 

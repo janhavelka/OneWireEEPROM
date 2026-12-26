@@ -6,7 +6,7 @@ EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, provisional synchronous results and a checked
-callback interface for a caller-owned 1-Wire master.
+callback interface and Bus lifecycle for a caller-owned 1-Wire master.
 Memory discovery, chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
@@ -157,6 +157,31 @@ These are low-level callbacks. No profile, line qualification, selection
 or write authorization is inferred. See the
 [backend obligations](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#checked-callbacks)
 and the [synthetic client](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_transport.cpp).
+
+## Binding a line
+
+Start the backend first. Dedicate one stationary `Bus` and an array of
+`ClaimSlot` to each physical route. Call `bind` with the transport, array,
+capacity and expected active pull-up setting. Zero slots allow bus-only
+work. Binding checks the descriptor and passive master state without wire
+traffic. Save `binding()` with the owner's connection generation. Even
+replacement on the same line invalidates old tokens and claims.
+
+For standalone recovery pass a `BusRequest` with that binding, connection,
+original deadline and limits. Estimate one command with recovery enabled.
+If the owner holds the master, include its `BorrowedLease` and estimate
+with borrowing enabled too. Supply the same key, binding, generations
+and deadline throughout. Only the acquirer unlocks. A failed power release
+keeps the master reserved. Once safe to try, explicitly call `recover`
+with the same ownership and an admitted budget. It confirms safe release,
+restores the route and resets once. It cannot resolve an uncertain write.
+This provisional reset requires caller-verified electrical and timing
+conditions. Library envelope checks are still planned.
+
+End all drivers before `Bus::end`. Keep the Bus, storage, backend and
+callback contexts alive until shutdown succeeds. Resolve a failed shutdown
+explicitly. Never use destruction, rebind or elapsed time to clear a hold.
+See [session ownership](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#session-ownership).
 
 ## Full repository layout
 

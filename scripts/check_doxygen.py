@@ -55,16 +55,29 @@ TRANSPORT = {
     "TransportCall": ("TransportCall TransportCall operator= open reset readBit writeBit readBlock "
                       "writeBlock triplet setSpeed setApu wait poweredBit effect finish"),
 }
+BUS = {
+    "ClaimSlot": "ClaimSlot ClaimSlot operator=",
+    "BusConfig": "transport slots capacity apu",
+    "BusBinding": "bus epoch",
+    "BorrowedLease": "key binding connection generation deadline",
+    "BusRequest": "binding connection deadline limits lease",
+    "Bus": "Bus Bus operator= bind binding recover end",
+}
+PRIVATE_BUS = {
+    "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
+    "Bus": "Session BusTest config_ epoch_ serial_ selection_ active_ key_ replace",
+}
 TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Active Uncertain"}
 # Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
 # Check their visibility separately so moving a member cannot enlarge the API.
-PRIVATE_CALL = ("port_ plan_ job_ call_ request_ result_ connection_ generation_ speed_ apu_ "
+PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ speed_ apu_ "
                 "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ effect_ fail "
                 "ownerStatus checkpoint budget prepare clockStatus command block slot cleanup quarantine")
 
 
 def expected_declarations():
     headers = {
+        "Bus.h": [],
         "Crc.h": ["crc8", "crc16"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],
@@ -79,6 +92,9 @@ def expected_declarations():
         symbols.extend(f"{name}::{field}" for field in fields.split())
         if name in ENUMS:
             symbols.append(f"toString({name})")
+    for name, fields in BUS.items():
+        headers["Bus.h"].append(name)
+        headers["Bus.h"].extend(f"{name}::{field}" for field in fields.split())
     for name, fields in {**TRANSPORT, **TRANSPORT_ENUMS}.items():
         headers["Transport.h"].append(name)
         headers["Transport.h"].extend(f"{name}::{field}" for field in fields.split())
@@ -101,7 +117,7 @@ def check_public_pages(output):
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
-                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT}) or
+                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT | BUS}) or
                 (kind == "namespace" and name == "onewireeeprom"),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]
@@ -135,6 +151,8 @@ def check_public_pages(output):
     require("DOC_HEADERS", sorted(files) == headers, f"expected {headers}, found {files}")
     expected_private = [("include/OneWireEEPROM/Transport.h", "onewireeeprom::TransportCall::" + name)
                         for name in PRIVATE_CALL.split()]
+    expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
+                            for name, fields in PRIVATE_BUS.items() for field in fields.split())
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):

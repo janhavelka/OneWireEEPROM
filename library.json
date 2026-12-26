@@ -46,6 +46,7 @@
       "SECURITY.md",
       "examples/README.md",
       "examples/host/rom_crc.cpp",
+      "include/OneWireEEPROM/Bus.h",
       "include/OneWireEEPROM/Crc.h",
       "include/OneWireEEPROM/OneWireEEPROM.h",
       "include/OneWireEEPROM/RomId.h",
@@ -53,8 +54,10 @@
       "include/OneWireEEPROM/Transport.h",
       "include/OneWireEEPROM/Types.h",
       "library.json",
+      "src/Bus.cpp",
       "src/Crc.cpp",
       "src/RomId.cpp",
+      "src/Session.h",
       "src/Transport.cpp",
       "src/Types.cpp"
     ]

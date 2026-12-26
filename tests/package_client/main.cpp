@@ -9,6 +9,10 @@ int main() {
                                  Status (*)(Err, const char*, std::int32_t)>);
     static_assert(Status::Ok().ok() && Status::Error(Err::Busy, "busy").detail == 0);
     static_assert(Status::Error(Err::Transport, "bridge", -42).detail == -42);
+    static_assert(!std::is_copy_constructible_v<Bus> && !std::is_move_constructible_v<Bus>);
+    Bus bus;
+    if (!bus.bind({}).is(Err::InvalidArgument) || bus.binding().bus ||
+        !bus.recover({}).status().is(Err::StaleBinding) || !bus.end().ok()) return 1;
     TransportBounds bounds{};
     if (remaining({0xfffffffeu, 5}, 1) != 2 || estimate({}, {}, bounds).ok()) return 1;
     static_assert(!std::is_copy_constructible_v<TransportCall>);

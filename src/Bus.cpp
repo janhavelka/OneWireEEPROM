@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: MIT
+#include "Session.h"
+
+namespace onewireeeprom {
+namespace {
+constexpr auto busy = Status::Error(Err::Busy, "Bus in use");
+constexpr auto stale = Status::Error(Err::StaleBinding, "Stale bus scope");
+constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid bus configuration");
+
+bool same(BusBinding a, BusBinding b) noexcept {
+    return a.bus && a.bus == b.bus && a.epoch == b.epoch;
+}
+
+Status idle(const Transport& port, bool initial) noexcept {
+    const auto state = port.master(port.context);
+    if (state.identity != port.line.master || (initial && !state.generation)) return stale;
+    if (state.lease || state.reserved) return busy;
+    // A freshly attached backend may need its first explicit recovery.
+    if (state.assist != Assist::Off && !(initial && state.assist == Assist::Uncertain))
+        return Status::Error(Err::PowerUnavailable, "Unsafe master");
+    return Status::Ok();
+}
+} // namespace
+
+BusBinding Bus::binding() const noexcept {
+    return config_.transport.master ? BusBinding{this, epoch_} : BusBinding{};
+}
+
+Status Bus::bind(BusConfig config) noexcept {
+    if (active_) return busy;
+    TransportBounds bounds{};
+    const auto valid = estimate(config.transport, {}, bounds);
+    if (!valid.ok()) return valid;
+    if (bool(config.slots) != bool(config.capacity) ||
+        (config.apu && !config.transport.activePullup)) return invalid;
+    if (epoch_ == UINT64_MAX) return stale;
+    for (std::size_t i = 0; i < config.capacity; ++i) {
+        const auto assigned = config.slots[i].bus_;
+        if (assigned && assigned != this) return busy;
+    }
+    return replace(config);
+}
+
+Status Bus::end() noexcept {
+    if (active_) return busy;
+    if (!binding().bus) return Status::Ok();
+    for (std::size_t i = 0; i < config_.capacity; ++i)
+        if (config_.slots[i].owner_) return busy;
+    return replace({});
+}
+
+Status Bus::replace(BusConfig next) noexcept {
+    active_ = true;
+    Status status{};
+    if (binding().bus) status = idle(config_.transport, false);
+    if (status.ok() && next.transport.master) status = idle(next.transport, true);
+    active_ = false;
+    if (!status.ok()) return status;
+
+    for (std::size_t i = 0; i < config_.capacity; ++i) {
+        config_.slots[i].owner_ = nullptr;
+        config_.slots[i].bus_ = nullptr;
+    }
+    config_ = next;
+    for (std::size_t i = 0; i < config_.capacity; ++i)
+        config_.slots[i].bus_ = this;
+    if (epoch_ != UINT64_MAX) ++epoch_; // Exhaustion permits end but never another bind.
+    serial_ = 0;
+    selection_ = 1;
+    return Status::Ok();
+}
+
+bool Session::owns(const Claim& token, const void* owner) noexcept {
+    if (!owner || !token.bus || !same({token.bus, token.epoch}, token.bus->binding()) ||
+        token.index >= token.bus->config_.capacity) return false;
+    const auto& slot = token.bus->config_.slots[token.index];
+    return slot.owner_ == owner && slot.serial_ == token.serial;
+}
+
+Status Session::release(const Claim& token, const void* owner) noexcept {
+    if (!owns(token, owner)) return stale;
+    if (token.bus->active_) return busy;
+    token.bus->config_.slots[token.index].owner_ = nullptr;
+    return Status::Ok();
+}
+
+Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& token) noexcept {
+    if (!owner) return invalid;
+    if (!bus.binding().bus || (token.bus && !owns(token, owner))) return stale;
+    if (bus.active_ || (token.bus && token.bus->active_)) return busy;
+    if (!romCrcValid(rom)) return Status::Error(Err::Crc, "Invalid claim ROM");
+    if (bus.serial_ == UINT64_MAX) return stale;
+
+    const auto& config = bus.config_;
+    auto index = token.bus == &bus ? token.index : config.capacity;
+    for (std::size_t i = 0; i < config.capacity; ++i) {
+        const auto& slot = config.slots[i];
+        if (!slot.owner_) {
+            if (index == config.capacity) index = i;
+        } else if (!(token.bus == &bus && token.index == i) &&
+                   (slot.rom_ == rom || slot.owner_ == owner)) return busy;
+    }
+    if (index == config.capacity) return Status::Error(Err::BufferTooSmall, "Claim storage full");
+
+    // Commit only after validating both sides, even across routes.
+    if (token.bus) token.bus->config_.slots[token.index].owner_ = nullptr;
+    auto& slot = config.slots[index];
+    slot.owner_ = owner;
+    slot.rom_ = rom;
+    slot.serial_ = ++bus.serial_;
+    token = {&bus, bus.epoch_, slot.serial_, index};
+    return Status::Ok();
+}
+
+Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan) noexcept {
+    if (started_) return busy;
+    started_ = true;
+    if (bus.active_) return result_.primary = busy;
+    binding_ = request.binding;
+    if (!same(binding_, bus.binding())) return result_.primary = stale;
+    const void* key = &bus.key_;
+    plan.borrowed = request.lease.has_value();
+    if (request.lease) {
+        const auto& loan = *request.lease;
+        if (!loan.key || loan.key == key || !same(loan.binding, binding_) ||
+            loan.connection != request.connection || !loan.generation ||
+            loan.deadline.startUs != request.deadline.startUs ||
+            loan.deadline.budgetUs != request.deadline.budgetUs) return result_.primary = stale;
+        key = loan.key;
+    }
+
+    bus_ = &bus;
+    bus.active_ = true;
+    invalidateSelection();
+    const auto status = call.open(bus.config_.transport, plan, request.limits,
+                                  request.deadline, request.connection, key);
+    if (!status.ok()) return status;
+    // Explicit recovery revalidates the retained reservation after a master
+    // reset. Ordinary calls cannot inherit even a restored route by accident.
+    if (call.apu_ != bus.config_.apu ||
+        (request.lease && !plan.recovery && call.generation_ != request.lease->generation))
+        return call.fail(stale);
+    return status;
+}
+
+Transfer Session::finishSession(Status primary) noexcept {
+    if (finished_) return result_;
+    if (!started_ || call.busy_) return {busy};
+    if (bus_) {
+        call.fail(primary);
+        result_ = call.finish();
+        bus_->active_ = false;
+        bus_ = nullptr;
+    }
+    finished_ = true;
+    return result_;
+}
+
+void Session::invalidateSelection() noexcept {
+    if (bus_->selection_) ++bus_->selection_; // Zero after wrap stays invalid.
+}
+
+WireStamp Session::stamp() const noexcept {
+    if (!bus_ || !call.opened_ || !call.result_.status().ok()) return {};
+    return {binding_, call.connection_, call.generation_, bus_->selection_};
+}
+
+bool Session::current(WireStamp saved, bool selection) noexcept {
+    const auto live = stamp();
+    return same(live.binding, saved.binding) && live.connection == saved.connection &&
+           live.generation == saved.generation &&
+           (!selection || (live.selection && live.selection == saved.selection)) &&
+           !call.busy_ && call.checkpoint(Assist::Off).ok();
+}
+
+Status Session::reset(bool& present) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    invalidateSelection();
+    return call.reset(present);
+}
+
+Status Session::wait(const void* requiredMaster) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    if (requiredMaster == bus_->config_.transport.line.master) return call.fail(busy);
+    return call.wait();
+}
+
+Transfer Bus::recover(BusRequest request) noexcept {
+    Session session;
+    const TransportPlan plan{1, 0, 1, 0, {}, false, true};
+    bool present{};
+    if (session.openSession(*this, request, plan).ok()) session.reset(present);
+    return session.finishSession();
+}
+
+} // namespace onewireeeprom

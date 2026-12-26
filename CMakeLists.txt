@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp)
+set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp src/Bus.cpp)
 
 if(COMMAND idf_component_register)
     idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)
@@ -36,6 +36,10 @@ else()
         add_executable(fake_client tests/fake_client.cpp)
         target_link_libraries(fake_client PRIVATE fake_bus_support)
         add_test(NAME fake_client COMMAND fake_client)
+        add_executable(session_lifecycle tests/test_session.cpp)
+        target_include_directories(session_lifecycle PRIVATE src)
+        target_link_libraries(session_lifecycle PRIVATE fake_bus_support)
+        add_test(NAME session_lifecycle COMMAND session_lifecycle)
     endif()
     if(ONEWIRE_EEPROM_BUILD_EXAMPLES)
         add_executable(rom_crc_example examples/host/rom_crc.cpp)
