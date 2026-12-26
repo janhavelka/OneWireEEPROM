@@ -3,17 +3,20 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `audit-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 The bus audit covers these callbacks, the fake and session cleanup.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `master_conformance`, `search_conformance`, `transport_contract`.
+The two [independent reviews](prompt_12.md#review) rechecked the
+shared transport and simulator changes. The product verdict remains partial.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -195,16 +198,17 @@ interoperability evidence. Implementation synchronized with origin/main.
   "alternative": null,
   "inputs": {
     "5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6",
-    "6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "7": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "9": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
-    "10": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
-    "11": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
-    "12": "0a71cd1c34b914a6443dd4228cbb849c6524061d"
+    "6": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "7": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "8": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "9": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "10": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "11": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
+    "12": "37d4639d83c93e64cdb08777f0756b6558bb89ae"
   },
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 37d4639 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
     {"reference": "Sample uncertainty and overlapping idle evidence at 577b30f", "result": "FAIL"},
@@ -215,6 +219,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

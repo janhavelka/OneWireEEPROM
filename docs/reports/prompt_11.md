@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `rom-selection` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 The fake could hide a missing Match ROM after a targeted search.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `target`, `selection`, `fake_bus`.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -129,6 +130,33 @@ subdirectories of `build/p11/accepted`.
 
 ## Review
 
+### Independent recheck on 2026-12-26
+
+Reread the [full prompt](../prompts/11_rom-selection.md) and reviewed
+1e92f89 through c3253ea, including d22c847, against a201a2d and the
+integrated changes at 37d4639. Checked Fig. 9a in DS2431 Rev 16 p. 14
+[source:DS2431] and original DS24B33 Rev 6 p. 16 [source:DS24B33].
+
+The selection review found a gap in the fake. A successful Search ROM
+can leave a responder ready for a memory command. Feeding F0 00 00
+directly after search read FF and counted no frame despite an attached
+image. [Wire::slot](../../tests/support/FakeBus.cpp) now exposes that
+traffic. [afterSearch](../../tests/test_fake_bus.cpp) observes one frame
+and 5A. The driver still requires a separate reset and full Match ROM,
+fresh target evidence and owner assurance. No production selection
+change was needed.
+
+Parallel source and consumer rechecks covered both search implementations,
+block and slot traffic, alternating devices, reset failures, stale tokens,
+duplicate ROMs and missing exclusivity. The independent enumeration
+passed 1,024 inventories, 16,384 targeted searches and 4,096 each of
+bracketed and denied reads. Consumer tests passed 384 selection cases.
+The initial reviewers' 876 reselection and 1,590 authorization cases
+also passed against 37d4639. See the [power review](prompt_12.md#review)
+for the shared session changes.
+
+### Earlier review
+
 Reread the [full prompt](../prompts/11_rom-selection.md). Independent
 protocol and consumer reviewers inspected the integrated code and tests
 on 1e92f89. The original software and accelerated probes accepted all
@@ -183,9 +211,11 @@ interoperability claim.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"10": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": "2026-12-26",
+  "inputs": {"10": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Unobserved memory traffic following Search ROM before fake correction", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 37d4639 including target selection fake_bus", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including target selection", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 10 implementation and tests at 7b259db", "result": "PASS"},

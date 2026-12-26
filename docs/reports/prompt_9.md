@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `reset-slots` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 The copy worksheet could omit charging current and wrap the other loads.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `worksheet`, `timing`, `reset`, `transfers`.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -214,9 +215,11 @@ for owner qualification. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"8": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Wrapped peer and board load in copyLine before repair", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 37d4639 including worksheet timing reset transfers", "result": "PASS"},
     {"reference": "Participant limits and fractional resistance before fixes", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including worksheet timing reset transfers", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},

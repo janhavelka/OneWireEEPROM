@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `fake-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,8 @@ Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
 The fake missed memory frames after Search ROM and could arm without
 a lifetime. Its final slot confused the effective low with time to release.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `fake_bus`, `fake_client`.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 9833fb7 is retained below.
@@ -256,9 +257,11 @@ all Git writes and synchronization.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"6": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Post-search frames, armed lifetime and final low trace before repair", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 37d4639 including fake_bus fake_client", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Phase mismatch and shorted hold probes at 9833fb7", "result": "FAIL"},
     {"reference": "wrongPhase, shortedHold and independent Release retests on the repaired diff", "result": "PASS"},

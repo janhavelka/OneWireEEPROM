@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `transport-contract` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
 A raw copy plan could omit the autonomous arm and release bounds.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `transport_contract`.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 93f1d90 is retained below.
@@ -406,8 +407,10 @@ Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "Raw copy without a bounded circuit before repair", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 37d4639 including transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Final working diff over 93f1d90, independent timing, power, triplet and diagnostic retests", "result": "PASS"},
     {"reference": "Strict C++17 Release and GCC analysis Debug, three host suites each, isolated packed_client and three ROM examples", "result": "PASS"},

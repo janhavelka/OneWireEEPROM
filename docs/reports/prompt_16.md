@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `ds2431-read` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 Read traces depend on the fake distinguishing search from reselection.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `ds2431_read`, `ds2431_evidence`, `read_blocks`.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at 7b7a050 is retained below.
@@ -171,9 +172,10 @@ and closing-search failures across 31/32 for the original DS24B33.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"15": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": "2026-12-26",
+  "inputs": {"15": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 37d4639 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "Input verification at 52ece8d", "result": "PASS"},
     {"reference": "Initial split estimate, stale image and late loss regressions", "result": "FAIL"},

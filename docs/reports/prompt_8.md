@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 8 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `session-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
 Lease return and recovery depend on the revised power checks.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `session_lifecycle`, `master_conformance`.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at dd59cb3 is retained below.
@@ -124,9 +125,10 @@ claims and targeted recovery. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"7": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"7": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 37d4639 including session_lifecycle master_conformance", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 6 and 7 input fingerprints", "result": "PASS"},
     {"reference": "Initial strict Release, six host suites", "result": "PASS"},

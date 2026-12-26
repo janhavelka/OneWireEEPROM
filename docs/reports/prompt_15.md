@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `driver-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 Driver recovery uses the updated session and assist checks.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `driver_claims`, `driver_health`, `driver_recovery`.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at be277f1 is retained below.
@@ -160,9 +161,10 @@ target and hardware claims open.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"14": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": "2026-12-26",
+  "inputs": {"14": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 37d4639 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "Input verification at 63c0a8b", "result": "PASS"},
     {"reference": "Initial backend fault, stale evidence, deadline and quarantine regressions", "result": "FAIL"},

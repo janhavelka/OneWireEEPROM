@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `exact-profiles` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 Profile planning uses the revised copy bounds and worksheet.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](prompt_12.md#integrated-recheck).
+Passed `profiles`, `units`, `memory_bounds`, `memory_access`.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at 1e25bf0 is retained below.
@@ -157,9 +158,10 @@ protection changes and interrupted-page recovery remain unavailable.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"13": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": "2026-12-26",
+  "inputs": {"13": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 37d4639 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},
     {"reference": "Initial corroboration, staging, preparation and trigger regressions", "result": "FAIL"},

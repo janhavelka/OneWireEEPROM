@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | PARTIAL |
-| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
+| Status | COMPLETE |
+| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `programming-power` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,37 @@ Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
 A short deadline could admit authorization. Contradictory trigger
 or route evidence could allow reuse without recovery.
-Repeat the affected checks on the integrated revision.
+Revalidated at 37d4639 in the [integrated checks](#integrated-recheck).
+Passed `copy_limits`, `power_timer`, `power`, `transport_contract`.
+
+### Integrated recheck
+
+Verified a clean Git export of 37d4639 on Windows using the
+[workflow](../../.github/workflows/ci.yml) flags. Remote CI is
+deferred under D052. These are native host results only.
+
+- CMake 4.0.1, Ninja 1.12.1, GCC 15.1.0, Python 3.12.10.
+  Configured strict C++17 Release and Debug with tests and examples,
+  extensions off, warnings as errors, no exceptions or RTTI and
+  `-fanalyzer` for Debug. Ran `cmake --build <dir> --parallel 2`
+  (3 for Debug), `python -B scripts/run_host_tests.py <dir> -C <config>`
+  and the ROM example. Both passed 28/28 and reported a valid ROM CRC.
+- `python -B scripts/check_package.py <fresh-dir>` with PlatformIO
+  6.1.19 passed. All 29 unique archive members matched Git byte for
+  byte. Built the isolated strict Release client and example. CTest
+  with `--output-on-failure --no-tests=error` passed 1/1 and the
+  example passed. `python -B scripts/check_doxygen.py` with Doxygen
+  1.13.2 passed 11 headers, 638 declarations, two links and nine negatives.
+- Checkout checks passed `scripts/check_repository.py`,
+  `scripts/check_promptset.py` with and without `--next`,
+  `scripts/test_check_promptset.py` including host, Git, package,
+  source and 269 prompt cases, and staged and working whitespace checks.
+- Local sanitizers BLOCKED by missing MinGW libasan and libubsan.
+  Repeat the workflow sanitizer job on Linux with both runtimes.
+  Remote native, native-debug, sanitizer, package and doxygen jobs
+  NOT RUN. No hardware qualification or overdrive enablement.
+
+### Previous evidence
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -143,6 +173,54 @@ directories under `build/p12/accepted` on clean 1c53077. Used Python
 
 ## Review
 
+### Independent recheck on 2026-12-26
+
+Reviewed the [full prompt](../prompts/12_programming-power.md) and
+c3253ea through 577b30f, including 1c53077, against a201a2d. Parallel
+reviews covered selection, electrical timing and the consumer's lease,
+deadline and accounting paths. Compared the shared hold in AT21CS11
+Bus.h at 7c940041 with clean 5ba8ab7c. Reproduced the following gaps.
+
+- With one tick missing after selection, the session could send the
+  authorization byte. [finishPoweredSlot](../../src/Bus.cpp) now uses
+  the existing slot reservation for every remaining bit.
+  [authorizationBudget](../../tests/test_power.cpp) checks both leases
+  and zero authorization traffic on refusal.
+- A raw call without a circuit could dispatch after a two-second stall
+  and ignore stale completion evidence. [interval and poweredBit](../../src/Transport.cpp)
+  now require the same bounded circuit, ticket, active supply and safe
+  return checks for all copy plans. The longer of line recovery and
+  `CopyCircuit::settleUs` applies. [copy_limits](../../tests/test_copy_limits.cpp)
+  also checks raw pulse rejection with an otherwise valid circuit.
+- A wrong channel during trigger or completion, or one uncertain master
+  snapshot, could be erased by a later Off report. Drain the timer,
+  retain possible exposure and quarantine through explicit recovery.
+  See `lostPowerRoute` and [lostPowerState](../../tests/test_transport.cpp).
+- [copyLine](../../tests/support/TestLine.h) now sums peer, charging
+  and board currents in 64 bits and rejects overflow. The fake enforces
+  arm expiry and uses a 6 µs synthetic overdrive zero with 2 µs recovery.
+
+Two fresh reviewers found that an Unsent reply contradicted by Active
+could still clear quarantine after only 1 µs. Both reproduced the
+problem on Transport.cpp d751855. `disputedSlot` now requires the
+same elapsed time for every possible trigger. The source review also
+caught the simulator counting the rise twice. The final low trace
+starts at the receiver falling threshold and ends at master release.
+For a 62 µs effective low with a 1 µs rise, 60 µs fails and 61 µs
+passes. See DS2431 Rev 16 p. 3 note 17 [source:DS2431] and DS24B33
+Rev 6 p. 4 note 16 [source:DS24B33]. Rechecked the write-one callback
+limit and the 120 µs effective upper bound.
+
+Both independent retests passed on the integrated diff over a201a2d
+(Bus.cpp 796c016, Transport.cpp be3acca, FakeBus.cpp a04a3ad).
+Replayed the probes against the clean 37d4639 build. The source sweep
+passed 2,112 electrical cases, 3,110,400 timing combinations and 280
+waveforms. The consumer sweep passed 11,616 cases including 8,448
+clock checks and the [selection tests](prompt_11.md#review). The
+separate 12,960 combined faults passed. No open software findings.
+
+### Earlier review
+
 Reread the [full prompt](../prompts/12_programming-power.md). Independent
 electrical and consumer reviewers inspected the integrated files on
 c3253ea. Reproduced the following findings before applying corrections.
@@ -199,9 +277,11 @@ claim. Implementation synchronized with origin/main.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"11": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": "2026-12-26",
+  "inputs": {"11": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Short authorization budget, disputed slot and master evidence loss before repair", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 37d4639 including copy_limits power_timer power transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including copy_limits power_timer power", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 11 implementation and tests at d22c847", "result": "PASS"},
