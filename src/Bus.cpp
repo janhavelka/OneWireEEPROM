@@ -167,6 +167,7 @@ Transfer Session::finishSession(Status primary) noexcept {
 }
 
 void Session::invalidateSelection() noexcept {
+    participant_.reset();
     if (bus_->selection_) ++bus_->selection_; // Zero after wrap stays invalid.
 }
 

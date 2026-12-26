@@ -272,7 +272,7 @@ once. No helper opens an inner session or counts an attempt twice.
 | M Config.h I2cSpecialOp, I2cSpecialTransfer, I2cSpecialFn | adapt 6,45,65 | Explicit capability and mode paths prevent generic escape | Missing capability refuses without dispatch |
 | A/E/M Config.h Config, A Driver, E EEPROM24Cxx, M MB85RC | adopt 6,8,15 | Noncopyable bindings and borrowed context avoid duplicate ownership | Reject copy and move, keep context valid until last release |
 | A/E/M bind, B bind, driver | adapt 15 | Driver::bind validates the bus and exact configuration passively. B borrows and forwards to one driver | Bad replacement preserves original, zero reset |
-| A initialize | adapt 15 | Driver::initialize checks epoch and Search::checkTarget | Mismatch leaves ordinary I/O unavailable |
+| A initialize | adapt 15 | Driver::initialize checks epoch and Session::checkTarget | Mismatch leaves ordinary I/O unavailable |
 | A/E/M begin, E/B init, B begin | adapt 15 | begin composes bind and initialize | One active check, one health update |
 | A/E/M end, E unbind, B end | adapt 8,15 | Reverse teardown drops per-driver trust | Ending A leaves B usable and preserves uncertain records |
 | A/E/M probe | adapt 11,15 | Targeted Search check under D028, independent of health | Absence and fault leave counters untouched |
@@ -461,7 +461,7 @@ recover.
 | E begin, init with optional address | adapt 30 | E shell calls bind then recover. Resolve explicit ROM and route before Driver::begin | A retained backup bars retargeting. Stale generation refuses before traffic |
 | E end, unbind, A shutdown | adapt 30 | Stop safely per route or all | No early teardown during hold |
 | A/E/M probe | adapt 30 | Driver::probe only | Other responder cannot mask loss |
-| E probe with address, Eeprom24CxxCli.h Platform::probeAddress | adapt 11,30 | Use Search::checkTarget for an explicit full ROM without changing the configured target | An absent requested ROM leaves the original binding and health intact |
+| E probe with address, Eeprom24CxxCli.h Platform::probeAddress | adapt 11,30 | Use Bus::checkTarget for an explicit full ROM without changing the configured target | An absent requested ROM leaves the original binding and health intact |
 | A/E/M recover | adapt 30 | Require explicit D028 action | No copy or implicit restoration |
 | E/M iface_reset, M DiagnosticCore.h resetAndRebind | adapt 30–32 | Owner checks shared resource before reset and verifies configuration and target afterwards | Uncertain power bars reset, failed reset bars reuse |
 | E BusRecovery.h recoverOpenDrainBus, Esp32BusRecovery.h recoverEsp32Bus, M I2cTransport.h interfaceReset | adapt 9,15,31,32 | E uses up to nine clocks then START and STOP. M sends nine clocks and STOP. Use bounded line release and the 1-Wire reset sequence under D028 | A stuck line fails distinctly from absence. No I²C recovery clocks on the 1-Wire line |

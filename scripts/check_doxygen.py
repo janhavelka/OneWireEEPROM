@@ -37,7 +37,7 @@ ENUMS = {
 }
 TRANSPORT = {
     "Deadline": "startUs budgetUs",
-    "OwnerState": "connection configuration cancelled authorized envelopeId poweredUs",
+    "OwnerState": "connection configuration cancelled authorized envelopeId poweredUs exclusiveRom",
     "Line": "master channel configuration",
     "TimingWindow": "minNs maxNs",
     "LineEnvelope": ("line id speed apu tickUs startupUs riseNs recoveryNs beforeResetNs resetHighNs "
@@ -70,7 +70,7 @@ BUS = {
     "SearchCursor": ("binding connection generation speed command filter rom discrepancies lastDiscrepancy "
                      "lastFamilyDiscrepancy lastDevice rejected"),
     "SearchResult": "transfer stored valid complete canResume",
-    "Bus": "Bus Bus operator= bind binding estimateSearch search recover end",
+    "Bus": "Bus Bus operator= bind binding estimateSearch search checkTarget recover end",
 }
 PRIVATE_BUS = {
     "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
@@ -79,10 +79,10 @@ PRIVATE_BUS = {
 TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Active Uncertain"}
 # Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
 # Check their visibility separately so moving a member cannot enlarge the API.
-PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ speed_ apu_ "
+PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
                 "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ effect_ fail "
                 "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
-                "cleanup quarantine")
+                "searchBit cleanup quarantine")
 
 
 def expected_declarations():

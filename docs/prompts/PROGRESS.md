@@ -17,7 +17,7 @@ stable even where a later addition appears earlier in the sequence.
 | [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | COMPLETE [report](../reports/prompt_8.md) |
 | [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | COMPLETE [report](../reports/prompt_9.md) |
 | [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | COMPLETE [report](../reports/prompt_10.md) |
-| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | NOT_STARTED |
+| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | PARTIAL [report](../reports/prompt_11.md) |
 | [12](12_programming-power.md) | Protect the programming interval through cancellation | NOT_STARTED |
 | [13](13_audit-bus.md) | Audit transport, discovery and power handling | NOT_STARTED |
 | [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | NOT_STARTED |

@@ -38,7 +38,7 @@ struct Wire {
     bool shorted{};
     bool samplesLow{}; // Input fault after F0, despite apparently normal idle.
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
-    enum class Mode { Idle, Command, ReadRom, Search, Selected };
+    enum class Mode { Idle, Command, ReadRom, Search, Match, Selected };
     Mode mode{};
     unsigned command{}, slots{};
 
@@ -55,7 +55,7 @@ enum class Op {
 enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
-    Interrupted, ShortRecovery, WrongDirection, BackendFull
+    Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance
 };
 
 struct Injection {

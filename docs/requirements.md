@@ -2,7 +2,8 @@
 
 These requirements govern future chip I/O. The core implements CRC and ROM helpers
 and provisional result accounting, transport callbacks, bus sessions,
-reset, ordered transfers and ROM inventory. Requirement status follows the [verification](verification.md)
+reset, ordered transfers, ROM inventory and targeted selection.
+Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 
 | ID | Requirement | Acceptance evidence |

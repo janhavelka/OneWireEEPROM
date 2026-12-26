@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
 
+#include <algorithm>
+
 namespace onewireeeprom {
 namespace {
 constexpr auto full = Status::Error(Err::BufferTooSmall, "More search capacity required");
 constexpr auto stale = Status::Error(Err::StaleBinding, "Search route or population changed");
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid search request");
+constexpr auto busy = Status::Error(Err::Busy, "Session unavailable");
 
 Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
                   TransportPlan& plan) noexcept {
@@ -52,7 +55,15 @@ Status romIntegrity(const RomId& rom) noexcept {
 }
 } // namespace
 
-Status Session::searchPass(SearchCursor& path, bool& present) noexcept {
+Status Session::sendRomFrame(const std::uint8_t* bytes, std::size_t length) noexcept {
+    const auto sent = transferBlock(bytes, nullptr, length);
+    // The transport dispatches a generic write. Its caller failed in
+    // ROM selection, before any scratchpad command.
+    if (!sent.ok()) call.result_.phase = ProtocolPhase::Select;
+    return sent;
+}
+
+Status Session::searchPass(SearchCursor& path, bool& present, const RomId* target) noexcept {
     const auto live = stamp();
     if (path.binding.bus && path.generation != live.generation) return stale;
     const auto reset = resetLine(present);
@@ -63,12 +74,13 @@ Status Session::searchPass(SearchCursor& path, bool& present) noexcept {
     next.generation = live.generation;
     next.rejected = path.rejected;
     if (!present) {
+        if (target) return Status::Error(Err::NoDevice, "No target presence");
         if (path.binding.bus) return Status::Error(Err::NoDevice, "Pending search branch vanished");
         next.lastDevice = true;
         path = next;
         return Status::Ok();
     }
-    const auto sent = transferBlock(&next.command, nullptr, 1);
+    const auto sent = sendRomFrame(&next.command, 1);
     if (!sent.ok()) return sent;
 
     // AN187 v1.1 Table 3. Follow the old prefix, take the pending one,
@@ -76,28 +88,122 @@ Status Session::searchPass(SearchCursor& path, bool& present) noexcept {
     for (unsigned i = 0; i < 64; ++i) {
         const auto position = static_cast<std::uint8_t>(i + 1);
         const auto mask = std::uint64_t{1} << i;
-        const bool preferred = position < path.lastDiscrepancy ? romBit(path.rom, i)
-                                                              : position == path.lastDiscrepancy;
+        const bool preferred = target ? romBit(*target, i)
+            : position < path.lastDiscrepancy ? romBit(path.rom, i) : position == path.lastDiscrepancy;
         Triplet bits{};
-        const auto status = call.triplet(preferred, bits);
+        const auto status = call.searchBit(preferred, bits, target != nullptr);
         if (!status.ok()) return status;
+        if (bits.direction) next.rom[i / 8] |= static_cast<std::uint8_t>(1u << (i % 8));
         const bool split = !bits.first && !bits.complement;
+        if (split) next.discrepancies |= mask;
+        if (target) continue;
         // A changed pair in the shared prefix could skip a subtree or
         // revisit a previously returned ROM, even with a valid CRC.
         if (position <= path.lastDiscrepancy &&
             (bits.direction != preferred || split != bool(path.discrepancies & mask))) return stale;
-        if (split) {
-            next.discrepancies |= mask;
-            if (!bits.direction) {
-                next.lastDiscrepancy = position;
-                if (position <= 8) next.lastFamilyDiscrepancy = position;
-            }
+        if (split && !bits.direction) {
+            next.lastDiscrepancy = position;
+            if (position <= 8) next.lastFamilyDiscrepancy = position;
         }
-        if (bits.direction) next.rom[i / 8] |= static_cast<std::uint8_t>(1u << (i % 8));
     }
     next.lastDevice = !next.lastDiscrepancy;
     path = next;
     return Status::Ok();
+}
+
+Status Session::checkTarget(RomId rom) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    call.request_.phase = ProtocolPhase::Select;
+    auto status = romIntegrity(rom);
+    if (!status.ok()) return call.fail(status);
+    SearchCursor observed{};
+    bool present{};
+    status = searchPass(observed, present, &rom);
+    if (!status.ok()) return call.fail(status);
+    // All 00 pairs would echo any requested ROM, including its CRC.
+    if (observed.discrepancies == UINT64_MAX)
+        return call.fail(Status::Error(Err::LineFault, "No high search sample"));
+    participant_ = observed.rom;
+    return status;
+}
+
+Status Session::selectRom(RomId rom, Selection& selection, RomCommand command) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    selection = {};
+    call.request_.phase = ProtocolPhase::Select;
+    if (command != RomCommand::Match)
+        return call.fail(Status::Error(Err::UnsupportedProfile, "Full Match ROM required"));
+    const auto integrity = romIntegrity(rom);
+    if (!integrity.ok()) return call.fail(integrity);
+
+    // The reset consumes the preceding targeted observation. Nothing
+    // from an earlier session, ordinary search or another ROM qualifies.
+    const bool witnessed = participant_ == rom;
+    bool present{};
+    const auto reset = resetLine(present);
+    if (!reset.ok()) return reset;
+    if (!present) return call.fail(Status::Error(Err::NoDevice, "No Match ROM presence"));
+    std::uint8_t frame[9]{static_cast<std::uint8_t>(command)};
+    std::copy(rom.begin(), rom.end(), frame + 1);
+    const auto sent = sendRomFrame(frame, sizeof frame);
+    if (!sent.ok()) return sent;
+    if (witnessed) {
+        selection.wire_ = stamp();
+        selection.rom_ = rom;
+    }
+    return sent;
+}
+
+bool Session::selected(const Selection& selection) noexcept {
+    return current(selection.wire_, true);
+}
+
+Status Session::requireSelection(const Selection& selection) noexcept {
+    call.request_.phase = ProtocolPhase::Select;
+    // Pin the memory operation to one target through cleanup. ownerStatus
+    // compares the live assertion on both sides of each dispatch.
+    if (call.requiredRom_ && *call.requiredRom_ != selection.rom_) return call.fail(stale);
+    call.requiredRom_ = selection.rom_;
+    return selected(selection) ? Status::Ok() : call.fail(stale);
+}
+
+Status Session::reselectRom(Selection& selection) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    const auto status = requireSelection(selection);
+    if (!status.ok()) return status;
+    // Carry only the live observation into this specific Match. Its
+    // reset invalidates all prior tokens even if transmission fails.
+    participant_ = selection.rom_;
+    return selectRom(selection.rom_, selection);
+}
+
+Status Session::transferSelected(Selection selection, const std::uint8_t* tx, std::uint8_t* rx,
+                                 std::size_t length) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    const auto status = requireSelection(selection);
+    if (!status.ok()) return status;
+    return transferBlock(tx, rx, length);
+}
+
+Status Session::confirmTarget(Selection selection) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    const auto status = requireSelection(selection);
+    if (!status.ok()) return status;
+    const auto result = checkTarget(selection.rom_);
+    participant_.reset(); // A closing check cannot open a new acquisition.
+    return result;
+}
+
+Transfer Bus::checkTarget(BusRequest request, RomId rom) noexcept {
+    auto status = romIntegrity(rom);
+    if (!status.ok()) return {status};
+    TransportPlan plan{};
+    status = searchPlan(config_.transport, 1, request.lease.has_value(), plan);
+    if (!status.ok()) return {status};
+    Session session;
+    status = session.openSession(*this, request, plan);
+    if (status.ok()) status = session.checkTarget(rom);
+    return session.finishSession(status);
 }
 
 Status Bus::estimateSearch(std::size_t capacity, bool borrowed, TransportBounds& bounds) const noexcept {

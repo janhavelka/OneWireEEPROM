@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
-#include "Session.h"
+#include "TestSession.h"
 #include "TestLine.h"
 
 #include <cstdio>
 #include <type_traits>
-
-namespace onewireeeprom {
-struct BusTest {
-    static void exhaust(Bus& bus) { bus.epoch_ = UINT64_MAX - 1; }
-    // Stage 8 lifecycle probes inject individual backend operations.
-    static TransportCall& transport(Session& session) { return session.call; }
-};
-} // namespace onewireeeprom
 
 namespace {
 using namespace onewireeeprom;

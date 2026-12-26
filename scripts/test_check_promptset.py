@@ -222,9 +222,12 @@ def check_host_runner(base):
     reset = f'add_test(reset "{command}" -E true)\n'
     transfers = f'add_test(transfers "{command}" -E true)\n'
     search = f'add_test(search "{command}" -E true)\n'
-    complete = suite + other + transport + fake + client + session + worksheet + timing + reset + transfers + search
+    target = f'add_test(target "{command}" -E true)\n'
+    selection = f'add_test(selection "{command}" -E true)\n'
+    complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
+                + transfers + search + target + selection)
     for tests, expected in (
-        (complete, "PASS: 11 host tests executed"),
+        (complete, "PASS: 13 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -238,6 +241,8 @@ def check_host_runner(base):
         (complete.replace(reset, ""), "[HOST_REQUIRED] reset"),
         (complete.replace(transfers, ""), "[HOST_REQUIRED] transfers"),
         (complete.replace(search, ""), "[HOST_REQUIRED] search"),
+        (complete.replace(target, ""), "[HOST_REQUIRED] target"),
+        (complete.replace(selection, ""), "[HOST_REQUIRED] selection"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),

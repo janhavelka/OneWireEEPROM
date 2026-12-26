@@ -19,6 +19,17 @@ struct WireStamp {
     std::uint64_t connection{}, generation{}, selection{};
 };
 
+enum class RomCommand : std::uint8_t { Match = 0x55, Read = 0x33, Skip = 0xcc, Resume = 0xa5 };
+
+// Internal, short-lived evidence. Only a fresh targeted pass followed
+// by a full Match in the same session can populate it.
+struct Selection {
+private:
+    friend struct Session;
+    WireStamp wire_{};
+    RomId rom_{};
+};
+
 // Only the outer operation owns this single-use session. Pass it by
 // reference to inner helpers. Finish even on open failure.
 struct Session {
@@ -33,12 +44,23 @@ struct Session {
     // On success false means clean absence. No slots without a present reset.
     Status resetLine(bool& present, WireSpeed speed = WireSpeed::Standard) noexcept;
     std::optional<WireSpeed> speed() const noexcept;
-    // Exactly one non-null buffer. Discard all received bytes on any error.
-    Status transferBlock(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
-    Status searchPass(SearchCursor& path, bool& present) noexcept;
+    Status checkTarget(RomId rom) noexcept;
+    // Success means the frame was sent. Check selected() for prior participation.
+    Status selectRom(RomId rom, Selection& selection, RomCommand command = RomCommand::Match) noexcept;
+    bool selected(const Selection& selection) noexcept;
+    // Continue one reserved command sequence. Consume the live token and
+    // issue another reset and Match for that same ROM without probing.
+    Status reselectRom(Selection& selection) noexcept;
+    // Private to driver implementations. Exact profile and operation admission
+    // must precede any chip command. Keep assurance for the same target
+    // through finishSession. Discard data on failure or lost evidence.
+    Status transferSelected(Selection selection, const std::uint8_t* tx, std::uint8_t* rx,
+                            std::size_t length) noexcept;
+    Status confirmTarget(Selection selection) noexcept;
     Status wait(const void* requiredMaster) noexcept;
 
 private:
+    friend struct Bus;
     friend struct BusTest;
     TransportCall call{};
     Bus* bus_{};
@@ -47,8 +69,15 @@ private:
     bool started_{}, finished_{};
     std::optional<WireSpeed> speed_{};
     bool present_{};
+    std::optional<RomId> participant_{};
 
     void invalidateSelection() noexcept;
+    // Exactly one non-null buffer. Raw slots are for ROM framing and the
+    // guarded transfer above. Discard all received bytes on any error.
+    Status transferBlock(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
+    Status sendRomFrame(const std::uint8_t* bytes, std::size_t length) noexcept;
+    Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
+    Status requireSelection(const Selection& selection) noexcept;
 };
 
 } // namespace onewireeeprom

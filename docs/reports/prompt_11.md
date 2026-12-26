@@ -1,0 +1,137 @@
+# Prompt 11 — Select a specific ROM and reject stale bindings
+
+| Field | Value |
+| --- | --- |
+| Stage | 11 |
+| Status | PARTIAL |
+| Revision | 1e92f8974e8aacea9c90d73bd11cc8578acecca7 |
+| Outputs | `rom-selection` |
+| Checks | PASS |
+
+## Evidence
+
+Started on synchronized main at 1e92f89 on 2026-12-26. Inspected
+[stage 10](prompt_10.md) at 7b259db and its search implementation,
+callers and regression tests. Only checkpoint documents changed before
+this stage. No alternative input.
+
+Reviewed [RomId](../../include/OneWireEEPROM/RomId.h), the
+[profile contract](../device-profile-contract.md#standard-rom-command-policy),
+[consumer contract](../consumer-integration.md), [stage 3 traces and
+document identities](../first-profile-evidence.md) and
+[AN187 v1.1 VERIFY and Table 4](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+[source:ADI-AN187]. Checked DS2431 Rev 16 pp. 13–16 [source:DS2431]
+and original DS24B33 Rev 6 pp. 14–18 [source:DS24B33], including both
+Fig. 9a–b flowcharts. Use standard F0h and full 55h. Reject 33h, CCh
+and A5h for both. Read ROM requires controlled single drop. The RC flag
+can change on competing selections.
+
+### rom-selection handoff
+
+The integrated diff on 1e92f89 covers the stage 11 portions of
+R002, R008, R009 and R012. See [selection](../architecture.md#target-participation-and-selection).
+
+- [Bus::checkTarget](../../include/OneWireEEPROM/Bus.h) uses one
+  `estimateSearch` pass. [Session::checkTarget](../../src/Search.cpp)
+  supplies its ROM to `searchPass` without using an inventory cursor.
+  [TransportCall::searchBit](../../src/Transport.cpp) shares both triplet
+  paths with inventory and `triplet`. On forced mismatch software stops
+  before writing. A bridge may already have sent the third slot.
+  [inventory and discrepancies](../../tests/test_target.cpp) compare
+  enumeration and targeted branches, including CRC bit 64.
+- [Session](../../src/Session.h) consumes in-session participation
+  in `selectRom`, using [resetLine and transferBlock](../../src/Bus.cpp).
+  Both F0h and 55h use `sendRomFrame` so a failed ROM write reports
+  the Select phase while preserving the original backend detail.
+  Every reset attempt invalidates the wire's selections. A successful
+  Match alone yields no usable `Selection`. `transferSelected` requires
+  current evidence and [OwnerState::exclusiveRom](../../include/OneWireEEPROM/Transport.h)
+  through cleanup. `confirmTarget` ends a bracketed acquisition.
+  `reselectRom` carries a live same-ROM observation only into the next
+  reset and Match of a reserved sequence.
+- [FakeBus](../../tests/support/FakeBus.cpp) filters Match bit by bit.
+  [plausibleCollision](../../tests/test_fake_bus.cpp) produces a third
+  CRC-valid ROM by wired AND. [selection](../../tests/test_selection.cpp)
+  checks alternating same-family ROMs under a borrowed lease, partial
+  frames, failed reset with two claims and an independent wire, stale
+  Resume, blocked broadcasts, withdrawal, identical ROMs with distinct
+  storage and idle-high data after removal. The host runner requires
+  both new suites. The [packed client](../../tests/package_client/main.cpp)
+  calls the probe. No change to the 22-file consumer export list.
+
+### Peer comparison
+
+All nine stage 11 [matrix](../peer-api.md) rows retain their adapt
+disposition. Relevant sources and tests at the clean local revisions
+match the pins. Read only, with no sibling builds or synchronization.
+
+- AT21CS11 7c94004 to 5ba8ab7. `ResetDiscoverFn`,
+  `Bus::_resetAndDiscover` and lifecycle, health_state and multi_device
+  tests inform `sharedReset`. Keep AT21CS product ID and serial CRC
+  distinctions when checking a full ROM. A family gives no exact part.
+- 24Cxx 104dd7e to d298f17 and MB85RC af1aba7 to 3c8cad6.
+  Adapt Config and Status counts, NACK distinctions and untracked
+  probes to `failedMatch`, `missing` and `faults`. Dallas slots have no
+  address ACK. MB85RC raw identity and decoding remain separate.
+  The 24Cxx CLI `Platform::probeAddress` and detection tests inform
+  explicit target checks without rebinding. Stages 15 and 30 own
+  health and CLI integration.
+
+### Checks
+
+On the working diff, Ninja Release with GCC 15.1.0, CMake 4.0.1,
+Python 3.12.10 and strict workflow flags passed 13/13 via
+`python -B scripts/run_host_tests.py build/p11/first/release -C Release`
+and the ROM example. Local sanitizer configuration BLOCKED by missing
+MinGW libasan and libubsan. Repeat the workflow sanitizer commands on
+Linux with both runtimes. Remote native, native-debug, sanitizer,
+package and doxygen jobs NOT RUN under D052.
+
+## Review
+
+Reread the [full prompt](../prompts/11_rom-selection.md). Independent
+protocol and consumer reviewers inspected the integrated code and tests
+on 1e92f89. The original software and accelerated probes accepted all
+00 pairs because the requested directions reproduced a valid CRC.
+Reproduced both failures and rejected that inconclusive pass as a line
+fault. Retested both paths. Corrected the borrowed fixture's start time
+and command allowance for three passes. Reproduced the consumer review's
+missing same-ROM continuation and assurance loss at unlock in
+`reservedOperation` and `closingFaults`. Both passed after adding
+guarded reselection and retaining the owner check through cleanup.
+
+The protocol reviewer also found that failed F0h writes inherited
+the transport's generic Stage phase. Reproduced on inventory and
+target probes with slots and blocks in `commandFailure`. Shared the
+ROM frame sender and reran the original inventory caller. No prior
+traversal claims or tests changed. Independent retest of Search.cpp
+78c146d and Session.h 1cf4489 passed 504 command faults with the
+original counts, index, detail and cleanup.
+
+## Next action
+
+Finish independent retests and clean host, documentation and packed
+client verification on the integrated revision. No chip I/O, embedded
+build, hardware qualification or interoperability claim.
+
+## Evidence record
+
+~~~json
+{
+  "alternative": null,
+  "inputs": {"10": "7b259db04b6707dac23bb19b40be30c8de7f2c3b"},
+  "reopened": null,
+  "evidence": [
+    {"reference": "Stage 10 implementation and tests at 7b259db", "result": "PASS"},
+    {"reference": "Low samples, reserved continuation and unlock withdrawal before fixes", "result": "FAIL"},
+    {"reference": "Strict Release, 13 host suites and ROM example after fixes", "result": "PASS"},
+    {"reference": "F0 command phase on Search.cpp 05a8097", "result": "FAIL"},
+    {"reference": "Inventory and target phase regression on 78c146d", "result": "PASS"},
+    {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
+  ],
+  "scope": {},
+  "archive": null,
+  "ci": {},
+  "verdict": null
+}
+~~~

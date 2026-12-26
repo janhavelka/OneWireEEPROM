@@ -125,6 +125,12 @@ struct Bus {
     /// Clean initial absence completes an empty traversal.
     SearchResult search(BusRequest request, SearchCursor& cursor, RomObservation* observations,
                         std::size_t capacity) noexcept;
+    /// @param request Owner admission for one pass, sized by estimateSearch(1, borrowed, bounds).
+    /// @param rom Full target in wire order, including its ordinary CRC.
+    /// @return Success records participation during this pass only. NoDevice
+    /// means absence or a missing branch. No selection, uniqueness, profile
+    /// or memory permission follows from a successful probe.
+    Transfer checkTarget(BusRequest request, RomId rom) noexcept;
     /// @param request Owner admission for safe release, route restoration and one reset.
     /// @return Transfer and cleanup evidence. Clean absence permits recovery.
     /// Requires a live reviewed envelope and completed startup. The

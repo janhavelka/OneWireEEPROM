@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add a bounded target probe, full Match ROM selection inside a session
+  and live owner checks for a unique or isolated target.
 - Add bounded, read-only Search ROM pages with caller-owned cursors,
   raw diagnostics and an explicit inventory completeness flag.
 - Add reviewed line envelopes, standard reset and presence checks,

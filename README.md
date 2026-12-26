@@ -6,8 +6,8 @@ EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
-Bus sessions, standard reset, ordered byte transfers and bounded ROM inventory
-for a caller-owned master. Chip reads/writes and platform
+Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
+and targeted ROM checks for a caller-owned master. Chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -178,6 +178,16 @@ an empty scan. A bad CRC keeps the whole scan incomplete.
 Search observes ROMs over time. Identical responders look like one.
 No result proves physical uniqueness, identifies an exact memory part,
 or authorizes memory access or initialization.
+
+For one known ROM, size a single pass with
+`bus.estimateSearch(1, borrowed, bounds)`. Supply those bounds and
+the owner's deadline in the request. Call `bus.checkTarget(request, rom)`
+and inspect the returned transfer's `status()`, including cleanup.
+The probe follows the requested bits without touching an inventory
+cursor. `Err::NoDevice` indicates no presence or a missing branch.
+On absence or replacement the owner advances the connection generation.
+Treat other failures as inconclusive. Even success only establishes
+participation during this pass. It leaves no reusable selection.
 
 ## Binding a line
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "FakeBus.h"
-#include "Session.h"
+#include "TestSession.h"
 #include "TestLine.h"
 
 #include <cstdio>
@@ -26,7 +26,7 @@ struct Fixture {
     Transport port{bridge.port(0)};
     LineEnvelope envelope{testLine(port)};
     Bus bus;
-    Session session;
+    BusTest session;
     bool present{};
 
     Fixture() {

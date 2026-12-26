@@ -13,6 +13,8 @@ int main() {
     Bus bus;
     if (!bus.bind({}).is(Err::InvalidArgument) || bus.binding().bus ||
         !bus.recover({}).status().is(Err::StaleBinding) || !bus.end().ok()) return 1;
+    const RomId corrupt{0x2d, 1, 2, 3, 4, 5, 6, 0x56};
+    if (!bus.checkTarget({}, corrupt).status().is(Err::Crc)) return 1;
     TransportBounds bounds{};
     SearchCursor cursor{};
     const auto empty = bus.search({}, cursor, nullptr, 0);

@@ -23,7 +23,9 @@ and [stage 5](reports/prompt_5.md) for provisional result accounting.
 [Stage 8](reports/prompt_8.md) exercises Bus lifecycle on that simulator.
 [Stage 9](reports/prompt_9.md) tests route admission, reset and ordered
 transfers on the host. [Stage 10](reports/prompt_10.md) exercises
-bounded ROM inventory and interrupted traversal. Device access, TEDS,
+bounded ROM inventory and interrupted traversal.
+[Stage 11](reports/prompt_11.md) tests targeted search, full Match ROM,
+stale selections and owner assurance on simulated wires. Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 

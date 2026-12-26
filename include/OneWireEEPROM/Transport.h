@@ -4,6 +4,7 @@
 /// @file
 /// Provisional synchronous 1-Wire callbacks for one serialized owner.
 
+#include "OneWireEEPROM/RomId.h"
 #include "OneWireEEPROM/Types.h"
 
 namespace onewireeeprom {
@@ -27,6 +28,7 @@ struct OwnerState {
     bool authorized{};             ///< Current authority for this exact operation.
     std::uint64_t envelopeId{};    ///< Live reviewed route ID, zero on withdrawal.
     std::uint32_t poweredUs{};     ///< Guaranteed age since minimum supply, saturating. Zero if unknown.
+    std::optional<RomId> exclusiveRom{}; ///< Owner assures this ROM is unique or isolated on this live route.
 };
 
 /// Stable route and owner configuration, independent of bridge resets.
@@ -323,6 +325,7 @@ private:
     Dispatch request_{};
     Transfer result_{};
     std::uint64_t connection_{}, generation_{};
+    std::optional<RomId> requiredRom_{};
     WireSpeed speed_{};
     bool apu_{}, acquired_{}, unsafe_{}, finished_{}, busy_{}, opened_{};
     std::uint32_t lastUs_{}, intervalUs_{};
@@ -343,6 +346,7 @@ private:
     Status slot(bool read, bool& bit, std::uint32_t followingSlots = 0,
                 bool* completed = nullptr) noexcept;
     Status transferSlots(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
+    Status searchBit(bool preferred, Triplet& bits, bool requirePreferred) noexcept;
     Status cleanup(Control callback, std::optional<std::uint32_t> trigger = {},
                    std::optional<std::uint32_t> unlockStart = {}) noexcept;
     void quarantine(const MasterState& state) noexcept;

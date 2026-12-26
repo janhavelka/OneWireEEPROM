@@ -34,6 +34,13 @@ bool romBit(const Responder& device) {
     return (device.rom[device.position / 8] & (1u << (device.position % 8))) != 0;
 }
 
+void idleIfUnmatched(Wire& wire) {
+    if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected) return;
+    for (const auto& device : wire.devices)
+        if (device.present && device.participating) return;
+    wire.mode = Wire::Mode::Idle;
+}
+
 bool matches(const std::optional<Line>& actual, const Line& line) {
     return actual && actual->master == line.master && actual->channel == line.channel &&
            actual->configuration == line.configuration;
@@ -102,16 +109,24 @@ bool Wire::slot(bool released) {
     if (mode == Mode::Command) {
         if (released) command |= 1u << slots;
         if (++slots == 8) {
-            mode = command == 0xf0 ? Mode::Search : command == 0x33 ? Mode::ReadRom : Mode::Idle;
+            switch (command) {
+            case 0x33: mode = Mode::ReadRom; break;
+            case 0x55: mode = Mode::Match; break;
+            case 0xf0: mode = Mode::Search; break;
+            default: mode = Mode::Idle; break;
+            }
             slots = 0;
         }
-    } else if (mode == Mode::Search && slots == 2) {
+    } else if (mode == Mode::Match || (mode == Mode::Search && slots == 2)) {
+        // DS2431 Rev 16 p.14 and DS24B33 Rev 6 p.16, Fig. 9a.
+        // Match has the same 64 decisions as Search without the read pairs.
         slots = 0;
         for (auto& device : devices) {
             if (!device.present || !device.participating || device.position >= 64) continue;
             device.participating = romBit(device) == released;
             if (++device.position == 64 && device.participating) mode = Mode::Selected;
         }
+        idleIfUnmatched(*this);
     }
     return high;
 }
@@ -263,6 +278,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     if (e.fault == Fault::Remove && e.faultIndex < std::size(wire.devices)) {
         auto& device = wire.devices[e.faultIndex];
         device.present = device.participating = false;
+        idleIfUnmatched(wire);
     }
     e.reply.status = bus.execute(e, d, tx, rx);
     e.reply.count = e.transferred;
@@ -272,6 +288,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     case Fault::Replace: ++wire.owner.connection; break;
     case Fault::Configure: ++wire.owner.configuration; break;
     case Fault::Revoke: wire.owner.authorized = false; break;
+    case Fault::WithdrawAssurance: wire.owner.exclusiveRom.reset(); break;
     case Fault::BridgeReset: bus.invalidate(); break;
     case Fault::WrongChannel:
         if (op != Op::Select && state.route) state.route->channel = 1u - e.channel;

@@ -238,6 +238,8 @@ Status TransportCall::ownerStatus() const noexcept {
     if (live.connection != connection_ || live.configuration != request_.line.configuration) return stale;
     if (!live.authorized) return Status::Error(Err::Protected, "Authority lost");
     if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
+    if (requiredRom_ && live.exclusiveRom != requiredRom_)
+        return Status::Error(Err::Protected, "Target uniqueness or isolation unconfirmed");
     if (const auto* e = request_.envelope) {
         if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request_.line)) return stale;
         if (live.poweredUs < e->startupUs) return Status::Error(Err::Busy, "Line starting up");
@@ -513,6 +515,10 @@ Status TransportCall::writeBlock(const std::uint8_t* bytes, std::size_t length) 
 }
 
 Status TransportCall::triplet(bool preferred, Triplet& bits) noexcept {
+    return searchBit(preferred, bits, false);
+}
+
+Status TransportCall::searchBit(bool preferred, Triplet& bits, bool requirePreferred) noexcept {
     if (busy_) return busy;
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Select;
@@ -531,6 +537,10 @@ Status TransportCall::triplet(bool preferred, Triplet& bits) noexcept {
     const bool direction = observed.first || (!observed.complement && preferred);
     if (fast && direction != observed.direction) return fail(protocol);
     if (observed.first && observed.complement) return fail(Status::Error(Err::NoDevice, "No responders"));
+    // Software can still stop before the third slot. A bridge already
+    // sent the forced direction and must never be followed by a retry.
+    if (requirePreferred && direction != preferred)
+        return fail(Status::Error(Err::NoDevice, "Target branch missing"));
     observed.direction = direction;
     if (!fast && !slot(false, observed.direction).ok()) return result_.status();
     bits = observed;

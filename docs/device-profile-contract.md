@@ -20,6 +20,23 @@ common-subset memory reads as well as writes (OWE-D031).
 Discovery must not modify memory, protection, secrets or counters. Do not
 infer capacity through writes or assume a universal out-of-range response.
 
+### Standard ROM command policy
+
+The [session](architecture.md#target-participation-and-selection) uses
+the following subset of each manufacturer's ROM function flowchart.
+
+| Candidate and flowchart | Search F0h | Match 55h | Read 33h | Skip CCh | Resume A5h |
+| --- | --- | --- | --- | --- | --- |
+| [DS2431 Rev 16 Fig. 9a–b, pp. 14–15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=14) [source:DS2431] | Probe | Full ROM | Reject | Reject | Reject |
+| [Original DS24B33 Rev 6 Fig. 9a–b, pp. 16–17](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=16) [source:DS24B33] | Probe | Full ROM | Reject | Reject | Reject |
+
+Read ROM requires a physically controlled single drop. Counting search
+paths cannot prove this, and a wired AND can pass CRC. Skip broadcasts.
+Resume depends on the device's RC flag, which can survive reset and
+change on another selection. The core retains no RC state and rejects
+these shortcuts, overdrive selection and unknown selectors before reset.
+No other profile gains an exception by sharing a family byte.
+
 ## Profile properties
 
 Record these independently:

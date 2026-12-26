@@ -17,7 +17,7 @@ and Upstream for contention. Ports 0 and 1 share one master. Set
 `devices[i]` to a ROM and presence flag before reset. Equal ROMs still
 have separate positions and participation. A shorted wire fails the
 observation. Extend `Wire::slot` as exact profiles arrive. Only ROM
-commands 33 and F0 are decoded today.
+commands 33, 55 and F0 are decoded today.
 
 In [fake_bus](test_fake_bus.cpp), `wireOrder` clocks F0 and all 64 ROM
 bits least significant first. The ROM comes from the fixed AN27 Table 1
@@ -151,6 +151,25 @@ despite apparently good release. `interrupted` cancels at each callback.
 `bridgeFailures` checks the on-wire choice even when the reported DIR
 is inverted, stale or still busy. `failedPage` keeps a successful prefix
 across a failed second pass and separates a final release failure.
+
+## Targeted search and Match ROM
+
+[test_target.cpp](test_target.cpp) uses the [stage 3 traces](../docs/first-profile-evidence.md)
+for D and B on the same line. It interleaves probes with enumeration
+and places a competing branch, then a forced mismatch, at each of
+64 positions. The software path stops before a mismatched write slot.
+The bridge reports the direction already sent. Both reject all-low samples.
+
+[test_selection.cpp](test_selection.cpp) changes bit 56 of D and uses
+CRC DB for the same-family peer. It checks every branch and Match bit
+under one borrowed lease. The simulator filters on the Match bits
+from [both Fig. 9a flowcharts](../docs/device-profile-contract.md#standard-rom-command-policy).
+`plausibleCollision` in [test_fake_bus.cpp](test_fake_bus.cpp) combines
+two complete Read ROM replies into a different CRC-valid value.
+`duplicates` requires zero transfer callbacks without owner assurance.
+`idleHigh` distinguishes identical FF samples only by the closing probe.
+The scratchpad opcodes in `reservedOperation` exercise sequencing only.
+The fake has no chip memory command semantics.
 
 ## Bus sessions
 

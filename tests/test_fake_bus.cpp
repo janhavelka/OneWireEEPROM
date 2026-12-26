@@ -13,7 +13,10 @@ int failures{};
 } } while (false)
 
 constexpr int key = 1, other = 2;
+// ADI AN27 Table 1, each byte written out least significant bit first.
 constexpr RomId published{0x02, 0x1c, 0xb8, 0x01, 0, 0, 0, 0xa2};
+constexpr char publishedBits[] = "01000000" "00111000" "00011101" "10000000"
+                                 "00000000" "00000000" "00000000" "01000101";
 constexpr CopyRequirement row{800, 2800, 5250, 5, 10000};
 constexpr TransportPlan copy{1, 0, 0, 0, row};
 constexpr TransportPlan recover{1, 0, 0, 0, {}, false, true};
@@ -150,10 +153,91 @@ void readCollision() {
     CHECK(f.trace.events[5].fault == Fault::Remove && f.trace.events[5].faultIndex == 1);
 }
 
+void plausibleCollision() {
+    // Synthetic ROMs with CRCs from polynomial division by 0x131.
+    // A wired AND of both complete replies looks like a third valid ROM.
+    constexpr RomId first{0x2d, 0x23, 0x23, 0xa5, 0x69, 0xf0, 0xd3, 0xa1};
+    constexpr RomId second{0x2d, 0x4e, 0x23, 0xa5, 0x69, 0xf0, 0xd3, 0x28};
+    constexpr RomId phantom{0x2d, 0x02, 0x23, 0xa5, 0x69, 0xf0, 0xd3, 0x20};
+    CHECK(romCrcValid(first) && romCrcValid(second) && romCrcValid(phantom));
+    Fixture f;
+    auto& devices = f.wire.devices;
+    devices[0] = {first, true};
+    devices[1] = {second, true};
+    TransportCall c;
+    CHECK(start(c, f.port, {1, 0, 7}).ok());
+    bool present{};
+    const std::uint8_t read = 0x33, match = 0x55;
+    CHECK(c.reset(present).ok() && present && c.writeBlock(&read, 1).ok());
+    RomId observed{};
+    CHECK(c.readBlock(observed.data(), observed.size()).ok() && observed == phantom);
+    CHECK(c.reset(present).ok() && present && c.writeBlock(&match, 1).ok());
+    CHECK(c.writeBlock(observed.data(), observed.size()).ok());
+    CHECK(!devices[0].participating && devices[0].position == 9);
+    CHECK(!devices[1].participating && devices[1].position == 11);
+    std::uint8_t idle{};
+    CHECK(f.wire.mode == Wire::Mode::Idle && c.readBlock(&idle, 1).ok() && idle == 0xff);
+    CHECK(c.finish().status().ok());
+    CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Write, Op::Read,
+                           Op::Reset, Op::Write, Op::Write, Op::Read, Op::Unlock}) == Difference::Match);
+}
+
+void matchRom() {
+    for (unsigned mismatch = 0; mismatch < 64; ++mismatch) {
+        Fixture f;
+        auto& devices = f.wire.devices;
+        devices[0] = devices[1] = devices[2] = {published, true};
+        devices[2].rom[mismatch / 8] ^= static_cast<std::uint8_t>(1u << (mismatch % 8));
+        TransportCall c;
+        CHECK(start(c, f.port, {1, 0, 67}).ok());
+        bool present{};
+        const std::uint8_t match = 0x55;
+        CHECK(c.reset(present).ok() && present && c.writeBlock(&match, 1).ok());
+        for (unsigned i = 0; i < 64; ++i) {
+            CHECK(f.wire.mode == Wire::Mode::Match);
+            CHECK(devices[2].participating == (i <= mismatch));
+            CHECK(c.writeBit(publishedBits[i] == '1').ok());
+        }
+        CHECK(f.wire.mode == Wire::Mode::Selected);
+        CHECK(devices[0].participating && devices[0].position == 64);
+        CHECK(devices[1].participating && devices[1].position == 64);
+        CHECK(!devices[2].participating && devices[2].position == mismatch + 1);
+        CHECK(c.reset(present).ok() && present && f.wire.mode == Wire::Mode::Command);
+        for (const auto& device : devices)
+            CHECK(!device.position && device.participating == device.present);
+        CHECK(c.finish().status().ok());
+    }
+}
+
+void removedMatch() {
+    constexpr std::uint8_t frame[]{0x55, 0x02, 0x1c, 0xb8, 0x01, 0, 0, 0, 0xa2};
+    // AN27 vector with the last serial bit flipped and CRC recomputed modulo 0x131.
+    constexpr RomId peer{0x02, 0x1c, 0xb8, 0x01, 0, 0, 0x80, 0x2e};
+    CHECK(romCrcValid(peer));
+    for (unsigned removal : {3u, 4u}) { // Before Match or immediately after it.
+        Fixture f;
+        auto& devices = f.wire.devices;
+        devices[0] = {published, true};
+        devices[1] = {peer, true};
+        f.bus.faults[0] = {removal, Fault::Remove, 0};
+        TransportCall c;
+        CHECK(start(c, f.port, {1, 0, 4}).ok());
+        bool present{};
+        CHECK(c.reset(present).ok() && present);
+        CHECK(c.writeBlock(frame, sizeof frame).ok());
+        CHECK(f.wire.mode == (removal == 3 ? Wire::Mode::Idle : Wire::Mode::Selected));
+        std::uint8_t idle{};
+        CHECK(c.readBlock(&idle, 1).ok() && idle == 0xff && f.wire.mode == Wire::Mode::Idle);
+        CHECK(!devices[0].present && !devices[0].participating);
+        CHECK(devices[1].present && !devices[1].participating && devices[1].position == 56);
+        CHECK(c.reset(present).ok() && present && devices[1].participating);
+        CHECK(c.finish().status().ok());
+        CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Write,
+                               Op::Read, Op::Reset, Op::Unlock}) == Difference::Match);
+    }
+}
+
 void wireOrder() {
-    // ADI AN27 Table 1, each byte written out least significant bit first.
-    constexpr char bits[] = "01000000" "00111000" "00011101" "10000000"
-                            "00000000" "00000000" "00000000" "01000101";
     Fixture f;
     f.wire.devices[0] = f.wire.devices[1] = {published, true};
     TransportCall c;
@@ -163,7 +247,7 @@ void wireOrder() {
     for (char slot : {'0','0','0','0','1','1','1','1'}) CHECK(c.writeBit(slot == '1').ok());
     for (unsigned i = 0; i < 64; ++i) {
         Triplet sample{};
-        const bool bit = bits[i] == '1';
+        const bool bit = publishedBits[i] == '1';
         CHECK(c.triplet(!bit, sample).ok());
         CHECK(sample.first == bit && sample.complement != bit && sample.direction == bit);
     }
@@ -553,6 +637,9 @@ int main() {
     mutations();
     responders();
     readCollision();
+    plausibleCollision();
+    matchRom();
+    removedMatch();
     wireOrder();
     bridgeFaults();
     transferFaults();

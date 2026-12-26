@@ -21,7 +21,15 @@ when checking the contracts.
 | TEDS | Standard field/template interpretation, encoding, validation, logical-to-physical TEDS mapping and preservation of unknown content. |
 | Storage adapter | Translate bounded region reads/writes, capabilities and results between the two libraries. |
 | Firmware port service | Sensor association, authorization, deadlines, lifecycle, calibration admission, commands/results and published state. |
-| Physical bus owner | Exclusive wire access, backend timing, power control, electrical configuration and safe completion of admitted transactions. |
+| Physical bus owner | Exclusive wire access, target uniqueness or isolation, backend timing, power control, electrical configuration and safe completion of admitted transactions. |
+
+Leave `OwnerState::exclusiveRom` empty unless the owner can assure a
+unique or isolated physical device for that exact ROM on the live route.
+Keep this assertion current through cleanup. Withdraw it on uncertainty
+and advance the connection generation on replacement or absence.
+[Inventory and probes](architecture.md#target-participation-and-selection)
+remain available without it. A missed transient disconnect can escape
+even a fresh search on both sides of a transfer.
 
 TEDS storage mapping includes format-specific placement and integrity rules.
 OneWireEEPROM handles chip addressing and bus integrity. These checks serve

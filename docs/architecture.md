@@ -4,7 +4,7 @@ The portable core implements CRC and ROM-ID helpers, provisional
 [synchronous results](../include/OneWireEEPROM/Types.h), a
 [transport contract](../include/OneWireEEPROM/Transport.h) and
 [Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,
-presence, ordered byte transfers and bounded Search ROM. Chip I/O
+presence, ordered byte transfers, bounded Search ROM and Match ROM. Chip I/O
 and platform implementations remain planned.
 
 ## Responsibilities
@@ -160,7 +160,8 @@ No retry or extra pass is needed to distinguish exact fit from overflow.
 
 [Session::searchPass](../src/Search.cpp) implements
 [AN187 v1.1 Tables 1–3](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
-[source:ADI-AN187]. Both paths go through `TransportCall::triplet`.
+[source:ADI-AN187]. Inventory, targeted search and the public
+`TransportCall::triplet` share the `searchBit` decision.
 At a discrepancy, try zero first. On the next pass follow the
 previous path up to the last zero choice, take one at that position,
 then prefer zero again. Positions are one-based. Zero in the cursor
@@ -192,6 +193,48 @@ detection. The owner must advance generations on observed changes.
   keep returned bytes for diagnostics only and discard the cursor.
   Even a complete scan cannot establish uniqueness, authorize a target,
   or supply erased-value, blank-state or initialization evidence.
+
+### Target participation and selection
+
+`Bus::checkTarget` is a standalone probe. Its in-session equivalent
+`Session::checkTarget` uses one fresh standard-speed F0h pass with a
+local path. Check the full ROM and ordinary CRC before addressing.
+At each split choose the supplied bit, including bit 64. On a forced
+mismatch or 11, software stops after two samples. A bridge may already
+have sent the third slot. Stop without replay in either case. All 64
+pairs low would echo even a fictitious target and fail as a line fault.
+See [AN187 VERIFY](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+and the [fixed traces](first-profile-evidence.md).
+
+Under [D028](prompts/CONVENTIONS.md#ownership-and-hot-plug-behavior)
+the owner advances the connection generation on absence or replacement.
+Each reset attempt invalidates the wire's selections before dispatch.
+Only a successful check followed by `selectRom` for the same ROM gives
+an initial `Selection`. This helper consumes the observation, calls
+`resetLine` and uses `transferBlock` for 55h and all eight ROM bytes
+LSB first. Allow one reset and one block or 72 slots. Match transmission
+has no acknowledgement. A token records the observed ROM, Bus epoch,
+connection, master generation and current selection number. The session
+also checks lease, route, speed and owner configuration. A fault or
+session exit makes earlier tokens unusable.
+
+For each read acquisition under [D034](prompts/EVIDENCE.md#read-integrity-and-preservation)
+check the target, Match, transfer the frame with `transferSelected`, then
+use `confirmTarget` for another fresh targeted pass. The closing check
+consumes the selection. Discard data if either check, the transfer or
+session cleanup fails. Recheck the binding and authority before use.
+Within a reserved scratchpad sequence only, `reselectRom` can consume a
+still-current token to reset and Match that same target without inserting
+a probe. A separate reset loses that option.
+
+The first guarded operation pins `OwnerState::exclusiveRom` to that ROM
+through cleanup. Require the owner's live assurance of uniqueness or
+controlled isolation on both sides of each callback. One inventory
+path, a software claim and two identical Match responders are consistent
+with different physical memories. Never infer assurance from wire traffic.
+Different targets can use successive sessions under a borrowed lease.
+These are internal transport gates. Exact profile and operation admission
+remain mandatory before any memory command.
 
 ## Proposed transport boundary
 
