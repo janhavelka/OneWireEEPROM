@@ -36,6 +36,8 @@ slices, authority and operation bounds without memory commands.
 targeted checks, owner refusals and recovery with three lease arrangements.
 [Stage 16](reports/prompt_16.md) checks ordinary DS2431 read traces,
 prefix validity and paired acquisitions against synthetic responders.
+[Stage 17](reports/prompt_17.md) checks paired control reads, protection
+decisions and stale lock history on the host.
 Programming, TEDS, embedded target builds and physical interoperability
 remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.

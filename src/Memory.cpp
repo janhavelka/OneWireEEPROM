@@ -412,14 +412,18 @@ Status Session::readEvidence(MemoryRead& read, Range extent,
 namespace {
 Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, MemoryRead& read) noexcept {
     auto& result = read.result;
+    const bool controls = plan.regionKind == RegionKind::Control;
     const bool paired = plan.acquisitions > 1;
     auto unit = plan.first;
     while (result.validPrefix < result.requested) {
         const auto done = result.validPrefix;
         const auto extent = paired ? unit.physical : plan.physical;
         const auto slice = paired ? unit.slice : plan.physical;
+        // The entire control row is the result. Ordinary reads must
+        // instead hide corroborated neighbors outside the caller slice.
+        auto* first = controls ? buffer.data : buffer.workspace;
         const auto status = paired
-            ? session.readEvidence(read, extent, buffer.workspace, buffer.workspace + extent.length)
+            ? session.readEvidence(read, extent, first, controls ? buffer.workspace : first + extent.length)
             : session.acquireRead(read, extent, buffer.data);
 
         // recordChunk expects just this slice's traffic. The session keeps
@@ -432,7 +436,8 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         const auto credited = result.recordChunk({done, slice.length}, expected, observed);
         if (!credited.ok()) return credited;
         if (!paired) break;
-        std::copy_n(buffer.workspace + (slice.offset - extent.offset), slice.length, buffer.data + done);
+        if (!controls)
+            std::copy_n(first + (slice.offset - extent.offset), slice.length, buffer.data + done);
         read.integrity = ReadIntegrity::Corroborated;
         if (result.validPrefix == result.requested) break;
         const auto next = nextUnit(*plan.profile, {RegionKind::Ordinary, plan.extent},
@@ -442,10 +447,77 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
     }
     return Status::Ok();
 }
+// Original DS2431 Rev 16 Fig. 5 and pp. 7-8. Decode only a complete
+// corroborated row. No register pattern establishes identity or history.
+void decodeControls(ControlRead& row) noexcept {
+    const auto& raw = row.raw;
+    for (std::size_t page = 0; page < row.pages.size(); ++page) {
+        row.pages[page] = raw[page] == 0x55 ? Protection::Protected :
+                          raw[page] == 0xaa ? Protection::Emulated : Protection::Open;
+    }
+    row.copyLocked = raw[4] == 0x55 || raw[4] == 0xaa;
+    row.field = raw[5] == 0x55 ? UserField::UserBytes :
+                raw[5] == 0xaa ? UserField::ManufacturerId : UserField::Unknown;
+    row.userWritable = row.field == UserField::UserBytes && !row.copyLocked;
+}
+
+// Protection only. A final copy lock does not close an open data page.
+Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept {
+    const auto& source = row.read.source;
+    if (!source.content || !sameSource(source, check.source) || check.generation != row.read.generation)
+        return stale;
+    if (row.raw != check.expected) return Status::Error(Err::StalePreimage, "Control history differs");
+    const auto* profile = resolveProfile(source.identity, source.rom);
+    if (!profile || !profile->copy) return unsupported;
+    if (row.field == UserField::Unknown) return Status::Error(Err::Protected, "Unknown factory byte");
+    const auto span = check.ordinary;
+    if (!span.length) return invalid;
+    if (!contains({0, profile->capacity}, span)) return outside;
+    const auto last = (span.offset + span.length - 1) / profile->pageBytes;
+    for (auto page = span.offset / profile->pageBytes; page <= last; ++page)
+        if (row.pages[page] != Protection::Open)
+            return Status::Error(Err::Protected, "Ordinary edit denied", static_cast<std::int32_t>(page));
+    return Status::Ok();
+}
 } // namespace
+
+bool ControlRead::refreshPossible(std::size_t page) const noexcept {
+    return status().ok() && field != UserField::Unknown && !copyLocked &&
+           page < pages.size() && pages[page] == Protection::Protected;
+}
+
+ControlRead Driver::readControls(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                 std::array<std::uint8_t, 8>& workspace, const ControlCheck* check) noexcept {
+    ControlRead row{};
+    if (check) row.ordinary = check->ordinary;
+    // RomId and expected are also eight-byte arrays. Never let the
+    // comparison receive overwrite identity or the owner's precondition.
+    if (&workspace == &request.source.rom || &workspace == &grant.source.rom ||
+        (check && (&workspace == &check->expected || &workspace == &check->source.rom))) {
+        row.read.source = request.source;
+        row.read.result.requested = request.span.length;
+        row.read.result.transfer.primary = row.editStatus = invalid;
+        return row;
+    }
+    row.read = runRead(job, request, grant, {row.raw.data(), row.raw.size(),
+                                            workspace.data(), workspace.size()}, true);
+    if (!row.status().ok()) {
+        if (!row.read.result.validPrefix) row.raw = {};
+        row.editStatus = row.status();
+        return row;
+    }
+    decodeControls(row);
+    if (check) row.editStatus = checkOrdinary(row, *check);
+    return row;
+}
 
 MemoryRead Driver::read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                         ReadBuffer buffer) noexcept {
+    return runRead(job, request, grant, buffer, false);
+}
+
+MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           ReadBuffer buffer, bool controls) noexcept {
     MemoryRead read{};
     read.source = request.source;
     auto& result = read.result;
@@ -459,9 +531,9 @@ MemoryRead Driver::read(BusRequest job, const MemoryRequest& request, const Memo
     read.physical = plan.physical;
     read.extent = plan.extent;
     if (plan.profile) read.erasedByte = plan.profile->erasedByte;
-    if (status.ok() && (!plan.profile->readImplemented ||
-        (request.operation != MemoryOp::Read && request.operation != MemoryOp::Corroborate)))
-        status = unsupported;
+    const bool appropriate = controls ? request.operation == MemoryOp::ReadControls :
+        request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate;
+    if (status.ok() && (!plan.profile->readImplemented || !appropriate)) status = unsupported;
     if (status.ok()) status = checkBinding(read.source);
     if (status.ok() && (!same(job.binding, read.source.binding) || job.connection != read.source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;

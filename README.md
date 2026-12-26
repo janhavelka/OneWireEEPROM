@@ -10,8 +10,8 @@ Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
-ordinary DS2431 reads and the programming timer with synthetic authorizations.
-Writes, control access, DS24B33 reads and platform transports are planned. TEDS codecs belong to the separate
+ordinary and control-row DS2431 reads and the programming timer with synthetic authorizations.
+Writes, DS24B33 reads and platform transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
 ## Implementation plan
@@ -135,7 +135,7 @@ continues to accumulate.
 ## Planning memory access
 
 Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
-provisional. Memory I/O currently covers only ordinary DS2431 reads.
+provisional. Memory I/O covers DS2431 data and control reads.
 
 1. Supply an `Identity` with an exact `ProfileId` and a nonzero owner
    record for the original part and package marking. Keep the static
@@ -360,6 +360,37 @@ failed range and cleanup separately. Never publish a failed snapshot.
 prefix. Even matching FF data leaves `erasedByte` unknown and grants no
 initialization or programming rights. Raw data cannot justify skipping
 a write or preserving neighbors.
+
+## Inspecting DS2431 controls
+
+Use a separate read grant for the entire register row. Size the job
+with `planMemory` for this request. Supply a disjoint eight-byte array
+for the second acquisition. Both acquisitions use one reservation and
+deadline. The driver stores no control cache.
+
+~~~cpp
+using namespace onewireeeprom;
+MemoryRequest request{source, MemoryOp::ReadControls, {RegionKind::Control, {128, 8}}, {0, 8}};
+std::array<std::uint8_t, 8> work{};
+const auto row = driver.readControls(job, request, grant, work);
+if (row.status().ok()) {
+    // raw[5] is the factory byte. field describes raw[6] and raw[7].
+    // pages[0] through pages[3] report the four data permissions.
+}
+~~~
+
+An invalid factory byte leaves `field` unknown. Treat a failed read's
+valid raw prefix as diagnostic only. Never infer identity, permission
+or programming history from the bytes.
+
+For a proposed ordinary edit, supply a final `const ControlCheck*` only
+when the owner knows the lock history. Include its exact source, nonzero
+content revision, master generation, expected eight bytes and absolute
+data range. Inspect `editStatus` separately. It defaults to refusal.
+Success covers only protection for that range at inspection time.
+Discard on replacement or change. A future write needs its own grant
+and fresh evidence under its lease. This library cannot yet program,
+refresh or lock the part.
 
 ## Full repository layout
 

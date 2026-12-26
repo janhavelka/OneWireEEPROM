@@ -138,11 +138,12 @@ bool Wire::slot(bool released) {
     } else if (mode == Mode::ReadMemory) {
         const auto address = slots / 8;
         for (const auto& device : devices) {
-            if (!device.present || !device.participating || !device.image ||
-                address >= device.image->bytes.size()) continue;
-            high &= (device.image->bytes[address] & (1u << (slots % 8))) != 0;
+            if (!device.present || !device.participating || !device.image || address >= 136) continue;
+            const auto& image = *device.image;
+            const auto value = address < 128 ? image.bytes[address] : image.controls[address - 128];
+            high &= (value & (1u << (slots % 8))) != 0;
         }
-        if (++slots >= 128 * 8) mode = Mode::Idle;
+        if (++slots >= 136 * 8) mode = Mode::Idle;
     } else if (mode == Mode::Command) {
         if (released) command |= 1u << slots;
         if (++slots == 8) {

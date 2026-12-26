@@ -6,7 +6,7 @@ reset, ordered transfers, ROM inventory, targeted selection and
 programming power control with synthetic timing requests. Exact silicon
 records, passive operation bounds and synchronous driver lifecycle checks
 are available for the two originals. Host tests exercise ordinary
-DS2431 reads. Programming commands remain planned.
+DS2431 reads and separate control inspection. Programming commands remain planned.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 

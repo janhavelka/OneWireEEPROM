@@ -110,7 +110,7 @@ enum class ReadIntegrity : std::uint8_t {
     Corroborated ///< Two independently addressed, matching full-unit reads.
 };
 
-/// Result for one ordinary read. Never publish a failed call as a snapshot.
+/// Result for one data or control read. Never publish a failed call as a snapshot.
 /// Keep the Bus alive when comparing the saved source with a live binding.
 struct MemoryRead {
     ReadResult result{};   ///< Counts, caller-relative valid prefix, failure and cleanup.
@@ -135,6 +135,43 @@ enum class Protection : std::uint8_t {
     Protected,    ///< Write protection observed.
     Emulated,     ///< EPROM emulation observed.
     Locked        ///< Final copy lock observed.
+};
+
+/// Meaning of DS2431 bytes 0086h and 0087h, independent of the copy lock.
+enum class UserField : std::uint8_t {
+    Unknown,        ///< Factory byte outside the documented patterns.
+    UserBytes,      ///< Factory 55h. Both bytes are subject to the copy lock.
+    ManufacturerId  ///< Factory AAh. Both bytes are read-only.
+};
+
+/// Optional owner record for evaluating a proposed ordinary edit.
+/// Supply only with known lock history for this exact source and row.
+/// This is neither a grant nor evidence of FFh programming.
+struct ControlCheck {
+    MemorySource source{}; ///< Include a nonzero owner content revision.
+    std::uint64_t generation{}; ///< Master generation covered by the record.
+    std::array<std::uint8_t, 8> expected{}; ///< All eight expected control bytes in address order.
+    Range ordinary{}; ///< Nonempty proposed range in absolute ordinary chip bytes.
+};
+
+/// On failure keep only read diagnostics and the valid raw prefix. Never publish a failed snapshot.
+/// Hardware capabilities describe the observed bits alone and confer no authority.
+struct ControlRead {
+    MemoryRead read{}; ///< Paired acquisition, exact source and terminal cleanup.
+    std::array<std::uint8_t, 8> raw{}; ///< 0080h through 0087h, including factory and both user or ID bytes.
+    std::array<Protection, 4> pages{}; ///< In address order. Protected and Emulated freeze their own controls.
+    bool copyLocked{}; ///< 0084h prevents register copies and protected-page refresh.
+    UserField field{}; ///< Meaning of the last two bytes from read-only 0085h.
+    bool userWritable{}; ///< Both user bytes permit changes at the silicon level.
+    Range ordinary{}; ///< Proposed ordinary range if a check was supplied.
+    Status editStatus{Status::Error(Err::Protected, "No control history")}; ///< Protection check only, never reusable.
+
+    /// @return Whether inspection succeeded, independently of the edit decision.
+    Status status() const noexcept { return read.status(); }
+    /// @param page Zero-based ordinary page number.
+    /// @return Hardware permits identical refresh of this protected page.
+    /// Separate authorization and fresh evidence would still be required.
+    bool refreshPossible(std::size_t page) const noexcept;
 };
 
 /// Result of a corroborated, decoded control read for a specific scope.

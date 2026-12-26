@@ -8,7 +8,7 @@ presence, ordered byte transfers, bounded Search ROM and Match ROM.
 The programming power path accepts synthetic requests in host tests.
 [Exact profiles and passive planning](device-profile-contract.md#passive-planning)
 and [driver checks](#driver-health) cover the two originals.
-The host suites exercise raw and corroborated DS2431 data reads.
+The host suites exercise raw and corroborated DS2431 data reads and paired control reads.
 Programming commands and platform implementations remain planned.
 
 ## Responsibilities
@@ -353,6 +353,12 @@ The backend must actually acquire and store each byte it reports.
 A replaying backend, repeated identical corruption and a disconnect
 invisible to both target checks and the owner can evade detection.
 Keep the content revision current separately from the master generation.
+
+The dedicated [control inspection](device-profile-contract.md#ds2431-control-inspection)
+uses the same `Driver::runRead` session, cleanup and health accounting.
+It acquires exactly 0080h through 0087h into the result and comparison
+buffer. Only a successful paired read through cleanup can supply decoded
+fields. A failed unlock may leave a checked raw prefix for diagnostics.
 
 ## Proposed transport boundary
 

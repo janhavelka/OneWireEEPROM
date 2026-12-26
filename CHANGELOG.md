@@ -10,6 +10,8 @@ Programming, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add paired DS2431 control reads and a source-bound protection check
+  for ordinary edits. Register changes and refresh remain unavailable.
 - Add bounded raw and corroborated DS2431 reads with separate physical
   counts, valid prefix, target evidence and cleanup status.
 - Add synchronous Driver binding, targeted initialization, neutral probes,

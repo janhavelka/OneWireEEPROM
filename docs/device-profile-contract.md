@@ -2,7 +2,7 @@
 
 [Exact records](../include/OneWireEEPROM/Profile.h) and
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
-Host tests cover ordinary DS2431 reads. DS24B33 reads and programming
+Host tests cover DS2431 data and control reads. DS24B33 reads and programming
 commands remain planned. See [device scope](device-support.md) for
 candidates and primary sources.
 
@@ -79,7 +79,7 @@ the Bus epoch, route, backend and configuration generation. Advance the
 configuration and replace the record on drift. `fitsProfile` additionally
 checks the target's standard timing limits. No search can qualify a
 population. Only the original DS2431 records enable `readImplemented`
-for ordinary bytes. All programming paths remain disabled.
+for ordinary bytes and separate control inspection. All programming paths remain disabled.
 
 [planMemory](../src/Memory.cpp) returns the caller's chip bytes in
 `physical`, the complete primary read extent in `extent` and the mutation
@@ -128,6 +128,26 @@ participation. `ControlObservation` requires matching provenance, scope,
 generations and a nonzero content revision. A stale snapshot yields
 `Unknown`. Original DS24B33 reports `NoControls`. Always reacquire
 required controls under the operation lease before staging.
+
+## DS2431 control inspection
+
+[Rev 16 Fig. 5 and pp. 7-8](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
+[source:DS2431] assigns 0080h through 0083h to pages in order.
+55h protects data and AAh selects EPROM emulation. Either freezes
+that control. All other codes leave the page open. At 0084h either
+code blocks register copies and identical refresh of protected data.
+Open pages remain open. At 0085h, 55h allows changes to both user
+bytes unless copy locked. AAh fixes both as manufacturer ID.
+No interpretation of these fields identifies a part.
+
+`Driver::readControls` returns the paired row and a separate
+`editStatus`. Under D031 and D034, require a known package marking,
+owner lock history matching all eight bytes, matching source and master
+generation, and an open page for every touched byte. Reject unknown
+factory settings. A read can succeed while the edit check fails.
+The snapshot grants no action. Reacquire the row under the actual
+operation lease before staging. Keep [D027 history](#first-two-profiles)
+independent even for an open page containing only FFh.
 
 ## First two profiles
 

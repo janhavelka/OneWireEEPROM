@@ -106,6 +106,9 @@ MEMORY = {
     "ReadIntegrity": "None Corroborated",
     "MemoryRead": "result source physical extent generation acquisitions origin integrity erasedByte status",
     "Protection": "Unknown NoControls Open Protected Emulated Locked",
+    "UserField": "Unknown UserBytes ManufacturerId",
+    "ControlCheck": "source generation expected ordinary",
+    "ControlRead": "read raw pages copyLocked field userWritable ordinary editStatus status refreshPossible",
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
     "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
@@ -121,7 +124,7 @@ DRIVER = {
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
-    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read end "
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read readControls end "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
@@ -223,7 +226,7 @@ def check_public_pages(output):
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
-                            for name in ("claim_", "settings_", "busy_", "checkBinding", "check"))
+                            for name in ("claim_", "settings_", "busy_", "runRead", "checkBinding", "check"))
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):

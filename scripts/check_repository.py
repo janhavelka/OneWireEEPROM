@@ -66,6 +66,7 @@ REQUIRED = (
     "tests/test_memory_bounds.cpp", "tests/test_memory_access.cpp",
     "tests/test_driver_health.cpp", "tests/test_driver_claims.cpp", "tests/test_driver_recovery.cpp",
     "tests/test_ds2431_read.cpp", "tests/test_ds2431_evidence.cpp", "tests/test_read_blocks.cpp",
+    "tests/test_ds2431_controls.cpp",
     "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",

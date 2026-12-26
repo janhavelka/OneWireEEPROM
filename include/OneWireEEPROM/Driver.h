@@ -88,6 +88,15 @@ struct Driver {
     /// inspect the valid prefix separately and discard any proposed snapshot.
     MemoryRead read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                     ReadBuffer buffer) noexcept;
+    /// @param job Original deadline and limits for one paired control read.
+    /// @param request ReadControls covering DS2431 0080h through 0087h.
+    /// @param grant Current read permission for the entire register row.
+    /// @param workspace Writable comparison buffer disjoint from all inputs through return.
+    /// @param check Optional immutable owner record and proposed ordinary span.
+    /// @return Fresh inspection and separate protection decision. No copy permission.
+    ControlRead readControls(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                             std::array<std::uint8_t, 8>& workspace,
+                             const ControlCheck* check = nullptr) noexcept;
     /// @return Drop this claim and cache. Retry after an active session ends.
     Status end() noexcept;
 
@@ -115,6 +124,8 @@ private:
     SettingsSnapshot settings_{};
     mutable bool busy_{};
 
+    MemoryRead runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                       ReadBuffer buffer, bool controls) noexcept;
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };

@@ -3,6 +3,19 @@
 The native suites exercise CRC and ROM helpers, provisional results,
 transport callbacks and memory reads. They open no hardware.
 
+## DS2431 control row
+
+[ds2431_controls](test_ds2431_controls.cpp) uses literal register images
+from the rules in [Rev 16 Fig. 5 and pp. 7-8](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
+[source:DS2431]. Two complete F0 80 00 frames with four searches and
+two full Matches account for 28 TX and 16 RX. The fake supplies eight
+register bytes verbatim. It does not decide which edits are allowed.
+Check each page, both factory settings, both lock codes, joint page
+coverage, mismatched history and absence after the second response.
+Flip every bit and truncate at every byte in each acquisition. At
+unlock distinguish source loss from diagnostic credit. Recheck D027
+with open controls and a corroborated FFh page.
+
 ## DS2431 ordinary reads
 
 Use [stage 3](../docs/first-profile-evidence.md) D and image P with

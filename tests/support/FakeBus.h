@@ -23,9 +23,10 @@ struct Upstream {
     const void* lease{};
 };
 
-// Optional DS2431 ordinary data. No register, scratchpad or write model.
+// Optional DS2431 data and literal registers. No scratchpad or write model.
 struct ReadImage {
     std::array<std::uint8_t, 128> bytes{};
+    std::array<std::uint8_t, 8> controls{};
     std::size_t frames{}; // Complete F0, TA1 and TA2 requests received.
 };
 
