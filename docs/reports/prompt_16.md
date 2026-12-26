@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | PARTIAL |
-| Revision | 52ece8dee4541778bef078e77ebc1349bfa6f8fc |
+| Status | COMPLETE |
+| Revision | 7b7a0503290c008d72df70ef24553f4aa5c910ec |
 | Outputs | `ds2431-read` |
 | Checks | PASS |
 
@@ -91,7 +91,12 @@ was added.
 
 Tested the stage 16 diff over 52ece8d in a separate source copy under
 `build/p16/scoped` to exclude concurrent cursor and timing edits.
-Also ran both configurations in the shared workspace. Windows x64,
+Also ran both configurations in the shared workspace. Repeated both
+native builds, documentation, package, client and repository checks
+on a fresh Git export of 7b7a050 in `build/p16/accepted`. Compared all
+29 extracted files byte for byte with that Git tree and compiled the
+README fragment with the archive headers using `g++ -std=c++17 -fsyntax-only`.
+Windows x64,
 Python 3.12.10, GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1.
 
 - PASS in Release and Debug, 28/28 each including the 25 earlier
@@ -143,8 +148,12 @@ No remaining software blocker identified for this stage.
 
 ## Next action
 
-Verify the scoped commit in a fresh source copy, compare all packed
-bytes with Git, then close the checkpoint.
+[Stage 17](../prompts/17_ds2431-controls.md) owns the separate control
+row 0080h–0087h. Reuse Session::readEvidence, with two disjoint images,
+under the caller’s single reservation. Keep ordinary bounds intact and
+rerun these three clients. Stages 19–20 own preservation and verification.
+At [22](../prompts/22_ds24b33-read.md) repeat the borrowed one-byte block
+and closing-search failures across 31/32 for the original DS24B33.
 
 ## Evidence record
 
@@ -156,7 +165,7 @@ bytes with Git, then close the checkpoint.
   "evidence": [
     {"reference": "Input verification at 52ece8d", "result": "PASS"},
     {"reference": "Initial split estimate, stale image and late loss regressions", "result": "FAIL"},
-    {"reference": "Integrated native, package, documentation and repository checks", "result": "PASS"},
+    {"reference": "Native, package, Git byte comparison, API and repository checks at 7b7a050", "result": "PASS"},
     {"reference": "Independent wire and client retests after fixes", "result": "PASS"},
     {"reference": "Missing MinGW libasan and libubsan", "result": "BLOCKED"}
   ],
