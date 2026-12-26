@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 7b259db04b6707dac23bb19b40be30c8de7f2c3b |
 | Outputs | `rom-search` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at 7b259db is retained below.
+Inventory uses the shared callback checkpoints during every pass.
+Repeat the affected native and consumer checks before acceptance.
 
 Started on clean main at 69776ef on 2026-12-26, synchronized with
 origin/main. Checked [stage 9](prompt_9.md) against 3c2147e. Only its
@@ -145,6 +150,11 @@ tests concurrently. Rechecked the original callers through cleanup.
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at 7b259db
+
 [Stage 11](../prompts/11_rom-selection.md) can extend `Session::searchPass`
 to follow a supplied ROM with the same triplet decision and stop on
 a forced mismatch. Keep targeted participation separate from the
@@ -158,7 +168,7 @@ No target build, physical qualification or interoperability result.
 {
   "alternative": null,
   "inputs": {"9": "3c2147e370ca91a0cf1e750d473756dd7f335340"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 9 implementation and tests at 3c2147e", "result": "PASS"},
     {"reference": "Initial strict Release, 11 host suites and ROM example", "result": "PASS"},

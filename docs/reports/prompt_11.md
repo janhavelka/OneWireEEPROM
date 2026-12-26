@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | d22c847236848ff1cf17c58575ca8e56dfe6884a |
 | Outputs | `rom-selection` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at d22c847 is retained below.
+Target checks and selection use the same release path.
+Repeat the affected native and consumer checks before acceptance.
 
 Started on synchronized main at 1e92f89 on 2026-12-26. Inspected
 [stage 10](prompt_10.md) at 7b259db and its search implementation,
@@ -146,6 +151,11 @@ and test_selection.cpp 77cddc4. No outstanding findings.
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at d22c847
+
 [Stage 12](../prompts/12_programming-power.md) owns the powered last
 slot and cleanup in the reserved session. Retest selection invalidation
 and owner changes around the hold. Stages 14–16 must admit the exact
@@ -161,7 +171,7 @@ interoperability claim.
 {
   "alternative": null,
   "inputs": {"10": "7b259db04b6707dac23bb19b40be30c8de7f2c3b"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 10 implementation and tests at 7b259db", "result": "PASS"},
     {"reference": "Low samples, reserved continuation and unlock withdrawal before fixes", "result": "FAIL"},

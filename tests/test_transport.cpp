@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
+#include "support/MasterConformance.h"
 #include "support/TestLine.h"
 
 #include <cstdio>
@@ -319,6 +320,36 @@ void qualifiedCallbacks() {
             CHECK(result.primary.detail == -42 && result.cleanup && result.cleanup->ok() == !shortfall);
             CHECK(p.unlocks == (shortfall ? 0u : 1u));
             if (shortfall) CHECK(p.state.assist == Assist::Uncertain);
+        }
+    }
+    // At 12 us a sampled zero contradicts 64 us of uninterrupted
+    // high in the same 75 us slot. Test the final LSB-first byte too.
+    for (bool block : {false, true}) {
+        for (bool high : {false, true}) {
+            Probe p;
+            auto t = p.blocks();
+            const auto line = test::testLine(t);
+            p.qualify(t, line);
+            t.readBlock = [](void* context, const Dispatch& d, std::uint8_t* dst, std::size_t n) {
+                auto& x = Probe::get(context);
+                dst[0] = x.incoming[0] ? 0x00 : 0xff;
+                dst[1] = x.incoming[0] ? 0x80 : 0x7f;
+                return x.next(d, n);
+            };
+            p.incoming[0] = high;
+            TransportCall call;
+            CHECK(start(call, t).ok());
+            p.step = block ? 1200u : 75u;
+            p.inject = Reply{Status::Ok(), block ? ProtocolPhase::Read : ProtocolPhase::Select,
+                             block ? 2u : 1u};
+            p.inject->idleNs = 64000;
+            bool bit{};
+            std::uint8_t bytes[2]{};
+            const auto status = block ? call.readBlock(bytes, 2) : call.readBit(bit);
+            CHECK(status.is(high ? Err::Ok : Err::Timeout));
+            const auto result = call.finish();
+            CHECK(result.cleanup && result.cleanup->ok() == high);
+            CHECK(p.unlocks == (high ? 1u : 0u));
         }
     }
     // On a failed triplet there are no samples, but count still tells
@@ -912,6 +943,191 @@ void lostReservation() {
     }
 }
 
+// A synthetic SDK operation inside one read callback. Neither the queue
+// entries nor abort get a fresh deadline. Only the synchronous callback
+// may use dst. The observer retains times and request numbers alone.
+struct QueuedRead : Probe {
+    unsigned interrupt{};
+    bool cancel{}, overrun{};
+    unsigned aborted{}, returned{};
+    test::ReturnTrace trace{};
+
+    static Reply read(void* context, const Dispatch& d, std::uint8_t* dst, std::size_t n) {
+        auto& p = static_cast<QueuedRead&>(get(context));
+        CHECK(n == 1 && d.remainingUs == 64 && d.limitUs == 32);
+        CHECK(test::fitsCallback(d, {{2}, {3, 2, 2}, {5, 2}, {7, 2}, {2}, {4}, {2}}));
+        const Deadline cap{p.now, d.limitUs};
+        const auto startUs = p.now;
+        Status status{};
+        unsigned phase = 0;
+        for (auto us : {2u, 4u, 4u, 6u, 8u}) { // Lock, queue twice, TX, RX.
+            CHECK(remaining(cap, p.now) >= us + 8);
+            p.now += us;
+            if (++phase == p.interrupt) {
+                p.live.cancelled = p.cancel;
+                status = p.cancel ? Status::Error(Err::Cancelled, "Wait cancelled") : late;
+                break;
+            }
+        }
+        if (p.overrun) p.now += 2;
+        if (status.ok()) *dst = 0x69;
+        const auto lastUse = p.now;
+        if (!status.ok()) {
+            ++p.aborted;
+            p.now += 2;
+        }
+        p.now += 4; // Quiesce peripheral, DMA and completion handler.
+        const test::Activity stopped{1, lastUse, p.now};
+        p.now += 2; // Drop the internal lock.
+        p.trace = {1, startUs, p.now, stopped, stopped, stopped};
+        CHECK(test::quiescent(d, p.trace) == !p.overrun);
+        ++p.returned;
+        return {status, d.phase, status.ok() ? 1u : 0u};
+    }
+};
+
+void queuedReads() {
+    for (unsigned phase = 0; phase <= 5; ++phase) {
+        for (bool cancel : {false, true}) {
+            QueuedRead p;
+            p.now = maximum - 47;
+            p.interrupt = phase;
+            p.cancel = cancel;
+            auto t = p.blocks();
+            t.callbackUs = p.step = 32;
+            t.readBlock = QueuedRead::read;
+            TransportCall call;
+            CHECK(start(call, t).ok());
+            std::uint8_t byte = 0xaa;
+            const auto code = !phase ? Err::Ok : cancel ? Err::Cancelled : Err::Timeout;
+            CHECK(call.readBlock(&byte, 1).is(code));
+            const auto r = call.finish();
+            CHECK(r.primary.is(code) && r.cleanup && r.cleanup->ok());
+            CHECK(p.aborted == (phase ? 1u : 0u) && p.returned == 1);
+            CHECK(byte == (phase ? 0xaa : 0x69) && r.rxBytes == (phase ? 0u : 1u));
+            CHECK(p.locks == 1 && p.unlocks == 1 && !p.state.lease);
+            CHECK(p.budget[1] == 64 - (p.trace.returnedUs - p.trace.startUs));
+        }
+    }
+    QueuedRead p;
+    p.interrupt = 5;
+    p.overrun = true;
+    auto t = p.blocks();
+    t.callbackUs = p.step = 32;
+    t.readBlock = QueuedRead::read;
+    TransportCall call;
+    std::uint8_t byte{};
+    CHECK(start(call, t).ok() && call.readBlock(&byte, 1).is(Err::Timeout));
+    const auto r = call.finish();
+    CHECK(r.primary.detail == late.detail && r.cleanup && r.cleanup->is(Err::Timeout));
+    CHECK(p.aborted == 1 && p.returned == 1 && p.unlocks == 1);
+    CHECK(p.state.assist == Assist::Uncertain);
+}
+
+// Independent DS2431 A2 trace, without simulator state or timing helpers
+// for the expected hold. The low ends at arm + 62 us. The latest edge
+// is 1 us later, then tREHmax is 5 us and tPROG is 10000 us.
+void poweredTrace() {
+    for (bool cancel : {false, true}) {
+        for (bool truncated : {false, true}) {
+            Probe p;
+            auto t = p.powered();
+            CopyCircuit c{};
+            c.line = p.line;
+            c.envelopeId = 7;
+            c.guaranteed = c.switched = true;
+            c.sourceMinMv = c.sourceMaxMv = 3300;
+            c.sourceUa = 800;
+            c.pullupMilliOhm = 300000;
+            c.switchMilliOhm = 100;
+            c.floorMv = 2800;
+            c.ceilingMv = 5250;
+            c.edge = {1000, 1000};
+            c.armUs = 20;
+            c.releaseUs = 10011;
+            const auto line = test::copyLine(c, false);
+            p.qualify(t, line);
+            t.circuit = &c;
+            t.supply->capacityUs = 10006;
+            p.now = maximum - 100;
+            p.cancelOnTrigger = cancel;
+            p.shortHold = truncated;
+            t.arm = [](void* context, const Dispatch& d, bool bit, std::uint32_t interval) {
+                auto& x = Probe::get(context);
+                CHECK(!bit && interval == 10006 && d.lease == &key && !d.armId);
+                CHECK(x.state.assist == Assist::Off && x.state.lease == d.lease);
+                ++x.arms;
+                x.state.assist = Assist::Armed;
+                auto r = x.next(d);
+                r.armId = 41;
+                x.step = 62;
+                return r;
+            };
+            p.final.armId = 41;
+            t.complete = [](void* context, const Dispatch& d) {
+                auto& x = Probe::get(context);
+                CHECK(d.armId == 41 && x.edge == x.now && x.state.assist == Assist::Active);
+                CHECK(x.state.lease == &key && !x.unlocks && d.limitUs == 12011);
+                ++x.drains;
+                x.now += 10006;
+                x.step = 5; // Last possible recovery tick before the first read.
+                auto r = x.next(d);
+                r.armId = 41;
+                r.floorUs = 5;
+                r.heldUs = x.shortHold ? 10005u : 10006u;
+                r.safeUs = 10011;
+                x.state.assist = Assist::Off;
+                return r;
+            };
+            TransportCall call;
+            CHECK(start(call, t, copy).ok());
+            const auto slot = call.poweredBit(false);
+            CHECK(slot.is(cancel ? Err::Cancelled : truncated ? Err::Protocol : Err::Ok));
+            CHECK(call.effect() == CopyState::Possible && p.now - p.edge == 10011);
+            const auto result = call.finish();
+            CHECK(result.cleanup && result.cleanup->is(truncated ? Err::Protocol : Err::Ok));
+            CHECK(call.finish().status().is(result.status().code));
+            CHECK(p.locks == 1 && p.arms == 1 && p.sent == 1 && p.drains == 1 && !p.disarms);
+            CHECK(p.unlocks == (truncated ? 0u : 1u));
+            CHECK(p.state.assist == (truncated ? Assist::Uncertain : Assist::Off));
+        }
+    }
+}
+
+void unexpectedAssist() {
+    for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
+        for (bool borrowed : {false, true}) {
+            Probe p;
+            auto t = p.basic();
+            auto plan = one;
+            plan.borrowed = borrowed;
+            if (borrowed) {
+                p.state.lease = &key;
+                p.state.reserved = p.line;
+            }
+            TransportCall call;
+            CHECK(start(call, t, plan).ok());
+            p.state.assist = assist;
+            bool present{};
+            CHECK(call.reset(present).is(Err::PowerUnavailable));
+            // A later passive Off snapshot supplies no evidence of how
+            // an unexpected arm or hold ended.
+            p.state.assist = Assist::Off;
+            const auto result = call.finish();
+            CHECK(result.cleanup && result.cleanup->is(Err::PowerUnavailable));
+            CHECK(!p.unlocks && p.state.lease == &key && p.state.assist == Assist::Uncertain);
+            TransportCall blocked;
+            CHECK(!start(blocked, t, plan).ok() && !blocked.finish().status().ok());
+            CHECK(!p.unlocks && !p.recoveries);
+            plan.recovery = true;
+            TransportCall recovery;
+            CHECK(start(recovery, t, plan).ok() && recovery.reset(present).ok());
+            CHECK(recovery.finish().status().ok() && p.recoveries == 1);
+            CHECK(p.unlocks == (borrowed ? 0u : 1u) && p.state.assist == Assist::Off);
+        }
+    }
+}
+
 void electrical() {
     Probe p;
     TransportBounds bounds{};
@@ -932,6 +1148,23 @@ void electrical() {
     od.overdrive = true;
     od.speed = p.bridge(false).speed;
     od.supply->speed = WireSpeed::Overdrive;
+    for (auto speed : {WireSpeed::Standard, WireSpeed::Overdrive, static_cast<WireSpeed>(255)}) {
+        auto mismatch = copy;
+        mismatch.copy->speed = speed;
+        mismatch.commands = 2;
+        const auto& port = speed == WireSpeed::Standard ? od : good;
+        CHECK(estimate(port, mismatch, bounds).is(Err::PowerUnavailable));
+        TransportCall refused;
+        CHECK(refused.open(port, mismatch, bounds, {0, 50000}, 4, &key).is(Err::PowerUnavailable));
+        CHECK(refused.finish().primary.is(Err::PowerUnavailable));
+        CHECK(!p.calls && !p.arms && !p.sent);
+    }
+    // At overdrive the DS2431 offset is zero. Only a continuous
+    // supply is available for this raw callback timing check.
+    plan.copy->speed = WireSpeed::Overdrive;
+    plan.copy->offsetUs = 0;
+    od.switched = false;
+    od.supply->activationUs = 0;
     CHECK(!estimate(od, plan, bounds).ok());
     ++plan.commands;
     CHECK(!estimate(od, plan, bounds).ok());
@@ -951,10 +1184,10 @@ void electrical() {
             CHECK(run.finish().status().is(Err::Timeout));
         } else {
             CHECK(run.poweredBit(false).ok() && run.setSpeed(WireSpeed::Standard).ok());
-            CHECK(run.finish().status().ok() && fast.now == 10033);
+            CHECK(run.finish().status().ok() && fast.now == 10028);
         }
     }
-    plan.commands = 0;
+    plan = copy;
     plan.copy->holdUs = maximum;
     CHECK(!estimate(good, plan, bounds).ok());
     plan.copy = page;
@@ -1305,6 +1538,9 @@ int main() {
     searches();
     shared();
     lostReservation();
+    queuedReads();
+    poweredTrace();
+    unexpectedAssist();
     electrical();
     powerFailures();
     contradictoryPower();

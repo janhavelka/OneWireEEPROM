@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 1c53077d939f15dc467076dcf5d06ac5b946d3fe |
 | Outputs | `programming-power` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at 1c53077 is retained below.
+Raw copy admission allowed a requested speed different from the supply.
+Repeat the affected native and consumer checks before acceptance.
 
 Started on synchronized main at c3253ea on 2026-12-26. Inspected
 [stage 11](prompt_11.md) at d22c847, including selection, guarded
@@ -159,6 +164,11 @@ clock combined with lost release. The final diagnostic retest used
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at 1c53077
+
 [Stage 13](../prompts/13_audit-bus.md) independently audits stages 5–12.
 Recheck the shared master, dispatch, recovery and unit accounting.
 [Stage 14](../prompts/14_exact-profiles.md) supplies exact profile
@@ -175,7 +185,7 @@ claim. Implementation synchronized with origin/main.
 {
   "alternative": null,
   "inputs": {"11": "d22c847236848ff1cf17c58575ca8e56dfe6884a"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 11 implementation and tests at d22c847", "result": "PASS"},
     {"reference": "Initial power evidence, raw pulse and combined timing fault regressions", "result": "FAIL"},

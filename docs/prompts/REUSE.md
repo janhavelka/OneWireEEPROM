@@ -87,6 +87,12 @@ Clients use the public umbrella header. No client includes `src/`.
 
 ## Tests and tools
 
+- [Stage 13](../master-conformance.md) maps the callbacks to native
+  conformance cases. Use `fitsCallback` and `quiescent` from
+  [MasterConformance.h](../../tests/support/MasterConformance.h) for
+  the stage 63 mapping and stages 31–32 and 36–37 backend checks.
+  Supply actual wait bounds, queue counts and buffer activity per build.
+
 - Extend [the registered CMake tests](../../CMakeLists.txt) and preserve
   [the independent vectors](../../tests/test_crc_rom.cpp). [7](7_fake-bus.md)
   supplies one fake transport, clock and fault trace in `tests/support/`.

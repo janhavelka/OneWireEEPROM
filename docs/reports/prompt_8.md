@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 8 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | dd59cb37e060604e5be4a330b0b53f05b5244d34 |
 | Outputs | `session-lifecycle` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at dd59cb3 is retained below.
+Acquired and borrowed sessions depend on safe release.
+Repeat the affected native and consumer checks before acceptance.
 
 Started at `a71d16d` on clean main. Resumed the interrupted checkpoint
 `23fc8f6` manually. Verified main and origin/main at `dd59cb3` after repairs.
@@ -96,6 +101,11 @@ the integrated changes from `a71d16d`. Two independent reviewers checked
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at dd59cb3
+
 [Stage 9](../prompts/9_reset-slots.md) should route `Bus::recover` through
 the envelope-checked reset on the same `Session`. Extend `Session::reset`
 and reuse `openSession`, `finishSession`, `stamp` and `current`. Retest
@@ -108,7 +118,7 @@ claims and targeted recovery. No target, hardware or interoperability result.
 {
   "alternative": null,
   "inputs": {"7": "9833fb793011951459204f876527a5d7db470a14"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 6 and 7 input fingerprints", "result": "PASS"},
     {"reference": "Initial strict Release, six host suites", "result": "PASS"},

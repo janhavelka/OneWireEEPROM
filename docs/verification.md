@@ -27,7 +27,10 @@ bounded ROM inventory and interrupted traversal.
 [Stage 11](reports/prompt_11.md) tests targeted search, full Match ROM,
 stale selections and owner assurance on simulated wires.
 [Stage 12](reports/prompt_12.md) exercises programming admission,
-independent timer bounds and power recovery on the host. Device access, TEDS,
+independent timer bounds and power recovery on the host.
+[Stage 13](reports/prompt_13.md) audits those paths against the
+[master comparison and native conformance cases](master-conformance.md).
+Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 

@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 93f1d90dbe373046c76d2883e90e2ac59d744fd3 |
 | Outputs | `transport-contract` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at 93f1d90 is retained below.
+A transient non-Off assist observation could be lost before unlock.
+Repeat the affected native and consumer checks before acceptance.
 
 ### 2026-12-26 · Final local verification
 
@@ -375,6 +380,11 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at 93f1d90
+
 [Stage 7](../prompts/7_fake-bus.md) implements the reusable fake and bridge
 model against this descriptor. Rerun all three host suites. Bus lifecycle,
 byte fallback, participant envelopes, search and powered integration
@@ -389,7 +399,7 @@ Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Final working diff over 93f1d90, independent timing, power, triplet and diagnostic retests", "result": "PASS"},
     {"reference": "Strict C++17 Release and GCC analysis Debug, three host suites each, isolated packed_client and three ROM examples", "result": "PASS"},

@@ -116,6 +116,10 @@ with their uncertainty. A bridge with a presence bit alone must leave
 the pulse measurements absent. `idleNs`, `beforeResetNs` and
 `resetHighNs` are lower guarantees. No timestamp accuracy is inferred
 from them. The elapsed clock check is an additional lower bound.
+When the last read sample is zero, final idle cannot predate that
+sample. For a successful block use bit seven of the final byte. Ignore
+failed RX data. The worksheet reserves the maximum required receiver
+margin, including uncertainty, at each end of the sample window.
 
 1. Recheck owner identity, envelope ID, supply age, route and settings at
    the callback boundary. The owner supplies a conservative saturating
@@ -344,6 +348,7 @@ permitted voltages, speed, offset and maximum duration in `CopyRequirement`.
 The backend declares independent bounds in `CopySupply`. A Bus requires
 an immutable `CopyCircuit` for the same line, configuration, speed and
 live envelope ID. Changing any guarantee requires a new owner record.
+Match the requested speed to the supply even for raw callbacks.
 Refuse typical-only limits, host-controlled shutoff and out-of-range
 voltages. The current ordinary path accepts only 2.8–5.25 V requests.
 It has no programming-voltage or EPROM pulse control.
@@ -427,8 +432,10 @@ route changes or resets while armed. Active or uncertain power excludes
 all slots and resets, including recovery resets. Use the backend's own
 clock for a bounded hold and autonomous shutoff even if the owner stalls.
 Confirm release and recovery before unlocking. A failed cleanup quarantines
-the shared resource. Wire traffic cannot serve as a release mechanism.
-See the [master sources](prompts/ENGINEERING.md#master-conformance) and
+the shared resource. An unexpected arm, active hold or uncertain state
+during ordinary traffic also requires explicit recovery, even if a
+later passive snapshot reports off. Wire traffic cannot serve as a
+release mechanism. See the [master comparison and cases](master-conformance.md) and
 [separate EPROM rules](prompts/SILICON.md#add-only-programming).
 
 ## Admission and recovery

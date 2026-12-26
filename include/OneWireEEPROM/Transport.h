@@ -389,7 +389,7 @@ private:
                  std::uint32_t followingSlots = 0) noexcept;
     Status clockStatus(std::uint32_t minimumUs = 0) noexcept;
     Status command(Reply reply, std::size_t count, bool sampled = false, bool search = false,
-                   std::optional<bool> lastWrite = {}) noexcept;
+                   std::optional<bool> lastWrite = {}, const std::uint8_t* received = nullptr) noexcept;
     Status block(ProtocolPhase phase, const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
     Status slot(bool read, bool& bit, std::uint32_t followingSlots = 0,
                 bool* completed = nullptr) noexcept;

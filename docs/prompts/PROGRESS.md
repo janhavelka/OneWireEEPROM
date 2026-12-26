@@ -12,14 +12,14 @@ stable even where a later addition appears earlier in the sequence.
 | [3](3_first-profile-evidence.md) | Pin DS2431 and original DS24B33 protocol evidence | COMPLETE [report](../reports/prompt_3.md) |
 | [4](4_audit-foundations.md) | Audit peer alignment and first-profile evidence | COMPLETE [report](../reports/prompt_4.md) |
 | [5](5_status-results.md) | Define synchronous status and memory results | COMPLETE [report](../reports/prompt_5.md) |
-| [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | COMPLETE [report](../reports/prompt_6.md) |
-| [7](7_fake-bus.md) | Build a deterministic native bus simulator | COMPLETE [report](../reports/prompt_7.md) |
-| [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | COMPLETE [report](../reports/prompt_8.md) |
-| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | COMPLETE [report](../reports/prompt_9.md) |
-| [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | COMPLETE [report](../reports/prompt_10.md) |
-| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | COMPLETE [report](../reports/prompt_11.md) |
-| [12](12_programming-power.md) | Protect the programming interval through cancellation | COMPLETE [report](../reports/prompt_12.md) |
-| [13](13_audit-bus.md) | Audit transport, discovery and power handling | NOT_STARTED |
+| [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | PARTIAL [report](../reports/prompt_6.md) |
+| [7](7_fake-bus.md) | Build a deterministic native bus simulator | PARTIAL [report](../reports/prompt_7.md) |
+| [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | PARTIAL [report](../reports/prompt_8.md) |
+| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | PARTIAL [report](../reports/prompt_9.md) |
+| [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | PARTIAL [report](../reports/prompt_10.md) |
+| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | PARTIAL [report](../reports/prompt_11.md) |
+| [12](12_programming-power.md) | Protect the programming interval through cancellation | PARTIAL [report](../reports/prompt_12.md) |
+| [13](13_audit-bus.md) | Audit transport, discovery and power handling | PARTIAL [report](../reports/prompt_13.md) |
 | [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | NOT_STARTED |
 | [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | NOT_STARTED |
 | [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | NOT_STARTED |

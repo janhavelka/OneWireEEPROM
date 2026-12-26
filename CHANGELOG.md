@@ -43,6 +43,9 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Changed
 
+- Require matching copy speeds and explicit recovery after unexpected
+  programming power. Reject idle-high reports that overlap a sampled
+  zero. Reserve the full sampling uncertainty in the host worksheet.
 - Limit the consumer package to portable sources, build inputs, license,
   user documentation and the example. Check the packed contents, line
   endings and an isolated client. Run strict native, analysis and sanitizer CI.

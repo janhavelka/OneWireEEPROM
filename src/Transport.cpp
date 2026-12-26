@@ -51,7 +51,7 @@ bool within(const std::optional<TimingWindow>& observed, TimingWindow expected) 
 // Even on failure the completed prefix, reset and claimed idle must fit
 // the callback clock. Pre-reset idle may predate the call.
 std::uint32_t minimumWireUs(const LineEnvelope& e, ProtocolPhase phase,
-                            const Reply& r, std::size_t count, std::optional<bool> lastWrite) noexcept {
+                            const Reply& r, std::size_t count, std::uint32_t lastLowNs) noexcept {
     std::uint64_t ns = r.idleNs;
     if (phase == ProtocolPhase::Reset) {
         if (r.sample.value_or(false) || r.presenceWidth)
@@ -63,7 +63,7 @@ std::uint32_t minimumWireUs(const LineEnvelope& e, ProtocolPhase phase,
         const auto done = std::min(count, r.count);
         const auto slots = phase == ProtocolPhase::Select ? done : done * 8ULL;
         if (slots) {
-            ns += !lastWrite ? e.readLow.minNs : *lastWrite ? e.writeOne.minNs : e.writeZero.minNs;
+            ns += lastLowNs;
             ns = (slots - 1) * e.slot.minNs + std::max<std::uint64_t>(e.slot.minNs, ns);
         }
     }
@@ -122,7 +122,7 @@ Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duratio
     if (!t.supply || !need.loadUa || !need.holdUs || need.floorMv < 2800 ||
         need.ceilingMv > 5250 || need.floorMv > need.ceilingMv) return power;
     const auto& s = *t.supply;
-    if (s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
+    if (s.speed != need.speed || s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
         s.maximumMv > need.ceilingMv || s.minimumMv > s.maximumMv ||
         !s.activationUs || (!t.switched && *s.activationUs)) return power;
     std::uint64_t end = std::uint64_t{need.offsetUs} + need.holdUs;
@@ -131,7 +131,7 @@ Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duratio
         if (!matches(c.line, t.line) || !c.envelopeId || !c.line.configuration ||
             (t.envelope && (c.envelopeId != t.envelope->id || c.speed != t.envelope->speed)))
             return stale;
-        if (c.speed != s.speed || c.speed != need.speed || c.switched != t.switched ||
+        if (c.speed != s.speed || c.switched != t.switched ||
             !c.armUs || c.armUs > horizon || c.releaseUs > horizon ||
             c.edge.minNs > c.edge.maxNs || (t.envelope && c.edge.maxNs > t.envelope->riseNs) ||
             !loaded(c, s, need)) return power;
@@ -314,6 +314,9 @@ Status TransportCall::checkpoint(Assist required, MasterState* snapshot) noexcep
         unsafe_ = true;
         return fail(state.identity != request_.line.master ? stale : busy);
     }
+    // Outside the authorized power sequence, a later Off snapshot
+    // cannot explain an unexpected arm or prove that a hold ended safely.
+    if (required == Assist::Off && state.assist != Assist::Off) unsafe_ = true;
     if (state.generation != generation_) return fail(stale);
     if (state.assist != required) return fail(power);
     if (opened_ && (!matches(state.route, request_.line) || state.speed != speed_ || state.apu != apu_))
@@ -464,9 +467,10 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
 }
 
 Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search,
-                              std::optional<bool> lastWrite) noexcept {
+                              std::optional<bool> lastWrite, const std::uint8_t* received) noexcept {
     const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
-    fail(checked(reply, request_.phase, count, kind, 0, &result_.index));
+    const auto report = checked(reply, request_.phase, count, kind, 0, &result_.index);
+    fail(report);
     std::uint32_t minimum = count || sampled ? 1u : 0u;
     if (request_.envelope && minimum) {
         const auto& e = *request_.envelope;
@@ -488,7 +492,14 @@ Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool
         // A complete triplet ends in a write even when the backend lost
         // the samples. A one is the shortest possible direction slot.
         if (search && reply.count >= 3) lastWrite = !reply.bits || reply.bits->direction;
-        minimum = std::max(1u, minimumWireUs(e, request_.phase, reply, count, lastWrite));
+        auto lastLow = e.readLow.minNs;
+        if (lastWrite) lastLow = *lastWrite ? e.writeOne.minNs : e.writeZero.minNs;
+        // A sampled zero was still low at the sampling instant. Only a
+        // successful exact block makes the final received byte usable.
+        else if (count && report.ok() &&
+                 (reply.sample == false || (received && !(received[count - 1] & 0x80u))))
+            lastLow = e.readSample.minNs;
+        minimum = std::max(1u, minimumWireUs(e, request_.phase, reply, count, lastLow));
     }
     const auto elapsed = clockStatus(minimum);
     if (!elapsed.ok() && request_.envelope && minimum) unsafe_ = true;
@@ -568,7 +579,7 @@ Status TransportCall::block(ProtocolPhase phase, const std::uint8_t* tx, std::ui
     std::optional<bool> lastWrite;
     if (request_.envelope && tx && reply.count)
         lastWrite = (tx[std::min(length, reply.count) - 1] & 0x80u) != 0;
-    return command(reply, length, false, false, lastWrite);
+    return command(reply, length, false, false, lastWrite, rx);
 }
 
 Status TransportCall::readBlock(std::uint8_t* bytes, std::size_t length) noexcept {

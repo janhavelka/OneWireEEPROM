@@ -119,6 +119,31 @@ Inject cancellation at cutoff, bridge reset, timer expiry races,
 stalled clocks and lost release. Early, late and interrupted supply
 cases challenge the returned evidence. The fake never drives a board.
 
+## Master conformance
+
+With native tests enabled, run the complete suite through
+`python scripts/run_host_tests.py <build> -C Release`. To replay the
+independent cases without the simulator use
+`ctest --test-dir <build> -R "^(master_conformance|search_conformance|transport_contract)$" --output-on-failure --no-tests=error`.
+See the [source comparisons and callback traces](../docs/master-conformance.md).
+
+- [master_conformance](test_master_conformance.cpp) isolates invalid
+  reset, write-one and read lows, sample uncertainty and silent peers.
+  [MasterConformance.h](support/MasterConformance.h) checks worst-case
+  wait sums and post-return traces, including stale request IDs after
+  buffer reuse. Missing stop evidence or a single late access fails.
+- [search_conformance](test_search_conformance.cpp) uses fixed D and B
+  responses with a fork at bit 2. Compare FIRST, NEXT and targeted
+  passes for all four block and triplet choices. Interrupt the direction
+  at bit 2 or remove D at bit 3. Check every dispatch, remaining time,
+  first error and release. `rejectExtras` mutates the expected traffic.
+- [transport_contract](test_transport.cpp) runs `queuedReads` over a
+  wrapping clock. Timeout or cancel at lock, either queue position, TX
+  or RX. Allow abort, quiescence and unlock out of the same 32 µs cap.
+  `poweredTrace` checks a literal DS2431 A2 hold, a 1 µs truncation
+  and cancellation. `unexpectedAssist` forces a misleading Off snapshot
+  before finish. The next ordinary request must fail until recovery.
+
 ## Foundation vectors
 
 The [transport_contract client](test_transport.cpp) supplies bounded

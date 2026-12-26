@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 3c2147e370ca91a0cf1e750d473756dd7f335340 |
 | Outputs | `reset-slots` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at 3c2147e is retained below.
+The worksheet understated the required sample margin and the transport
+could accept idle-high time that overlapped a sampled zero.
+Repeat the affected native and consumer checks before acceptance.
 
 Started 2026-12-26 on clean main at 3b43063, synchronized
 with origin/main. The [stage 8](prompt_8.md) implementation, tests and
@@ -148,6 +154,11 @@ concurrently on 557987c plus the implementation and regression tests.
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at 3c2147e
+
 [Stage 10](../prompts/10_rom-search.md) can use `Session::resetLine`
 and `transferBlock` in one open session. Extend the guarded slot and
 `TransportCall::triplet` paths for search. Keep bare transport fixtures
@@ -162,7 +173,7 @@ for owner qualification. No target, hardware or interoperability result.
 {
   "alternative": null,
   "inputs": {"8": "dd59cb37e060604e5be4a330b0b53f05b5244d34"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"},
     {"reference": "Electrical worksheet and timing checkpoint 557987c", "result": "PASS"},

@@ -68,7 +68,7 @@ struct LineWorksheet {
     Quantity probesPf{}, loadedPf{}, loopMilliOhm{};
     Choice pullup{}, activeBehavior{}, programmingCircuit{};
     Quantity voltageMv{}, sinkMv{}, releaseNs{}, currentLimitUa{};
-    Quantity masterRiseNs{}, fallNs{}, sampleMarginNs{}, propagationNs{}; // Net receiver margin.
+    Quantity masterRiseNs{}, fallNs{}, sampleMarginNs{}, propagationNs{};
     Quantity slotIdleNs{}, resetIdleNs{}, startupUs{};
     LoadBound resistorOhm{}, recoveryNs{};
 };
@@ -120,7 +120,9 @@ inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w) {
     ReviewedLine out{w.line, w.id, w.apu, w.tickUs.high(), w.voltageMv.low(),
                      w.voltageMv.high(), w.masterRiseNs.high(), w.recoveryNs.range.high(),
                      w.startupUs.high(), 0, w.errorNs.high()};
-    out.sampleMarginNs = w.sampleMarginNs.low();
+    // Reserve the largest required receiver margin on both sides of
+    // a sample. Additional uncertainty must never widen its window.
+    out.sampleMarginNs = w.sampleMarginNs.high();
     out.propagationNs = w.propagationNs.high();
     std::array<std::uint32_t, 8> counts{};
     for (std::size_t i = 0; i < w.groups.size(); ++i) {

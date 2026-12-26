@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 9833fb793011951459204f876527a5d7db470a14 |
 | Outputs | `fake-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
+Previous acceptance at 9833fb7 is retained below.
+The simulator supplies the shared assist snapshots to stage 6.
+Repeat the affected native and consumer checks before acceptance.
 
 ### 2026-12-26 · Acceptance over 9833fb7
 
@@ -226,6 +231,11 @@ integrated diff. Two independent concurrent read-only reviewers checked
 
 ## Next action
 
+Recheck the shared transport and affected consumers at the
+[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+
+### Previous handoff at 9833fb7
+
 [Stage 8](../prompts/8_session-lifecycle.md) integrates caller-owned
 sessions. Reuse `FakeBus::port` and rerun all five suites. Stages 9–12
 own slot, search and power integration. Later exact profiles extend the
@@ -239,7 +249,7 @@ all Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"6": "93f1d90dbe373046c76d2883e90e2ac59d744fd3"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Phase mismatch and shorted hold probes at 9833fb7", "result": "FAIL"},
     {"reference": "wrongPhase, shortedHold and independent Release retests on the repaired diff", "result": "PASS"},
