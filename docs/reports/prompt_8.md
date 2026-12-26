@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | Stage | 8 |
-| Status | PARTIAL |
-| Revision | a71d16d8ffd27adc973769b8bcda51221669741a |
+| Status | COMPLETE |
+| Revision | dd59cb37e060604e5be4a330b0b53f05b5244d34 |
 | Outputs | `session-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-Started on clean main at the base above, matching local origin/main.
-AgentCore owns Git writes and synchronization. Tested the working diff.
+Started at `a71d16d` on clean main. Resumed the interrupted checkpoint
+`23fc8f6` manually. Verified main and origin/main at `dd59cb3` after repairs.
 No alternative input. Recomputed the 21-file stage 6 digest at c4678cd
 and both 12-file [stage 7](prompt_7.md) digests at 9833fb7 and a71d16d.
 All matched. Rechecked the accepted phase and shorted-hold changes
@@ -40,14 +40,67 @@ released token, actual reset time and the quarantine after bad readback.
 Cleared the released token for fresh acquisition, charged three ticks
 per successful fake reset and asserted the quarantine event.
 
+### Local acceptance on 2026-12-26
+
+On Windows with Python 3.12.10, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0,
+used fresh directories under `build/p8-close`.
+
+- Configured tests and examples with C++17 extensions off and the
+  [strict workflow flags](../../.github/workflows/ci.yml). Ran
+  `cmake --build <dir> --parallel 2`, `python -B scripts/run_host_tests.py <dir> -C <config>`
+  and `rom_crc_example`. Release and Debug with `-fanalyzer` each passed
+  6/6 and reported a valid family 02 ROM. Repeated on the pushed revision.
+  `ar t` showed only Crc, RomId, Types, Transport and Bus in the core.
+- `python -B scripts/check_package.py build/p8-close/package` passed the
+  PlatformIO 6.1.19 CLI pack and all 21 member comparisons. Built only
+  from the extracted archive with strict Release flags and examples.
+  `ctest --test-dir build/p8-close/packed -C Release --output-on-failure --no-tests=error`
+  passed packed_client 1/1 and the packed ROM example passed.
+- `python -B scripts/check_doxygen.py` with Doxygen 1.13.2 on a fresh
+  input copy passed seven headers, 291 declarations, both links and
+  nine negative cases. Compared documentation inputs, scripts and all
+  extracted members with the committed bytes.
+- `python -B scripts/test_check_promptset.py` passed host registration,
+  checkout, packaging, production and reference checks and 269 prompt
+  cases. Ran `scripts/check_repository.py`, `scripts/check_promptset.py --next`
+  and `git diff --check` including the full stage diff.
+- Local sanitizer configuration blocked by missing MinGW libasan and
+  libubsan. Repeat the workflow sanitizer build on Linux with both
+  runtimes. Remote native, native-debug, sanitizer, package and doxygen
+  jobs NOT RUN under D052. Host evidence only.
+
 ## Review
 
-Independent reviews and final checks pending. Remote jobs unverified
-under D052. Host evidence only.
+Reread the [full prompt](../prompts/8_session-lifecycle.md) and reviewed
+the integrated changes from `a71d16d`. Two independent reviewers checked
+`23fc8f6` concurrently and repeated their probes on the repairs in `dd59cb3`.
+
+- Binding and consumer review found that a stale replacement could clear
+  the old claim. Reproduced in `binding`. `Bus::replace` now checks the
+  incoming configuration against the passive owner snapshot before
+  retiring slots. The old configuration can still be retired safely.
+  `claims` covers failed moves, slot reuse and stale release. Recheck passed.
+- Both reviewers reproduced callback reentry during `Session::current`.
+  The lease reviewer also found that time spent in the owner query could
+  hide a clock reversal. Reproduced both in `checkpoints`. The new private
+  [TransportCall::checkSession](../../src/Transport.cpp) wraps the existing
+  checkpoint in the transport guard and samples time on both sides.
+  Nested reset and finish now return Busy. A reversed clock stops dispatch
+  under acquired and borrowed leases. Both independent retests passed.
+- `releaseFaults` checks failed unlock, retained recovery and possible
+  copies. The independent probe preserved cancellation and cleanup errors
+  across failed recovery and a subsequent safe retry. `generations` checks
+  both channels after a bridge reset. A changed owner configuration during
+  a lost release still requires [backend intervention](../architecture.md#session-ownership).
+  No producer behavior changed. The original transport and fake clients pass.
 
 ## Next action
 
-Finish local checks and review the integrated stage 8 diff.
+[Stage 9](../prompts/9_reset-slots.md) should route `Bus::recover` through
+the envelope-checked reset on the same `Session`. Extend `Session::reset`
+and reuse `openSession`, `finishSession`, `stamp` and `current`. Retest
+both lease paths and the packed client. Stage 15 integrates real driver
+claims and targeted recovery. No target, hardware or interoperability result.
 
 ## Evidence record
 
@@ -58,7 +111,11 @@ Finish local checks and review the integrated stage 8 diff.
   "reopened": null,
   "evidence": [
     {"reference": "Stage 6 and 7 input fingerprints", "result": "PASS"},
-    {"reference": "Initial strict Release, six host suites", "result": "PASS"}
+    {"reference": "Initial strict Release, six host suites", "result": "PASS"},
+    {"reference": "Stale rebind, nested callbacks and clock reversal before repair", "result": "FAIL"},
+    {"reference": "binding, checkpoints, releaseFaults and independent rechecks at dd59cb3", "result": "PASS"},
+    {"reference": "Strict Release and analysis Debug, six host suites each and ROM examples", "result": "PASS"},
+    {"reference": "PlatformIO CLI, isolated client, Doxygen and prompt regressions", "result": "PASS"}
   ],
   "scope": {},
   "archive": null,

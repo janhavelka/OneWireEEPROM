@@ -14,7 +14,7 @@ stable even where a later addition appears earlier in the sequence.
 | [5](5_status-results.md) | Define synchronous status and memory results | COMPLETE [report](../reports/prompt_5.md) |
 | [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | COMPLETE [report](../reports/prompt_6.md) |
 | [7](7_fake-bus.md) | Build a deterministic native bus simulator | COMPLETE [report](../reports/prompt_7.md) |
-| [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | PARTIAL [report](../reports/prompt_8.md) |
+| [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | COMPLETE [report](../reports/prompt_8.md) |
 | [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | NOT_STARTED |
 | [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | NOT_STARTED |
 | [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | NOT_STARTED |
