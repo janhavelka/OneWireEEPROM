@@ -221,9 +221,10 @@ def check_host_runner(base):
     timing = f'add_test(timing "{command}" -E true)\n'
     reset = f'add_test(reset "{command}" -E true)\n'
     transfers = f'add_test(transfers "{command}" -E true)\n'
-    complete = suite + other + transport + fake + client + session + worksheet + timing + reset + transfers
+    search = f'add_test(search "{command}" -E true)\n'
+    complete = suite + other + transport + fake + client + session + worksheet + timing + reset + transfers + search
     for tests, expected in (
-        (complete, "PASS: 10 host tests executed"),
+        (complete, "PASS: 11 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -236,6 +237,7 @@ def check_host_runner(base):
         (complete.replace(timing, ""), "[HOST_REQUIRED] timing"),
         (complete.replace(reset, ""), "[HOST_REQUIRED] reset"),
         (complete.replace(transfers, ""), "[HOST_REQUIRED] transfers"),
+        (complete.replace(search, ""), "[HOST_REQUIRED] search"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),

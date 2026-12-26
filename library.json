@@ -57,6 +57,7 @@
       "src/Bus.cpp",
       "src/Crc.cpp",
       "src/RomId.cpp",
+      "src/Search.cpp",
       "src/Session.h",
       "src/Transport.cpp",
       "src/Types.cpp"

@@ -63,6 +63,38 @@ struct BusRequest {
     std::optional<BorrowedLease> lease{}; ///< Absent for library acquisition or retained recovery.
 };
 
+/// One full Search ROM path. No profile, uniqueness or access authority.
+struct RomObservation {
+    RomId rom{};   ///< Raw wire bytes retained even on an integrity error.
+    Status status{Status::Error(Err::NoDevice, "No observation")}; ///< Ordinary ROM integrity only.
+};
+
+/// Caller-owned depth-first traversal. Start with {}. Between calls keep
+/// all fields intact. Discard on topology change, error or end of scan.
+struct SearchCursor {
+    BusBinding binding{};       ///< Bus and route epoch of the first pass.
+    std::uint64_t connection{}; ///< Owner generation.
+    std::uint64_t generation{}; ///< Shared master generation.
+    WireSpeed speed{};          ///< Only standard speed is supported.
+    std::uint8_t command{0xf0}; ///< Normal Search ROM. Conditional search is separate.
+    std::optional<std::uint8_t> filter{}; ///< Only unfiltered inventory is supported.
+    RomId rom{};                ///< Last completed path, including a rejected ROM.
+    std::uint64_t discrepancies{}; ///< Prior 00 pairs, bit zero for wire position one.
+    std::uint8_t lastDiscrepancy{}; ///< Last zero choice, one-based. Zero means no pending branch.
+    std::uint8_t lastFamilyDiscrepancy{}; ///< Last pending family choice, or zero.
+    bool lastDevice{};          ///< Traversal exhausted, including an empty line.
+    bool rejected{};            ///< At least one rejected ROM in this traversal.
+};
+
+/// One bounded page of observations over time. Even a complete scan
+/// cannot prove physical uniqueness or an atomic view of the topology.
+struct SearchResult {
+    Transfer transfer{};  ///< Wire and cleanup evidence, independent of each ROM's CRC.
+    std::size_t stored{}; ///< Number of initialized observations in this page.
+    std::size_t valid{};  ///< Nonzero families in this page with a valid ordinary ROM CRC.
+    bool complete{};      ///< All paths exhausted with no rejection or transfer failure.
+};
+
 /// One stationary Bus per physical route. Serialize externally, including
 /// binding and shutdown. End drivers first. No destructor touches hardware.
 struct Bus {
@@ -78,6 +110,20 @@ struct Bus {
     Status bind(BusConfig config) noexcept;
     /// @return Current passive binding token, empty when unbound.
     BusBinding binding() const noexcept;
+    /// @param capacity Maximum passes in one search call.
+    /// @param borrowed True if the caller already holds the reservation.
+    /// @param bounds Replaced on success with the worst-case cost of this page.
+    /// @return Passive admission estimate for the bound transport.
+    Status estimateSearch(std::size_t capacity, bool borrowed, TransportBounds& bounds) const noexcept;
+    /// @param request Owner admission for the whole page under one lease.
+    /// @param cursor Fresh or unchanged from a previous page on this route.
+    /// @param observations Exclusive caller array, may be null for zero capacity.
+    /// @param capacity Number of constructed array elements and maximum passes.
+    /// @return Inspect stored entries even on failure. BufferTooSmall with
+    /// successful cleanup allows another page. Otherwise restart with a fresh
+    /// cursor. Clean initial absence completes an empty traversal.
+    SearchResult search(BusRequest request, SearchCursor& cursor, RomObservation* observations,
+                        std::size_t capacity) noexcept;
     /// @param request Owner admission for safe release, route restoration and one reset.
     /// @return Transfer and cleanup evidence. Clean absence permits recovery.
     /// Requires a live reviewed envelope and completed startup. The

@@ -6,8 +6,8 @@ EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
-Bus sessions, standard reset and ordered byte transfers for a caller-owned master.
-Memory discovery, chip reads/writes and platform
+Bus sessions, standard reset, ordered byte transfers and bounded ROM inventory
+for a caller-owned master. Chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -157,6 +157,26 @@ These are low-level callbacks. No profile, line qualification, selection
 or write authorization is inferred. See the
 [backend obligations](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#checked-callbacks)
 and the [synthetic client](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_transport.cpp).
+
+## Searching a line
+
+Use a bound, qualified Bus and start with `SearchCursor cursor{};`.
+Pass an array of `RomObservation` and its capacity. Each entry allows
+one pass. Call `bus.estimateSearch(capacity, borrowed, bounds)` to
+size the page before checking it against the owner's budget. Then call
+`bus.search(request, cursor, observations, capacity)` with the admitted
+limits and deadline. Keep the cursor and output disjoint.
+
+Inspect `stored`, `valid` and each observation's `status`. Raw ROMs
+remain useful for diagnostics even when their CRC fails. Continue on
+`Err::BufferTooSmall` with successful cleanup by providing a new page
+and the unchanged cursor. Preserve the job deadline. Otherwise stop
+and check `transfer.status()` and `complete`. Clean absence completes
+an empty scan. A bad CRC keeps the whole scan incomplete.
+
+Search observes ROMs over time. Identical responders look like one.
+No result proves physical uniqueness, identifies an exact memory part,
+or authorizes memory access or initialization.
 
 ## Binding a line
 

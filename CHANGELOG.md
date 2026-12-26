@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add bounded, read-only Search ROM pages with caller-owned cursors,
+  raw diagnostics and an explicit inventory completeness flag.
 - Add reviewed line envelopes, standard reset and presence checks,
   LSB-first byte transfers and host tests for timing and interrupted slots.
 - Add caller-owned Bus bindings, bounded ROM claims, shared master

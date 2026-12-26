@@ -35,6 +35,7 @@ struct Session {
     std::optional<WireSpeed> speed() const noexcept;
     // Exactly one non-null buffer. Discard all received bytes on any error.
     Status transferBlock(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
+    Status searchPass(SearchCursor& path, bool& present) noexcept;
     Status wait(const void* requiredMaster) noexcept;
 
 private:

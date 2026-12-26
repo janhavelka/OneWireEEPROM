@@ -31,4 +31,20 @@ inline LineEnvelope testLine(const Transport& port) {
     return deriveEnvelope(*reviewed, nominal, {ds2431}).value_or(LineEnvelope{});
 }
 
+// Charge all eight fixture positions, including any silent peers.
+inline LineEnvelope searchLine(const Transport& port) {
+    auto sheet = syntheticWorksheet(port.line, 1, 2);
+    sheet.maxPeers = sheet.branches[0]->maxPeers = 8;
+    sheet.resistorOhm.peers = sheet.recoveryNs.peers = 8;
+    for (auto& group : sheet.groups)
+        if (group) group->count = {4, 4};
+    sheet.pinsPf = {400, 400, 0, 0, 400, 400, 4, 5};
+    sheet.loadedPf = {480, 480, 0, 0, 480, 480, 4, 5};
+    auto waveform = nominal;
+    waveform.resetHighNs = 480000;
+    const auto reviewed = validateWorksheet(sheet);
+    if (!reviewed) return {};
+    return deriveEnvelope(*reviewed, waveform, {ds2431, ds24b33}).value_or(LineEnvelope{});
+}
+
 } // namespace onewireeeprom::test

@@ -66,7 +66,11 @@ BUS = {
     "BusBinding": "bus epoch",
     "BorrowedLease": "key binding connection generation deadline",
     "BusRequest": "binding connection deadline limits lease",
-    "Bus": "Bus Bus operator= bind binding recover end",
+    "RomObservation": "rom status",
+    "SearchCursor": ("binding connection generation speed command filter rom discrepancies lastDiscrepancy "
+                     "lastFamilyDiscrepancy lastDevice rejected"),
+    "SearchResult": "transfer stored valid complete",
+    "Bus": "Bus Bus operator= bind binding estimateSearch search recover end",
 }
 PRIVATE_BUS = {
     "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",

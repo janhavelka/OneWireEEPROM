@@ -26,6 +26,7 @@ struct Responder {
     RomId rom{};
     bool present{}, participating{};
     unsigned position{};
+    std::uint8_t storage{}; // Independent sentinel, never exposed by ROM traffic.
 };
 
 struct Wire {
