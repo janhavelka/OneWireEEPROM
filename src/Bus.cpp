@@ -246,9 +246,12 @@ PoweredSlot Session::finishPoweredSlot(Selection selection, std::uint8_t authori
         call.plan_.copy->speed != *speed_ || call.plan_.commands < 7)
         return {call.fail(invalid)};
 
-    // No block write here. Only the backend may emit the final bit.
+    // Reserve all remaining ordinary slots as well as the powered tail.
+    // Only the backend may emit bit eight.
     for (unsigned i = 0; i < 7; ++i) {
-        const auto sent = call.writeBit((authorization & (1u << i)) != 0);
+        Guard guard(call.busy_);
+        bool bit = (authorization & (1u << i)) != 0;
+        const auto sent = call.slot(false, bit, 6 - i);
         if (!sent.ok()) {
             call.result_.phase = ProtocolPhase::Copy;
             return {sent};

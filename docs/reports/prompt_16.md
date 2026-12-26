@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `ds2431-read` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+Read traces depend on the fake distinguishing search from reselection.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at 7b7a050 is retained below.
@@ -167,7 +172,7 @@ and closing-search failures across 31/32 for the original DS24B33.
 {
   "alternative": null,
   "inputs": {"15": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "Input verification at 52ece8d", "result": "PASS"},

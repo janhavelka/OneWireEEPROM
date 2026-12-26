@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `rom-search` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+The fake now models memory traffic after the last Search ROM decision.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -238,7 +243,7 @@ No target build, physical qualification or interoperability result.
 {
   "alternative": null,
   "inputs": {"9": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Resumed low samples and damaged cursors before fixes", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including search search_conformance", "result": "PASS"},

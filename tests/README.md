@@ -7,9 +7,10 @@ transport callbacks and memory reads. They open no hardware.
 
 Use [stage 3](../docs/first-profile-evidence.md) D and image P with
 [DS2431 Rev 16 Fig. 7b, pp. 11–12 and 21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
-[source:DS2431]. A responder with a `ReadImage` recognizes Match followed
-by F0h, TA1 and TA2 and returns LSB-first data. A disconnected responder
-releases the line. There is no model of staging, protection or persistence.
+[source:DS2431]. A responder with a `ReadImage` accepts F0h, TA1 and TA2
+after Match ROM or a completed Search ROM (Fig. 9a, p. 14). It returns
+LSB-first data. A disconnected responder releases the line. There is no
+model of staging, protection or persistence.
 
 - [ds2431_read](test_ds2431_read.cpp) checks literal frames and target
   branches, 0000h, 007Fh, 31/32, full images, authority and unplug
@@ -72,6 +73,8 @@ uses the command from [DS2431 Rev 16 p. 13](https://www.analog.com/media/en/tech
 [source:DS2431]. The standalone example assumes a single responder.
 `readCollision` deliberately violates that precondition to observe two
 devices driving the line. A collision cannot identify either device.
+The `afterSearch` case makes accidental memory commands visible even
+when the driver skips reselection. The driver requires full Match ROM.
 These vectors assign no chip identity. They require no CRC computation.
 
 - [AN187 v1.1 Tables 1–2](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
@@ -142,12 +145,19 @@ Numbers are callback indices in the named test.
 
 [copy_limits](test_copy_limits.cpp) uses the [stage 57 rows](../docs/prompts/57_hil-programming.md)
 at both speeds. The standard path uses `copyLine` and the stage 9
-worksheet. Overdrive uses synthetic raw callbacks. Test each continuous
-and switched case on and outside the current, path loss, voltage and
+worksheet. Overdrive uses synthetic raw callbacks with a 6 µs final
+zero and 2 µs recovery. Test each continuous and switched case on
+and outside the current, path loss, voltage and
 time bounds. The 300 Ω pull-up at 3.3 V and 2 mA leaves only 2.7 V.
 The separate synthetic bypass reaches the floor within 3 µs. A missing
 or late handoff fails. Only [BusTest](support/TestSession.h) can
 supply this test limit.
+
+On the standard path, the fake models one case with the latest rise.
+`Event::lowNs` runs from the receiver's falling threshold to master
+release. Adding the rise gives the effective low. The fake puts any
+fractional tick padding before the falling threshold. See DS2431 Rev 16
+p. 3 note 17 [source:DS2431] and DS24B33 Rev 6 p. 4 note 16 [source:DS24B33].
 
 [power_timer](test_power_timer.cpp) drives a two-line master directly.
 Advance backend time while the caller remains frozen. Inspect `armed()`,
@@ -164,6 +174,12 @@ credited E/S bytes and one possible copy. A proven refusal costs zero.
 Inject cancellation at cutoff, bridge reset, timer expiry races,
 stalled clocks and lost release. Early, late and interrupted supply
 cases challenge the returned evidence. The fake never drives a board.
+
+`authorizationBudget` tests the exact remaining time and one tick less
+after selection. `lostPowerRoute` injects a wrong channel at dispatch and
+release. In [transport_contract](test_transport.cpp), `lostPowerState`
+changes one master snapshot. `disputedSlot` checks the elapsed low when
+the final reply says unsent and the master reports active power.
 
 ## Master conformance
 

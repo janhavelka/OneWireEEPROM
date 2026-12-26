@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `exact-profiles` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+Profile planning uses the revised copy bounds and worksheet.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at 1e25bf0 is retained below.
@@ -153,7 +158,7 @@ protection changes and interrupted-page recovery remain unavailable.
 {
   "alternative": null,
   "inputs": {"13": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},

@@ -198,9 +198,12 @@ discard a failed receive buffer.
    unlocks. A failed power release retains ownership for explicit
    recovery. A possible copy remains chargeable even on failure.
 
-For a copy plan, supply an immutable `CopyCircuit` matching the reviewed
-line and a `CopySupply` with independent timing and release guarantees.
-Budget the unused arm lifetime, final slot, hold, recovery and release.
+Every copy plan, including a raw callback test, needs an immutable
+`CopyCircuit` matching the reviewed line and a `CopySupply` with
+independent timing and release guarantees. Set `settleUs` for any
+additional circuit requirement on idle time after cutoff. Its default
+of zero leaves line recovery in force. Budget all eight authorization
+slots, the unused arm lifetime, hold, recovery and release.
 Cancellation stops further work after mandatory cleanup. The backend
 must finish a possible trigger and shut off autonomously even if the
 caller stops. Inspect both dispatch and release evidence. No physical

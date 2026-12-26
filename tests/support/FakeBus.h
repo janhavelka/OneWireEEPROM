@@ -90,6 +90,7 @@ struct Event {
     std::optional<std::uint64_t> cancelledAt{};
     std::uint64_t armId{}; // Requested ticket. Compare with the returned evidence.
     std::uint32_t upstreamUs{}, channel{}, unit{}, duration{};
+    std::uint32_t lowNs{}; // Final slot, receiver falling threshold to master release.
     const void* leaseBefore{};
     const void* leaseAfter{};
     std::optional<WireSpeed> speed{};
@@ -155,7 +156,7 @@ private:
     std::uint32_t interval_{}, unit_{};
     std::uint64_t cutoff_{};
     std::uint64_t sequence_{}, armId_{}, armStart_{};
-    std::uint32_t armUs_{}, lowUs_{}, recoveryUs_{}, floorUs_{}, errorUs_{}, releaseUs_{};
+    std::uint32_t armUs_{}, lowNs_{}, recoveryUs_{}, floorUs_{}, errorUs_{}, releaseUs_{};
 
     static Context& get(void* context);
     static Reply invoke(void* context, const Dispatch& d, Op op, bool argument = false,

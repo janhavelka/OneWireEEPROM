@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `transport-contract` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at ab4c3ab is retained below.
+A raw copy plan could omit the autonomous arm and release bounds.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 93f1d90 is retained below.
@@ -401,7 +406,7 @@ Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Final working diff over 93f1d90, independent timing, power, triplet and diagnostic retests", "result": "PASS"},

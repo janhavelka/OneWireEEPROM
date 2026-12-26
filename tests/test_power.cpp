@@ -114,7 +114,7 @@ struct Fixture {
         CHECK(last.op == Op::Final && last.armId == arm.reply.armId && last.unit == wire.unit);
         CHECK(last.before == Assist::Armed && last.transferred == unsigned(sent));
         if (sent) {
-            CHECK(last.data[0] == 0 && last.duration == 62);
+            CHECK(last.data[0] == 0 && last.lowNs == 61000 && last.duration == 61);
             const auto& complete = trace.events[79];
             CHECK(complete.op == Op::Complete && complete.armId == last.armId);
             CHECK(complete.end >= bridge.safeAt() && !bridge.powered());
@@ -184,6 +184,45 @@ void success(const Vector& v, bool borrowed) {
     const auto transfer = f.session.finishSession();
     CHECK(transfer.status().ok() && transfer.txBytes == 11 && transfer.rxBytes == 1);
     account(v, slot, transfer, true);
+}
+
+void authorizationBudget(bool borrowed) {
+    for (unsigned shortfall : {0u, 1u}) {
+        Fixture f{row, borrowed};
+        f.select();
+        // Seven ordinary bits, the complete powered interval and one exit.
+        const auto required = 8 * f.port.callbackUs + f.bounds.power.longestUs;
+        const auto left = remaining(f.request.deadline, f.time.caller);
+        CHECK(left >= required);
+        f.time.advance(left - required + shortfall);
+        const auto slot = f.send();
+        if (shortfall) {
+            CHECK(slot.status.is(Err::Timeout) && slot.effect == CopyState::Unsent);
+            CHECK(!slot.sent && !slot.release && f.trace.total == 70);
+        } else {
+            CHECK(slot.status.ok() && slot.sent);
+            f.checkBits(true);
+        }
+        const auto result = f.session.finishSession();
+        CHECK(result.txBytes == (shortfall ? 10u : 11u));
+        account(row, slot, result, !shortfall);
+    }
+}
+
+void lostPowerRoute(bool borrowed) {
+    for (auto event : {78u, 79u}) {
+        Fixture f{row, borrowed};
+        f.select();
+        f.bridge.faults[0] = {event, Fault::WrongChannel};
+        const auto slot = f.send();
+        CHECK(slot.status.is(Err::StaleBinding) && slot.sent && slot.effect == CopyState::Possible);
+        CHECK(slot.release && !slot.release->ok());
+        f.checkBits(true);
+        const auto result = f.session.finishSession();
+        CHECK(result.cleanup && !result.cleanup->ok() && result.txBytes == 11);
+        account(row, slot, result, true);
+        f.recover();
+    }
 }
 
 void dispatch(bool borrowed) {
@@ -378,6 +417,8 @@ int main() {
     for (bool borrowed : {false, true}) {
         success(row, borrowed);
         success(page, borrowed);
+        authorizationBudget(borrowed);
+        lostPowerRoute(borrowed);
         dispatch(borrowed);
         releaseFailures(borrowed);
         beforeTrigger(borrowed);

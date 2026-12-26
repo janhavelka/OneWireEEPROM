@@ -138,6 +138,7 @@ struct CopyCircuit {
     TimingWindow edge{};           ///< Device rising edge from final low release, including error.
     std::uint32_t armUs{};         ///< Independent lifetime of an unused arm.
     std::uint32_t timerErrorUs{};  ///< Maximum early or late cutoff error.
+    std::uint32_t settleUs{};      ///< Minimum idle after cutoff. Cannot shorten the line recovery.
     std::uint32_t releaseUs{};     ///< Latest safe idle from low release, including recovery.
 
     /// @return Zero for all hardware. D051 permits a synthetic bound in host tests only.
@@ -186,7 +187,7 @@ struct Dispatch {
 
 /// Synthetic or derived copy requirement. Voltage limits are passive comparisons only.
 struct CopyRequirement {
-    std::uint32_t loadUa{};      ///< Maximum target current. Include all loads on raw conformance calls.
+    std::uint32_t loadUa{};      ///< Maximum target current. The circuit supplies all other loads.
     std::uint32_t floorMv{};     ///< Minimum loaded device voltage in millivolts.
     std::uint32_t ceilingMv{};   ///< Maximum participant voltage including overshoot.
     std::uint32_t offsetUs{};    ///< Guaranteed time from trailing edge to programming start.
@@ -270,7 +271,7 @@ struct Transport {
     Control finalSlot{};            ///< Emit only the reserved bit and start independent timing atomically.
     Control complete{};             ///< Confirm autonomous hold, release and recovery. Never cut power.
     const LineEnvelope* envelope{};  ///< Required by Bus. Borrow immutable through safe teardown.
-    const CopyCircuit* circuit{};    ///< Required for Bus copy plans. Borrow immutable through safe teardown.
+    const CopyCircuit* circuit{};    ///< Required for every copy plan. Borrow immutable through safe teardown.
 };
 
 /// Conservative maximum usage of a resource in one job.
@@ -381,6 +382,7 @@ private:
 
     Status fail(Status status) noexcept;
     Status ownerStatus() const noexcept;
+    bool configured(const MasterState& state) const noexcept;
     Status checkpoint(Assist required, MasterState* snapshot = nullptr) noexcept;
     Status checkSession() noexcept;
     Status budget(std::uint32_t limitUs, std::uint32_t reserveUs = 0,

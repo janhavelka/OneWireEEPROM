@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "FakeBus.h"
+#include "TestLine.h"
 
 #include <cstdio>
 
@@ -33,9 +34,19 @@ struct Fixture {
     Upstream upstream;
     FakeBus bus{time, upstream, Power::ExternalCutoff};
     Transport port{bus.port(0)};
+    CopyCircuit circuit{syntheticCircuit(port.line)};
     Trace& trace{bus.trace};
     Wire& wire{bus.wires[0]};
+    Fixture() { port.circuit = &circuit; }
     MasterState state() const { return port.master(port.context); }
+
+    void arm(Dispatch& d, bool bit) {
+        d.circuit = &circuit;
+        d.supply = &*port.supply;
+        const auto reply = port.arm(port.context, d, bit, 10005);
+        CHECK(reply.status.ok() && reply.armId);
+        d.armId = reply.armId;
+    }
 };
 
 void mutations() {
@@ -180,6 +191,26 @@ void plausibleCollision() {
     CHECK(c.finish().status().ok());
     CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Write, Op::Read,
                            Op::Reset, Op::Write, Op::Write, Op::Read, Op::Unlock}) == Difference::Match);
+}
+
+void afterSearch() {
+    // DS2431 Rev 16 Fig. 9a. Detect a memory command even if the
+    // driver were to omit its required reset and Match after Search.
+    Fixture f;
+    ReadImage image{};
+    image.bytes[0] = 0x5a;
+    f.wire.devices[0] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true, false, 0, 0, &image};
+    TransportCall c;
+    CHECK(start(c, f.port, {1, 0, 68}).ok());
+    search(c);
+    Triplet bits{};
+    for (unsigned i = 0; i < 64; ++i) CHECK(c.triplet(false, bits).ok());
+    CHECK(f.wire.mode == Wire::Mode::Selected && !image.frames);
+    const std::uint8_t header[]{0xf0, 0, 0};
+    std::uint8_t byte{};
+    CHECK(c.writeBlock(header, sizeof header).ok() && image.frames == 1);
+    CHECK(c.readBlock(&byte, 1).ok() && byte == 0x5a);
+    CHECK(c.finish().status().ok());
 }
 
 void matchRom() {
@@ -406,7 +437,8 @@ void exclusion() {
     cleanup.phase = ProtocolPhase::Cleanup;
     CHECK(t.acquire(t.context, d).status.ok());
     CHECK(t.select(t.context, d).status.ok());
-    CHECK(t.arm(t.context, power, true, 10005).status.ok());
+    f.arm(power, true);
+    cleanup.armId = power.armId;
     auto reset = d;
     reset.phase = ProtocolPhase::Reset;
     CHECK(t.reset(t.context, reset).status.is(Err::PowerUnavailable));
@@ -454,7 +486,7 @@ void refusedSlot() {
         Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
         CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
         d.phase = ProtocolPhase::Copy;
-        CHECK(t.arm(t.context, d, true, 10005).status.ok());
+        f.arm(d, true);
         f.wire.unit = 19;
         if (limit == 5) f.bus.faults[0] = {3, Fault::Fail};
         d.limitUs = limit;
@@ -481,7 +513,7 @@ void wrongPhase() {
     CHECK(f.wire.mode == Wire::Mode::Idle && f.state().assist == Assist::Off);
     CHECK(f.time.us == startUs);
     d.phase = ProtocolPhase::Copy;
-    CHECK(t.arm(t.context, d, true, 10005).status.ok());
+    f.arm(d, true);
     d.phase = ProtocolPhase::Read;
     const auto refused = t.finalSlot(t.context, d);
     CHECK(refused.status.is(Err::InvalidArgument) && refused.count == 0);
@@ -499,7 +531,7 @@ void shortedHold(Err firstError) {
     Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
     CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
     d.phase = ProtocolPhase::Copy;
-    CHECK(t.arm(t.context, d, false, 10005).status.ok());
+    f.arm(d, false);
     CHECK(t.finalSlot(t.context, d).copy == CopyState::Possible);
     const auto edge = f.time.us;
     f.wire.shorted = true;
@@ -547,7 +579,7 @@ void cleanupBounds() {
         Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
         CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
         d.phase = ProtocolPhase::Copy;
-        if (op != Op::Unlock) CHECK(t.arm(t.context, d, true, 10005).status.ok());
+        if (op != Op::Unlock) f.arm(d, true);
         if (op == Op::Complete) {
             CHECK(t.finalSlot(t.context, d).status.ok() && f.bus.powered());
             f.time.advance(500, true); // Only the autonomous clock wraps.
@@ -638,6 +670,7 @@ int main() {
     responders();
     readCollision();
     plausibleCollision();
+    afterSearch();
     matchRom();
     removedMatch();
     wireOrder();

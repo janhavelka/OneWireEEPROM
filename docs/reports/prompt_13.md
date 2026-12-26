@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `audit-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+The bus audit covers these callbacks, the fake and session cleanup.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -198,7 +203,7 @@ interoperability evidence. Implementation synchronized with origin/main.
     "11": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
     "12": "0a71cd1c34b914a6443dd4228cbb849c6524061d"
   },
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
@@ -210,6 +215,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

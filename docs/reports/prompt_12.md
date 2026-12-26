@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `programming-power` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+A short deadline could admit authorization. Contradictory trigger
+or route evidence could allow reuse without recovery.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -194,7 +200,7 @@ claim. Implementation synchronized with origin/main.
 {
   "alternative": null,
   "inputs": {"11": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including copy_limits power_timer power", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},

@@ -52,7 +52,7 @@ TRANSPORT = {
     "CopyCircuit": ("line envelopeId speed guaranteed switched sourceMinMv sourceMaxMv sourceUa "
                     "peerUa chargingUa boardUa sourceMilliOhm switchMilliOhm loopMilliOhm "
                     "pullupMilliOhm fixedMv droopMv overshootMv floorMv ceilingMv edge armUs "
-                    "timerErrorUs releaseUs handoffLimitUs"),
+                    "timerErrorUs settleUs releaseUs handoffLimitUs"),
     "CopySupply": "availableUa minimumMv maximumMv activationUs capacityUs speed",
     "Transport": ("line context ownerContext owner master nowUs tickUs callbackUs upstreamUs acquire "
                   "unlock quarantine recover reset readBit writeBit wait maxTxBytes maxRxBytes "
@@ -134,7 +134,7 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
                 "acquired_ unsafe_ sourceLost_ finished_ busy_ opened_ dispatched_ lastUs_ intervalUs_ releaseUs_ powerUs_ "
                 "effect_ sent_ fail "
-                "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
+                "ownerStatus configured checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
                 "searchBit cleanup quarantine")
 
 

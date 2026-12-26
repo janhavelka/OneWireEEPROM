@@ -84,7 +84,8 @@ struct Fixture {
         }
         const auto timer = switched ? v.switchedUs : v.idealUs;
         const auto activation = switched ? (v.need.offsetUs ? 5u : 3u) : 0u;
-        c.releaseUs = timer + c.timerErrorUs + (od ? 0u : 6u);
+        c.settleUs = od ? 2u : 0u; // Synthetic overdrive recovery. Standard uses the line.
+        c.releaseUs = timer + c.timerErrorUs + (od ? 2u : 6u);
         port.supply = CopySupply{c.sourceUa, 2800, 5250, activation, timer, c.speed};
         port.circuit = &circuit;
         port.callbackUs = 50000;
@@ -145,10 +146,16 @@ struct Fixture {
         CHECK(trace.size == trace.total && trace.size == (od ? 8u : 6u));
         CHECK(arm.op == Op::Arm && arm.speed == circuit.speed && arm.duration == expectedUs);
         CHECK(final.op == Op::Final && final.transferred == 1 && !final.data[0]);
+        if (od) {
+            CHECK(final.duration == 6 && final.lowNs == 6000);
+        } else {
+            CHECK(final.lowNs + circuit.edge.maxNs == line.writeZero.minNs);
+            CHECK(final.duration == (final.lowNs + 999) / 1000);
+        }
         CHECK(bus.cutoff() == final.end + expectedUs);
         CHECK(complete.op == Op::Complete && complete.reply.floorUs == port.supply->activationUs);
         CHECK(complete.reply.heldUs == expectedUs);
-        CHECK(complete.reply.safeUs == expectedUs + (od ? 0u : 6u));
+        CHECK(complete.reply.safeUs == expectedUs + (od ? 2u : 6u));
         CHECK(complete.reply.safeUs <= circuit.releaseUs && complete.after == Assist::Off);
         CHECK(!bus.powered() && !port.master(port.context).lease && !upstream.lease);
     }
@@ -236,9 +243,16 @@ void rawPulse() {
     Upstream upstream;
     FakeBus bridge{time, upstream, Power::ExternalCutoff};
     auto port = bridge.port(0);
-    port.supply = CopySupply{13000, 11500, 12000, 5, 5000};
-    const TransportPlan pulse{1, 0, 0, 0, CopyRequirement{10000, 11500, 12000, 6, 480}};
+    auto c = syntheticCircuit(port.line);
+    c.sourceUa = 13000;
+    port.circuit = &c;
+    port.supply = CopySupply{13000, 2800, 5250, 5, 5000};
+    TransportPlan pulse{1, 0, 0, 0, CopyRequirement{10000, 2800, 5250, 6, 480}};
     TransportBounds bounds{};
+    CHECK(estimate(port, pulse, bounds).ok());
+    c.sourceMinMv = c.sourceMaxMv = 12000;
+    c.floorMv = pulse.copy->floorMv = port.supply->minimumMv = 11500;
+    c.ceilingMv = pulse.copy->ceilingMv = port.supply->maximumMv = 12000;
     CHECK(estimate(port, pulse, bounds).is(Err::PowerUnavailable));
     TransportCall call;
     CHECK(call.open(port, pulse, bounds, {0, 10000}, 1, &call).is(Err::PowerUnavailable));
@@ -249,6 +263,14 @@ void rawPulse() {
 void invalidRecords() {
     Fixture f{vectors[1], true};
     CHECK(f.refuses([](auto& r) { r.port.circuit = nullptr; }));
+    // Raw callbacks must not bypass the arm lifetime or release checks.
+    CHECK(f.refuses([](auto& r) {
+        r.port.envelope = nullptr;
+        r.port.circuit = nullptr;
+    }));
+    auto overflow = f.circuit;
+    overflow.peerUa = UINT32_MAX;
+    CHECK(!copyLine(overflow, false).valid());
     CHECK(f.refuses([](auto& r) { ++r.circuit.envelopeId; }));
     CHECK(f.refuses([](auto& r) { ++r.circuit.line.channel; }));
     CHECK(f.refuses([](auto& r) { ++r.circuit.line.configuration; }));
@@ -258,6 +280,7 @@ void invalidRecords() {
     CHECK(f.refuses([](auto& r) { r.circuit.armUs = 0; }));
     CHECK(f.refuses([](auto& r) { r.circuit.armUs = UINT32_MAX; }));
     CHECK(f.refuses([](auto& r) { r.circuit.releaseUs = UINT32_MAX; }));
+    CHECK(f.refuses([](auto& r) { r.circuit.settleUs = UINT32_MAX; }));
     CHECK(f.refuses([](auto& r) { r.circuit.timerErrorUs = UINT32_MAX; }));
     CHECK(f.refuses([](auto& r) { r.plan.copy->offsetUs = UINT32_MAX; }));
     CHECK(f.refuses([](auto& r) { r.plan.copy->holdUs = UINT32_MAX; }));
@@ -315,7 +338,7 @@ void rounding() {
     Fixture od{vectors[5], true};
     od.port.tickUs = 4;
     od.port.supply->capacityUs = 5008;
-    od.circuit.releaseUs = 5010;
+    od.circuit.releaseUs = 5012;
     CHECK(od.refuses([](auto& r) { --r.port.supply->capacityUs; }));
     CHECK(od.refuses([](auto& r) { --r.circuit.releaseUs; }));
     od.run(5008);

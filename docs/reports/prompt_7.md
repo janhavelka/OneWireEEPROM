@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `fake-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at ab4c3ab is retained below.
+The fake missed memory frames after Search ROM and could arm without
+a lifetime. Its final slot confused the effective low with time to release.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 9833fb7 is retained below.
@@ -251,7 +257,7 @@ all Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Phase mismatch and shorted hold probes at 9833fb7", "result": "FAIL"},

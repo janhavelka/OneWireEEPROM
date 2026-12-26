@@ -49,6 +49,22 @@ inline LineEnvelope searchLine(const Transport& port) {
     return deriveEnvelope(*reviewed, waveform, {ds2431, ds24b33}).value_or(LineEnvelope{});
 }
 
+// Ideal edge and cutoff for callback-only tests without a wire model.
+inline CopyCircuit syntheticCircuit(Line line) {
+    CopyCircuit c{};
+    c.line = line;
+    c.envelopeId = 7;
+    c.guaranteed = c.switched = true;
+    c.sourceMinMv = c.sourceMaxMv = 3300;
+    c.sourceUa = 800;
+    c.pullupMilliOhm = 300000;
+    c.floorMv = 2800;
+    c.ceilingMv = 5250;
+    c.armUs = 10;
+    c.releaseUs = 10005;
+    return c;
+}
+
 // One reviewed standard route for the declared population. Include a
 // silent peer with the other timing row on the aggregate-load fixture.
 inline LineEnvelope copyLine(const CopyCircuit& c, bool page, std::uint32_t rise = 1000,
@@ -64,7 +80,9 @@ inline LineEnvelope copyLine(const CopyCircuit& c, bool page, std::uint32_t rise
     const auto low = c.pullupMilliOhm / 1000;
     const auto high = low + (c.pullupMilliOhm % 1000 ? 1u : 0u);
     sheet.resistorOhm.range = {low, high, 0, 0, low, high, 4, 5};
-    sheet.otherUa = fixed(c.peerUa + c.boardUa);
+    const auto other = std::uint64_t{c.peerUa} + c.boardUa + c.chargingUa;
+    if (other > UINT32_MAX) return {};
+    sheet.otherUa = fixed(static_cast<std::uint32_t>(other));
     sheet.resistorOhm.otherUa = sheet.recoveryNs.otherUa = sheet.otherUa.high();
     sheet.masterRiseNs = fixed(rise);
     sheet.recoveryNs.range = fixed(recovery);

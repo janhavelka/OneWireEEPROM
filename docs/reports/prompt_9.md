@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `reset-slots` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
+Prior acceptance at 0a71cd1 is retained below.
+The copy worksheet could omit charging current and wrap the other loads.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
@@ -210,7 +215,7 @@ for owner qualification. No target, hardware or interoperability result.
 {
   "alternative": null,
   "inputs": {"8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Participant limits and fractional resistance before fixes", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including worksheet timing reset transfers", "result": "PASS"},

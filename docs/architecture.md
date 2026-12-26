@@ -454,9 +454,10 @@ verify standard timing before new traffic.
 
 For each physical unit, the profile supplies the target maximum current,
 permitted voltages, speed, offset and maximum duration in `CopyRequirement`.
-The backend declares independent bounds in `CopySupply`. A Bus requires
-an immutable `CopyCircuit` for the same line, configuration, speed and
-live envelope ID. Changing any guarantee requires a new owner record.
+The backend declares independent bounds in `CopySupply`. Every copy
+plan, including raw callback tests, requires an immutable `CopyCircuit`
+for the same line, configuration, speed and live envelope ID. Changing
+any guarantee requires a new owner record.
 Match the requested speed to the supply even for raw callbacks.
 Refuse typical-only limits, host-controlled shutoff and out-of-range
 voltages. The current ordinary path accepts only 2.8–5.25 V requests.
@@ -487,8 +488,9 @@ overdrive DS2431 on hardware.
 
 Add the worst early timer error, round up to a backend tick and check
 the timer capacity. The safe return bound must cover this setting
-plus late error and recovery. Reserve the full unused arm lifetime,
-the safe return bound and four callback allowances covering arm,
+plus late error and recovery. Use the longer of `CopyCircuit::settleUs`
+and the line recovery rounded up to whole microseconds. Reserve the
+unused arm lifetime, safe return bound and four callbacks covering arm,
 final slot, disputed disarm and completion. `estimate` and execution
 share `interval`. Recheck the circuit and remaining budget before
 arming and again before dispatch.
@@ -498,7 +500,9 @@ arming and again before dispatch.
 Under one acquired or borrowed session, use
 [`Session::finishPoweredSlot`](../src/Bus.cpp) after selection and
 profile authorization. Count seven ordinary write slots in the plan.
-The helper sends those bits LSB first and hands only bit eight to
+Before each ordinary slot, reserve all remaining authorization slots,
+power and cleanup against the live deadline. The helper sends the
+first seven bits LSB first and hands only bit eight to
 [`TransportCall::poweredBit`](../src/Transport.cpp). The backend owns
 the timed transition from the low slot to power. The returned arm ID
 must be fresh per master and must match final, disarm and completion.
@@ -514,7 +518,11 @@ Return `floorUs` for switched floor attainment (zero for continuous),
 all relative to final low release. Confirm recovery before any read.
 As a conservative cross-check, allow at least the reported safe interval
 between trigger return and completion return. A stalled or reversed
-clock cannot establish safe return. Quarantine until explicit recovery.
+clock cannot establish safe return. A disputed refusal still requires
+enough time for a possible final low, allowing for the rise after release.
+If the reserved route, master configuration or assist evidence is lost
+during dispatch, a later Off report alone cannot authorize reuse.
+Quarantine until explicit recovery.
 Keep an independent release error even when the primary clock failed.
 
 `PoweredSlot::sent` credits one whole E/S byte only on a consistent

@@ -111,8 +111,8 @@ bool Wire::slot(bool released) {
         }
         return high;
     }
-    // Search also ends in Selected. Only a full Match opens a memory frame.
-    if (mode == Mode::Selected && command == 0x55) {
+    // Both Search and Match reach memory functions (DS2431 Fig. 9a).
+    if (mode == Mode::Selected) {
         for (const auto& device : devices) {
             if (device.present && device.participating && device.image) {
                 mode = Mode::ReadHeader;
@@ -276,7 +276,7 @@ Transport FakeBus::port(std::uint32_t channel) {
 }
 
 bool FakeBus::armed() const {
-    return state_.assist == Assist::Armed && (!armId_ || time_.us - armStart_ < armUs_);
+    return state_.assist == Assist::Armed && time_.us - armStart_ < armUs_;
 }
 
 bool FakeBus::powered() const {
@@ -325,7 +325,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     }
     // Delay delivery to the backend with the host frozen. At acceptance
     // the unused-arm timer and final slot compete for the same reservation.
-    if (op == Op::Final && bus.armed() && bus.armId_ && d.armId == bus.armId_ &&
+    if (op == Op::Final && bus.armed() && d.armId == bus.armId_ &&
         (e.fault == Fault::ExpiredArm || e.fault == Fault::ExpiryRace)) {
         const auto left = static_cast<std::uint32_t>(bus.armExpiry() - bus.time_.us);
         bus.time_.advance(e.fault == Fault::ExpiryRace ? left - 1 : left, true);
@@ -347,7 +347,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     case Fault::ShortFinalClock: bus.time_.caller = callerStart + 1; break;
     case Fault::UnexpectedFloor: e.reply.floorUs = 0; break;
     case Fault::LateReturn:
-        if (op == Op::Final && bus.armId_ && e.reply.status.ok()) {
+        if (op == Op::Final && e.reply.status.ok()) {
             // The slot and autonomous timers are already committed.
             bus.time_.advance(d.remainingUs);
             bus.time_.advance(1);
@@ -413,7 +413,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     auto& wire = wires[e.channel];
     if (e.requested > Event::block) return invalid;
     const auto wireUs = polls && d.envelope ? wireTime(e, wire, *d.envelope) : 0;
-    const auto low = op == Op::Final ? lowUs_ : 0u;
+    const auto low = op == Op::Final ? ceilUs(lowNs_) : 0u;
     const auto cost = op == Op::Wait ? e.duration : local ? 1u :
                       polls ? 5u + wireUs : 2ULL + hold + low;
     if (cost > d.limitUs || (!cleanup && cost > d.remainingUs))
@@ -497,7 +497,9 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (op == Op::Arm && result.ok()) armStart_ = time_.us;
     if (op == Op::Final && result.ok()) {
         // The authorized slot consumes the arm at backend acceptance.
-        // Its low ends at callback return, exactly when the hold begins.
+        // Put fractional tick padding before the falling threshold.
+        // The hold starts at release, exactly at callback return.
+        e.lowNs = lowNs_;
         e.duration = low;
         time_.advance(low, stalled);
         e.data[0] = finalBit_;
@@ -512,36 +514,36 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
 }
 
 Status FakeBus::arm(Event& e, const Dispatch& d) {
-    if (d.armId || e.shorted || !e.duration) return unsafe;
-    if (d.circuit) {
-        const auto& c = *d.circuit;
-        const auto recovery = d.envelope ? ceilUs(d.envelope->recoveryNs) : 0u;
-        if (sequence_ == UINT64_MAX || !c.armUs || !c.guaranteed ||
-            c.switched != (power_ == Power::ExternalCutoff) ||
-            !matches(state_.reserved, c.line) || c.speed != state_.speed ||
-            !c.envelopeId || c.envelopeId != wires[e.channel].owner.envelopeId ||
-            !d.supply || d.supply->speed != c.speed || !d.supply->activationUs ||
-            (!c.switched && *d.supply->activationUs != 0) || e.duration > d.supply->capacityUs ||
-            std::uint64_t{e.duration} + c.timerErrorUs + recovery > c.releaseUs) return unsafe;
-        if (d.envelope) {
-            const auto& line = *d.envelope;
-            const auto low = e.argument ? line.writeOne : line.writeZero;
-            if (!matches(state_.reserved, line.line) || line.id != c.envelopeId ||
-                line.speed != c.speed || !low.minNs || ceilUs(low.minNs) > low.maxNs / 1000)
-                return unsafe;
-            lowUs_ = ceilUs(low.minNs);
-        } else lowUs_ = 1;
-        e.reply.armId = armId_ = ++sequence_;
-        armUs_ = c.armUs;
-        floorUs_ = *d.supply->activationUs;
-        recoveryUs_ = recovery;
-        errorUs_ = c.timerErrorUs;
-        releaseUs_ = c.releaseUs;
+    if (d.armId || e.shorted || !e.duration || !d.circuit || !d.supply) return unsafe;
+    const auto& c = *d.circuit;
+    const auto recovery = std::max(c.settleUs, d.envelope ? ceilUs(d.envelope->recoveryNs) : 0u);
+    if (sequence_ == UINT64_MAX || !c.armUs || !c.guaranteed ||
+        c.switched != (power_ == Power::ExternalCutoff) ||
+        !matches(state_.reserved, c.line) || c.speed != state_.speed ||
+        !c.envelopeId || c.envelopeId != wires[e.channel].owner.envelopeId ||
+        d.supply->speed != c.speed || !d.supply->activationUs ||
+        (!c.switched && *d.supply->activationUs != 0) || e.duration > d.supply->capacityUs ||
+        std::uint64_t{e.duration} + c.timerErrorUs + recovery > c.releaseUs) return unsafe;
+    if (d.envelope) {
+        const auto& line = *d.envelope;
+        const auto low = e.argument ? line.writeOne : line.writeZero;
+        if (!matches(state_.reserved, line.line) || line.id != c.envelopeId ||
+            line.speed != c.speed || low.minNs > low.maxNs || low.minNs <= c.edge.maxNs)
+            return unsafe;
+        // Model the earliest effective low end with the latest rise.
+        // Fall time precedes the receiver threshold and is outside lowNs.
+        lowNs_ = low.minNs - c.edge.maxNs;
     } else {
-        if (power_ != Power::ExternalCutoff || state_.speed != WireSpeed::Standard ||
-            e.duration > 10005) return unsafe;
-        armId_ = lowUs_ = recoveryUs_ = armUs_ = 0;
+        // Raw callback tests use one tick. Synthetic overdrive vectors use
+        // the common full-range write timings of the originals (pp. 2–3).
+        lowNs_ = c.speed == WireSpeed::Overdrive && !e.argument ? 6000u : 1000u;
     }
+    e.reply.armId = armId_ = ++sequence_;
+    armUs_ = c.armUs;
+    floorUs_ = *d.supply->activationUs;
+    recoveryUs_ = recovery;
+    errorUs_ = c.timerErrorUs;
+    releaseUs_ = c.releaseUs;
     finalBit_ = e.argument;
     interval_ = e.duration;
     unit_ = wires[e.channel].unit;
@@ -597,7 +599,6 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
         if (state_.assist != Assist::Active) return unsafe;
         state_.assist = Assist::Off;
         e.reply.heldUs = interval_;
-        if (!armId_) return Status::Ok();
         e.reply.floorUs = floorUs_;
         e.reply.safeUs = interval_ + recoveryUs_;
         // Corrupt positive evidence independently of the cutoff.

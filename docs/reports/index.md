@@ -11,17 +11,17 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 3 | [report](prompt_3.md) | 3ee065f52ba94a5d284d421245006d27e76441ef | COMPLETE |
 | 4 | [report](prompt_4.md) | 93f5ec69efdd8e68f61a521148230696f74f2e61 | COMPLETE |
 | 5 | [report](prompt_5.md) | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 | COMPLETE |
-| 6 | [report](prompt_6.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
-| 7 | [report](prompt_7.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
-| 8 | [report](prompt_8.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
-| 9 | [report](prompt_9.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 10 | [report](prompt_10.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 11 | [report](prompt_11.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 12 | [report](prompt_12.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 13 | [report](prompt_13.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 14 | [report](prompt_14.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 15 | [report](prompt_15.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
-| 16 | [report](prompt_16.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | COMPLETE |
+| 6 | [report](prompt_6.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | PARTIAL |
+| 7 | [report](prompt_7.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | PARTIAL |
+| 8 | [report](prompt_8.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | PARTIAL |
+| 9 | [report](prompt_9.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 10 | [report](prompt_10.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 11 | [report](prompt_11.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 12 | [report](prompt_12.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 13 | [report](prompt_13.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 14 | [report](prompt_14.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 15 | [report](prompt_15.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
+| 16 | [report](prompt_16.md) | 0a71cd1c34b914a6443dd4228cbb849c6524061d | PARTIAL |
 
 ## Checkpoint format
 

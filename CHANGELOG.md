@@ -51,6 +51,9 @@ Programming, embedded transports and hardware qualification remain planned.
 
 ### Changed
 
+- Reserve the full authorization byte before programming. Require a
+  bounded circuit for raw copy calls and honor its minimum idle time
+  after cutoff. Quarantine on lost master state or impossible slot timing.
 - Stop ROM inventory on all-low samples even after a page boundary.
   Reject inconsistent pending branches before resuming a search.
 - Check the host worksheet's pull-up, input low voltage and temperature

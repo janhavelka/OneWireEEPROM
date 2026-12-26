@@ -31,6 +31,7 @@ static_assert(!std::is_invocable_v<decltype(Transport::arm), void*, const Dispat
 // Scripted callback observations only. No devices, bridge protocol or wire model.
 struct Probe {
     Line line{this, 0, 9};
+    CopyCircuit circuit{test::syntheticCircuit(line)};
     OwnerState live{4, 9, false, true};
     MasterState state{this, 1, nullptr, line, WireSpeed::Standard, false, Assist::Off};
     std::uint32_t now{}, step{1}, edge{}, duration{}, independent{}, armDelay{1};
@@ -59,6 +60,15 @@ struct Probe {
     }
 
     static Probe& get(void* p) { return *static_cast<Probe*>(p); }
+
+    Reply release(const Dispatch& d) {
+        auto r = next(d);
+        r.armId = d.armId;
+        r.floorUs = d.supply->activationUs;
+        r.heldUs = duration - (shortHold ? 1u : 0u);
+        r.safeUs = duration;
+        return r;
+    }
 
     void qualify(Transport& t, const LineEnvelope& e) {
         live.envelopeId = e.id;
@@ -191,6 +201,8 @@ struct Probe {
 
     Transport powered() {
         auto t = basic();
+        live.envelopeId = circuit.envelopeId;
+        t.circuit = &circuit;
         t.switched = t.autonomous = true;
         t.supply = CopySupply{800, 2800, 5250, 5, 10005};
         t.arm = [](void* p, const Dispatch& d, bool bit, std::uint32_t us) {
@@ -201,12 +213,15 @@ struct Probe {
             x.state.assist = Assist::Armed;
             x.live.cancelled = x.cancelOnArm;
             x.now += x.armDelay - 1;
-            return x.next(d);
+            auto r = x.next(d);
+            r.armId = x.arms;
+            return r;
         };
         t.disarm = [](void* p, const Dispatch& d) {
             auto& x = get(p);
             ++x.disarms;
             auto r = x.next(d);
+            r.armId = d.armId;
             r.status = x.disarmStatus;
             x.state.assist = Assist::Off; // Even a conflicting Off snapshot must not mask failure.
             return r;
@@ -219,15 +234,16 @@ struct Probe {
             x.edge = x.now;
             x.live.cancelled = x.cancelOnTrigger;
             if (x.final.copy != CopyState::Unsent || x.final.count) x.state.assist = Assist::Active;
-            return x.final;
+            auto r = x.final;
+            r.armId = d.armId;
+            return r;
         };
         t.complete = [](void* p, const Dispatch& d) {
             auto& x = get(p);
             ++x.drains;
             x.independent += x.duration;
             x.now += x.duration;
-            auto r = x.next(d);
-            r.heldUs = x.duration - (x.shortHold ? 1u : 0u);
+            auto r = x.release(d);
             r.status = x.releaseStatus;
             x.state.assist = x.losePower ? Assist::Uncertain : Assist::Off;
             return r;
@@ -1032,22 +1048,13 @@ void poweredTrace() {
         for (bool truncated : {false, true}) {
             Probe p;
             auto t = p.powered();
-            CopyCircuit c{};
-            c.line = p.line;
-            c.envelopeId = 7;
-            c.guaranteed = c.switched = true;
-            c.sourceMinMv = c.sourceMaxMv = 3300;
-            c.sourceUa = 800;
-            c.pullupMilliOhm = 300000;
+            auto& c = p.circuit;
             c.switchMilliOhm = 100;
-            c.floorMv = 2800;
-            c.ceilingMv = 5250;
             c.edge = {1000, 1000};
             c.armUs = 20;
             c.releaseUs = 10011;
             const auto line = test::copyLine(c, false);
             p.qualify(t, line);
-            t.circuit = &c;
             t.supply->capacityUs = 10006;
             p.now = maximum - 100;
             p.cancelOnTrigger = cancel;
@@ -1063,7 +1070,6 @@ void poweredTrace() {
                 x.step = 62;
                 return r;
             };
-            p.final.armId = 41;
             t.complete = [](void* context, const Dispatch& d) {
                 auto& x = Probe::get(context);
                 CHECK(d.armId == 41 && x.edge == x.now && x.state.assist == Assist::Active);
@@ -1091,6 +1097,55 @@ void poweredTrace() {
             CHECK(p.unlocks == (truncated ? 0u : 1u));
             CHECK(p.state.assist == (truncated ? Assist::Uncertain : Assist::Off));
         }
+    }
+}
+
+// A negative reply cannot establish non-dispatch against an active
+// master. A successful drain must not hide an impossible final slot.
+void disputedSlot(bool borrowed) {
+    for (unsigned elapsed : {1u, 60u, 61u}) {
+        Probe p;
+        auto t = p.powered();
+        auto plan = copy;
+        plan.borrowed = borrowed;
+        if (borrowed) {
+            p.state.lease = &key;
+            p.state.reserved = p.line;
+        }
+        p.circuit.edge = {1000, 1000};
+        p.circuit.releaseUs = 10011;
+        t.supply->capacityUs = 10006;
+        const auto line = test::copyLine(p.circuit, false);
+        p.qualify(t, line);
+        p.step = elapsed;
+        t.finalSlot = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            auto r = x.next(d);
+            x.state.assist = Assist::Active;
+            r.status = error;
+            r.armId = d.armId;
+            return r;
+        };
+        t.complete = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            ++x.drains;
+            x.now += x.duration;
+            x.step = 5;
+            auto r = x.release(d);
+            r.safeUs += 5;
+            x.state.assist = Assist::Off;
+            return r;
+        };
+        TransportCall call;
+        CHECK(start(call, t, plan).ok());
+        CHECK(call.poweredBit(false).detail == error.detail);
+        CHECK(call.effect() == CopyState::Possible && p.drains == 1 && !p.disarms);
+        const auto result = call.finish();
+        // 62 us at the receiver includes up to 1 us after release.
+        const bool sufficient = elapsed == 61;
+        CHECK(result.cleanup && result.cleanup->ok() == sufficient);
+        CHECK(p.state.assist == (sufficient ? Assist::Off : Assist::Uncertain));
+        CHECK(p.unlocks == unsigned(sufficient && !borrowed));
     }
 }
 
@@ -1128,6 +1183,32 @@ void unexpectedAssist() {
     }
 }
 
+void lostPowerState() {
+    // The next observation is Off with a full hold report. It cannot
+    // erase an uncertain master or a changed generation during the hold.
+    for (bool reset : {false, true}) {
+        Probe p;
+        auto t = p.powered();
+        p.incoming[0] = reset;
+        t.master = [](void* context) {
+            auto& x = Probe::get(context);
+            auto state = x.state;
+            if (state.assist == Assist::Active) {
+                if (x.incoming[0]) ++state.generation;
+                else state.assist = Assist::Uncertain;
+            }
+            return state;
+        };
+        TransportCall call;
+        CHECK(start(call, t, copy).ok());
+        CHECK(call.poweredBit(false).is(reset ? Err::StaleBinding : Err::PowerUnavailable));
+        const auto result = call.finish();
+        CHECK(call.effect() == CopyState::Possible && p.drains == 1 && p.independent == 10005);
+        CHECK(result.cleanup && !result.cleanup->ok() && !p.unlocks);
+        CHECK(p.state.lease == &key && p.state.assist == Assist::Uncertain);
+    }
+}
+
 void electrical() {
     Probe p;
     TransportBounds bounds{};
@@ -1135,7 +1216,7 @@ void electrical() {
     CHECK(estimate(good, copy, bounds).ok());
     // Reserve all four callbacks even when ordinary success needs only
     // three. A refused slot can be followed by a disputed disarm.
-    CHECK(bounds.blockingUs == 10029 && bounds.power.longestUs == 10021 && bounds.power.totalUs == 10021);
+    CHECK(bounds.blockingUs == 10039 && bounds.power.longestUs == 10031 && bounds.power.totalUs == 10031);
     for (auto bad : {CopySupply{799, 2800, 5250, 5, 10005}, CopySupply{800, 2799, 5250, 5, 10005},
                      CopySupply{800, 2800, 5251, 5, 10005}, CopySupply{800, 2800, 5250, {}, 10005},
                      CopySupply{800, 2800, 5250, 6, 10005}, CopySupply{800, 2800, 5250, 5, 10004}}) {
@@ -1163,6 +1244,10 @@ void electrical() {
     // supply is available for this raw callback timing check.
     plan.copy->speed = WireSpeed::Overdrive;
     plan.copy->offsetUs = 0;
+    auto odCircuit = p.circuit;
+    odCircuit.speed = WireSpeed::Overdrive;
+    odCircuit.switched = false;
+    od.circuit = &odCircuit;
     od.switched = false;
     od.supply->activationUs = 0;
     CHECK(!estimate(od, plan, bounds).ok());
@@ -1175,6 +1260,8 @@ void electrical() {
         auto backend = od;
         backend.context = backend.ownerContext = &fast;
         backend.line = fast.line;
+        odCircuit.line = fast.line;
+        fast.live.envelopeId = odCircuit.envelopeId;
         fast.step = 4;
         TransportCall run;
         CHECK(start(run, backend, plan).ok() && run.setSpeed(WireSpeed::Overdrive).ok());
@@ -1193,22 +1280,28 @@ void electrical() {
     plan.copy = page;
     auto continuous = good;
     continuous.supply = CopySupply{2000, 2800, 5250, 0, 5000};
+    auto pageCircuit = p.circuit;
+    pageCircuit.sourceUa = 2000;
+    pageCircuit.sourceMinMv = pageCircuit.sourceMaxMv = 3400;
+    pageCircuit.releaseUs = 5000;
+    continuous.circuit = &pageCircuit;
     CHECK(!estimate(continuous, plan, bounds).ok()); // No zero-offset switched handoff.
-    continuous.switched = false;
-    CHECK(estimate(continuous, plan, bounds).ok() && bounds.jobUs == 5024);
+    continuous.switched = pageCircuit.switched = false;
+    CHECK(estimate(continuous, plan, bounds).ok() && bounds.jobUs == 5034);
     continuous.supply->capacityUs = 4999;
     CHECK(!estimate(continuous, plan, bounds).ok());
     good.tickUs = 4;
+    p.circuit.releaseUs = 10008;
     CHECK(!estimate(good, copy, bounds).ok());
     good.supply->capacityUs = 10008;
-    CHECK(estimate(good, copy, bounds).ok() && bounds.jobUs == 10032);
+    CHECK(estimate(good, copy, bounds).ok() && bounds.jobUs == 10042);
     TransportCall shortJob, shortPower, exact;
-    CHECK(shortJob.open(good, copy, bounds, {0, 10031}, 4, &key).is(Err::Timeout) && !p.calls);
+    CHECK(shortJob.open(good, copy, bounds, {0, 10041}, 4, &key).is(Err::Timeout) && !p.calls);
     --bounds.power.longestUs;
-    CHECK(shortPower.open(good, copy, bounds, {0, 10032}, 4, &key).is(Err::Timeout) && !p.calls);
+    CHECK(shortPower.open(good, copy, bounds, {0, 10042}, 4, &key).is(Err::Timeout) && !p.calls);
     ++bounds.power.longestUs;
     p.step = 4;
-    CHECK(exact.open(good, copy, bounds, {0, 10032}, 4, &key).ok());
+    CHECK(exact.open(good, copy, bounds, {0, 10042}, 4, &key).ok());
     CHECK(exact.poweredBit(false).ok() && exact.effect() == CopyState::Possible);
     CHECK(exact.finish().status().ok() && p.now == 10028 && p.duration == 10008 && !p.lastBit);
 }
@@ -1297,6 +1390,7 @@ void contradictoryPower() {
         x.duration = us;
         x.state.assist = Assist::Active;
         auto r = x.next(d, 1);
+        r.armId = 1;
         r.copy = CopyState::Possible;
         return r;
     };
@@ -1355,7 +1449,9 @@ void contradictoryPower() {
         auto& x = Probe::get(context);
         x.state.assist = Assist::Armed;
         x.state.lease = &other;
-        return x.next(d);
+        auto r = x.next(d);
+        r.armId = ++x.arms;
+        return r;
     };
     TransportCall foreign;
     CHECK(start(foreign, replaced, copy).ok() && foreign.poweredBit(false).is(Err::Busy));
@@ -1371,7 +1467,7 @@ void contradictoryPower() {
             auto& x = Probe::get(context);
             x.state.assist = Assist::Off;
             if (!x.incoming[0]) x.now += x.incoming[1] ? x.duration : d.limitUs;
-            auto r = x.next(d);
+            auto r = x.release(d);
             r.heldUs = x.incoming[1] ? maximum : x.duration;
             return r;
         };
@@ -1421,9 +1517,7 @@ void powerTiming() {
         auto& x = Probe::get(context);
         ++x.drains;
         x.state.assist = Assist::Off;
-        auto r = x.next(d);
-        r.heldUs = x.duration;
-        return r;
+        return x.release(d);
     };
     TransportCall early;
     CHECK(start(early, port, copy).ok() && early.poweredBit(false).is(Err::Timeout));
@@ -1446,9 +1540,7 @@ void powerTiming() {
             ++x.drains;
             x.state.assist = Assist::Off;
             x.now += x.duration - x.step - 1; // One tick short of the real edge.
-            auto r = x.next(d);
-            r.heldUs = x.duration;
-            return r;
+            return x.release(d);
         };
         backend.nowUs = [](void* context) {
             const auto& x = Probe::get(context);
@@ -1460,6 +1552,7 @@ void powerTiming() {
             x.state.assist = Assist::Active;
             auto r = x.next(d, 1);
             x.edge = x.now;
+            r.armId = 1;
             r.copy = CopyState::Possible;
             return r;
         };
@@ -1510,7 +1603,7 @@ void powerTiming() {
             auto& x = Probe::get(context);
             ++x.drains;
             x.now += x.duration - x.step - (x.shortHold ? 1u : 0u);
-            auto r = x.next(d);
+            auto r = x.release(d);
             r.heldUs = x.duration;
             x.state.assist = Assist::Off;
             return r;
@@ -1540,7 +1633,10 @@ int main() {
     lostReservation();
     queuedReads();
     poweredTrace();
+    disputedSlot(false);
+    disputedSlot(true);
     unexpectedAssist();
+    lostPowerState();
     electrical();
     powerFailures();
     contradictoryPower();

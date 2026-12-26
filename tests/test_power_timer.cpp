@@ -180,7 +180,8 @@ void lostHost(Power power, Fault fault) {
     CHECK(trace.compare({Op::Acquire, Op::Select, Op::Arm, Op::Final}) == Difference::Match);
     const auto& e = trace.events[3];
     CHECK(e.armId == trace.events[2].reply.armId && e.unit == 7 && e.channel == 1);
-    CHECK(e.transferred == 1 && e.data[0] == 0 && e.duration == 62 && e.end - e.start == 64);
+    CHECK(e.transferred == 1 && e.data[0] == 0 && e.lowNs == 61000);
+    CHECK(e.duration == 61 && e.end - e.start == 63);
     if (fault == Fault::ExpiryRace) CHECK(e.start + 1 == f.bus.armExpiry());
     CHECK(!f.upstream.lease && !f.bus.armed() && f.bus.powered());
     CHECK(f.bus.cutoff() == e.end + interval && f.bus.safeAt() == e.end + safe);
@@ -224,17 +225,19 @@ void replayAndLimits() {
     old.phase = ProtocolPhase::Cleanup;
     CHECK(t.disarm(t.context, old).status.is(Err::StaleBinding) && f.bus.armed());
     const auto start = f.time.us;
-    f.request.limitUs = 8;
+    // Two command ticks plus 6 us to release. The 1 us rise completes
+    // the receiver's 7 us write-one low.
+    f.request.limitUs = 7;
     CHECK(t.finalSlot(t.context, f.request).status.is(Err::Timeout) && f.time.us == start);
-    f.request.limitUs = 9;
-    CHECK(t.finalSlot(t.context, f.request).status.ok() && f.time.us == start + 9);
+    f.request.limitUs = 8;
+    CHECK(t.finalSlot(t.context, f.request).status.ok() && f.time.us == start + 8);
     CHECK(t.complete(t.context, old).status.is(Err::StaleBinding) && f.bus.powered());
     CHECK(!t.finalSlot(t.context, f.request).status.ok());
     f.request.limitUs = safe + 1;
     CHECK(f.cleanup(t.complete).status.is(Err::Timeout) && f.bus.powered());
     f.request.limitUs = safe + 2;
     const auto proof = f.cleanup(t.complete);
-    CHECK(proof.status.ok() && proof.safeUs == safe && f.time.us - start == 9 + safe + 2);
+    CHECK(proof.status.ok() && proof.safeUs == safe && f.time.us - start == 8 + safe + 2);
     CHECK(f.cleanup(t.unlock).status.ok());
 }
 
@@ -246,8 +249,8 @@ void lateReturn() {
     f.bus.faults[0] = {3, Fault::LateReturn};
     const auto final = t.finalSlot(t.context, f.request);
     CHECK(final.status.ok() && final.copy == CopyState::Possible);
-    CHECK(f.time.us == start + 64 + 20001 && f.time.us == f.time.caller);
-    CHECK(f.bus.cutoff() == start + 64 + interval && !f.bus.powered());
+    CHECK(f.time.us == start + 63 + 20001 && f.time.us == f.time.caller);
+    CHECK(f.bus.cutoff() == start + 63 + interval && !f.bus.powered());
     blocked(f, Assist::Active);
     const auto proof = f.cleanup(t.complete);
     CHECK(proof.heldUs == interval && proof.safeUs == safe && proof.status.ok());
