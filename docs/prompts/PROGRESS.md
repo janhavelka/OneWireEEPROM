@@ -13,7 +13,7 @@ stable even where a later addition appears earlier in the sequence.
 | [4](4_audit-foundations.md) | Audit peer alignment and first-profile evidence | COMPLETE [report](../reports/prompt_4.md) |
 | [5](5_status-results.md) | Define synchronous status and memory results | COMPLETE [report](../reports/prompt_5.md) |
 | [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | COMPLETE [report](../reports/prompt_6.md) |
-| [7](7_fake-bus.md) | Build a deterministic native bus simulator | PARTIAL [report](../reports/prompt_7.md) |
+| [7](7_fake-bus.md) | Build a deterministic native bus simulator | COMPLETE [report](../reports/prompt_7.md) |
 | [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | NOT_STARTED |
 | [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | NOT_STARTED |
 | [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | NOT_STARTED |

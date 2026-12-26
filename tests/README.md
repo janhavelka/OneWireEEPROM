@@ -23,7 +23,9 @@ In [fake_bus](test_fake_bus.cpp), `wireOrder` clocks F0 and all 64 ROM
 bits least significant first. The ROM comes from the fixed AN27 Table 1
 vector below. The conflicting 01 family bit is synthetic. Read ROM 33
 uses the command from [DS2431 Rev 16 p. 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=13)
-[source:DS2431]. Only the standalone example assumes a single responder.
+[source:DS2431]. The standalone example assumes a single responder.
+`readCollision` deliberately violates that precondition to observe two
+devices driving the line. A collision cannot identify either device.
 These vectors assign no chip identity. They require no CRC computation.
 
 - [AN187 v1.1 Tables 1–2](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
@@ -42,6 +44,9 @@ These vectors assign no chip identity. They require no CRC computation.
   with 5 + 10,000 ticks from the final edge. Advance Time with
   `stalled=true` to stop caller progress alone. Physical cutoff and
   confirmation of release under the master lease are distinct.
+  `cleanupBounds` checks the independent callback cap even with zero
+  job time left. Unlock costs one tick, Disarm two and Complete two
+  plus any remaining hold. A short cap preserves the lease and timer.
 
 ### Fault cases
 
@@ -52,7 +57,8 @@ counters. The optional index selects a byte or responder. Reuse these
 injections and ordinary C++ assertions with each new caller.
 Check `trace.compare` before using individual observations. It rejects
 lost order, gaps and overflow beyond the configured capacity (maximum
-256 events). `transferred` counts actual slots or block bytes even if
+256 events). Each event preserves the injected index and the line's
+protocol mode at return. `transferred` counts actual slots or block bytes even if
 `reply.count` disagrees. Each successful Final records one possible
 attempt against the unit captured at Arm. No case confirms memory data.
 
@@ -64,6 +70,7 @@ Numbers are callback indices in the named test.
 | --- | --- | --- |
 | WrongChannel, port 0 | Select 1 reads B1 | Refuse before reset, unlock |
 | Remove, ROM search | After reset and F0, remove slot 0 at 4 or 5 | Surviving peers respond. With none, hardware sends 111, software stops at 11. Unlock |
+| Remove, ROM collision | After reset, 33 and one byte, remove slot 1 at 5 | Two reads yield 00 then 1C, unlock |
 | StaleTriplet, ROM search | Second triplet 5 returns prior 01 | Three physical slots, reject stale result, no replay, unlock |
 | StuckBusy, ROM search | Triplet 5 never clears busy | Stop at four polls, release upstream, retain master |
 | Partial, block | Write 3 after wait, or read 4 after reset and 33 | Stop at byte 1 or 2 respectively, keep prefix count, unlock |

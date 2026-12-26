@@ -127,6 +127,29 @@ void responders() {
     }
 }
 
+void readCollision() {
+    Fixture f;
+    auto& devices = f.wire.devices;
+    devices[0] = {published, true};
+    devices[1] = {{0x01, 0x00}, true};
+    f.bus.faults[0] = {5, Fault::Remove, 1};
+    TransportCall c;
+    CHECK(start(c, f.port, {1, 0, 4}).ok());
+    bool present{};
+    const std::uint8_t command = 0x33;
+    CHECK(c.reset(present).ok() && present && c.writeBlock(&command, 1).ok());
+    std::uint8_t byte = 0xff;
+    CHECK(c.readBlock(&byte, 1).ok() && byte == 0x00); // 02 and 01 both driving.
+    CHECK(c.readBlock(&byte, 1).ok() && byte == 0x1c); // Only the published ROM remains.
+    CHECK(devices[0].position == 16 && devices[1].position == 8);
+    CHECK(c.finish().status().ok());
+    CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Write,
+                           Op::Read, Op::Read, Op::Unlock}) == Difference::Match);
+    CHECK(f.trace.events[2].mode == Wire::Mode::Command);
+    CHECK(f.trace.events[3].mode == Wire::Mode::ReadRom);
+    CHECK(f.trace.events[5].fault == Fault::Remove && f.trace.events[5].faultIndex == 1);
+}
+
 void wireOrder() {
     // ADI AN27 Table 1, each byte written out least significant bit first.
     constexpr char bits[] = "01000000" "00111000" "00011101" "10000000"
@@ -362,6 +385,42 @@ void refusedSlot() {
     }
 }
 
+void cleanupBounds() {
+    // An expired job still needs cleanup. The independent callback cap
+    // must cover the remaining hold and the release confirmation itself.
+    for (auto op : {Op::Unlock, Op::Disarm, Op::Complete}) {
+        Fixture f;
+        auto& t = f.port;
+        f.time.us = UINT64_MAX - 500;
+        Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
+        CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
+        d.phase = ProtocolPhase::Copy;
+        if (op != Op::Unlock) CHECK(t.arm(t.context, d, true, 10005).status.ok());
+        if (op == Op::Complete) {
+            CHECK(t.finalSlot(t.context, d).status.ok() && f.bus.powered());
+            f.time.advance(500, true); // Only the autonomous clock wraps.
+            CHECK(f.bus.powered());
+        }
+        const auto cleanup = op == Op::Unlock ? t.unlock : op == Op::Disarm ? t.disarm : t.complete;
+        const auto cost = op == Op::Unlock ? 1u : op == Op::Disarm ? 2u : 9507u;
+        const auto startUs = f.time.us;
+        const auto assist = f.state().assist;
+        d.phase = ProtocolPhase::Cleanup;
+        d.remainingUs = 0;
+        d.limitUs = cost - 1;
+        CHECK(cleanup(t.context, d).status.is(Err::Timeout));
+        CHECK(f.time.us == startUs && f.state().lease == &key && f.state().assist == assist);
+        CHECK(f.bus.powered() == (op == Op::Complete) && !f.upstream.lease);
+        d.limitUs = cost;
+        const auto reply = cleanup(t.context, d);
+        CHECK(reply.status.ok() && f.time.us - startUs == cost);
+        CHECK(reply.heldUs == (op == Op::Complete ? 10005u : 0u));
+        CHECK(!f.bus.powered() && f.state().assist == Assist::Off);
+        if (op != Op::Unlock) CHECK(t.unlock(t.context, d).status.ok());
+        CHECK(!f.state().lease);
+    }
+}
+
 void holds() {
     for (auto fault : {Fault::None, Fault::Cancel, Fault::Stall, Fault::Excess,
                        Fault::LostRelease, Fault::BridgeReset}) {
@@ -425,12 +484,14 @@ void holds() {
 int main() {
     mutations();
     responders();
+    readCollision();
     wireOrder();
     bridgeFaults();
     transferFaults();
     resetScopes();
     exclusion();
     refusedSlot();
+    cleanupBounds();
     holds();
     return failures ? 1 : 0;
 }

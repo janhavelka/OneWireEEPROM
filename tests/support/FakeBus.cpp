@@ -134,6 +134,7 @@ Transport FakeBus::port(std::uint32_t channel) {
         Event e{};
         e.op = Op::Quarantine;
         e.channel = c.channel;
+        e.mode = bus.wires[c.channel].mode;
         e.start = e.end = bus.time_.us;
         e.leaseBefore = e.leaseAfter = bus.state_.lease;
         e.before = bus.state_.assist;
@@ -178,7 +179,9 @@ Transport FakeBus::port(std::uint32_t channel) {
 }
 
 bool FakeBus::powered() const {
-    return triggered_ && time_.us < cutoff_;
+    // Measure elapsed time from the edge even when the cutoff wraps.
+    const auto edge = cutoff_ - interval_;
+    return triggered_ && time_.us - edge < interval_;
 }
 
 void FakeBus::invalidate() {
@@ -206,18 +209,18 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     e.leaseBefore = state.lease;
     e.before = state.assist;
     e.reply.phase = d.phase;
-    std::size_t index = 0;
     for (const auto& fault : bus.faults) {
         if (fault.event == bus.trace.total && fault.fault != Fault::None) {
             e.fault = fault.fault;
-            index = fault.index;
+            e.faultIndex = fault.index;
             break;
         }
     }
-    if (e.fault == Fault::Remove && index < std::size(wire.devices)) {
-        wire.devices[index].present = wire.devices[index].participating = false;
+    if (e.fault == Fault::Remove && e.faultIndex < std::size(wire.devices)) {
+        auto& device = wire.devices[e.faultIndex];
+        device.present = device.participating = false;
     }
-    e.reply.status = bus.execute(e, d, index, tx, rx);
+    e.reply.status = bus.execute(e, d, tx, rx);
     e.reply.count = e.transferred;
     if (e.fault == Fault::Excess) ++e.reply.count; // Lie only in the report.
     switch (e.fault) {
@@ -229,6 +232,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     default: break;
     }
     e.end = bus.time_.us;
+    e.mode = wire.mode;
     e.after = state.assist;
     e.leaseAfter = state.lease;
     e.speed = state.speed;
@@ -237,20 +241,22 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     return e.reply;
 }
 
-Status FakeBus::execute(Event& e, const Dispatch& d, std::size_t index,
+Status FakeBus::execute(Event& e, const Dispatch& d,
                         const std::uint8_t* tx, std::uint8_t* rx) {
     const auto op = e.op;
     const bool stalled = e.fault == Fault::Stall;
     if (!d.lease || d.line.master != this || d.line.channel != e.channel) return invalid;
-    // Reserve all four polls and return for wire commands. Mandatory
-    // cleanup still runs after the caller's remaining time reaches zero.
-    if (op != Op::Complete && op != Op::Disarm && op != Op::Unlock) {
-        const bool polls = op == Op::Triplet || op == Op::Read || op == Op::Write ||
-                           op == Op::ReadBit || op == Op::WriteBit || op == Op::Reset;
-        const auto cost = op == Op::Wait ? e.duration : op == Op::Acquire ? 1u : polls ? 5u : 2u;
-        if (cost > d.limitUs || cost > d.remainingUs)
-            return Status::Error(Err::Timeout, "Callback budget");
-    }
+    // Cleanup can outlive the caller's budget, but every callback must
+    // fit its own cap. Refusal leaves the lease and any cutoff intact.
+    const bool cleanup = op == Op::Complete || op == Op::Disarm || op == Op::Unlock;
+    const auto hold = op == Op::Complete && powered()
+        ? static_cast<std::uint32_t>(cutoff_ - time_.us) : 0u;
+    const bool polls = op == Op::Triplet || op == Op::Read || op == Op::Write ||
+                       op == Op::ReadBit || op == Op::WriteBit || op == Op::Reset;
+    const bool local = op == Op::Acquire || op == Op::Unlock;
+    const auto cost = op == Op::Wait ? e.duration : local ? 1u : polls ? 5u : 2u + hold;
+    if (cost > d.limitUs || (!cleanup && cost > d.remainingUs))
+        return Status::Error(Err::Timeout, "Callback budget");
     if (op == Op::Acquire) {
         if (state_.lease) return busy;
         time_.advance(1, stalled);
@@ -264,7 +270,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d, std::size_t index,
         if (!triggered_) return unsafe;
         // Never hold the upstream lease while waiting. The external cutoff
         // has already taken effect if another master advanced past it.
-        if (powered()) time_.advance(static_cast<std::uint32_t>(cutoff_ - time_.us), stalled);
+        time_.advance(hold, stalled);
     } else if (op == Op::Recover) {
         if (powered() || state_.assist == Assist::Armed || state_.assist == Assist::Active) return unsafe;
     } else {
@@ -288,7 +294,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d, std::size_t index,
     if (upstream_.lease) return busy;
     upstream_.lease = this;
     e.upstreamStart = time_.us;
-    const auto result = e.fault == Fault::Fail ? failed : transfer(e, index, tx, rx);
+    const auto result = e.fault == Fault::Fail ? failed : transfer(e, tx, rx);
     e.upstreamUs = std::max(1u, e.pollCount);
     time_.advance(e.upstreamUs, stalled);
     upstream_.lease = nullptr;
@@ -305,7 +311,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d, std::size_t index,
     return result;
 }
 
-Status FakeBus::transfer(Event& e, std::size_t index, const std::uint8_t* tx, std::uint8_t* rx) {
+Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
     auto& wire = wires[e.channel];
     switch (e.op) {
     case Op::Recover:
@@ -407,7 +413,7 @@ Status FakeBus::transfer(Event& e, std::size_t index, const std::uint8_t* tx, st
                 status_.busy = false;
                 return invalid;
             }
-            const auto count = e.fault == Fault::Partial ? std::min(index, e.requested) : e.requested;
+            const auto count = e.fault == Fault::Partial ? std::min(e.faultIndex, e.requested) : e.requested;
             for (std::size_t i = 0; i < count; ++i) {
                 if (tx) e.data[i] = tx[i];
                 for (unsigned bit = 0; bit < 8; ++bit) {

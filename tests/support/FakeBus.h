@@ -68,6 +68,8 @@ struct Event {
     std::size_t sequence{};
     Op op{};
     Fault fault{};
+    std::size_t faultIndex{};
+    Wire::Mode mode{}; // Protocol state of this line at callback return.
     std::uint64_t start{}, end{}, upstreamStart{};
     std::uint32_t upstreamUs{}, channel{}, unit{}, duration{};
     const void* leaseBefore{};
@@ -134,9 +136,9 @@ private:
     static Reply invoke(void* context, const Dispatch& d, Op op, bool argument = false,
                         std::uint32_t duration = 0, const std::uint8_t* tx = nullptr,
                         std::uint8_t* rx = nullptr, std::size_t length = 0);
-    Status execute(Event& e, const Dispatch& d, std::size_t index,
+    Status execute(Event& e, const Dispatch& d,
                    const std::uint8_t* tx, std::uint8_t* rx);
-    Status transfer(Event& e, std::size_t index, const std::uint8_t* tx, std::uint8_t* rx);
+    Status transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx);
     void invalidate();
 };
 

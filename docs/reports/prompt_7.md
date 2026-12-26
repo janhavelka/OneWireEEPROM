@@ -3,27 +3,163 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | PARTIAL |
-| Revision | c4678cdde463f2dd9b05e9dea06a979d0507e67e |
+| Status | COMPLETE |
+| Revision | 999dd2698af8bf7854613cbe429247e8e3eb00b3 |
 | Outputs | `fake-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-2026-12-26. AgentCore working diff over clean main at local origin/main.
-No prior stage 7 report, no alternative. Rechecked [stage 6](prompt_6.md)
-from 93f1d90 through its final integrated changes. Recomputed its 21-file
-digest at HEAD and matched `756ed775b0729401662df9e9285164317bbfc894d690e656b6c1fd19aff15d5f`.
+### 2026-12-26 · Inputs and checkpoint
+
+The initial work started on clean main at `c4678cd`. No alternative input.
+Rechecked [stage 6](prompt_6.md) from `93f1d90` through its final
+integrated changes. Recomputed its 21-file digest at `c4678cd` and matched
+`756ed775b0729401662df9e9285164317bbfc894d690e656b6c1fd19aff15d5f`.
 Reviewed Transport.h, Transport.cpp and test_transport.cpp including
 `Reply::index`, software slot budgeting and `poweredBit` timing.
+These three files remain unchanged. The shared build and test inventories
+extend the original suites. The stage 6 evidence stands.
+
+Resumed the PARTIAL report on `999dd26`, one commit ahead of local
+origin/main. Reviewed all 15 checkpoint paths. No later changes or
+untracked work. The initial report recorded no stage 7 test results.
+Tested the working changes to FakeBus.h, FakeBus.cpp, test_fake_bus.cpp
+and tests/README.md over that checkpoint. The full 12 paths since
+`c4678cd`, excluding this report, index and progress, have SHA-256
+`2f2e3046fce75e62d07985471259ea6ae1f66cc41dd90ba77baf80508760d6ce`
+by the [stage 3 procedure](prompt_3.md#review).
+
+### Fixture and evidence
+
+- [FakeBus.h](../../tests/support/FakeBus.h) and
+  [FakeBus.cpp](../../tests/support/FakeBus.cpp) implement the borrowed
+  descriptor through `FakeBus::port`. Each `Wire::slot` combines independent
+  responder outputs. `FakeBus::invoke` records each dispatch, including
+  faults, unit, mode, occupancy, actual transfer and reported result.
+  Owner changes are observed through `Transport::owner`. Both lines share
+  one master. Separate masters can share `Time` and `Upstream`.
+- [test_fake_bus.cpp](../../tests/test_fake_bus.cpp) exercises
+  `TransportCall` and direct callbacks. `responders`, `readCollision`
+  and `wireOrder` cover duplicate ROMs, simultaneous lows, removal and
+  literal least-significant-bit-first streams. `mutations` checks
+  `Trace::compare` and `Trace::bit` for Match, Bit, MissingRelease,
+  Truncated, ExtraCall and Gap under NDEBUG.
+- `bridgeFaults`, `transferFaults` and `resetScopes` check selector
+  readback, register freshness before busy clears, stuck busy, counts,
+  owner faults and line versus master invalidation. `exclusion` rejects
+  host-only power and armed reset. A sibling stays blocked at the final
+  edge while another master finishes at edge + 7. The external cutoff
+  expires at edge + 10,005 with caller time stopped. `refusedSlot` and
+  `holds` distinguish unsent from possible attempts, lost confirmation,
+  retained ownership and recovery.
+- [fake_client.cpp](../../tests/fake_client.cpp) reads the published
+  ROM on channel 1. CMake registers both clients only with tests enabled.
+  The checkout checker, host runner and regression fixtures require them.
+  `ar t` showed only Crc, RomId, Types and Transport in the core.
+
+Checked the [fault matrix and vectors](../../tests/README.md), original
+[CRC test](../../tests/test_crc_rom.cpp), [CMake targets](../../CMakeLists.txt)
+and [chip test plan](../verification.md#chip-test-plan). Compared presence
+and transport failure coverage with AT21CS11 test/COVERAGE_MATRIX.md at
+`7c94004`, unchanged at clean local `5ba8ab7`. Checked the manufacturer
+sources linked in the test notes against the [register](../references/sources.json).
+AN27 Table 1 supplies the ROM, AN187 v1.1 Tables 1–2 the search responses,
+DS2431 Rev 16 p. 13 the ROM commands and DS2482-800 Rev 6 pp. 6–10 and
+12–15 the selector, reset and triplet behavior. The [power row](../first-profile-evidence.md#final-slot-and-power)
+uses synthetic timing. No memory arrays, physical timing or actual I²C
+framing are modeled. Checked editions and pages online. A fresh PDF
+hash comparison was unavailable because local DNS failed and the
+download retry was denied. The DS2431 register digest remains the
+prior evidence. DS2482-800 is a URL-only reference.
+
+### Windows checks
+
+GCC 15.1.0, GNU Make 4.4.1, CMake/CTest 4.0.1. Python 3.12.10 for the
+repository and queue, 3.11.5 in a venv for temporary directory users.
+Outputs under `build/p7-final`. Used the [workflow](../../.github/workflows/ci.yml)
+warning flags including no exceptions or RTTI and Debug `-fanalyzer`.
+
+- PASS for both modes with the [stage 6 commands](prompt_6.md#local-checks)
+  using `build/p7-final/MODE`, MinGW Makefiles, extensions off,
+  `-DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON`.
+  `python -B scripts/run_host_tests.py build/p7-final/MODE -C MODE`
+  checked CTest execution of crc_and_rom, status_results, transport_contract,
+  fake_bus and fake_client, 5/5 in each. Both ROM examples returned 02.
+  The independent build below also passed with the Release warning flags.
+
+~~~sh
+g++ -std=c++17 -DNDEBUG -O2 $FLAGS -Iinclude -Itests/support tests/fake_client.cpp tests/support/FakeBus.cpp build/p7-final/Release/libOneWireEEPROM.a -o build/p7-final/standalone.exe
+./build/p7-final/standalone.exe
+~~~
+
+- PASS `python -B scripts/check_package.py build/p7-final/package`
+  with installed PlatformIO 6.1.19 on PYTHONPATH and fresh local
+  PLATFORMIO_CORE_DIR. Full CLI, 18 matching members. Members SHA-256
+  `395c1068d22947c5f6344eb9ceb99f43a8f374df5d083f1be0328ffc0b8fd416`,
+  contents `e18b8655b15e0a1ae53731f12d141eb1e94ae44b38cf839f8daee7f455d97454`.
+  Used the [isolated procedure](../prompts/VERIFICATION.md#plan-documentation-and-package-inventory)
+  from package/client into client with the same strict Release settings
+  and examples enabled. CTest packed_client 1/1 and packed ROM example 02.
+- PASS `python -B scripts/check_doxygen.py` with Doxygen 1.13.2 on
+  a fresh byte-checked docs copy of the consumer inputs, Doxyfile and
+  scripts. Six headers, 259 declarations, both links and nine negative
+  cases. Rechecked the archive bytes, fingerprints and documentation
+  inputs against the final tree after repairs.
+- PASS `python -B scripts/test_check_promptset.py` with Python 3.11.5.
+  Host control and ten negative cases, checkout, package, production,
+  source checks and 269 prompt regressions. One initial Git object
+  lookup failed transiently. Verified the parent with `git cat-file`
+  and repeated the full suite. Windows denied Python 3.12 access to
+  its temporary host directory. The 3.11 run used unchanged tests.
+- PASS `python scripts/check_repository.py`, `python scripts/check_promptset.py`,
+  `python scripts/check_promptset.py --next`, `git diff --check`,
+  `git diff --cached --check` and `git diff --check c4678cd`.
+- Local sanitizer configuration BLOCKED. MinGW lacks libasan and
+  libubsan. Repeat the workflow sanitizer Debug build on Linux with
+  both runtimes. Remote native, native-debug, sanitizer, package and
+  doxygen jobs NOT RUN and unverified under D052. Merge and release
+  requirements remain in effect.
+
+Automatic approval failed for local cleanup. Ignored build/p7-final,
+build-p7-consumer, build-p7-bridge and the Python 3.12 temporary fixture
+remain outside the package and Git.
 
 ## Review
 
-Integration review pending.
+Reread the [full prompt](../prompts/7_fake-bus.md) and reviewed the
+integrated diff. Two independent concurrent read-only reviewers checked
+`999dd26` against `c4678cd` and retested the four changed paths.
+
+- Both reproduced successful callbacks exceeding `Dispatch::limitUs`.
+  Unlock took 1 tick with a zero cap, Disarm 2 with 1 and Complete
+  10,007 with 10,006. `FakeBus::execute` now enforces the cap, including
+  remaining hold time, even when mandatory cleanup ignores expired
+  `remainingUs`. A refusal preserves the lease and running timer.
+- The bridge reviewer also found that a wrapped 64-bit cutoff could
+  appear to expire immediately. `FakeBus::powered` measures unsigned
+  elapsed time from the final edge. Reproduced both findings in Release
+  before repair. `cleanupBounds` passes the short and exact limits with
+  zero job budget across wrap.
+- Independent Release retests passed. Bridge review covered 16 triplet,
+  160 cutoff, 6 collision and 80 power-fault cases. Consumer review
+  covered both clients, 8,832 block, 24 owner-change, 198 timing and
+  8 collision cases. No material findings remain.
+- Rebuilt the earlier disposable probes. An old adjacent copy of
+  FakeBus.h caused a layout mismatch in the conflict probe after the
+  event fields changed. Discarded that result. Rebuilding the probe
+  source against the current header and library passed all 256 duplicate
+  and conflict cases. Also passed 9 split budgets, 8 triplets, 8 stale
+  results, 60 power combinations and both 64-bit search paths.
 
 ## Next action
 
-Verify the fixture and standalone client.
+[Stage 8](../prompts/8_session-lifecycle.md) integrates caller-owned
+sessions. Reuse `FakeBus::port` and rerun all five suites. Stages 9–12
+own slot, search and power integration. Later exact profiles extend the
+responders. Stage 29 packages test support separately. Evidence is
+host-only. No target, bench or interoperability claim. AgentCore owns
+all Git writes and synchronization.
 
 ## Evidence record
 
@@ -32,7 +168,14 @@ Verify the fixture and standalone client.
   "alternative": null,
   "inputs": {"6": "93f1d90dbe373046c76d2883e90e2ac59d744fd3"},
   "reopened": null,
-  "evidence": [{"reference": "Stage 6 final digest and descriptor inputs", "result": "PASS"}],
+  "evidence": [
+    {"reference": "Stage 6 final digest and descriptor inputs", "result": "PASS"},
+    {"reference": "Cleanup cap and cutoff wrap probes at 999dd26", "result": "FAIL"},
+    {"reference": "cleanupBounds, readCollision and both independent retests", "result": "PASS"},
+    {"reference": "Strict Release and analysis Debug five suites each, standalone client and ROM examples", "result": "PASS"},
+    {"reference": "PlatformIO CLI, packed_client and Doxygen inventory and regressions", "result": "PASS"},
+    {"reference": "Host registration, 269 prompt cases, repository and whitespace checks", "result": "PASS"}
+  ],
   "scope": {},
   "archive": null,
   "ci": {},
