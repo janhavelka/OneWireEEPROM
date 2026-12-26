@@ -12,9 +12,10 @@ two full Matches account for 28 TX and 16 RX. The fake supplies eight
 register bytes verbatim. It does not decide which edits are allowed.
 Check each page, both factory settings, both lock codes, joint page
 coverage, mismatched history and absence after the second response.
-Flip every bit and truncate at every byte in each acquisition. At
-unlock distinguish source loss from diagnostic credit. Recheck D027
-with open controls and a corroborated FFh page.
+Reject an empty or incomplete inspection and a job one microsecond
+short of the paired budget. Flip every bit and truncate at every byte
+in each acquisition. At unlock distinguish source loss from diagnostic
+credit. Recheck D027 with open controls and a corroborated FFh page.
 
 ## DS2431 ordinary reads
 

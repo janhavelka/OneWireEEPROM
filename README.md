@@ -379,8 +379,10 @@ if (row.status().ok()) {
 }
 ~~~
 
-An invalid factory byte leaves `field` unknown. Treat a failed read's
-valid raw prefix as diagnostic only. Never infer identity, permission
+Check `row.status()` before using any decoded field. An empty result
+or incomplete pair cannot establish the lock state. An invalid factory
+byte leaves `field` unknown and prevents admission. A failed read's
+valid raw prefix is diagnostic only. Never infer identity, permission
 or programming history from the bytes.
 
 For a proposed ordinary edit, supply a final `const ControlCheck*` only

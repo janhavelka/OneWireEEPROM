@@ -91,6 +91,28 @@ struct Fixture {
     }
 };
 
+void inspectionEvidence() {
+    // Unlike an ordinary read, control inspection has no empty success.
+    const ControlRead empty{};
+    CHECK(empty.status().is(Err::Protocol) && !empty.editStatus.ok());
+
+    Fixture f(mixed);
+    const auto row = f.inspect();
+    CHECK(row.status().ok() && row.refreshPossible(1));
+    const auto reject = [&](auto change) {
+        auto incomplete = row;
+        change(incomplete.read);
+        CHECK(incomplete.status().is(Err::Protocol) && !incomplete.refreshPossible(1));
+    };
+    reject([](auto& r) { r.physical.offset = 0; });
+    reject([](auto& r) { r.physical.length = 7; });
+    reject([](auto& r) { r.result.requested = r.result.validPrefix = 7; });
+    reject([](auto& r) { r.acquisitions = 1; });
+    reject([](auto& r) { r.result.transfer.rxBytes = 8; });
+    reject([](auto& r) { r.origin = ReadOrigin::Unknown; });
+    reject([](auto& r) { r.integrity = ReadIntegrity::None; });
+}
+
 void literal() {
     Fixture f;
     const auto row = f.inspect();
@@ -220,13 +242,16 @@ void stale() {
 
 void refuse() {
     Fixture f;
-    const auto job = f.job();
+    auto job = f.job();
     auto request = f.request;
     const auto reject = [&](Err err) {
         const auto row = f.driver.readControls(job, request, f.grant, f.scratch, &f.history);
         CHECK(row.status().is(err) && !row.editStatus.ok() && row.field == UserField::Unknown);
         CHECK(!f.trace.total && !f.image.frames);
     };
+    --job.deadline.budgetUs;
+    reject(Err::Timeout);
+    ++job.deadline.budgetUs;
     for (auto id : {ProfileId::Unknown, ProfileId::Ds28e07, ProfileId::Ds2431Automotive}) {
         request.source.identity.profile = id;
         reject(Err::UnsupportedProfile);
@@ -318,6 +343,7 @@ void unreliable() {
 } // namespace
 
 int main() {
+    inspectionEvidence();
     literal();
     permissions();
     noPreparation();

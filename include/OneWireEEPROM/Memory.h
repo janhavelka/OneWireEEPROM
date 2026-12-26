@@ -166,8 +166,9 @@ struct ControlRead {
     Range ordinary{}; ///< Proposed ordinary range if a check was supplied.
     Status editStatus{Status::Error(Err::Protected, "No control history")}; ///< Protection check only, never reusable.
 
-    /// @return Whether inspection succeeded, independently of the edit decision.
-    Status status() const noexcept { return read.status(); }
+    /// @return First read or cleanup error, or Protocol for missing paired row evidence.
+    /// A successful inspection is independent of the edit decision.
+    Status status() const noexcept;
     /// @param page Zero-based ordinary page number.
     /// @return Hardware permits identical refresh of this protected page.
     /// Separate authorization and fresh evidence would still be required.

@@ -447,6 +447,7 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
     }
     return Status::Ok();
 }
+
 // Original DS2431 Rev 16 Fig. 5 and pp. 7-8. Decode only a complete
 // corroborated row. No register pattern establishes identity or history.
 void decodeControls(ControlRead& row) noexcept {
@@ -481,6 +482,18 @@ Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept
 }
 } // namespace
 
+Status ControlRead::status() const noexcept {
+    const auto status = read.status();
+    if (!status.ok()) return status;
+    // MemoryRead permits an empty success. Inspection always needs the full pair.
+    if (read.physical.offset != registers.offset || read.physical.length != registers.length ||
+        read.result.validPrefix != registers.length || read.result.transfer.rxBytes != 2 * registers.length ||
+        read.acquisitions != 2 || read.origin != ReadOrigin::Targeted ||
+        read.integrity != ReadIntegrity::Corroborated)
+        return Status::Error(Err::Protocol, "Incomplete control evidence");
+    return Status::Ok();
+}
+
 bool ControlRead::refreshPossible(std::size_t page) const noexcept {
     return status().ok() && field != UserField::Unknown && !copyLocked &&
            page < pages.size() && pages[page] == Protection::Protected;
@@ -501,9 +514,10 @@ ControlRead Driver::readControls(BusRequest job, const MemoryRequest& request, c
     }
     row.read = runRead(job, request, grant, {row.raw.data(), row.raw.size(),
                                             workspace.data(), workspace.size()}, true);
-    if (!row.status().ok()) {
+    const auto status = row.status();
+    if (!status.ok()) {
         if (!row.read.result.validPrefix) row.raw = {};
-        row.editStatus = row.status();
+        row.editStatus = status;
         return row;
     }
     decodeControls(row);
