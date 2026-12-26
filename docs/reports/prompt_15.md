@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | PARTIAL |
-| Revision | be277f1bb29551f5de119dab74f3499ad97894d6 |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `driver-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at be277f1 is retained below.
 Driver health and recovery depend on targeted search and route admission.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](prompt_10.md#integrated-recheck).
+Passed `driver_claims`, `driver_health`, `driver_recovery`.
 
 Started on synchronized main at 63c0a8b. Inspected the [producer prompt](../prompts/14_exact-profiles.md),
 [stage 14 report](prompt_14.md), Profile.cpp, Memory.cpp, test_profiles.cpp and
@@ -154,9 +155,10 @@ target and hardware claims open.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"14": "1e25bf0cc777cce32a343c51a87f377cd58f7e0a"},
-  "reopened": "2026-12-26",
+  "inputs": {"14": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "Input verification at 63c0a8b", "result": "PASS"},
     {"reference": "Initial backend fault, stale evidence, deadline and quarantine regressions", "result": "FAIL"},
     {"reference": "Independent caller and active path retests after fixes", "result": "PASS"},

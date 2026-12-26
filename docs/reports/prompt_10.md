@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `rom-search` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,39 @@ Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
 A resumed scan with all samples low could credit a phantom ROM.
 Inconsistent cursor fields could also skip a pending branch.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](#integrated-recheck).
+Passed `search`, `search_conformance`.
+
+### Integrated recheck
+
+The separate stage 16 changes landed at 7b7a050 and 7935aca.
+Rechecked the scoped diff against 7935aca and repeated the affected
+stage 9–16 checks on a clean export of 0a71cd1 on Windows. The stage 16
+change to `requireSelection` is independent of the reviewed search edits.
+
+- CMake 4.0.1, Ninja 1.12.1, GCC 15.1.0 and Python 3.12.10.
+  Configured Release and Debug with tests and examples enabled,
+  C++17 extensions off and the [workflow](../../.github/workflows/ci.yml)
+  warnings as errors, no exceptions or RTTI. Added `-fanalyzer` for
+  Debug. Ran `cmake --build <dir> --parallel 3`,
+  `python -B scripts/run_host_tests.py <dir> -C <config>` and the ROM
+  example. Both passed 28/28 and reported a valid family 02 CRC.
+- `python -B scripts/check_package.py <fresh-dir>` with PlatformIO
+  6.1.19 passed. Matched all 29 members byte for byte to Git at
+  0a71cd1. Built the isolated Release client and example. CTest with
+  `--output-on-failure --no-tests=error` passed 1/1 and the example
+  passed. `python -B scripts/check_doxygen.py` with Doxygen 1.13.2
+  passed 11 headers, 637 declarations, two links and nine negatives.
+- Checkout verification passed `scripts/check_repository.py`,
+  `scripts/check_promptset.py` with and without `--next`,
+  `scripts/test_check_promptset.py` including Git, package, source and
+  269 prompt cases, and staged and working Git whitespace checks.
+- Local sanitizers BLOCKED by missing MinGW libasan and libubsan.
+  Repeat the workflow sanitizer commands on Linux with both runtimes.
+  Remote native, native-debug, sanitizer, package and doxygen jobs
+  NOT RUN under D052. Host evidence only.
+
+### Previous evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 7b259db is retained below.
@@ -127,6 +159,36 @@ and RTTI.
 
 ## Review
 
+### Independent recheck on 2026-12-26
+
+Compared the full [prompt](../prompts/10_rom-search.md), 69776ef through
+1e92f89 and later integration through 52ece8d. Parallel reviewers
+checked the primary sources, transport and search behavior. Rechecked
+AN187 v1.1 Tables 1–3 [source:ADI-AN187] against the slot and triplet
+decisions in [Search.cpp](../../src/Search.cpp) and Transport.cpp.
+
+- With a fork at bit 1 and capacity one, forced both samples low after
+  page one. Both paths resumed on fabricated data and counted
+  `01 00 00 00 00 00 00 3D` on page 190 under one deadline.
+  [lowSamples](../../tests/test_search.cpp) now verifies that page two
+  stops with `LineFault`, one diagnostic, zero valid ROMs and no cursor
+  advance or continuation. `checkSamples` also serves `checkTarget`.
+- Moving the pending fork from bit 8 to bit 1 skipped a family. Clearing
+  rejection after a bad CRC could falsely complete the scan. Both
+  failed before repair. `lastZero` derives the pending ROM and family
+  positions for traversal and `checkCursor`. `cursorScope` and
+  `corruptFirst` verify rejection before traffic. Callers must still
+  preserve the cursor unchanged.
+- Fresh independent source and consumer reviewers checked the isolated
+  repairs on 52ece8d (Search.cpp 1430a9b, test_search.cpp 3400535).
+  Both passed 25/25 Release. The consumer ran 4,096 paged inventories
+  across all block and triplet combinations and capacities 1–8.
+  No remaining findings. A separate sweep on 0a71cd1 passed 128
+  two-page cases covering each split position on both paths with
+  one valid and one CRC-invalid ROM.
+
+### Earlier review
+
 Reread the [full prompt](../prompts/10_rom-search.md). Two independent
 read-only reviewers checked 853e2ea and the additional fake and fault
 tests concurrently. Rechecked the original callers through cleanup.
@@ -175,9 +237,11 @@ No target build, physical qualification or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"9": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"9": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Resumed low samples and damaged cursors before fixes", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including search search_conformance", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 9 implementation and tests at 3c2147e", "result": "PASS"},
     {"reference": "Initial strict Release, 11 host suites and ROM example", "result": "PASS"},

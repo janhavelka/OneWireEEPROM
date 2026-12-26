@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `audit-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
 The audit covers both the worksheet and the shared search path.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](prompt_10.md#integrated-recheck).
+Passed `master_conformance`, `search_conformance`, `transport_contract`.
+The host audit passes. The product verdict remains partial.
 
 Started on clean synchronized main at 577b30f on 2026-12-26. Opened
 the stage 5–12 prompts, reports, implementations and tests at the
@@ -191,13 +193,14 @@ interoperability evidence. Implementation synchronized with origin/main.
     "6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
     "7": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
     "8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "9": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "10": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "11": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
-    "12": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"
+    "9": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
+    "10": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
+    "11": "0a71cd1c34b914a6443dd4228cbb849c6524061d",
+    "12": "0a71cd1c34b914a6443dd4228cbb849c6524061d"
   },
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
     {"reference": "Sample uncertainty and overlapping idle evidence at 577b30f", "result": "FAIL"},
     {"reference": "Two independent native reviews after repairs on Transport.cpp 7953f89", "result": "PASS"},
@@ -207,6 +210,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

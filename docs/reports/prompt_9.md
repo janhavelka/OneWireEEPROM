@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `reset-slots` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,8 @@ Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
 Owner approval could conceal a participant limit violation. The
 host worksheet now checks the expanded electrical ranges.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](prompt_10.md#integrated-recheck).
+Passed `worksheet`, `timing`, `reset`, `transfers`.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 3c2147e is retained below.
@@ -128,6 +129,33 @@ as errors, no exceptions and no RTTI. Repeated the checks on clean
 
 ## Review
 
+### Independent recheck on 2026-12-26
+
+Reviewed the full [prompt](../prompts/9_reset-slots.md), 3b43063 through
+69776ef and subsequent changes through 52ece8d. Parallel source and
+transport reviews checked reset timing, waveform admission, slot order,
+partial counts and cleanup. The original host suites passed, but the
+new `electricalLimits` cases reproduced acceptance outside participant
+limits when the owner's approved range was wider.
+
+[ElectricalLimits](../../tests/support/LineWorksheet.h) now carries the
+expanded supply, sink, pull-up and temperature ranges into `accepts` for
+each participant, including silent peers. Checked the p. 2 tables in
+DS2431 Rev 16 [source:DS2431], DS24B33 Rev 6 [source:DS24B33] and
+DS28E04-100 Rev 12/11 [source:DS28E04-100]. The test rows retain separate
+load approval. [Timing tests](../../tests/test_timing.cpp) also reject
+61 µs slots and 1 µs recovery on the DS24B33 at 4.5 V under a standard
+speed label. No worksheet fields moved into the portable core.
+
+Both independent retests exposed `copyLine` rounding 2,200,001 mΩ down
+to 2,200 Ω. Reproduced the failure and rounded both interval ends
+outward in [TestLine.h](../../tests/support/TestLine.h). The source
+review passed nine values per profile including UINT32_MAX. The
+consumer review passed 40 cases with and without a peer. Both
+verified blobs 019890f and 30e39ec and reported no remaining gaps.
+
+### Earlier review
+
 Reread the [full prompt](../prompts/9_reset-slots.md) against the base
 through the integrated diff. Independent read-only reviewers worked
 concurrently on 557987c plus the implementation and regression tests.
@@ -182,8 +210,10 @@ for owner qualification. No target, hardware or interoperability result.
 {
   "alternative": null,
   "inputs": {"8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "Participant limits and fractional resistance before fixes", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including worksheet timing reset transfers", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"},
     {"reference": "Electrical worksheet and timing checkpoint 557987c", "result": "PASS"},

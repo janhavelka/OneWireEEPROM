@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | PARTIAL |
-| Revision | 1e25bf0cc777cce32a343c51a87f377cd58f7e0a |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `exact-profiles` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at 1e25bf0 is retained below.
 Profile and planning tests depend on the audited route and search costs.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](prompt_10.md#integrated-recheck).
+Passed `profiles`, `units`, `memory_bounds`, `memory_access`.
 
 Started on clean synchronized main at d8edb5b on 2026-12-26. Opened
 [stage 13](prompt_13.md), its prompt, [master comparison](../master-conformance.md),
@@ -151,9 +152,10 @@ protection changes and interrupted-page recovery remain unavailable.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"13": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"13": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},
     {"reference": "Initial corroboration, staging, preparation and trigger regressions", "result": "FAIL"},
     {"reference": "Independent source and scope reviews after repairs", "result": "PASS"},

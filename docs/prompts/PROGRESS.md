@@ -15,14 +15,14 @@ stable even where a later addition appears earlier in the sequence.
 | [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | COMPLETE [report](../reports/prompt_6.md) |
 | [7](7_fake-bus.md) | Build a deterministic native bus simulator | COMPLETE [report](../reports/prompt_7.md) |
 | [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | COMPLETE [report](../reports/prompt_8.md) |
-| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | PARTIAL [report](../reports/prompt_9.md) |
-| [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | PARTIAL [report](../reports/prompt_10.md) |
-| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | PARTIAL [report](../reports/prompt_11.md) |
-| [12](12_programming-power.md) | Protect the programming interval through cancellation | PARTIAL [report](../reports/prompt_12.md) |
-| [13](13_audit-bus.md) | Audit transport, discovery and power handling | PARTIAL [report](../reports/prompt_13.md) |
-| [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | PARTIAL [report](../reports/prompt_14.md) |
-| [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | PARTIAL [report](../reports/prompt_15.md) |
-| [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | PARTIAL [report](../reports/prompt_16.md) |
+| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | COMPLETE [report](../reports/prompt_9.md) |
+| [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | COMPLETE [report](../reports/prompt_10.md) |
+| [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | COMPLETE [report](../reports/prompt_11.md) |
+| [12](12_programming-power.md) | Protect the programming interval through cancellation | COMPLETE [report](../reports/prompt_12.md) |
+| [13](13_audit-bus.md) | Audit transport, discovery and power handling | COMPLETE [report](../reports/prompt_13.md) |
+| [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | COMPLETE [report](../reports/prompt_14.md) |
+| [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | COMPLETE [report](../reports/prompt_15.md) |
+| [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | COMPLETE [report](../reports/prompt_16.md) |
 | [17](17_ds2431-controls.md) | Read DS2431 controls and evaluate protection | NOT_STARTED |
 | [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | NOT_STARTED |
 | [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | NOT_STARTED |

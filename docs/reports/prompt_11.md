@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | PARTIAL |
-| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
+| Status | COMPLETE |
+| Revision | 0a71cd1c34b914a6443dd4228cbb849c6524061d |
 | Outputs | `rom-selection` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
 Prior acceptance at ab4c3ab is retained below.
 Target participation shares the revised sample check with inventory.
-Repeat the affected checks on the integrated revision.
+Revalidated at 0a71cd1 in the [integrated checks](prompt_10.md#integrated-recheck).
+Passed `target`, `selection`.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at d22c847 is retained below.
@@ -177,9 +178,10 @@ interoperability claim.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"10": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": "2026-12-26",
+  "inputs": {"10": "0a71cd1c34b914a6443dd4228cbb849c6524061d"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 integrated retest at 0a71cd1 including target selection", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 10 implementation and tests at 7b259db", "result": "PASS"},
     {"reference": "Low samples, reserved continuation and unlock withdrawal before fixes", "result": "FAIL"},
