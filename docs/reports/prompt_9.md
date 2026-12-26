@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | PARTIAL |
-| Revision | 557987c1b16b77401c61bffb020b5977948f051c |
+| Status | COMPLETE |
+| Revision | 3c2147e370ca91a0cf1e750d473756dd7f335340 |
 | Outputs | `reset-slots` |
 | Checks | PASS |
 
@@ -51,7 +51,7 @@ dispositions. No sibling timing or I²C recovery clocks adopted.
 
 ### Integrated reset-slots handoff
 
-The integrated diff over 557987c delivers the stage 9 portions of
+The integration at 3c2147e delivers the stage 9 portions of
 R002, R003, R008 and R012. See the [wire contract](../architecture.md#qualified-wire-operations).
 
 - [WorksheetOwner](../../tests/support/LineTiming.h) retains the
@@ -88,15 +88,16 @@ R002, R003, R008 and R012. See the [wire contract](../architecture.md#qualified-
 
 Used the versions above, GCC C++17 without extensions, and the
 [workflow](../../.github/workflows/ci.yml) flags including warnings
-as errors, no exceptions and no RTTI. Tested the working changes
-against 557987c under ignored `build/p9`.
+as errors, no exceptions and no RTTI. Repeated the checks on clean
+3c2147e under ignored `build/p9/accepted`.
 
 - Configured Ninja Release and Debug with tests and examples enabled.
   Added `-fanalyzer` for Debug. Ran `cmake --build <dir> --parallel 3`,
   `python -B scripts/run_host_tests.py <dir> -C <config>` and the ROM
   example. Both passed 10/10 and reported family 02 with a valid CRC.
 - `python -B scripts/check_package.py <fresh-dir>/package` passed the
-  CLI pack and 21 byte comparisons. Configured and built the isolated
+  CLI pack. Compared all 21 extracted paths and bytes directly with
+  Git objects at 3c2147e. Configured and built the isolated
   client with strict Release flags and examples. CTest with
   `--output-on-failure --no-tests=error` passed 1/1 and its ROM example
   passed. `python -B scripts/check_doxygen.py` in a fresh input copy
@@ -147,8 +148,13 @@ concurrently on 557987c plus the implementation and regression tests.
 
 ## Next action
 
-Verify the committed candidate and close the stage checkpoint.
-Host scope only. Remote CI deferred under D052.
+[Stage 10](../prompts/10_rom-search.md) can use `Session::resetLine`
+and `transferBlock` in one open session. Extend the guarded slot and
+`TransportCall::triplet` paths for search. Keep bare transport fixtures
+out of bus operations. [Stage 14](../prompts/14_exact-profiles.md)
+supplies profile limits in the same `LineEnvelope` type.
+[Stage 55](../prompts/55_bench-protocol.md) can reuse the host worksheet
+for owner qualification. No target, hardware or interoperability result.
 
 ## Evidence record
 

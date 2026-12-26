@@ -15,7 +15,7 @@ stable even where a later addition appears earlier in the sequence.
 | [6](6_transport-contract.md) | Specify bounded 1-Wire callbacks and deadlines | COMPLETE [report](../reports/prompt_6.md) |
 | [7](7_fake-bus.md) | Build a deterministic native bus simulator | COMPLETE [report](../reports/prompt_7.md) |
 | [8](8_session-lifecycle.md) | Implement caller-owned bus sessions and teardown | COMPLETE [report](../reports/prompt_8.md) |
-| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | PARTIAL [report](../reports/prompt_9.md) |
+| [9](9_reset-slots.md) | Implement reset, presence and ordered bit transfers | COMPLETE [report](../reports/prompt_9.md) |
 | [10](10_rom-search.md) | Enumerate multidrop ROMs with bounded search | NOT_STARTED |
 | [11](11_rom-selection.md) | Select a specific ROM and reject stale bindings | NOT_STARTED |
 | [12](12_programming-power.md) | Protect the programming interval through cancellation | NOT_STARTED |
