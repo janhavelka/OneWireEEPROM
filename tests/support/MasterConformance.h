@@ -17,8 +17,13 @@ struct WaitBound {
     std::uint32_t count{1};
 };
 
+// Apply the same wrapping-clock horizon to each declared bound.
+inline std::uint32_t callbackBudget(const Dispatch& d) {
+    return std::min(remaining({0, d.limitUs}, 0), remaining({0, d.remainingUs}, 0));
+}
+
 inline bool fitsCallback(const Dispatch& d, std::initializer_list<WaitBound> waits) {
-    auto left = std::min(d.limitUs, d.remainingUs);
+    auto left = callbackBudget(d);
     if (!left || !waits.size()) return false;
     for (const auto& w : waits) {
         if (!w.maximumUs || !w.tickUs || !w.count) return false;
@@ -47,7 +52,8 @@ struct ReturnTrace {
 
 inline bool quiescent(const Dispatch& d, const ReturnTrace& trace) {
     const auto elapsed = trace.returnedUs - trace.startUs;
-    if (!trace.request || elapsed > d.limitUs || elapsed > d.remainingUs) return false;
+    const auto budget = callbackBudget(d);
+    if (!trace.request || !budget || elapsed > budget) return false;
     for (const auto& activity : {trace.peripheral, trace.dma, trace.callback}) {
         if (activity.request != trace.request || !activity.stoppedUs ||
             *activity.stoppedUs - trace.startUs > elapsed ||

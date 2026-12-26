@@ -1,11 +1,12 @@
 # Requirements
 
-These requirements govern future chip I/O. The core implements CRC and ROM helpers
+The core implements CRC and ROM helpers
 and provisional result accounting, transport callbacks, bus sessions,
 reset, ordered transfers, ROM inventory, targeted selection and
 programming power control with synthetic timing requests. Exact silicon
 records, passive operation bounds and synchronous driver lifecycle checks
-are available for the two originals.
+are available for the two originals. Host tests exercise ordinary
+DS2431 reads. Programming commands remain planned.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 

@@ -186,6 +186,7 @@ void limits(Vector v, bool switched) {
     if (switched) {
         CHECK(f.refuses([](auto& r) { ++r.circuit.switchMilliOhm; }));
         CHECK(f.refuses([](auto& r) { --r.circuit.pullupMilliOhm; }));
+        CHECK(f.refuses([](auto& r) { r.circuit.pullupMilliOhm = 2200001; }));
         CHECK(f.refuses([](auto& r) { ++r.circuit.peerUa; }));
         CHECK(f.refuses([](auto& r) { ++r.circuit.boardUa; }));
         CHECK(f.refuses([](auto& r) { ++r.circuit.chargingUa; }));

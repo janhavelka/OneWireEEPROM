@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `audit-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Recheck the shared callbacks, the independent final-slot trace and
+clock bounds on wait and storage evidence.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -206,7 +212,7 @@ interoperability evidence. Implementation synchronized with origin/main.
     "11": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
     "12": "37d4639d83c93e64cdb08777f0756b6558bb89ae"
   },
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 37d4639 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including master_conformance search_conformance transport_contract", "result": "PASS"},
@@ -219,6 +225,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

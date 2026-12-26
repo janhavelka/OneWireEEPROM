@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `rom-search` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Search consumes the revised admission and cleanup logic.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -244,7 +249,7 @@ No target build, physical qualification or interoperability result.
 {
   "alternative": null,
   "inputs": {"9": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 37d4639 including search search_conformance", "result": "PASS"},
     {"reference": "Resumed low samples and damaged cursors before fixes", "result": "FAIL"},

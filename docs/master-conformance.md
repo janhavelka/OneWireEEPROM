@@ -23,7 +23,9 @@ peers, and the same setup for both checks.
    cap. [fitsCallback](../tests/support/MasterConformance.h) sums worst
    sequential contributions, rounding each wait up before multiplying
    by queue depth. Include lock contention, hold, abort and return.
-   Reject an unbounded semaphore take or any unavailable guarantee
+   Require both bounds to be positive and below half the wrapping
+   clock period for a passing trace. Reject an unbounded semaphore
+   take or any unavailable guarantee
    before submitting work. Prove autonomous cleanup even after caller
    expiry. A timeout alone gives no evidence that a buffer is free.
 
@@ -96,7 +98,7 @@ epoch and selection counter. Only the outer session opens and finishes.
 | `search` or software slots | [searchPass](../src/Search.cpp) uses resetLine, sendRomFrame and searchBit for inventory and target. No hidden retries, cursor advance on a targeted pass or invented response after Match. | `search_conformance`, `target`, `fake_bus` bridgeFaults |
 | `wait` and internal blocking | Round explicit waits. Keep queue, RX, TX, abort and quiescence inside one cap. Finish even on error. | `transport_contract` queuedReads and deadlines, `master_conformance` waitBounds and returnedStorage |
 | `arm`, `disarm`, `finalSlot`, `complete` | Only the reserved slot can use Armed. Prove disarm on non-dispatch. For a possible trigger drain through cancellation, then check hold, release and idle. Active and Uncertain block all lines. | `power_timer` blocked, expired and lostHost, `power` releaseFailures, `transport_contract` poweredTrace |
-| `quarantine`, recovery and teardown | An unexplained non-Off observation survives a later passive Off. No reset, unlock, switch or teardown on unsafe power. Use explicit recovery under the right key. A subsequent finish cannot release twice. | `transport_contract` unexpectedAssist, `power` recover, `session_lifecycle` |
+| `quarantine`, recovery and teardown | An unexplained non-Off observation survives a later passive Off, including during setup. No reset, unlock, switch or teardown on unsafe power. Use explicit recovery under the right key. A subsequent finish cannot release twice. | `transport_contract` unsafeOpen and unexpectedAssist, `power` recover, `session_lifecycle` |
 
 ## Backend handoff
 

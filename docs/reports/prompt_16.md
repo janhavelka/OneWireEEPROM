@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `ds2431-read` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+An explicit binding or authority loss at unlock could retain read credit.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -173,7 +178,7 @@ and closing-search failures across 31/32 for the original DS24B33.
 {
   "alternative": null,
   "inputs": {"15": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 37d4639 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},

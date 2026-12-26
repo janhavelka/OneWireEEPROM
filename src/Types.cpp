@@ -80,9 +80,10 @@ void addCount(std::size_t previous, std::size_t& total, bool& overflow) noexcept
     total = overflow ? std::numeric_limits<std::size_t>::max() : previous + total;
 }
 
-bool validTransfer(const Transfer& transfer) noexcept {
-    return !transfer.txOverflow && !transfer.rxOverflow && transfer.phase <= ProtocolPhase::Cleanup &&
-           (transfer.phase != ProtocolPhase::None || !transfer.index);
+bool validSuccess(const Transfer& transfer) noexcept {
+    return transfer.primary.msg && (!transfer.cleanup || transfer.cleanup->msg) &&
+           !transfer.txOverflow && !transfer.rxOverflow &&
+           transfer.phase <= ProtocolPhase::Cleanup && !transfer.index;
 }
 
 bool completedCopy(const UnitResult& unit) noexcept {
@@ -100,7 +101,7 @@ void Transfer::addBytes(std::size_t tx, std::size_t rx) noexcept {
 Status Transfer::status() const noexcept {
     if (!primary.ok()) return primary;
     if (cleanup && !cleanup->ok()) return *cleanup;
-    return validTransfer(*this) ? Status::Ok() : inconsistent;
+    return validSuccess(*this) ? Status::Ok() : inconsistent;
 }
 
 Status ReadResult::status() const noexcept {
@@ -125,7 +126,7 @@ Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer obs
 
     const bool exact = observed.rxBytes == expectedRx;
     observed.addBytes(transfer.txBytes, transfer.rxBytes);
-    if (observed.primary.ok() && (!validTransfer(observed) || !exact)) {
+    if (observed.primary.ok() && (!validSuccess(observed) || !exact)) {
         observed.primary = inconsistent;
     }
     transfer = observed;
@@ -193,7 +194,7 @@ Status checkUnits(Range request, std::optional<Range> risk,
 
 namespace {
 Status unitStatus(const UnitResult& unit) noexcept {
-    if (!unit.compare) return inconsistent;
+    if (!unit.compare || !unit.compare->msg) return inconsistent;
     if (!unit.compare->ok()) return *unit.compare;
     if (unit.skipped) {
         return !unit.stagedBytes && !unit.write && !unit.attempt &&
@@ -203,9 +204,9 @@ Status unitStatus(const UnitResult& unit) noexcept {
     if (!unit.write && unit.copy == CopyState::Possible && !unit.verify) {
         return Status::Error(Err::Uncertain, "Copy outcome unknown");
     }
-    if (!unit.write || unit.stagedBytes > unit.physical.length) return inconsistent;
+    if (!unit.write || !unit.write->msg || unit.stagedBytes > unit.physical.length) return inconsistent;
     if (!unit.write->ok()) return *unit.write;
-    if (!completedCopy(unit) || !unit.verify) return inconsistent;
+    if (!completedCopy(unit) || !unit.verify || !unit.verify->msg) return inconsistent;
     if (unit.mismatch && !unit.verify->is(Err::VerifyMismatch)) return inconsistent;
     return *unit.verify;
 }

@@ -80,6 +80,7 @@ struct Fixture {
         MemoryPlan plan{};
         const auto status = planMemory({source, op, region, span, borrowed, gap}, plan);
         CHECK(status.is(expected));
+        CHECK(plan.regionKind == region.kind);
         CHECK(fake.trace.owners == owners && fake.trace.snapshots == snapshots &&
               !fake.trace.total && !fake.trace.clocks);
         CHECK(bus.end().ok());
@@ -177,6 +178,34 @@ void recovery() {
     f.query(MemoryOp::Edit, {0, 512}, Err::Timeout);
 }
 
+void conflictingSupply() {
+    // 800 uA through 625 ohms gives a lower bound of 3300 mV.
+    // The highest possible voltage including overshoot is 4210 mV.
+    Fixture f(row, false);
+    constexpr Range one{0, 1};
+    f.circuit.sourceMinMv = 3800;
+    f.circuit.sourceMaxMv = 4200;
+    f.circuit.overshootMv = 10;
+    f.line = copyLine(f.circuit, false);
+    auto& supply = *f.port.supply;
+    supply.maximumMv = 3300;
+    f.query(MemoryOp::Edit, one);
+    --f.circuit.pullupMilliOhm; // Even a fractional mV gap is a conflict.
+    f.query(MemoryOp::Edit, one, Err::PowerUnavailable);
+    supply.minimumMv = supply.maximumMv = 4210;
+    f.query(MemoryOp::Edit, one);
+    ++supply.minimumMv;
+    ++supply.maximumMv;
+    f.query(MemoryOp::Edit, one, Err::PowerUnavailable);
+    f.query(MemoryOp::Read, one);
+
+    Fixture switched(row, true, Power::ExternalCutoff);
+    switched.circuit.pullupMilliOhm = 2200000;
+    switched.query(MemoryOp::Edit, one);
+    ++switched.circuit.pullupMilliOhm;
+    switched.query(MemoryOp::Edit, one, Err::PowerUnavailable);
+}
+
 void powerLimits() {
     constexpr Range one{0, 1};
     for (auto id : {ProfileId::Ds2431A1, row, page}) {
@@ -204,6 +233,7 @@ int main() {
     traces(false);
     traces(true);
     recovery();
+    conflictingSupply();
     powerLimits();
     return failures ? 1 : 0;
 }

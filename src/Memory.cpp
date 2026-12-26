@@ -205,6 +205,7 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
 Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
                   const ControlObservation* observation) noexcept {
     plan = {};
+    plan.regionKind = request.region.kind;
     const auto& source = request.source;
     plan.profile = resolveProfile(source.identity, source.rom);
     if (!plan.profile) return unsupported;
@@ -221,7 +222,7 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (!request.span.length) return Status::Ok();
     if (profile.controls && observation && source.content && sameSource(source, observation->source) &&
         observation->state >= Protection::Open && observation->state <= Protection::Locked &&
-        covers(profile, observation->region, {request.region.kind, plan.extent}))
+        covers(profile, observation->region, {plan.regionKind, plan.extent}))
         plan.protection = observation->state;
 
     // A window can be narrower than the absolute limits for the part.
@@ -238,7 +239,7 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
                   std::optional<Trigger> trigger) noexcept {
     const auto& source = request.source;
     if (!sameSource(source, grant.source)) return stale;
-    const Region primary{request.region.kind, plan.extent};
+    const Region primary{plan.regionKind, plan.extent};
     if (grant.operation != request.operation || grant.copies < plan.copies ||
         !covers(*plan.profile, grant.allowed, primary)) return denied;
     if (plan.additional && (!grant.additional ||

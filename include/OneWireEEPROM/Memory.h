@@ -171,6 +171,7 @@ struct MemoryPlan {
     std::uint32_t commandsPerCall{}; ///< Worst ordinary callback count for one synchronous call.
     std::optional<CopyRequirement> copy{}; ///< Required target power per potential trigger.
     TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
+    RegionKind regionKind{};      ///< Requested address space of physical, extent and risk.
 };
 
 /// @param request Binding, partition and intent. Serialize with rebinding.

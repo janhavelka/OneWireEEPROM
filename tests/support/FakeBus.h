@@ -72,6 +72,7 @@ struct Injection {
     std::size_t event{}; // Zero-based modifying callback index across both channels.
     Fault fault{};
     std::size_t index{}; // First uncompleted byte, removed responder slot or Flip bit in Op::Read (LSB first).
+    Err cause{Err::Transport}; // Callback error for Fault::Fail, independent of passive state.
 };
 
 struct Poll {

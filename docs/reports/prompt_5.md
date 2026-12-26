@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 5 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 |
 | Outputs | `status-results` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 74d8a24 is retained below.
+Successful transfers could carry a failure position. Invalid status
+text could pass preparation checks.
+Repeat the affected checks on the integrated revision.
 
 ### 2026-12-26 · Phase d acceptance
 
@@ -257,7 +263,7 @@ extending the shared types. The wrapper owns the closure commit and push.
 {
   "alternative": null,
   "inputs": {"4": "93f5ec69efdd8e68f61a521148230696f74f2e61"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "D032 pinned signatures and TEDS ReadSource comparison", "result": "PASS"},
     {"reference": "Strict focused status_results, GCC analysis and integer rejection", "result": "PASS"},

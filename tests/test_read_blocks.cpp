@@ -145,13 +145,19 @@ void failure() {
     }
 }
 
-void cleanup() {
+void cleanup(Err cause) {
     Fixture f(false);
-    f.bridge.faults[0] = {139, Fault::Fail};
+    f.bridge.faults[0] = {139, Fault::Fail, 0, cause};
     const auto read = f.run();
     const auto& r = read.result;
-    CHECK(r.transfer.primary.ok() && r.transfer.cleanup && r.transfer.cleanup->is(Err::Transport));
-    CHECK(!read.status().ok() && r.validPrefix == 2 && r.transfer.rxBytes == 2);
+    CHECK(r.transfer.primary.ok() && r.transfer.cleanup && r.transfer.cleanup->is(cause));
+    CHECK(read.status().is(cause) && r.transfer.rxBytes == 2);
+    if (cause == Err::Transport) {
+        CHECK(r.validPrefix == 2 && read.origin == ReadOrigin::Targeted);
+    } else {
+        CHECK(!r.validPrefix && r.failed && r.failed->length == 2);
+        CHECK(read.origin == ReadOrigin::Unknown && read.integrity == ReadIntegrity::None);
+    }
     CHECK(f.trace.events[139].op == Op::Unlock && f.trace.events[140].op == Op::Quarantine);
     CHECK(f.image.frames == 1 && f.driver.state() == DriverState::Offline);
     TransportBounds bounds{};
@@ -192,7 +198,7 @@ void preflight() {
 int main() {
     borrowed();
     failure();
-    cleanup();
+    for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) cleanup(cause);
     lostReservation();
     preflight();
     return failures ? 1 : 0;

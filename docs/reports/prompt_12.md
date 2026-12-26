@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `programming-power` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Recheck copy admission at the voltage and resistance boundaries.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -278,7 +283,7 @@ claim. Implementation synchronized with origin/main.
 {
   "alternative": null,
   "inputs": {"11": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Short authorization budget, disputed slot and master evidence loss before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including copy_limits power_timer power transport_contract", "result": "PASS"},

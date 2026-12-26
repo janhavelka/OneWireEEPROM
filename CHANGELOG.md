@@ -51,6 +51,11 @@ Programming, embedded transports and hardware qualification remain planned.
 
 ### Changed
 
+- Include the requested region kind in passive memory plans. Reject
+  contradictory transfer and preparation records.
+- Require recovery after unexpected power during session setup and
+  reject conflicting circuit and supply limits. Discard read credit
+  if unlock reports lost authority or binding.
 - Reserve the full authorization byte before programming. Require a
   bounded circuit for raw copy calls and honor its minimum idle time
   after cutoff. Quarantine on lost master state or impossible slot timing.

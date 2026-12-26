@@ -8,7 +8,8 @@ presence, ordered byte transfers, bounded Search ROM and Match ROM.
 The programming power path accepts synthetic requests in host tests.
 [Exact profiles and passive planning](device-profile-contract.md#passive-planning)
 and [driver checks](#driver-health) cover the two originals.
-Chip I/O and platform implementations remain planned.
+The host suites exercise raw and corroborated DS2431 data reads.
+Programming commands and platform implementations remain planned.
 
 ## Responsibilities
 
@@ -340,6 +341,9 @@ for the whole checked interval. `Session::readFrame` sends F0h, TA1,
 TA2 and clocks exactly the requested bytes without a trailing CRC.
 Splitting RX for a block limit leaves the frame open. Only a complete
 acquisition with a successful closing search can earn prefix credit.
+An unlock failure preserves that credit unless it reports a lost
+binding or authority. Either loss invalidates the source through
+cleanup, even if a later passive sample appears current.
 
 For corroboration, `readEvidence` compares two fresh acquisitions per
 eight-byte row before copying the requested slice. One mismatch stops
@@ -470,7 +474,11 @@ from the minimum source headroom. It divides the remaining millivolts
 times 1,000,000 by aggregate microamps, rounding down to the allowed
 milliohms. Compare against source, loop and either the ordinary pull-up
 or the bypass in series. Check maximum source plus overshoot against
-the tightest participant ceiling. The owner separately proves the
+the tightest participant ceiling. Reject disjoint circuit and backend
+voltage ranges before rounding. Even with a bypass, the declared
+ordinary pull-up must lie within the [published range](first-profile-evidence.md)
+of 0.3–2.2 kΩ (DS2431 Rev 16 pp. 2, 12 [source:DS2431] and original
+DS24B33 Rev 6 pp. 2, 14 [source:DS24B33]). The owner separately proves the
 normal resistor range under tolerance, sink, startup, slot timing,
 handoff under load and freedom from low-drive overlap. A continuous
 path must meet the floor without assistance. Neither an APU setting
@@ -550,8 +558,9 @@ all slots and resets, including recovery resets. Use the backend's own
 clock for a bounded hold and autonomous shutoff even if the owner stalls.
 Confirm release and recovery before unlocking. A failed cleanup quarantines
 the shared resource. An unexpected arm, active hold or uncertain state
-during ordinary traffic also requires explicit recovery, even if a
-later passive snapshot reports off. Wire traffic cannot serve as a
+during admission, borrowed setup or ordinary traffic also requires
+explicit recovery, even if a later passive snapshot reports off.
+Respect another key's reservation. Wire traffic cannot serve as a
 release mechanism. See the [master comparison and cases](master-conformance.md) and
 [separate EPROM rules](prompts/SILICON.md#add-only-programming).
 

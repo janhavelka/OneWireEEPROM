@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `transport-contract` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Session setup could forget an unexplained hold. The copy estimate
+could admit conflicting circuit and supply limits.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
@@ -407,7 +413,7 @@ Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Raw copy without a bounded circuit before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including transport_contract", "result": "PASS"},

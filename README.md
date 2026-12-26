@@ -145,8 +145,10 @@ provisional. Memory I/O currently covers only ordinary DS2431 reads.
 2. Use `checkRange` and `nextUnit` offline. Offsets are relative to the
    supplied region. Results use chip coordinates. For a live Bus token,
    call `planMemory(request, plan)` with the reviewed population entry,
-   channel, generations and operation. It makes no callbacks. On failure
-   discard the estimates. An absent risk means unknown exposure.
+   channel, generations and operation. It makes no callbacks.
+   `plan.regionKind` identifies the requested address space for the
+   primary ranges. On failure discard the estimates. An absent risk
+   means unknown exposure.
 3. For an edit, reserve the entire `plan.extent` even for one changed
    byte. Check the additional control or page extent separately. Supply
    `plan.workspaceBytes` of byte scratch and `plan.records` constructed

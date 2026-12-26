@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `driver-lifecycle` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Recheck initialization and recovery under the revised session checks.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -162,7 +167,7 @@ target and hardware claims open.
 {
   "alternative": null,
   "inputs": {"14": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 37d4639 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including driver_claims driver_health driver_recovery", "result": "PASS"},

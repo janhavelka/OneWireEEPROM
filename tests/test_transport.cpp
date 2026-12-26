@@ -1041,8 +1041,8 @@ void queuedReads() {
 }
 
 // Independent DS2431 A2 trace, without simulator state or timing helpers
-// for the expected hold. The low ends at arm + 62 us. The latest edge
-// is 1 us later, then tREHmax is 5 us and tPROG is 10000 us.
+// for the expected hold. Release after 61 us plus 1 us rise gives a
+// 62 us effective low, then tREHmax is 5 us and tPROG is 10000 us.
 void poweredTrace() {
     for (bool cancel : {false, true}) {
         for (bool truncated : {false, true}) {
@@ -1067,7 +1067,7 @@ void poweredTrace() {
                 x.state.assist = Assist::Armed;
                 auto r = x.next(d);
                 r.armId = 41;
-                x.step = 62;
+                x.step = 61;
                 return r;
             };
             t.complete = [](void* context, const Dispatch& d) {
@@ -1149,7 +1149,72 @@ void disputedSlot(bool borrowed) {
     }
 }
 
+// An unexplained hold can be observed before open succeeds. The next
+// snapshot is Off, but only recovery may establish that it ended safely.
+enum class AtOpen { Admission, RefusedAcquire, RecoveryAcquire, RecoverySelect };
+
+void unsafeOpen(bool borrowed, AtOpen point) {
+    struct OpenProbe : Probe {
+        std::optional<Assist> unexpected;
+        AtOpen point{};
+    };
+    for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
+        if (point == AtOpen::RecoveryAcquire && assist == Assist::Uncertain) continue;
+        OpenProbe p;
+        auto t = p.bridge();
+        auto plan = one;
+        plan.borrowed = borrowed;
+        plan.recovery = point == AtOpen::RecoveryAcquire || point == AtOpen::RecoverySelect;
+        if (borrowed) {
+            p.state.lease = &key;
+            p.state.reserved = p.line;
+        }
+        if (plan.recovery) p.state.assist = Assist::Uncertain;
+        if (point == AtOpen::RefusedAcquire)
+            p.inject = Reply{Status::Error(Err::Busy, "Refused"), ProtocolPhase::Select};
+        p.unexpected = assist;
+        p.point = point;
+        t.master = [](void* context) {
+            auto& x = static_cast<OpenProbe&>(Probe::get(context));
+            auto state = x.state;
+            if (x.unexpected && (x.point == AtOpen::Admission ||
+                                 (x.point == AtOpen::RecoverySelect ? x.selects : x.locks))) {
+                state.assist = *x.unexpected;
+                x.state.assist = Assist::Off;
+                x.unexpected.reset();
+            }
+            return state;
+        };
+        TransportCall refused;
+        const auto error = point == AtOpen::RefusedAcquire ? Err::Busy : Err::PowerUnavailable;
+        CHECK(start(refused, t, plan).is(error));
+        CHECK(refused.finish().primary.is(error));
+        CHECK(p.state.assist == Assist::Uncertain && !p.unlocks);
+        CHECK(p.state.lease == (borrowed || plan.recovery ? &key : nullptr));
+        const auto calls = p.calls;
+        plan.recovery = false;
+        TransportCall blocked;
+        CHECK(!start(blocked, t, plan).ok() && !blocked.finish().status().ok());
+        CHECK(p.calls == calls);
+        plan.recovery = true;
+        TransportCall restored;
+        bool present{};
+        CHECK(start(restored, t, plan).ok() && restored.reset(present).ok() && present);
+        CHECK(restored.finish().status().ok() && p.state.assist == Assist::Off);
+        CHECK(p.unlocks == unsigned(!borrowed));
+    }
+}
+
 void unexpectedAssist() {
+    Probe foreign;
+    auto port = foreign.bridge();
+    foreign.state.lease = &other;
+    foreign.state.reserved = foreign.line;
+    foreign.state.assist = Assist::Active;
+    TransportCall denied;
+    CHECK(start(denied, port).is(Err::Busy) && denied.finish().primary.is(Err::Busy));
+    CHECK(foreign.state.assist == Assist::Active && foreign.state.lease == &other && !foreign.calls);
+
     for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
         for (bool borrowed : {false, true}) {
             Probe p;
@@ -1635,6 +1700,12 @@ int main() {
     poweredTrace();
     disputedSlot(false);
     disputedSlot(true);
+    for (bool borrowed : {false, true}) {
+        unsafeOpen(borrowed, AtOpen::Admission);
+        unsafeOpen(borrowed, AtOpen::RecoverySelect);
+    }
+    unsafeOpen(false, AtOpen::RefusedAcquire);
+    unsafeOpen(false, AtOpen::RecoveryAcquire);
     unexpectedAssist();
     lostPowerState();
     electrical();

@@ -2,7 +2,8 @@
 
 [Exact records](../include/OneWireEEPROM/Profile.h) and
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
-Chip I/O remains planned. See [device scope](device-support.md) for
+Host tests cover ordinary DS2431 reads. DS24B33 reads and programming
+commands remain planned. See [device scope](device-support.md) for
 candidates and primary sources.
 
 ## Exact identity and bounded access
@@ -82,7 +83,8 @@ for ordinary bytes. All programming paths remain disabled.
 
 [planMemory](../src/Memory.cpp) returns the caller's chip bytes in
 `physical`, the complete primary read extent in `extent` and the mutation
-footprint in `risk`. An absent risk is indeterminate. An empty risk is
+footprint in `risk`. `regionKind` names the requested address space of
+these three ranges. An absent risk is indeterminate. An empty risk is
 known to expose no programmed bytes. A separate `additional` range
 requires its own authority. Never clip a leading or trailing unit.
 `nextUnit` advances the region-relative offset by `slice.length` while
@@ -146,7 +148,8 @@ required controls under the operation lease before staging.
   authorized irreversible transition. Invalidate evidence on intervening
   changes or uncertainty. Without that proof leave the transition disabled.
   Never erase or lock implicitly. Keep an owner record of the four row
-  addresses, attempts, completion, readbacks and binding. A failed, missing
+  addresses, attempts, completion, readbacks and binding. Reject a
+  success with a failure index or missing status text. A failed, missing
   or uncertain row invalidates the preparation. Reject reuse on another
   page, after modification or for a different generation. Recheck controls,
   permissions and the page before staging the distinct register-row edit.

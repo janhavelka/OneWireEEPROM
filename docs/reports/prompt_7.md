@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `fake-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Replay explicit unlock errors independently of owner state.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
@@ -258,7 +263,7 @@ all Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"6": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Post-search frames, armed lifetime and final low trace before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including fake_bus fake_client", "result": "PASS"},

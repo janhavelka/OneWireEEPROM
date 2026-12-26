@@ -109,7 +109,7 @@ MEMORY = {
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
     "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
-                   "records recordAlignment commandsPerCall copy bounds"),
+                   "records recordAlignment commandsPerCall copy bounds regionKind"),
     "MemoryGrant": "source operation allowed additional copies",
     "Trigger": "physical charged skipped",
     "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",

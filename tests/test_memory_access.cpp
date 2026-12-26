@@ -384,6 +384,17 @@ void permanent() {
     };
     reject([](auto& h) { h.transfer.rxBytes = 64; });
     reject([](auto& h) { h.transfer.cleanup.reset(); });
+    reject([](auto& h) { h.transfer.primary.msg = nullptr; });
+    reject([](auto& h) { h.transfer.cleanup->msg = nullptr; });
+    reject([](auto& h) { h.rows[1].compare->msg = nullptr; });
+    reject([](auto& h) { h.rows[2].write->msg = nullptr; });
+    reject([](auto& h) { h.rows[3].verify->msg = nullptr; });
+    for (std::size_t index : {std::size_t{0}, SIZE_MAX}) {
+        reject([&](auto& h) {
+            h.transfer.phase = ProtocolPhase::Copy;
+            h.transfer.index = index;
+        });
+    }
     reject([](auto& h) { ++h.transfer.txBytes; });
     reject([](auto& h) { --h.transfer.txBytes; });
     reject([](auto& h) { ++h.transfer.rxBytes; });

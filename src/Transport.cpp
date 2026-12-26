@@ -97,16 +97,22 @@ std::uint32_t recoveryUs(const Transport& t) noexcept {
 bool loaded(const CopyCircuit& c, const CopySupply& supply, CopyRequirement need) noexcept {
     const auto floor = std::max(c.floorMv, need.floorMv);
     const auto ceiling = std::min(c.ceilingMv, need.ceilingMv);
+    const auto peak = std::uint64_t{c.sourceMaxMv} + c.overshootMv;
     if (!c.guaranteed || !c.floorMv || !c.sourceMinMv || c.sourceMinMv > c.sourceMaxMv ||
-        c.pullupMilliOhm < 300000 || supply.minimumMv < floor || supply.maximumMv > ceiling ||
-        std::uint64_t{c.sourceMaxMv} + c.overshootMv > ceiling) return false;
+        c.pullupMilliOhm < 300000 || c.pullupMilliOhm > 2200000 ||
+        supply.minimumMv < floor || supply.maximumMv > ceiling ||
+        peak > ceiling || peak < supply.minimumMv) return false;
     const auto load = std::uint64_t{need.loadUa} + c.peerUa + c.chargingUa + c.boardUa;
     if (load > c.sourceUa || load > supply.availableUa) return false;
     const auto required = std::uint64_t{floor} + c.fixedMv + c.droopMv;
     if (required > c.sourceMinMv) return false;
     const auto drive = c.switched ? c.switchMilliOhm : c.pullupMilliOhm;
     const auto path = std::uint64_t{c.sourceMilliOhm} + drive + c.loopMilliOhm;
-    return path <= (c.sourceMinMv - required) * 1000000 / load;
+    // Prove the floor before multiplying. The circuit and backend
+    // voltage ranges must overlap even before rounding to millivolts.
+    if (path > (c.sourceMinMv - required) * 1000000 / load) return false;
+    const auto low = (c.sourceMinMv - c.fixedMv - c.droopMv) * 1000000ULL - path * load;
+    return low <= supply.maximumMv * 1000000ULL;
 }
 
 // Timer starts when the backend releases the final low. Cover the
@@ -326,7 +332,8 @@ Status TransportCall::checkpoint(Assist required, MasterState* snapshot) noexcep
     }
     // Outside the authorized power sequence, a later Off snapshot
     // cannot explain an unexpected arm or prove that a hold ended safely.
-    if (required == Assist::Off && state.assist != Assist::Off) unsafe_ = true;
+    if ((required == Assist::Off || required == Assist::Uncertain) && state.assist != required)
+        unsafe_ = true;
     if (state.generation != generation_) return fail(stale);
     if (state.assist != required) return fail(power);
     if (opened_ && !configured(state)) return fail(stale);
@@ -409,8 +416,10 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     const bool retained = plan.borrowed || (plan.recovery && state.lease);
     if (state.lease != (retained ? lease : nullptr) ||
         (retained ? !matches(state.reserved, t.line) : state.reserved.has_value())) return fail(busy);
-    if (state.assist != Assist::Off && !(plan.recovery && state.assist == Assist::Uncertain))
+    if (state.assist != Assist::Off && !(plan.recovery && state.assist == Assist::Uncertain)) {
+        unsafe_ = true;
         return fail(power);
+    }
 
     const auto release = t.callbackUs;
     const bool select = t.shared && (!plan.borrowed || plan.recovery);
@@ -429,6 +438,11 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
         if (!fail(budget(t.callbackUs, tail, call_.startUs)).ok()) return result_.status();
         const auto status = setup(t.acquire, state.assist);
         acquired_ = state.lease == lease;
+        // A refused acquisition never held a lease. Only an unexplained
+        // hold on this unreserved master needs a safety latch.
+        if (!acquired_)
+            unsafe_ = state.identity == t.line.master && !state.lease && !state.reserved &&
+                      state.assist != Assist::Off;
         if (!status.ok()) return status;
     } else {
         acquired_ = !plan.borrowed;
@@ -724,7 +738,9 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
     // Await a disputed disarm before latching the backend. A foreign
     // snapshot still bars this call from later unlocking the reservation.
     if (!disputed && !result_.cleanup->ok()) quarantine(state);
-    return result_.status();
+    // A cleanup error stays separate from primary. Still record any
+    // explicit loss of authority or binding reported by this callback.
+    return fail(status);
 }
 
 Status TransportCall::poweredBit(bool bit) noexcept {
@@ -848,7 +864,12 @@ Transfer TransportCall::finish() noexcept {
     Guard guard(busy_);
     finished_ = true;
     if (!port_) fail(invalid);
-    if (!opened_ && !acquired_) return result_;
+    if (!opened_ && !acquired_) {
+        // Admission and borrowed setup can encounter an unexplained
+        // hold without owning an unlock.
+        if (unsafe_) quarantine(port_->master(port_->context));
+        return result_;
+    }
     request_.phase = ProtocolPhase::Cleanup;
     const auto start = port_->nowUs(port_->context);
     fail(ownerStatus());

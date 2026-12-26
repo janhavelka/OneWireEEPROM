@@ -29,7 +29,10 @@ int main() {
         !nextUnit(*profile, {RegionKind::Ordinary, {0, 128}}, 7, 2, Boundary::Programming, unit).ok() ||
         unit.physical.offset != 0 || unit.physical.length != 8 || unit.slice.length != 1) return 1;
     MemoryPlan plan{};
-    if (!planMemory({}, plan).is(Err::UnsupportedProfile) || plan.risk || plan.profile ||
+    MemoryRequest ambiguous{};
+    ambiguous.region.kind = RegionKind::Control;
+    if (!planMemory(ambiguous, plan).is(Err::UnsupportedProfile) || plan.risk || plan.profile ||
+        plan.regionKind != RegionKind::Control ||
         !checkGrant({}, {}).is(Err::UnsupportedProfile)) return 1;
     TransportBounds bounds{};
     const CopyCircuit circuit{};

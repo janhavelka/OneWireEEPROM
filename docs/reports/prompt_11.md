@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `rom-selection` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+Target checks use the same session and first-error handling.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -212,7 +217,7 @@ interoperability claim.
 {
   "alternative": null,
   "inputs": {"10": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Unobserved memory traffic following Search ROM before fake correction", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including target selection fake_bus", "result": "PASS"},

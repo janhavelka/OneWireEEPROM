@@ -32,7 +32,7 @@ struct Transfer {
     Status primary{};                ///< First failure, retaining backend detail.
     std::optional<Status> cleanup{};  ///< Release result if attempted.
     ProtocolPhase phase{};           ///< Primary failure phase.
-    std::optional<std::size_t> index{}; ///< Zero-based position in that phase, if known.
+    std::optional<std::size_t> index{}; ///< Zero-based failure position, if known. Absent on success.
     std::size_t txBytes{};           ///< Physical bytes transmitted, including framing.
     std::size_t rxBytes{};           ///< Physical bytes received, including repeated reads.
     bool txOverflow{};               ///< Exact transmit total unavailable. txBytes saturated.

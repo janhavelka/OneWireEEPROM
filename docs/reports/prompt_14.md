@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
 | Outputs | `exact-profiles` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
+Prior acceptance at 37d4639 is retained below.
+The passive query omitted the primary region kind. Recheck power
+limits and D027 preparation history against the shared result contract.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -159,7 +165,7 @@ protection changes and interrupted-page recovery remain unavailable.
 {
   "alternative": null,
   "inputs": {"13": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 integrated retest at 37d4639 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including profiles units memory_bounds memory_access", "result": "PASS"},

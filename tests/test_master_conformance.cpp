@@ -109,6 +109,15 @@ void waitBounds() {
 
 void returnedStorage() {
     const Dispatch d{{}, nullptr, ProtocolPhase::Read, 32, 32};
+    // Both bounds must be meaningful on the same wrapping clock. A
+    // backwards tick must never look like an in-budget return.
+    const Activity stopped{1, 9, 9};
+    for (auto bound : {0u, 0x80000000u, UINT32_MAX}) {
+        const Dispatch invalid{{}, nullptr, ProtocolPhase::Read, bound, bound};
+        CHECK(!fitsCallback(invalid, {{1}}));
+        CHECK(!quiescent(invalid, {1, 9, 9, stopped, stopped, stopped}));
+        CHECK(!quiescent(invalid, {1, 10, 9, stopped, stopped, stopped}));
+    }
     // Synthetic observers use request IDs even when two requests use
     // exactly the same address. No invalid memory is ever dereferenced.
     for (auto start : {0u, UINT32_MAX - 15}) {

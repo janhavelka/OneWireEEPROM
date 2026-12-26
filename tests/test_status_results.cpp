@@ -64,6 +64,12 @@ void reads() {
     ReadResult read{3};
     // Two full row acquisitions validate one two-byte caller slice.
     const Transfer pair{Status::Ok(), {}, ProtocolPhase::Read, {}, 6, 16};
+    auto contradictory = pair;
+    contradictory.index = 0;
+    CHECK(contradictory.status().is(Err::Protocol));
+    ReadResult refused{2};
+    CHECK(refused.recordChunk({0, 2}, 16, contradictory).is(Err::Protocol));
+    CHECK(!refused.validPrefix);
     CHECK(read.recordChunk({0, 2}, 16, pair).ok());
     CHECK(read.validPrefix == 2 && read.transfer.rxBytes == 16 && !read.status().ok());
     Transfer lost{timeout, release, ProtocolPhase::Read, 0, 3, 1};
