@@ -80,6 +80,7 @@ struct Reply {
     std::optional<bool> sample{};   ///< Required on successful reset (presence) and read slot.
     std::optional<Triplet> bits{};  ///< Required only for a complete accelerated triplet.
     std::uint32_t heldUs{};         ///< Guaranteed interval from the edge on power completion.
+    std::optional<std::size_t> index{}; ///< Known failed byte or slot, zero-based within this callback.
 };
 
 /// Input to one bounded callback. Validate the reservation before touching hardware.
@@ -285,11 +286,12 @@ private:
     Status checkpoint(Assist required, MasterState* snapshot = nullptr) noexcept;
     Status budget(std::uint32_t limitUs, std::uint32_t reserveUs = 0,
                   std::optional<std::uint32_t> start = {}) noexcept;
-    bool prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed = {}) noexcept;
+    bool prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed = {},
+                 std::uint32_t followingSlots = 0) noexcept;
     Status clockStatus(std::uint32_t minimumUs = 0) noexcept;
     Status command(Reply reply, std::size_t count, bool sampled = false, bool search = false) noexcept;
     Status block(ProtocolPhase phase, const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
-    Status slot(bool read, bool& bit) noexcept;
+    Status slot(bool read, bool& bit, std::uint32_t followingSlots = 0) noexcept;
     Status cleanup(Control callback, std::optional<std::uint32_t> trigger = {},
                    std::optional<std::uint32_t> unlockStart = {}) noexcept;
     void quarantine(const MasterState& state) noexcept;

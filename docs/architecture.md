@@ -109,13 +109,21 @@ while an earlier observation could still be accepted.
 Report the actual count on error. Omit samples on failure and use Unsent
 outside the final callback. Report clean absence through samples. The
 core reserves `NoDevice` for validated absence and rejects it in a callback.
-An `Uncertain` outcome cannot prove a final slot was unsent.
+Memory comparisons, stale preimages and verification mismatches belong
+to the caller. Only a final slot with Possible can report `Uncertain`.
+When the backend knows the failed byte or slot, report its zero-based
+`Reply::index` within the callback. It must fall within the requested
+length and cannot follow the first uncompleted position. Leave it absent
+on success, on control operations and when only the count is known.
+The first failure keeps this position in `Transfer::index` through cleanup.
 `Transfer` counts whole block bytes. The
 caller composing bytes from slots accounts for those bytes once.
 Unsupported block acceleration can be handled by the later Bus before
 dispatch. A dispatched prefix or triplet is never retried. The
 [search cases](prompts/ENGINEERING.md#master-conformance) distinguish
 hardware's third one on 11 from the software path stopping after two samples.
+Before each software slot reserve time for all remaining slots, including
+the direction slot until both samples establish absence, and for safe exit.
 
 The backend supplies a worst-case callback bound in microseconds that
 includes tick conversion, owner and master checks, clock error, contention,
@@ -155,6 +163,8 @@ safe recovery within the declared bound. `complete` waits for evidence
 even with zero host budget. It can never cut power. Report the guaranteed
 hold from the device edge. As a conservative cross-check, allow at least
 that much elapsed time between trigger return and completion return.
+If the possible trigger shows no clock progress or a reversal, still await
+completion and retain the reservation for recovery.
 This extra wait for evidence does not extend the hardware timer.
 
 The estimate includes arm, final slot, disarm and completion. Ordinarily

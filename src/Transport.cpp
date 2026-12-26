@@ -86,13 +86,17 @@ bool possibleTrigger(const Reply& r, Assist assist) noexcept {
 // Only a matching failure with zero completed final slots can prove Unsent.
 // A malformed final report defaults to Possible even if its status says Ok.
 Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
-               Report kind = Report::Plain, std::uint32_t hold = 0, bool* provenUnsent = nullptr) noexcept {
+               Report kind = Report::Plain, std::uint32_t hold = 0,
+               std::optional<std::size_t>* index = nullptr, bool* provenUnsent = nullptr) noexcept {
     const bool ok = r.status.ok();
     const bool trigger = kind == Report::Trigger;
     const bool unsent = trigger && !ok && !r.status.is(Err::Uncertain) && !r.count &&
                         r.copy == CopyState::Unsent;
     if (r.phase != phase || r.status.code > Err::Uncertain || !r.status.msg || r.status.is(Err::NoDevice) ||
+        r.status.is(Err::ConflictingReads) || r.status.is(Err::StalePreimage) ||
+        r.status.is(Err::VerifyMismatch) || (!trigger && r.status.is(Err::Uncertain)) ||
         r.count > count || (ok && r.count != count) ||
+        (r.index && (ok || *r.index >= count || *r.index > r.count)) ||
         r.sample.has_value() != (ok && kind == Report::Sample) ||
         r.bits.has_value() != (ok && kind == Report::Search) ||
         r.copy != (trigger && !unsent ? CopyState::Possible : CopyState::Unsent) ||
@@ -100,6 +104,7 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
         (ok && kind == Report::Release && r.heldUs < hold)) {
         return Status::Error(Err::Protocol, protocol.msg, r.status.detail);
     }
+    if (index) *index = r.index;
     if (provenUnsent) *provenUnsent = unsent;
     return r.status;
 }
@@ -290,15 +295,19 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     return result_.status();
 }
 
-bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed) noexcept {
+bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed,
+                            std::uint32_t followingSlots) noexcept {
     request_.phase = phase;
     const auto speed = nextSpeed.value_or(speed_);
     const bool restore = speed == WireSpeed::Overdrive;
-    if (!opened_ || finished_ || plan_.commands < (restore ? 2u : 1u)) return fail(invalid).ok();
+    if (!opened_ || finished_ || plan_.commands < followingSlots + (restore ? 2u : 1u))
+        return fail(invalid).ok();
     const auto start = port_->nowUs(port_->context);
     if (!checkpoint(Assist::Off).ok()) return false;
     const auto bound = port_->callbackUs;
-    const auto reserve = exitTime(bound, speed);
+    // The admitted command count bounds this sum. Recheck the whole
+    // remaining triplet at each dispatch, including the direction slot.
+    const auto reserve = followingSlots * bound + exitTime(bound, speed);
     if (!fail(budget(bound, reserve, start)).ok()) return false;
     --plan_.commands;
     return true;
@@ -306,7 +315,7 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
 
 Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search) noexcept {
     const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
-    fail(checked(reply, request_.phase, count, kind));
+    fail(checked(reply, request_.phase, count, kind, 0, &result_.index));
     fail(clockStatus(count || sampled ? 1u : 0u));
     checkpoint(Assist::Off);
     return fail(clockStatus());
@@ -321,8 +330,8 @@ Status TransportCall::reset(bool& present) noexcept {
     return result_.status();
 }
 
-Status TransportCall::slot(bool read, bool& bit) noexcept {
-    if (!prepare(ProtocolPhase::Select)) return result_.status();
+Status TransportCall::slot(bool read, bool& bit, std::uint32_t followingSlots) noexcept {
+    if (!prepare(ProtocolPhase::Select, {}, followingSlots)) return result_.status();
     const auto r = read ? port_->readBit(port_->context, request_)
                         : port_->writeBit(port_->context, request_, bit);
     if (command(r, 1, read).ok() && read) bit = *r.sample;
@@ -377,17 +386,8 @@ Status TransportCall::triplet(bool preferred, Triplet& bits) noexcept {
         if (!command(r, 3, false, true).ok()) return result_.status();
         observed = *r.bits;
     } else {
-        if (plan_.commands < (speed_ == WireSpeed::Overdrive ? 4u : 3u)) return fail(invalid);
-        // Use the first slot's dispatch sample. Its limit already accounts
-        // for passive checks. Reserve two more slots and a safe exit.
-        if (!prepare(ProtocolPhase::Select)) return result_.status();
-        const auto bound = port_->callbackUs;
-        if (request_.remainingUs - request_.limitUs < 2 * bound + exitTime(bound, speed_))
-            return fail(timeout);
-        const auto first = port_->readBit(port_->context, request_);
-        if (!command(first, 1, true).ok()) return result_.status();
-        observed.first = *first.sample;
-        if (!slot(true, observed.complement).ok()) return result_.status();
+        if (!slot(true, observed.first, 2).ok() || !slot(true, observed.complement, 1).ok())
+            return result_.status();
     }
     const bool direction = observed.first || (!observed.complement && preferred);
     if (fast && direction != observed.direction) return fail(protocol);
@@ -490,9 +490,11 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     plan_.copy.reset();
     auto dispatchStart = lastUs_;
     const auto finishPower = [&](std::optional<std::uint32_t> edge) {
-        // A reversal on either side of the trigger-return sample invalidates
-        // the hold evidence even if the clock catches up. Still drain power.
-        if (edge && (*edge - dispatchStart > horizon || lastUs_ - *edge > horizon))
+        // A possible slot must advance the clock. A stalled or reversed
+        // sample can credit time before the edge when the clock catches up.
+        // Still drain power, but do not unlock on that evidence.
+        if (edge && (*edge == dispatchStart || *edge - dispatchStart > horizon ||
+                     lastUs_ - *edge > horizon))
             result_.cleanup = timeout;
         if (!edge) {
             cleanup(port_->disarm);
@@ -537,7 +539,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     dispatchStart = lastUs_;
     const auto reply = port_->finalSlot(port_->context, request_);
     bool unsent = false;
-    fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &unsent));
+    fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &result_.index, &unsent));
     fail(clockStatus(1));
     // The device edge may be as late as callback return. Never credit
     // time spent issuing the slot towards the mandatory interval.

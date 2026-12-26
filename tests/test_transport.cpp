@@ -35,7 +35,7 @@ struct Probe {
     std::uint32_t ownerUs{}, afterUnlockUs{}, beforeTriggerUs{};
     std::uint32_t budget[20]{};
     unsigned calls{}, locks{}, unlocks{}, selects{}, slots{}, searches{}, arms{}, sent{}, drains{}, disarms{};
-    unsigned holds{}, owners{}, recoveries{};
+    unsigned holds{}, owners{}, recoveries{}, delayAfterSlot{}, clockSamples{};
     bool presence{true}, lastBit{}, cancelOnArm{}, cancelOnTrigger{}, losePower{}, shortHold{};
     bool incoming[2]{true, false};
     Triplet observation{};
@@ -470,6 +470,18 @@ void ordinary() {
         CHECK(run.reset(value).is(code) && value);
         CHECK(run.finish().phase == ProtocolPhase::Reset && q.unlocks == 1);
     }
+    // Reset cannot establish a copy outcome or compare memory images.
+    for (auto code : {Err::Uncertain, Err::VerifyMismatch, Err::StalePreimage, Err::ConflictingReads,
+                      static_cast<Err>(255)}) {
+        Probe q;
+        auto backend = q.basic();
+        TransportCall run;
+        CHECK(start(run, backend).ok());
+        q.inject = Reply{Status::Error(code, "impossible", -7), ProtocolPhase::Reset};
+        CHECK(run.reset(value).is(Err::Protocol) && value);
+        const auto result = run.finish();
+        CHECK(result.primary.detail == -7 && result.phase == ProtocolPhase::Reset && q.unlocks == 1);
+    }
     for (int fault = 0; fault != 4; ++fault) {
         Probe q;
         auto backend = q.basic();
@@ -533,25 +545,54 @@ void blocks() {
         p.inject = Reply{Status::Ok(), ProtocolPhase::Stage, count};
         CHECK(c.writeBlock(tx, 2).is(Err::Protocol) && c.finish().txBytes == count);
     }
+
+    // Keep an observed position separate from the transferred prefix,
+    // signed backend detail and subsequent release failure.
+    for (std::size_t position : {0u, 1u, 2u, 3u}) {
+        Probe p;
+        auto t = p.blocks();
+        TransportCall c;
+        CHECK(start(c, t).ok());
+        p.inject = Reply{error, ProtocolPhase::Read, 1};
+        p.inject->index = position;
+        p.unlockStatus = late;
+        const bool valid = position <= 1;
+        CHECK(c.readBlock(rx, 3).is(valid ? Err::Transport : Err::Protocol));
+        const auto result = c.finish();
+        CHECK(result.phase == ProtocolPhase::Read && result.rxBytes == 1);
+        CHECK(valid ? result.index == position : !result.index);
+        CHECK(result.primary.detail == -42 && result.cleanup && result.cleanup->detail == -13);
+    }
 }
 
 void searches() {
-    // Reserve all remaining slots and the exit before taking a sample.
+    // At each slot, reserve all remaining slots and the exit. Elapsed
+    // time between callbacks can consume the margin even after admission.
     for (bool overdrive : {false, true}) {
-        for (unsigned shortfall : {0u, 1u}) {
+        for (unsigned stopAfter : {0u, 1u, 2u, 3u}) {
             Probe p;
             auto t = p.basic();
             t.overdrive = overdrive;
             if (overdrive) t.speed = p.bridge(false).speed;
             p.step = t.callbackUs;
             p.now = maximum - 5;
+            p.delayAfterSlot = stopAfter;
+            t.nowUs = [](void* context) {
+                auto& x = Probe::get(context);
+                // First two samples bracket the previous slot's post-checks.
+                if (x.slots && x.slots < 3 && x.slots == x.delayAfterSlot && ++x.clockSamples == 3)
+                    ++x.now;
+                return x.now;
+            };
             TransportCall c;
             CHECK(start(c, t, {1, 0, overdrive ? 5u : 3u}).ok());
             if (overdrive) CHECK(c.setSpeed(WireSpeed::Overdrive).ok());
-            p.now += shortfall;
+            if (!stopAfter) ++p.now;
             Triplet bits{};
+            const bool shortfall = stopAfter < 3;
             CHECK(c.triplet(false, bits).is(shortfall ? Err::Timeout : Err::Ok));
-            CHECK(p.slots == (shortfall ? 0u : 3u));
+            CHECK(p.slots == stopAfter);
+            if (shortfall) CHECK(c.triplet(true, bits).is(Err::Timeout) && p.slots == stopAfter);
             if (overdrive && !shortfall) CHECK(c.setSpeed(WireSpeed::Standard).ok());
             CHECK(c.finish().status().ok() == !shortfall);
         }
@@ -575,7 +616,8 @@ void searches() {
                 if (!absent) CHECK(bits.first == observed.first && bits.complement == observed.complement &&
                                    bits.direction == observed.direction);
                 if (fast) CHECK(p.searches == 1 && p.lastBit == preferred && !p.slots);
-                else CHECK(!p.searches && p.slots == (absent ? 2u : 3u));
+                else CHECK(!p.searches && p.slots == (absent ? 2u : 3u) &&
+                           (absent || p.lastBit == observed.direction));
                 CHECK(c.finish().status().ok() != absent);
             }
             Probe p;
@@ -821,6 +863,17 @@ void electrical() {
 }
 
 void powerFailures() {
+    // An impossible index cannot establish a clean final-slot refusal.
+    Probe badIndex;
+    auto port = badIndex.powered();
+    badIndex.final = {late, ProtocolPhase::Copy};
+    badIndex.final.index = 1;
+    TransportCall disputed;
+    CHECK(start(disputed, port, copy).ok() && disputed.poweredBit(false).is(Err::Protocol));
+    CHECK(disputed.effect() == CopyState::Possible && badIndex.drains == 1 && !badIndex.disarms);
+    const auto rejected = disputed.finish();
+    CHECK(!rejected.index && rejected.primary.detail == -13 && badIndex.independent == 10005);
+
     for (const auto& reply : {Reply{Status::Ok(), ProtocolPhase::Read, 1, CopyState::Possible},
                               Reply{Status::Ok(), ProtocolPhase::Copy, 0, CopyState::Unsent},
                               Reply{Status::Ok(), ProtocolPhase::Copy, 2, CopyState::Possible},
@@ -1031,19 +1084,31 @@ void powerTiming() {
     // A bad trigger-return sample can also manufacture a full hold if
     // the next passive check sees the clock catch up. Either callback
     // can supply the first evidence of a possible trigger.
-    for (bool onArm : {false, true}) {
+    const auto badEdge = [&](bool onArm, bool stalled) {
         Probe edge;
         auto backend = edge.powered();
+        edge.now = maximum - 1;
+        edge.beforeTriggerUs = stalled ? 1u : row.offsetUs + row.holdUs;
         backend.complete = port.complete; // Claims the interval after just one tick.
+        if (stalled) backend.complete = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            ++x.drains;
+            x.state.assist = Assist::Off;
+            x.now += x.duration - x.step - 1; // One tick short of the real edge.
+            auto r = x.next(d);
+            r.heldUs = x.duration;
+            return r;
+        };
         backend.nowUs = [](void* context) {
             const auto& x = Probe::get(context);
-            return x.state.assist == Assist::Active && !x.holds ? x.now - x.duration : x.now;
+            return x.state.assist == Assist::Active && !x.holds ? x.now - x.beforeTriggerUs : x.now;
         };
         if (onArm) backend.arm = [](void* context, const Dispatch& d, bool, std::uint32_t us) {
             auto& x = Probe::get(context);
             x.duration = us;
             x.state.assist = Assist::Active;
             auto r = x.next(d, 1);
+            x.edge = x.now;
             r.copy = CopyState::Possible;
             return r;
         };
@@ -1051,9 +1116,14 @@ void powerTiming() {
         CHECK(start(run, backend, copy).ok());
         CHECK(run.poweredBit(false).is(onArm ? Err::Protocol : Err::Timeout));
         CHECK(run.effect() == CopyState::Possible && edge.drains == 1 && !edge.disarms);
+        CHECK(edge.now - edge.edge == (stalled ? edge.duration - 1 : 1u));
         const auto result = run.finish();
         CHECK(result.cleanup && !result.cleanup->ok() && !edge.unlocks);
         CHECK(edge.state.assist == Assist::Uncertain && edge.state.lease == &key);
+    };
+    for (bool onArm : {false, true}) {
+        badEdge(onArm, false);
+        badEdge(onArm, true);
     }
 
     Probe backwards;

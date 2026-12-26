@@ -3,14 +3,75 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | PARTIAL |
-| Revision | 3513e4004a4414abdd89f850c7a101115b45fe74 |
+| Status | COMPLETE |
+| Revision | 93f1d90dbe373046c76d2883e90e2ac59d744fd3 |
 | Outputs | `transport-contract` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
-### 2026-12-26 · Focused repair pending independent review
+### 2026-12-26 · Final local verification
+
+Tested the working diff over `93f1d90` on main. The starting checkout
+matched local origin/main and was clean. The full change from `cd2e048`
+contains only this stage. The 21 paths excluding this report, index and
+progress have SHA-256
+`756ed775b0729401662df9e9285164317bbfc894d690e656b6c1fd19aff15d5f`
+by the [stage 3 procedure](prompt_3.md#review). The six updated paths
+over `93f1d90` are Transport.h, Transport.cpp, test_transport.cpp,
+check_doxygen.py, architecture.md and tests/README.md.
+
+Recomputed the earlier digests, matched the saved host and client logs,
+checked the earlier Doxygen inputs and verified all 18 archive members
+and both fingerprints at `e062ff8`, `3513e40` and `93f1d90`. Rechecked
+[stage 5](prompt_5.md) at `74d8a24` and the current Transfer, read and
+attempt paths. The additive counters and integration edits below preserve
+the producer's behavior. No alternative input. The [stage 3 timing
+table](../first-profile-evidence.md#final-slot-and-power) still matches
+`3ee065f`. Reopened the pinned sibling sources read-only. Clean local
+heads A `5ba8ab7`, E `d298f17` and M `3c8cad6` have the same Bus.h and
+Config.h inputs as the [source comparison](#source-and-parity-checks).
+
+On Windows used the [local commands](#local-checks) with GCC 15.1.0,
+GNU Make 4.4.1 and CMake/CTest 4.0.1 under `build/p6-accept`.
+Used Python 3.12.10 for repository and queue checks and 3.11.5 for
+temporary directories. All results below apply to the working diff.
+
+- PASS for Release and Debug in strict-release and strict-debug with
+  `-DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON`, extensions
+  off and the workflow flags, including Debug `-fanalyzer`. Confirmed
+  `-std=c++17` in the generated flags. All three suites ran in each
+  build. Both ROM examples returned family 02. An additional 96 cases
+  exercised two calls against one original deadline across wrap, with
+  varying tick size, gaps, routing, ownership and a one-tick shortfall.
+- PASS for `python -B scripts/check_doxygen.py` on the byte-checked docs
+  copy with Doxygen 1.13.2. Six headers, 259 public declarations, private
+  inventory, both links and nine negative cases.
+- PASS for `python -B scripts/check_package.py build/p6-accept/pack`
+  with fresh pack-pio state and the full PlatformIO 6.1.19 CLI. Rechecked
+  all 18 members against the checkout. Member fingerprint unchanged,
+  contents SHA-256
+  `0408c365b8cdf6c8e900ba2e41731d26fb923455470f65af57531b0927ab63b5`.
+  Built pack/client in strict-client using the same Release flags and
+  examples enabled. CTest passed packed_client 1/1 and the packed ROM
+  example returned family 02.
+- PASS for `python -B -u scripts/test_check_promptset.py` including the
+  host control and eight failures, checkout, archive, production and
+  source guards and 269 prompt cases. Two venv runs lost subprocess
+  output in different cases. The unchanged suite passed using the
+  installed 3.11.5 interpreter directly. The repository, prompt and
+  whitespace checks below passed. The queue moved from 6 to 7.
+- The optional local sanitizer probe remains BLOCKED. Ninja stalled
+  during configuration and MinGW Makefiles confirmed missing libasan
+  and libubsan at link time. Repeat the workflow sanitizer commands on
+  Linux GCC. Remote native, native-debug, sanitizer, package and doxygen
+  are NOT RUN and unverified under D052. Merge and release gates stand.
+
+Automatic approval failed for removing completed local build outputs.
+The ignored `build/p6-accept`, `build/p6-power-independent` and
+`build/p6-consumer-independent` trees remain outside the package.
+
+### 2026-12-26 · Focused repair at 93f1d90
 
 The strict Release build of `f7f7678877f161268359b5aeb78fa5966823160e`
 reproduced eight failed assertions in `searches` and `powerTiming`.
@@ -35,7 +96,7 @@ and both ROM examples returned family 02. Used the [local commands](#local-check
 with generator Ninja, C++ extensions off, the workflow warning flags and
 `-fanalyzer` for Debug. Logs are under `build/sync0959` in `repro.log`,
 `edge-repro.log`, `release-host.log` and `debug-host.log`. Remote CI remains deferred under
-D052. No target or physical tests ran. Acceptance remains open.
+D052. No target or physical tests ran. Acceptance was still open at this checkpoint.
 
 ### 2026-12-26 · Acceptance review
 
@@ -227,6 +288,35 @@ handoff or the consumer export.
 
 ## Review
 
+### 2026-12-26 · Independent acceptance and retest
+
+Reread the [complete prompt](../prompts/6_transport-contract.md) and
+reviewed the full diff from `cd2e048`. Reproduced the eight failing
+assertions on `f7f7678` with GCC Release and checked its subsequent
+repairs. Two concurrent read-only reviewers independently challenged
+`93f1d90` and rechecked the integrated working diff. No findings remain.
+
+- **Master and power**. A stalled trigger-return sample followed by a
+  clock catch-up let 10,004 µs pass as 10,005 µs and released the lease.
+  Reproduced for the final slot and a contradictory arm. `poweredBit`
+  now drains autonomous power and retains uncertain ownership on either
+  stalled or reversed timing. `powerTiming` covers both sources across
+  wrap. The independent retest passed six early returns, 72 power and
+  timing cases and 570 combinations of callback and cleanup evidence.
+- **Consumer and deadlines**. After a first sample, a one-tick delay
+  allowed a second sample with 11 µs left for 12 µs of work at standard
+  speed and 15 µs for 16 µs in overdrive. `triplet` now uses `slot`
+  and `prepare` for both reads
+  and reserves the remaining slots and exit at every dispatch. `searches`
+  checks the sent direction, refusal before each slot and no replay.
+  Reproduced reset forwarding an uncertain copy or an image comparison.
+  `checked` rejects those contradictions. For the [diagnostic
+  comparison](../peer-api.md#lifecycle-transport-and-identity), it now
+  carries a known `Reply::index` into `Transfer::index`. `ordinary`,
+  `blocks` and `powerFailures` verify rejection, independent signed detail
+  and cleanup, and a disputed final slot. The independent retest passed
+  399 position and count cases plus the timing and no-replay probes.
+
 ### 2026-12-26 · Checkpoint and repair review
 
 Reread the [original prompt](../prompts/6_transport-contract.md).
@@ -285,15 +375,13 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
-Independently review the admission and release repairs, refresh affected
-package evidence and verify the resulting revision before handing off.
-
 [Stage 7](../prompts/7_fake-bus.md) implements the reusable fake and bridge
 model against this descriptor. Rerun all three host suites. Bus lifecycle,
 byte fallback, participant envelopes, search and powered integration
 remain with 8–12. Stage 50 owns the separate pulse interface.
 Host evidence only. No target, hardware or interoperability claim.
-AgentCore owns all Git writes and synchronization.
+The reviewed changes remain uncommitted for AgentCore, which owns all
+Git writes and synchronization.
 
 ## Evidence record
 
@@ -301,8 +389,11 @@ AgentCore owns all Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "Final working diff over 93f1d90, independent timing, power, triplet and diagnostic retests", "result": "PASS"},
+    {"reference": "Strict C++17 Release and GCC analysis Debug, three host suites each, isolated packed_client and three ROM examples", "result": "PASS"},
+    {"reference": "PlatformIO 6.1.19 CLI, 18 files, Doxygen 1.13.2 with 259 declarations, repository and 269 prompt regressions", "result": "PASS"},
     {"reference": "Focused repair over f7f7678, three host suites each in strict Release and GCC analysis Debug", "result": "PASS"},
     {"reference": "Triplet admission and hold reversal on 3513e40", "result": "FAIL"},
     {"reference": "Repaired callback timing, disputed power, speed restoration and reservation regressions over e062ff8", "result": "PASS"},

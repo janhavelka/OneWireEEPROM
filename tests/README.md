@@ -12,6 +12,9 @@ durations, including four microseconds per callback, are artificial
 accounting inputs. `powerTiming` measures from the synthetic trailing
 edge, including a one-tick shortfall across clock wrap. `lostReservation`
 checks conflicting lease observations during recovery and release.
+`searches` injects one tick of delay before each software slot.
+`blocks` checks observed failure positions independently of counts,
+backend detail and cleanup.
 The tests exercise capability combinations and
 failures, without establishing electrical or backend conformance.
 

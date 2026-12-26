@@ -41,7 +41,7 @@ TRANSPORT = {
     "Line": "master channel configuration",
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
-    "Reply": "status phase count copy sample bits heldUs",
+    "Reply": "status phase count copy sample bits heldUs index",
     "Dispatch": "line lease phase remainingUs limitUs",
     "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs",
     "CopySupply": "availableUa minimumMv maximumMv activationUs capacityUs speed",
