@@ -385,6 +385,74 @@ void refusedSlot() {
     }
 }
 
+void wrongPhase() {
+    Fixture f;
+    auto& t = f.port;
+    Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
+    CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
+    const auto startUs = f.time.us;
+    CHECK(t.reset(t.context, d).status.is(Err::InvalidArgument));
+    d.phase = ProtocolPhase::Read;
+    CHECK(t.arm(t.context, d, true, 10005).status.is(Err::InvalidArgument));
+    CHECK(f.wire.mode == Wire::Mode::Idle && f.state().assist == Assist::Off);
+    CHECK(f.time.us == startUs);
+    d.phase = ProtocolPhase::Copy;
+    CHECK(t.arm(t.context, d, true, 10005).status.ok());
+    d.phase = ProtocolPhase::Read;
+    const auto refused = t.finalSlot(t.context, d);
+    CHECK(refused.status.is(Err::InvalidArgument) && refused.count == 0);
+    CHECK(refused.copy == CopyState::Unsent && !f.bus.powered() && f.state().assist == Assist::Armed);
+    CHECK(t.disarm(t.context, d).status.is(Err::InvalidArgument));
+    d.phase = ProtocolPhase::Cleanup;
+    CHECK(t.disarm(t.context, d).status.ok() && t.unlock(t.context, d).status.ok());
+    CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Arm, Op::Arm,
+                           Op::Final, Op::Disarm, Op::Disarm, Op::Unlock}) == Difference::Match);
+}
+
+void shortedHold(Err firstError) {
+    Fixture f;
+    auto& t = f.port;
+    Dispatch d{t.line, &key, ProtocolPhase::Select, 20000, 5};
+    CHECK(t.acquire(t.context, d).status.ok() && t.select(t.context, d).status.ok());
+    d.phase = ProtocolPhase::Copy;
+    CHECK(t.arm(t.context, d, false, 10005).status.ok());
+    CHECK(t.finalSlot(t.context, d).copy == CopyState::Possible);
+    const auto edge = f.time.us;
+    f.wire.shorted = true;
+    f.time.advance(5000, true);
+    CHECK(f.bus.powered());
+    d.phase = ProtocolPhase::Cleanup;
+    d.remainingUs = 0;
+    d.limitUs = firstError == Err::Timeout ? 5u : 10010u;
+    const bool transient = firstError != Err::LineFault;
+    if (transient) {
+        // A short observed during a refused completion still invalidates
+        // the guarantee when the owner corrects the phase or cap.
+        if (firstError == Err::InvalidArgument) d.phase = ProtocolPhase::Read;
+        CHECK(t.complete(t.context, d).status.is(firstError) && f.bus.powered());
+        d.phase = ProtocolPhase::Cleanup;
+        f.wire.shorted = false;
+    }
+    d.limitUs = 10010;
+    const auto release = t.complete(t.context, d);
+    CHECK(release.status.is(transient ? Err::PowerUnavailable : Err::LineFault) && !release.heldUs);
+    CHECK(f.trace.events[4].shorted && f.trace.events[f.trace.size - 1].upstreamStart == edge + 10005);
+    CHECK(!f.bus.powered() && !f.upstream.lease && f.state().assist == Assist::Uncertain);
+    CHECK(t.unlock(t.context, d).status.is(Err::PowerUnavailable));
+    if (!transient) {
+        TransportCall blocked;
+        CHECK(start(blocked, t, recover).is(Err::LineFault));
+        CHECK(!blocked.finish().status().ok() && f.state().lease == &key);
+        f.wire.shorted = false;
+    }
+    TransportCall recovery;
+    CHECK(start(recovery, t, recover).ok() && recovery.finish().status().ok());
+    CHECK(!f.state().lease && f.state().assist == Assist::Off);
+    CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Arm, Op::Final, Op::Complete,
+                           transient ? Op::Complete : Op::Unlock, transient ? Op::Unlock : Op::Recover,
+                           Op::Recover, Op::Select, Op::Unlock}) == Difference::Match);
+}
+
 void cleanupBounds() {
     // An expired job still needs cleanup. The independent callback cap
     // must cover the remaining hold and the release confirmation itself.
@@ -491,6 +559,8 @@ int main() {
     resetScopes();
     exclusion();
     refusedSlot();
+    wrongPhase();
+    for (auto error : {Err::LineFault, Err::Timeout, Err::InvalidArgument}) shortedHold(error);
     cleanupBounds();
     holds();
     return failures ? 1 : 0;

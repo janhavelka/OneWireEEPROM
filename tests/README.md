@@ -61,6 +61,11 @@ lost order, gaps and overflow beyond the configured capacity (maximum
 protocol mode at return. `transferred` counts actual slots or block bytes even if
 `reply.count` disagrees. Each successful Final records one possible
 attempt against the unit captured at Arm. No case confirms memory data.
+The fake checks each [callback phase](../docs/architecture.md#proposed-transport-boundary)
+before dispatch. The lease holder can observe a short at callback
+boundaries. During a hold that observation invalidates the power
+guarantee even if the request is refused and the short clears before
+confirmation. The cutoff continues independently.
 
 All rows use the two-line bridge. Ordinary calls start with Acquire and
 Select, end with Unlock and leave the copy unsent unless stated otherwise.
@@ -80,6 +85,9 @@ Numbers are callback indices in the named test.
 | Fail, reservation | Unlock 2 fails | Quarantine with lease |
 | Cancel, external cutoff | Arm 2 changes owner state | Disarm without Final, unlock. Fail at Disarm 3 retains the lease |
 | Fail, external cutoff | Final 3 refused | Unsent, disarm then unlock even with expired caller budget |
+| wrongPhase, external cutoff | Reset 2 in Select, Arm 3, Final 5 and Disarm 6 in Read | Reject each without traffic. Only Arm 4 succeeds before cleanup. Disarm 7 and unlock, unsent |
+| shortedHold, external cutoff | Short after Final 3, observed at Complete 4 | Possible, drain to cutoff, no guaranteed time. Unlock refused. Recover fails until clear, then recover, select and unlock |
+| shortedHold, transient | Complete 4 sees short with too little time or wrong phase, retry 5 sees high | Possible, cutoff unchanged. No hold credit, unlock refused, recover, select and unlock |
 | Cancel or Excess, external cutoff | Final 3 sets cancellation or changes count | Possible, Complete after cutoff, unlock with primary failure |
 | Stall or BridgeReset, external cutoff | Final 3 loses timing or configuration | Possible, drain through cutoff, retain lease for recovery |
 | LostRelease, external cutoff | Complete 4 loses confirmation | Possible, physical cutoff still occurs, block siblings through recovery |

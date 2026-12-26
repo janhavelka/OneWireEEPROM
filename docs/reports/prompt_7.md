@@ -4,11 +4,49 @@
 | --- | --- |
 | Stage | 7 |
 | Status | COMPLETE |
-| Revision | 999dd2698af8bf7854613cbe429247e8e3eb00b3 |
+| Revision | 9833fb793011951459204f876527a5d7db470a14 |
 | Outputs | `fake-bus` |
 | Checks | PASS |
 
 ## Evidence
+
+### 2026-12-26 · Acceptance over 9833fb7
+
+Clean main, two commits ahead of local origin/main. Inspected both
+commits since `c4678cd` and found no later, unrelated or untracked work.
+Recomputed the input and checkpoint fingerprints below. Both matched.
+The tested working changes cover tests/support/FakeBus.cpp,
+tests/test_fake_bus.cpp and tests/README.md. The same 12 paths since
+`c4678cd` now have combined SHA-256
+`8b8117351c65817d0cdaa75e7c703b0ba9f2f85c09002c9cf05c03cb737c2306`.
+
+Repeated the Windows checks below under `build/p7-audit-lead` with
+the same versions and flags. No public, package or CI inputs changed
+since the checkpoint.
+
+- PASS for strict C++17 Release and Debug with analysis, five suites
+  each, both examples, standalone client and core archive inventory.
+  Used MinGW Makefiles and Python 3.11.5 for the host runner after a
+  reviewer hit a Ninja configuration stall and a temporary directory
+  access error. Verified the earlier native and packed CTest logs.
+- Matched the earlier PlatformIO CLI archive to all 18 current inputs
+  with `verify_archive`, including both fingerprints, and compared the
+  client sources. Rebuilt the isolated client from the rechecked archive
+  under `packed`. PASS 1/1 and family 02. Retained the original CLI pass.
+- Verified the earlier Doxygen inputs and XML. Repeated
+  `python -B scripts/check_doxygen.py` on a fresh copy. The initial copy
+  lacked test_check_promptset.py. Including all checker scripts gave
+  PASS for six headers, 259 declarations, both links and nine negatives.
+- PASS for `python -B scripts/test_check_promptset.py` with Python 3.11.5.
+  Host execution, checkout, package, production and source checks and
+  269 prompt cases passed. Repeated the repository, promptset, next
+  candidate and three whitespace commands below with no errors.
+- Local sanitizer runtimes remain unavailable. Remote native,
+  native-debug, sanitizer, package and doxygen remain NOT RUN and
+  unverified under D052. Merge and release gates are unchanged.
+
+Automatic approval rejected removal of the three ignored
+`build/p7-audit-*` directories. They remain outside Git and the archive.
 
 ### 2026-12-26 · Inputs and checkpoint
 
@@ -127,6 +165,40 @@ remain outside the package and Git.
 
 ## Review
 
+### 2026-12-26 · Recheck of 9833fb7
+
+Reopened stage 7 after reproducing two independent Release findings.
+The fixture accepted mismatched callback phases and credited a full
+hold with a shorted wire. No started consumer depends on this stage.
+Reread the prompt and integrated changes. Two concurrent reviewers
+checked the full stage independently and retested the repairs.
+
+- Consumer review covered registration, clients, responders, traces
+  and callback evidence. Reset in Select changed wire state. Arm and
+  Final in Read triggered power. `phaseFor` and `FakeBus::execute` now
+  check the [phase table](../architecture.md#proposed-transport-boundary)
+  before traffic. `wrongPhase` failed before repair and passes now.
+  The independent Release probe passed 18 valid calls and 162 mismatches
+  across 17 callback types.
+- Bridge review checked the cited manufacturer pages, triplets, reset,
+  shared resources and power. Complete credited 10,005 ticks and allowed
+  unlock after a short. The first repair missed a transient short seen
+  during a wrong-phase Complete. Reproduced both failures. The reserved
+  owner now latches uncertainty before phase and budget checks.
+  `FakeBus::transfer` withholds hold credit and refuses recovery while
+  shorted. `shortedHold` and the independent channel 1 wrap probe passed.
+  The timer drains through cutoff. Only callback observations are modeled.
+- Reproduced an existing [transport](../../src/Transport.cpp) limitation
+  for lifecycle integration. Configure at Final 3 plus LostRelease at
+  Complete 4 retains the original reservation. With the same key,
+  `TransportCall::open` rejects the old configuration as StaleBinding
+  and the new one as Busy without recovery traffic. Both channels stay
+  blocked. Stage 7 preserves those identity checks. Stage 8 should
+  distinguish this case from recovery with unchanged ownership before
+  relying on automatic reuse.
+
+### 2026-12-26 · Earlier review of 999dd26 and repairs
+
 Reread the [full prompt](../prompts/7_fake-bus.md) and reviewed the
 integrated diff. Two independent concurrent read-only reviewers checked
 `999dd26` against `c4678cd` and retested the four changed paths.
@@ -169,6 +241,8 @@ all Git writes and synchronization.
   "inputs": {"6": "93f1d90dbe373046c76d2883e90e2ac59d744fd3"},
   "reopened": null,
   "evidence": [
+    {"reference": "Phase mismatch and shorted hold probes at 9833fb7", "result": "FAIL"},
+    {"reference": "wrongPhase, shortedHold and independent Release retests on the repaired diff", "result": "PASS"},
     {"reference": "Stage 6 final digest and descriptor inputs", "result": "PASS"},
     {"reference": "Cleanup cap and cutoff wrap probes at 999dd26", "result": "FAIL"},
     {"reference": "cleanupBounds, readCollision and both independent retests", "result": "PASS"},

@@ -11,6 +11,24 @@ constexpr auto unsafe = Status::Error(Err::PowerUnavailable, "Assist interlock")
 constexpr auto failed = Status::Error(Err::Transport, "Injected failure", -7);
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid dispatch");
 constexpr auto stale = Status::Error(Err::StaleBinding, "Unverified route");
+constexpr auto shorted = Status::Error(Err::LineFault, "Shorted line");
+
+// Independently check the callback table in docs/architecture.md.
+ProtocolPhase phaseFor(Op op) {
+    switch (op) {
+    case Op::Reset: return ProtocolPhase::Reset;
+    case Op::Read: return ProtocolPhase::Read;
+    case Op::Write: return ProtocolPhase::Stage;
+    case Op::Wait: return ProtocolPhase::None;
+    case Op::Arm:
+    case Op::Final: return ProtocolPhase::Copy;
+    case Op::Complete:
+    case Op::Disarm:
+    case Op::Unlock:
+    case Op::Quarantine: return ProtocolPhase::Cleanup;
+    default: return ProtocolPhase::Select;
+    }
+}
 
 bool romBit(const Responder& device) {
     return (device.rom[device.position / 8] & (1u << (device.position % 8))) != 0;
@@ -246,6 +264,11 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     const auto op = e.op;
     const bool stalled = e.fault == Fault::Stall;
     if (!d.lease || d.line.master != this || d.line.channel != e.channel) return invalid;
+    // A low observed on the powered line invalidates the guarantee even
+    // if a later callback finds it high. Never interrupt the timer.
+    if (triggered_ && e.shorted && state_.lease == d.lease && matches(state_.reserved, d.line))
+        state_.assist = Assist::Uncertain;
+    if (d.phase != phaseFor(op)) return invalid;
     // Cleanup can outlive the caller's budget, but every callback must
     // fit its own cap. Refusal leaves the lease and any cutoff intact.
     const bool cleanup = op == Op::Complete || op == Op::Disarm || op == Op::Unlock;
@@ -316,6 +339,7 @@ Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
     switch (e.op) {
     case Op::Recover:
         if (status_.busy) return busy;
+        if (wire.shorted) return shorted;
         triggered_ = false;
         state_.assist = Assist::Off;
         return Status::Ok();
@@ -356,9 +380,10 @@ Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
             return failed;
         }
         if (e.op == Op::Complete) {
-            e.reply.heldUs = interval_;
             triggered_ = false;
+            if (wire.shorted) return shorted;
             if (state_.assist != Assist::Active) return unsafe;
+            e.reply.heldUs = interval_;
         }
         state_.assist = Assist::Off;
         return Status::Ok();
@@ -372,7 +397,7 @@ Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
     default: return invalid;
     }
 
-    if (wire.shorted) return Status::Error(Err::LineFault, "Shorted line");
+    if (wire.shorted) return shorted;
     status_.busy = true;
     status_.firstUpdated = status_.secondUpdated = false;
     if (e.op == Op::Triplet) {
