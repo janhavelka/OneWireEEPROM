@@ -1208,7 +1208,7 @@ void unsafeOpen(bool borrowed, AtOpen point, Err expected = Err::PowerUnavailabl
     }
 }
 
-void refusedRecovery() {
+void refusedRecovery(bool peer) {
     // A failed lock attempt cannot demonstrate a safe release. Compare
     // the same refusal on a healthy master and a quarantined one.
     for (auto initial : {Assist::Off, Assist::Uncertain}) {
@@ -1220,6 +1220,17 @@ void refusedRecovery() {
             x.state.assist = Assist::Off;
             x.next(d);
             return Reply{Status::Error(Err::Busy, "Refused"), d.phase};
+        };
+        // A single conflicting reservation during acquire does not
+        // explain the original hold. At finish the master is idle again.
+        if (peer) t.master = [](void* context) {
+            auto& x = Probe::get(context);
+            auto state = x.state;
+            if (x.calls && !x.holds++) {
+                state.lease = &other;
+                state.reserved = x.line;
+            }
+            return state;
         };
         auto plan = one;
         plan.recovery = true;
@@ -1732,7 +1743,8 @@ int main() {
     unsafeOpen(false, AtOpen::MissingLoan, Err::Busy);
     unsafeOpen(false, AtOpen::RefusedAcquire, Err::Busy);
     unsafeOpen(false, AtOpen::RecoveryAcquire);
-    refusedRecovery();
+    refusedRecovery(false);
+    refusedRecovery(true);
     unexpectedAssist();
     lostPowerState();
     electrical();

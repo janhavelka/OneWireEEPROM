@@ -455,10 +455,10 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
         const auto before = state.assist;
         const auto status = setup(t.acquire, before);
         acquired_ = state.lease == lease;
-        // A refused lock cannot clear an earlier hold. Preserve either
-        // observation without treating ordinary contention as power loss.
-        if (!acquired_) unsafe_ = canQuarantine(state, request_) &&
-                                 (before != Assist::Off || state.assist != Assist::Off);
+        // A refused lock cannot clear an earlier hold. Ignore a peer's
+        // own assist. Finish rechecks ownership before touching the latch.
+        if (!acquired_) unsafe_ = before != Assist::Off ||
+                                 (state.assist != Assist::Off && canQuarantine(state, request_));
         if (!status.ok()) return status;
     } else {
         acquired_ = !plan.borrowed;
