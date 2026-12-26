@@ -224,6 +224,28 @@ Status Session::wait(const void* requiredMaster) noexcept {
     return call.wait();
 }
 
+PoweredSlot Session::finishPoweredSlot(Selection selection, std::uint8_t authorization) noexcept {
+    if (!bus_ || call.busy_) return {busy};
+    const auto status = requireSelection(selection);
+    if (!status.ok()) return {status};
+    call.request_.phase = ProtocolPhase::Copy;
+    if (!call.plan_.copy || !call.request_.circuit || !speed_ ||
+        call.plan_.copy->speed != *speed_ || call.plan_.commands < 7)
+        return {call.fail(invalid)};
+
+    // No block write here. Only the backend may emit the final bit.
+    for (unsigned i = 0; i < 7; ++i) {
+        const auto sent = call.writeBit((authorization & (1u << i)) != 0);
+        if (!sent.ok()) {
+            call.result_.phase = ProtocolPhase::Copy;
+            return {sent};
+        }
+    }
+    const auto result = call.poweredBit((authorization & 0x80) != 0);
+    if (call.sent_) call.result_.addBytes(1, 0);
+    return {result, call.effect(), call.sent_, call.result_.cleanup};
+}
+
 Transfer Bus::recover(BusRequest request) noexcept {
     Session session;
     const TransportPlan plan{1, 0, 1, 0, {}, false, true};

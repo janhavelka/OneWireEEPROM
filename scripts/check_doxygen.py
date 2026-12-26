@@ -46,14 +46,18 @@ TRANSPORT = {
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
     "Reply": ("status phase count copy sample bits heldUs index idleNs beforeResetNs resetHighNs resetLow "
-              "presenceDelay presenceWidth"),
-    "Dispatch": "line lease phase remainingUs limitUs envelope",
-    "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs",
+              "presenceDelay presenceWidth armId floorUs safeUs"),
+    "Dispatch": "line lease phase remainingUs limitUs envelope circuit supply armId",
+    "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs speed",
+    "CopyCircuit": ("line envelopeId speed guaranteed switched sourceMinMv sourceMaxMv sourceUa "
+                    "peerUa chargingUa boardUa sourceMilliOhm switchMilliOhm loopMilliOhm "
+                    "pullupMilliOhm fixedMv droopMv overshootMv floorMv ceilingMv edge armUs "
+                    "timerErrorUs releaseUs handoffLimitUs"),
     "CopySupply": "availableUa minimumMv maximumMv activationUs capacityUs speed",
     "Transport": ("line context ownerContext owner master nowUs tickUs callbackUs upstreamUs acquire "
                   "unlock quarantine recover reset readBit writeBit wait maxTxBytes maxRxBytes "
                   "writeBlock readBlock triplet search shared select overdrive speed activePullup apu "
-                  "switched autonomous supply arm disarm finalSlot complete envelope"),
+                  "switched autonomous supply arm disarm finalSlot complete envelope circuit"),
     "Occupancy": "totalUs longestUs",
     "TransportBounds": "jobUs blockingUs wire master cpu upstream power",
     "TransportPlan": "calls gapUs commands waitUs copy borrowed recovery",
@@ -80,7 +84,7 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 # Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
 # Check their visibility separately so moving a member cannot enlarge the API.
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
-                "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ effect_ fail "
+                "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ releaseUs_ powerUs_ effect_ sent_ fail "
                 "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
                 "searchBit cleanup quarantine")
 
@@ -161,6 +165,8 @@ def check_public_pages(output):
     require("DOC_HEADERS", sorted(files) == headers, f"expected {headers}, found {files}")
     expected_private = [("include/OneWireEEPROM/Transport.h", "onewireeeprom::TransportCall::" + name)
                         for name in PRIVATE_CALL.split()]
+    expected_private.extend(("include/OneWireEEPROM/Transport.h", "onewireeeprom::CopyCircuit::" + name)
+                            for name in ("BusTest", "handoffUs_"))
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")

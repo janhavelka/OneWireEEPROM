@@ -29,7 +29,7 @@ def run_suites(build, config):
         require("HOST_SKIPPED", len(ran) == len(cases), "disabled or skipped host test")
         for name in ("crc_and_rom", "status_results", "transport_contract", "fake_bus", "fake_client",
                      "session_lifecycle", "worksheet", "timing", "reset", "transfers", "search",
-                     "target", "selection"):
+                     "target", "selection", "copy_limits", "power_timer", "power"):
             require("HOST_REQUIRED", name in ran, f"{name} did not execute")
         print(f"PASS: {len(ran)} host tests executed")
 

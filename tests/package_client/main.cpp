@@ -16,6 +16,8 @@ int main() {
     const RomId corrupt{0x2d, 1, 2, 3, 4, 5, 6, 0x56};
     if (!bus.checkTarget({}, corrupt).status().is(Err::Crc)) return 1;
     TransportBounds bounds{};
+    const CopyCircuit circuit{};
+    if (circuit.handoffLimitUs() || circuit.guaranteed) return 1;
     SearchCursor cursor{};
     const auto empty = bus.search({}, cursor, nullptr, 0);
     if (bus.estimateSearch(1, false, bounds).ok() || !empty.transfer.status().is(Err::BufferTooSmall) ||

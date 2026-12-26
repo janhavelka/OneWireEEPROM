@@ -93,16 +93,68 @@ std::uint64_t rounded(std::uint64_t us, std::uint32_t tick) noexcept {
     return ((us + tick - 1) / tick) * tick;
 }
 
+std::uint32_t recoveryUs(const Transport& t) noexcept {
+    return t.envelope ? static_cast<std::uint32_t>((t.envelope->recoveryNs + 999ULL) / 1000) : 0;
+}
+
+// D033. Compare the resistive loss in microamps times milliohms against
+// the available millivolts. Neither rounding nor overflow can add margin.
+bool loaded(const CopyCircuit& c, const CopySupply& supply, CopyRequirement need) noexcept {
+    const auto floor = std::max(c.floorMv, need.floorMv);
+    const auto ceiling = std::min(c.ceilingMv, need.ceilingMv);
+    if (!c.guaranteed || !c.floorMv || !c.sourceMinMv || c.sourceMinMv > c.sourceMaxMv ||
+        c.pullupMilliOhm < 300000 || supply.minimumMv < floor || supply.maximumMv > ceiling ||
+        std::uint64_t{c.sourceMaxMv} + c.overshootMv > ceiling) return false;
+    const auto load = std::uint64_t{need.loadUa} + c.peerUa + c.chargingUa + c.boardUa;
+    if (load > c.sourceUa || load > supply.availableUa) return false;
+    const auto required = std::uint64_t{floor} + c.fixedMv + c.droopMv;
+    if (required > c.sourceMinMv) return false;
+    const auto drive = c.switched ? c.switchMilliOhm : c.pullupMilliOhm;
+    const auto path = std::uint64_t{c.sourceMilliOhm} + drive + c.loopMilliOhm;
+    return path <= (c.sourceMinMv - required) * 1000000 / load;
+}
+
+// Timer starts when the backend releases the final low. Cover the
+// latest possible device edge and the earliest possible timer cutoff.
 Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duration) noexcept {
-    if (!t.supply || !need.loadUa || !need.floorMv || !need.holdUs ||
-        need.floorMv > need.ceilingMv) return power;
+    // Both initial rows use ordinary 2.8–5.25 V power. Even a raw
+    // conformance call cannot request a programming voltage pulse.
+    if (!t.supply || !need.loadUa || !need.holdUs || need.floorMv < 2800 ||
+        need.ceilingMv > 5250 || need.floorMv > need.ceilingMv) return power;
     const auto& s = *t.supply;
     if (s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
         s.maximumMv > need.ceilingMv || s.minimumMv > s.maximumMv ||
-        !s.activationUs || *s.activationUs > need.offsetUs ||
-        (!t.switched && *s.activationUs) || (t.switched && !need.offsetUs)) return power;
-    const auto us = rounded(std::uint64_t{need.offsetUs} + need.holdUs, t.tickUs);
+        !s.activationUs || (!t.switched && *s.activationUs)) return power;
+    std::uint64_t end = std::uint64_t{need.offsetUs} + need.holdUs;
+    if (t.circuit) {
+        const auto& c = *t.circuit;
+        if (!matches(c.line, t.line) || !c.envelopeId || !c.line.configuration ||
+            (t.envelope && (c.envelopeId != t.envelope->id || c.speed != t.envelope->speed)))
+            return stale;
+        if (c.speed != s.speed || c.speed != need.speed || c.switched != t.switched ||
+            !c.armUs || c.armUs > horizon || c.releaseUs > horizon ||
+            c.edge.minNs > c.edge.maxNs || (t.envelope && c.edge.maxNs > t.envelope->riseNs) ||
+            !loaded(c, s, need)) return power;
+        if (c.switched && (!*s.activationUs || *s.activationUs * 1000ULL < c.edge.maxNs))
+            return power;
+        if (c.switched && !need.offsetUs) {
+            // Q023. Only a synthetic row may supply this missing bound.
+            if (*s.activationUs > c.handoffLimitUs()) return power;
+            end += *s.activationUs;
+        } else {
+            if (*s.activationUs > std::uint64_t{need.offsetUs} + c.edge.minNs / 1000) return power;
+            end += (c.edge.maxNs + 999ULL) / 1000;
+        }
+        end += c.timerErrorUs;
+    } else {
+        // Raw callback conformance only. Every Bus requires the line record.
+        if (t.envelope || *s.activationUs > need.offsetUs || (t.switched && !need.offsetUs))
+            return power;
+    }
+    const auto us = rounded(end, t.tickUs);
     if (us > horizon || us > s.capacityUs) return power;
+    if (t.circuit && us + t.circuit->timerErrorUs + recoveryUs(t) > t.circuit->releaseUs)
+        return power;
     duration = static_cast<std::uint32_t>(us);
     return Status::Ok();
 }
@@ -122,14 +174,15 @@ enum class Report { Plain, Sample, Search, Trigger, Release };
 
 bool possibleTrigger(const Reply& r, Assist assist) noexcept {
     return r.status.is(Err::Uncertain) || r.copy != CopyState::Unsent || r.count || r.heldUs ||
-           assist == Assist::Active || assist == Assist::Uncertain;
+           r.floorUs || r.safeUs || assist == Assist::Active || assist == Assist::Uncertain;
 }
 
 // Only a matching failure with zero completed final slots can prove Unsent.
 // A malformed final report defaults to Possible even if its status says Ok.
 Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
                Report kind = Report::Plain, std::uint32_t hold = 0,
-               std::optional<std::size_t>* index = nullptr, bool* provenUnsent = nullptr) noexcept {
+               std::optional<std::size_t>* index = nullptr, bool* provenUnsent = nullptr,
+               bool* provenSent = nullptr) noexcept {
     const bool ok = r.status.ok();
     const bool trigger = kind == Report::Trigger;
     const bool unsent = trigger && !ok && !r.status.is(Err::Uncertain) && !r.count &&
@@ -145,12 +198,13 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
         r.sample.has_value() != (ok && kind == Report::Sample) ||
         r.bits.has_value() != (ok && kind == Report::Search) ||
         r.copy != (trigger && !unsent ? CopyState::Possible : CopyState::Unsent) ||
-        (kind != Report::Release && r.heldUs) ||
+        (kind != Report::Release && (r.heldUs || r.floorUs || r.safeUs)) ||
         (ok && kind == Report::Release && r.heldUs < hold)) {
         return Status::Error(Err::Protocol, protocol.msg, r.status.detail);
     }
     if (index) *index = r.index;
     if (provenUnsent) *provenUnsent = unsent;
+    if (provenSent) *provenSent = trigger && r.count == 1;
     return r.status;
 }
 } // namespace
@@ -200,6 +254,9 @@ Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds)
     if (plan.copy) {
         const auto status = interval(t, *plan.copy, hold);
         if (!status.ok()) return status;
+        // A stalled caller can return just before an unused arm expires.
+        // Reserve that entire gap as well as a fresh triggered interval.
+        if (t.circuit) hold = t.circuit->armUs + t.circuit->releaseUs;
         if (t.supply->speed == WireSpeed::Overdrive && plan.commands < 2) return power;
     }
     // Both open and finish require bounded checks, even on a borrowed
@@ -240,6 +297,7 @@ Status TransportCall::ownerStatus() const noexcept {
     if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
     if (requiredRom_ && live.exclusiveRom != requiredRom_)
         return Status::Error(Err::Protected, "Target uniqueness or isolation unconfirmed");
+    if (request_.circuit && live.envelopeId != request_.circuit->envelopeId) return stale;
     if (const auto* e = request_.envelope) {
         if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request_.line)) return stale;
         if (live.poweredUs < e->startupUs) return Status::Error(Err::Busy, "Line starting up");
@@ -320,6 +378,13 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     if (!lease) return fail(invalid);
     if (!fail(estimate(t, plan, cost)).ok()) return result_.status();
     if (!fits(cost, limits)) return fail(timeout);
+    if (plan.copy) {
+        request_.circuit = t.circuit;
+        request_.supply = &*t.supply;
+        interval(t, *plan.copy, intervalUs_);
+        releaseUs_ = t.circuit ? t.circuit->releaseUs : intervalUs_;
+        powerUs_ = cost.power.longestUs;
+    }
     lastUs_ = t.nowUs(t.context);
     call_ = {lastUs_, cost.blockingUs};
     if (remaining(job_, lastUs_) < cost.jobUs) return fail(timeout);
@@ -327,7 +392,6 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     auto state = t.master(t.context);
     generation_ = state.generation;
     if (state.identity != t.line.master || !generation_) return fail(stale);
-    if (plan.copy) interval(t, *plan.copy, intervalUs_);
 
     const bool retained = plan.borrowed || (plan.recovery && state.lease);
     if (state.lease != (retained ? lease : nullptr) ||
@@ -392,7 +456,8 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     const auto bound = port_->callbackUs;
     // The admitted command count bounds this sum. Recheck the whole
     // remaining triplet at each dispatch, including the direction slot.
-    const auto reserve = followingSlots * bound + exitTime(bound, speed);
+    const auto pending = plan_.copy ? powerUs_ : 0u;
+    const auto reserve = followingSlots * bound + exitTime(bound, speed) + pending;
     if (!fail(budget(bound, reserve, start)).ok()) return false;
     --plan_.commands;
     return true;
@@ -590,19 +655,29 @@ Status TransportCall::wait() noexcept {
 // Mandatory cleanup is bounded by the backend even when the caller clock
 // fails. Never use an expired budget as permission to interrupt power.
 Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> trigger,
-                              std::optional<std::uint32_t> unlockStart) noexcept {
+                              std::optional<std::uint32_t> unlockStart, bool badClock) noexcept {
     request_.phase = ProtocolPhase::Cleanup;
     const auto start = unlockStart ? *unlockStart : port_->nowUs(port_->context);
     fail(ownerStatus());
-    const auto hold = trigger ? intervalUs_ : 0u;
-    const auto time = budget(port_->callbackUs + hold, 0, start);
+    const auto* circuit = request_.circuit;
+    const auto error = circuit ? circuit->timerErrorUs : 0;
+    const auto hold = trigger ? intervalUs_ - error : 0u;
+    const auto time = budget(port_->callbackUs + (trigger ? releaseUs_ : 0u), 0, start);
     const auto r = callback(port_->context, request_);
     auto status = checked(r, request_.phase, 0, trigger ? Report::Release : Report::Plain, hold);
     const auto returned = clockStatus();
+    if (circuit && !unlockStart && status.ok() && (!request_.armId || r.armId != request_.armId))
+        status = protocol;
     if (trigger && status.ok()) {
         const auto sinceTrigger = lastUs_ - *trigger;
-        if (sinceTrigger > horizon || r.heldUs > port_->supply->capacityUs ||
-            r.heldUs > sinceTrigger) status = protocol;
+        if (sinceTrigger > horizon || r.heldUs > sinceTrigger) status = protocol;
+        if (circuit) {
+            if (!r.floorUs || *r.floorUs > *port_->supply->activationUs ||
+                (circuit->switched && (!*r.floorUs || *r.floorUs * 1000ULL < circuit->edge.minNs)) ||
+                r.heldUs > std::uint64_t{intervalUs_} + error ||
+                r.safeUs < std::uint64_t{r.heldUs} + recoveryUs(*port_) ||
+                r.safeUs > releaseUs_ || r.safeUs > sinceTrigger) status = power;
+        } else if (r.heldUs > port_->supply->capacityUs) status = protocol;
     }
     const auto state = port_->master(port_->context);
     const bool disputed = !trigger && !unlockStart && possibleTrigger(r, state.assist);
@@ -615,6 +690,8 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
         (!matches(state.route, request_.line) || state.speed != speed_ || state.apu != apu_))) fail(stale);
     fail(ownerStatus());
     const auto elapsed = clockStatus();
+    // A bad trigger clock bars reuse. Preserve a separate release failure.
+    if (status.ok() && badClock) status = timeout;
     if (status.ok() && !time.ok()) status = time;
     if (status.ok() && !returned.ok()) status = returned;
     if (status.ok() && !elapsed.ok()) status = elapsed;
@@ -633,30 +710,47 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     if (speed_ != port_->supply->speed || (speed_ != WireSpeed::Standard && !plan_.commands))
         return fail(power);
     const auto bound = port_->callbackUs;
-    const auto window = intervalUs_ + powerCallbacks * bound;
+    const auto window = powerUs_;
     const auto tail = window - 2 * bound + exitTime(bound, speed_);
     const auto start = port_->nowUs(port_->context);
     if (!checkpoint(Assist::Off).ok() || !fail(budget(bound, bound + tail, start)).ok())
         return result_.status();
+    const auto need = *plan_.copy;
     plan_.copy.reset();
+    const auto admitted = [&]() {
+        std::uint32_t duration{};
+        const auto status = interval(*port_, need, duration);
+        if (!status.ok()) return fail(status);
+        if (duration != intervalUs_) return fail(power);
+        if (const auto* c = port_->circuit) {
+            if (releaseUs_ != c->releaseUs || c->armUs != window - releaseUs_ - powerCallbacks * bound)
+                return fail(power);
+        }
+        return result_.status();
+    };
+    if (!admitted().ok()) return result_.status();
     auto dispatchStart = lastUs_;
-    const auto finishPower = [&](std::optional<std::uint32_t> edge) {
+    const auto finishPower = [&](std::optional<std::uint32_t> edge, std::uint32_t minimum = 1) {
         // A possible slot must advance the clock. A stalled or reversed
         // sample can credit time before the edge when the clock catches up.
         // Still drain power, but do not unlock on that evidence.
-        if (edge && (*edge == dispatchStart || *edge - dispatchStart > horizon ||
-                     lastUs_ - *edge > horizon))
-            result_.cleanup = timeout;
+        const bool badClock = edge && (*edge - dispatchStart < minimum ||
+                                       *edge - dispatchStart > horizon || lastUs_ - *edge > horizon);
         if (!edge) {
             cleanup(port_->disarm);
             if (effect_ == CopyState::Possible) edge = lastUs_;
         }
-        if (edge) cleanup(port_->complete, edge);
+        if (edge) cleanup(port_->complete, edge, {}, badClock);
+        request_.armId = 0;
         if (lastUs_ - start > window) fail(timeout);
         return result_.status();
     };
     const auto arm = port_->arm(port_->context, request_, bit, intervalUs_);
     fail(checked(arm, request_.phase));
+    if (request_.circuit) {
+        request_.armId = arm.armId;
+        if (arm.status.ok() && !arm.armId) fail(protocol);
+    }
     fail(clockStatus());
     const auto armReturn = lastUs_;
     MasterState armed{};
@@ -678,7 +772,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
         if (arm.status.ok() || armed.assist != Assist::Off) quarantine(armed);
         return fail(power);
     }
-    if (!fail(budget(bound, tail)).ok()) return finishPower({});
+    if (!admitted().ok() || !fail(budget(bound, tail)).ok()) return finishPower({});
     // The final slot, disputed disarm and autonomous completion need the
     // rest of the power window, regardless of unused ordinary commands.
     if (lastUs_ - start > bound) {
@@ -690,8 +784,17 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     dispatchStart = lastUs_;
     const auto reply = port_->finalSlot(port_->context, request_);
     bool unsent = false;
-    fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &result_.index, &unsent));
-    fail(clockStatus(1));
+    fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &result_.index, &unsent, &sent_));
+    if (request_.circuit && reply.armId != request_.armId) {
+        unsent = sent_ = false;
+        fail(protocol);
+    }
+    std::uint32_t minimum = 1;
+    if (!unsent && request_.envelope) {
+        const auto low = bit ? request_.envelope->writeOne : request_.envelope->writeZero;
+        minimum = static_cast<std::uint32_t>((low.minNs + 999ULL) / 1000);
+    }
+    fail(clockStatus(minimum));
     // The device edge may be as late as callback return. Never credit
     // time spent issuing the slot towards the mandatory interval.
     const auto latestEdge = lastUs_;
@@ -704,7 +807,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
         effect_ = CopyState::Unsent;
         return finishPower({});
     }
-    return finishPower(latestEdge);
+    return finishPower(latestEdge, minimum);
 }
 
 Transfer TransportCall::finish() noexcept {

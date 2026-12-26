@@ -10,6 +10,9 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add programming power admission, a single timed authorization slot,
+  and independent dispatch and release evidence. Exercise cancellation,
+  expired arms and shared-master recovery in the host simulator.
 - Add a bounded target probe, full Match ROM selection inside a session
   and live owner checks for a unique or isolated target.
 - Add bounded, read-only Search ROM pages with caller-owned cursors,

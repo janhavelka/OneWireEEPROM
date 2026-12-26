@@ -7,7 +7,8 @@ EPROM profiles are part of the extension plan.
 **Status: development foundation.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
 Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
-and targeted ROM checks for a caller-owned master. Chip reads/writes and platform
+and targeted ROM checks for a caller-owned master. Host tests exercise
+the programming timer with synthetic authorizations. Chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -152,6 +153,15 @@ discard a failed receive buffer.
    its primary and cleanup outcomes and `effect()`. Only an acquirer
    unlocks. A failed power release retains ownership for explicit
    recovery. A possible copy remains chargeable even on failure.
+
+For a copy plan, supply an immutable `CopyCircuit` matching the reviewed
+line and a `CopySupply` with independent timing and release guarantees.
+Budget the unused arm lifetime, final slot, hold, recovery and release.
+Cancellation stops further work after mandatory cleanup. The backend
+must finish a possible trigger and shut off autonomously even if the
+caller stops. Inspect both dispatch and release evidence. No physical
+programming path is qualified. Switched power with a zero start offset
+remains limited to synthetic tests.
 
 These are low-level callbacks. No profile, line qualification, selection
 or write authorization is inferred. See the

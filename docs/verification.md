@@ -25,7 +25,9 @@ and [stage 5](reports/prompt_5.md) for provisional result accounting.
 transfers on the host. [Stage 10](reports/prompt_10.md) exercises
 bounded ROM inventory and interrupted traversal.
 [Stage 11](reports/prompt_11.md) tests targeted search, full Match ROM,
-stale selections and owner assurance on simulated wires. Device access, TEDS,
+stale selections and owner assurance on simulated wires.
+[Stage 12](reports/prompt_12.md) exercises programming admission,
+independent timer bounds and power recovery on the host. Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 

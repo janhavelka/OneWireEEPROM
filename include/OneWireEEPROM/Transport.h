@@ -111,6 +111,45 @@ struct Triplet {
     bool direction{}; ///< Actual third slot.
 };
 
+/// Worst-case guarantees for one reviewed programming circuit. Zero loss
+/// means a reviewed zero. Include tolerances and simultaneous activity.
+/// These fields describe a resistive supply, never an EPROM pulse.
+struct CopyCircuit {
+    Line line{};                   ///< Route and configuration in the owner record.
+    std::uint64_t envelopeId{};    ///< Same nonzero record as the slot timing.
+    WireSpeed speed{};             ///< Reviewed programming speed.
+    bool guaranteed{};             ///< All limits guaranteed, including no low-drive overlap.
+    bool switched{};               ///< Use the low-impedance bypass while programming.
+    std::uint32_t sourceMinMv{};   ///< Minimum source voltage before the listed losses.
+    std::uint32_t sourceMaxMv{};   ///< Maximum source voltage before overshoot.
+    std::uint32_t sourceUa{};      ///< Minimum available source current.
+    std::uint32_t peerUa{};        ///< Maximum other participant current including leakage.
+    std::uint32_t chargingUa{};    ///< Maximum simultaneous charging current.
+    std::uint32_t boardUa{};       ///< Maximum remaining board load.
+    std::uint32_t sourceMilliOhm{}; ///< Maximum source impedance.
+    std::uint32_t switchMilliOhm{}; ///< Maximum bypass on-resistance.
+    std::uint32_t loopMilliOhm{};  ///< Maximum round-trip wire resistance.
+    std::uint32_t pullupMilliOhm{}; ///< Maximum ordinary pull-up resistance.
+    std::uint32_t fixedMv{};       ///< Maximum fixed drop.
+    std::uint32_t droopMv{};       ///< Maximum transient drop.
+    std::uint32_t overshootMv{};   ///< Maximum positive transient.
+    std::uint32_t floorMv{};       ///< Highest required participant minimum.
+    std::uint32_t ceilingMv{};     ///< Lowest permitted participant maximum.
+    TimingWindow edge{};           ///< Device rising edge from final low release, including error.
+    std::uint32_t armUs{};         ///< Independent lifetime of an unused arm.
+    std::uint32_t timerErrorUs{};  ///< Maximum early or late cutoff error.
+    std::uint32_t releaseUs{};     ///< Latest safe idle from low release, including recovery.
+
+    /// @return Zero for all hardware. D051 permits a synthetic bound in host tests only.
+    std::uint32_t handoffLimitUs() const noexcept { return handoffUs_; }
+
+private:
+    friend struct BusTest;
+    std::uint32_t handoffUs_{};
+};
+
+struct CopySupply;
+
 /// One terminal callback report. Slots and bytes never mix in count.
 struct Reply {
     Status status{Status::Error(Err::Transport, "Missing result")}; ///< Terminal outcome. Report absence via samples.
@@ -119,7 +158,7 @@ struct Reply {
     CopyState copy{};               ///< Only the final slot can report Possible.
     std::optional<bool> sample{};   ///< Required on successful reset (presence) and read slot.
     std::optional<Triplet> bits{};  ///< Required only for a complete accelerated triplet.
-    std::uint32_t heldUs{};         ///< Guaranteed interval from the edge on power completion.
+    std::uint32_t heldUs{};         ///< Earliest possible loss of adequate power from final low release.
     std::optional<std::size_t> index{}; ///< Known failed byte or slot, zero-based within this callback.
     std::uint32_t idleNs{};        ///< Guaranteed final idle above threshold, including interrupted slots.
     std::uint32_t beforeResetNs{}; ///< Guaranteed idle above threshold preceding reset low.
@@ -127,6 +166,9 @@ struct Reply {
     std::optional<TimingWindow> resetLow{}; ///< Measured low only if observed, including measurement error.
     std::optional<TimingWindow> presenceDelay{}; ///< Measured delay only if observed.
     std::optional<TimingWindow> presenceWidth{}; ///< Measured width only if observed.
+    std::uint64_t armId{};          ///< Nonzero, never reused by this master. Echo on all power callbacks.
+    std::optional<std::uint32_t> floorUs{}; ///< Latest switched floor attainment from release, zero if continuous.
+    std::uint32_t safeUs{};         ///< Latest confirmed safe idle from release, including recovery.
 };
 
 /// Input to one bounded callback. Validate the reservation before touching hardware.
@@ -137,15 +179,19 @@ struct Dispatch {
     std::uint32_t remainingUs{}; ///< Job and call time left, possibly zero in mandatory cleanup.
     std::uint32_t limitUs{};     ///< Independent callback bound including abort and quiescence.
     const LineEnvelope* envelope{}; ///< Required guarantees for a qualified line operation.
+    const CopyCircuit* circuit{};  ///< Borrowed during reviewed programming operations.
+    const CopySupply* supply{};    ///< Admitted capability for the circuit.
+    std::uint64_t armId{};         ///< Match the current arm on final, disarm and completion.
 };
 
 /// Synthetic or derived copy requirement. Voltage limits are passive comparisons only.
 struct CopyRequirement {
-    std::uint32_t loadUa{};      ///< Worst aggregate current in microamps.
+    std::uint32_t loadUa{};      ///< Maximum target current. Include all loads on raw conformance calls.
     std::uint32_t floorMv{};     ///< Minimum loaded device voltage in millivolts.
     std::uint32_t ceilingMv{};   ///< Maximum participant voltage including overshoot.
     std::uint32_t offsetUs{};    ///< Guaranteed time from trailing edge to programming start.
     std::uint32_t holdUs{};      ///< Full required duration after offset.
+    WireSpeed speed{};           ///< Profile speed for reviewed copy admission.
 };
 
 /// Bounds at the device under load for this line and speed.
@@ -153,8 +199,8 @@ struct CopySupply {
     std::uint32_t availableUa{}; ///< Guaranteed deliverable current.
     std::uint32_t minimumMv{};   ///< Worst loaded minimum.
     std::uint32_t maximumMv{};   ///< Worst loaded maximum.
-    std::optional<std::uint32_t> activationUs{}; ///< Latest floor attainment after the edge.
-    std::uint32_t capacityUs{};  ///< Longest supported autonomous interval from the edge.
+    std::optional<std::uint32_t> activationUs{}; ///< Latest switched floor from release. Zero if continuous.
+    std::uint32_t capacityUs{};  ///< Longest autonomous timer setting from low release.
     WireSpeed speed{};           ///< Only valid for this verified mode.
 };
 
@@ -222,8 +268,9 @@ struct Transport {
     ArmCopy arm{};                  ///< Reserve bit and rounded interval.
     Control disarm{};               ///< Confirm unused arm cancelled without sending a slot.
     Control finalSlot{};            ///< Emit only the reserved bit and start independent timing atomically.
-    Control complete{};             ///< Await autonomous release and heldUs since trigger return. Never cut power.
+    Control complete{};             ///< Confirm autonomous hold, release and recovery. Never cut power.
     const LineEnvelope* envelope{};  ///< Required by Bus. Borrow immutable through safe teardown.
+    const CopyCircuit* circuit{};    ///< Required for Bus copy plans. Borrow immutable through safe teardown.
 };
 
 /// Conservative maximum usage of a resource in one job.
@@ -328,8 +375,9 @@ private:
     std::optional<RomId> requiredRom_{};
     WireSpeed speed_{};
     bool apu_{}, acquired_{}, unsafe_{}, finished_{}, busy_{}, opened_{};
-    std::uint32_t lastUs_{}, intervalUs_{};
+    std::uint32_t lastUs_{}, intervalUs_{}, releaseUs_{}, powerUs_{};
     CopyState effect_{};
+    bool sent_{};
 
     Status fail(Status status) noexcept;
     Status ownerStatus() const noexcept;
@@ -348,7 +396,7 @@ private:
     Status transferSlots(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
     Status searchBit(bool preferred, Triplet& bits, bool requirePreferred) noexcept;
     Status cleanup(Control callback, std::optional<std::uint32_t> trigger = {},
-                   std::optional<std::uint32_t> unlockStart = {}) noexcept;
+                   std::optional<std::uint32_t> unlockStart = {}, bool badClock = false) noexcept;
     void quarantine(const MasterState& state) noexcept;
 };
 

@@ -30,6 +30,15 @@ private:
     RomId rom_{};
 };
 
+// A sent slot still needs profile-specific completion evidence before
+// the caller may advance the same UnitResult to Confirmed.
+struct PoweredSlot {
+    Status status{};
+    CopyState effect{};
+    bool sent{};
+    std::optional<Status> release{};
+};
+
 // Only the outer operation owns this single-use session. Pass it by
 // reference to inner helpers. Finish even on open failure.
 struct Session {
@@ -57,6 +66,9 @@ struct Session {
     Status transferSelected(Selection selection, const std::uint8_t* tx, std::uint8_t* rx,
                             std::size_t length) noexcept;
     Status confirmTarget(Selection selection) noexcept;
+    // The session plan supplies the exact copy requirement. Send the
+    // authorization byte once, reserving bit eight for backend timing.
+    PoweredSlot finishPoweredSlot(Selection selection, std::uint8_t authorization) noexcept;
     Status wait(const void* requiredMaster) noexcept;
 
 private:

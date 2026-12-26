@@ -4,8 +4,9 @@ The portable core implements CRC and ROM-ID helpers, provisional
 [synchronous results](../include/OneWireEEPROM/Types.h), a
 [transport contract](../include/OneWireEEPROM/Transport.h) and
 [Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,
-presence, ordered byte transfers, bounded Search ROM and Match ROM. Chip I/O
-and platform implementations remain planned.
+presence, ordered byte transfers, bounded Search ROM and Match ROM.
+The programming power path accepts synthetic requests in host tests.
+Chip I/O and platform implementations remain planned.
 
 ## Responsibilities
 
@@ -336,27 +337,78 @@ mode. Perform that transition explicitly before finishing. If it is
 missing, retain the lease and use explicit recovery to restore and
 verify standard timing before new traffic.
 
-For a copy, supply already derived loaded voltage and current guarantees.
-The descriptor has no voltage-setting command. The backend reserves a
-single bit and the rounded interval from its trailing edge. Only an
-unused arm may be disarmed. After possible dispatch the independent timer
-must hold through the entire interval, shut off autonomously and allow
-safe recovery within the declared bound. `complete` waits for evidence
-even with zero host budget. It can never cut power. Report the guaranteed
-hold from the device edge. As a conservative cross-check, allow at least
-that much elapsed time between trigger return and completion return.
-If the possible trigger shows no clock progress or a reversal, still await
-completion and retain the reservation for recovery.
-This extra wait for evidence does not extend the hardware timer.
+### Programming admission
 
-The estimate includes arm, final slot, disarm and completion. Ordinarily
-only one of the last two runs. If disarm contradicts a refusal, treat
-the copy as possible, await autonomous release and keep the failed
-cleanup for recovery. Keep release and dispatch evidence separate.
-Only a later profile can confirm a copy.
-The [stage 3 limits](first-profile-evidence.md#final-slot-and-power)
-illustrate the different timing origins. Switched zero-offset copies
-remain withheld under D051.
+For each physical unit, the profile supplies the target maximum current,
+permitted voltages, speed, offset and maximum duration in `CopyRequirement`.
+The backend declares independent bounds in `CopySupply`. A Bus requires
+an immutable `CopyCircuit` for the same line, configuration, speed and
+live envelope ID. Changing any guarantee requires a new owner record.
+Refuse typical-only limits, host-controlled shutoff and out-of-range
+voltages. The current ordinary path accepts only 2.8–5.25 V requests.
+It has no programming-voltage or EPROM pulse control.
+
+The [copy admission calculation](prompts/SILICON.md#copy-admission)
+adds peer, charging and board currents to the target maximum and checks
+both source and drive capacity. `loaded` subtracts fixed loss and droop
+from the minimum source headroom. It divides the remaining millivolts
+times 1,000,000 by aggregate microamps, rounding down to the allowed
+milliohms. Compare against source, loop and either the ordinary pull-up
+or the bypass in series. Check maximum source plus overshoot against
+the tightest participant ceiling. The owner separately proves the
+normal resistor range under tolerance, sink, startup, slot timing,
+handoff under load and freedom from low-drive overlap. A continuous
+path must meet the floor without assistance. Neither an APU setting
+nor successful communication qualifies a supply.
+
+Time zero is the backend's release of the final low. Include measurement
+and propagation error in `edge`. For a positive offset, reach the floor
+by the earliest device edge plus offset. Reserve through the latest
+edge plus offset plus duration. For zero offset, use the rise to the
+floor as the edge. For a switched zero-offset test use the entire
+release-to-floor bound and start the full duration there. Only the
+checkout fixture can supply that synthetic limit. [D051](decisions.md#dispatch-and-evidence-rules)
+withholds switched original DS24B33 at either speed and switched
+overdrive DS2431 on hardware.
+
+Add the worst early timer error, round up to a backend tick and check
+the timer capacity. The safe return bound must cover this setting
+plus late error and recovery. Reserve the full unused arm lifetime,
+the safe return bound and four callback allowances covering arm,
+final slot, disputed disarm and completion. `estimate` and execution
+share `interval`. Recheck the circuit and remaining budget before
+arming and again before dispatch.
+
+### Programming dispatch and results
+
+Under one acquired or borrowed session, use
+[`Session::finishPoweredSlot`](../src/Bus.cpp) after selection and
+profile authorization. Count seven ordinary write slots in the plan.
+The helper sends those bits LSB first and hands only bit eight to
+[`TransportCall::poweredBit`](../src/Transport.cpp). The backend owns
+the timed transition from the low slot to power. The returned arm ID
+must be fresh per master and must match final, disarm and completion.
+An independent timer expires an unused arm. Require proof of refusal
+and disarm before reuse. If expiry and dispatch race, protect and
+charge a possible trigger.
+
+After possible dispatch, drain the independent timer even on a lost
+reply, cancellation, timeout or generation change. `complete` can
+wait with zero remaining caller budget and cannot interrupt the hold.
+Return `floorUs` for switched floor attainment (zero for continuous),
+`heldUs` for the earliest end and `safeUs` for latest safe idle,
+all relative to final low release. Confirm recovery before any read.
+As a conservative cross-check, allow at least the reported safe interval
+between trigger return and completion return. A stalled or reversed
+clock cannot establish safe return. Quarantine until explicit recovery.
+Keep an independent release error even when the primary clock failed.
+
+`PoweredSlot::sent` credits one whole E/S byte only on a consistent
+completed slot count. `effect` feeds the same `UnitResult::recordAttempt`
+even when the count is lost. Both sent and possibly sent cost one
+possible copy. Only a later profile can confirm programming. Keep
+`release` and the final `finishSession` result. Recovery cannot resolve
+the old unit or authorize replay.
 
 ## Shared masters and power states
 

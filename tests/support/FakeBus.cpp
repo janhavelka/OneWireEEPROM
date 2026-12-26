@@ -46,6 +46,10 @@ bool matches(const std::optional<Line>& actual, const Line& line) {
            actual->configuration == line.configuration;
 }
 
+std::uint32_t ceilUs(std::uint32_t ns) {
+    return ns / 1000 + (ns % 1000 != 0 ? 1u : 0u);
+}
+
 // Timed callbacks finish with the GPIO released. Model the interval
 // independently of the caller clock and of the upstream reservation.
 std::uint64_t wireTime(Event& e, const Wire& wire, const LineEnvelope& line) {
@@ -224,9 +228,10 @@ Transport FakeBus::port(std::uint32_t channel) {
         return invoke(p, d, Op::Speed, speed == WireSpeed::Overdrive);
     };
     t.apu = [](void* p, const Dispatch& d, bool on) { return invoke(p, d, Op::Apu, on); };
-    if (power_ == Power::ExternalCutoff) {
-        t.switched = t.autonomous = true;
-        t.supply = CopySupply{800, 2800, 5250, 5, 10005};
+    if (power_ != Power::HostOnly) {
+        t.switched = power_ == Power::ExternalCutoff;
+        t.autonomous = true;
+        t.supply = CopySupply{800, 2800, 5250, t.switched ? 5u : 0u, 10005};
         t.arm = [](void* p, const Dispatch& d, bool b, std::uint32_t us) {
             return invoke(p, d, Op::Arm, b, us);
         };
@@ -237,10 +242,20 @@ Transport FakeBus::port(std::uint32_t channel) {
     return t;
 }
 
+bool FakeBus::armed() const {
+    return state_.assist == Assist::Armed && (!armId_ || time_.us - armStart_ < armUs_);
+}
+
 bool FakeBus::powered() const {
     // Measure elapsed time from the edge even when the cutoff wraps.
     const auto edge = cutoff_ - interval_;
     return triggered_ && time_.us - edge < interval_;
+}
+
+std::uint32_t FakeBus::waitUntilSafe() const {
+    const auto elapsed = time_.us - (cutoff_ - interval_);
+    const auto total = interval_ + recoveryUs_; // Checked at arm.
+    return triggered_ && elapsed < total ? total - static_cast<std::uint32_t>(elapsed) : 0;
 }
 
 void FakeBus::invalidate() {
@@ -258,13 +273,13 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     Event e{};
     e.op = op;
     e.channel = c.channel;
+    e.armId = d.armId;
     e.argument = argument;
     e.duration = duration;
     if (op == Op::Arm) e.unit = wire.unit;
     if (op == Op::Final || op == Op::Complete || op == Op::Disarm) e.unit = bus.unit_;
     e.requested = length;
     e.shorted = wire.shorted;
-    e.start = bus.time_.us;
     e.leaseBefore = state.lease;
     e.before = state.assist;
     e.reply.phase = d.phase;
@@ -275,15 +290,43 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
             break;
         }
     }
+    // Delay delivery to the backend with the host frozen. At acceptance
+    // the unused-arm timer and final slot compete for the same reservation.
+    if (op == Op::Final && bus.armed() && bus.armId_ && d.armId == bus.armId_ &&
+        (e.fault == Fault::ExpiredArm || e.fault == Fault::ExpiryRace)) {
+        const auto left = static_cast<std::uint32_t>(bus.armExpiry() - bus.time_.us);
+        bus.time_.advance(e.fault == Fault::ExpiryRace ? left - 1 : left, true);
+    }
+    e.start = bus.time_.us;
     if (e.fault == Fault::Remove && e.faultIndex < std::size(wire.devices)) {
         auto& device = wire.devices[e.faultIndex];
         device.present = device.participating = false;
         idleIfUnmatched(wire);
     }
+    const auto callerStart = bus.time_.caller;
     e.reply.status = bus.execute(e, d, tx, rx);
     e.reply.count = e.transferred;
     if (e.fault == Fault::Excess) ++e.reply.count; // Lie only in the report.
     switch (e.fault) {
+    case Fault::MissingFinal:
+        if (op == Op::Final && e.transferred) e.reply = {};
+        break;
+    case Fault::ShortFinalClock: bus.time_.caller = callerStart + 1; break;
+    case Fault::UnexpectedFloor: e.reply.floorUs = 0; break;
+    case Fault::LateReturn:
+        if (op == Op::Final && bus.armId_ && e.reply.status.ok()) {
+            // The slot and autonomous timers are already committed.
+            bus.time_.advance(d.remainingUs);
+            bus.time_.advance(1);
+        }
+        break;
+    case Fault::LostTrigger:
+    case Fault::ExpiryRace:
+        if (op == Op::Final && e.transferred) {
+            e.reply.count = 0;
+            e.reply.status = failed;
+        }
+        break;
     case Fault::Cancel: wire.owner.cancelled = true; break;
     case Fault::Replace: ++wire.owner.connection; break;
     case Fault::Configure: ++wire.owner.configuration; break;
@@ -322,18 +365,24 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (triggered_ && e.shorted && state_.lease == d.lease && matches(state_.reserved, d.line))
         state_.assist = Assist::Uncertain;
     if (d.phase != phaseFor(op)) return invalid;
+    if (op == Op::Final || op == Op::Disarm || op == Op::Complete) {
+        if (state_.lease != d.lease || !matches(state_.reserved, d.line)) return busy;
+        if (d.armId != armId_) return stale;
+        e.reply.armId = armId_;
+    }
     // Cleanup can outlive the caller's budget, but every callback must
     // fit its own cap. Refusal leaves the lease and any cutoff intact.
     const bool cleanup = op == Op::Complete || op == Op::Disarm || op == Op::Unlock;
-    const auto hold = op == Op::Complete && powered()
-        ? static_cast<std::uint32_t>(cutoff_ - time_.us) : 0u;
+    const auto hold = op == Op::Complete ? waitUntilSafe() : 0u;
     const bool polls = op == Op::Triplet || op == Op::Read || op == Op::Write ||
                        op == Op::ReadBit || op == Op::WriteBit || op == Op::Reset;
     const bool local = op == Op::Acquire || op == Op::Unlock;
     auto& wire = wires[e.channel];
     if (e.requested > Event::block) return invalid;
     const auto wireUs = polls && d.envelope ? wireTime(e, wire, *d.envelope) : 0;
-    const auto cost = op == Op::Wait ? e.duration : local ? 1u : polls ? 5u + wireUs : 2u + hold;
+    const auto low = op == Op::Final ? lowUs_ : 0u;
+    const auto cost = op == Op::Wait ? e.duration : local ? 1u :
+                      polls ? 5u + wireUs : 2ULL + hold + low;
     if (cost > d.limitUs || (!cleanup && cost > d.remainingUs))
         return Status::Error(Err::Timeout, "Callback budget");
     if (op == Op::Acquire) {
@@ -349,9 +398,22 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
         if (!triggered_) return unsafe;
         // Never hold the upstream lease while waiting. The external cutoff
         // has already taken effect if another master advanced past it.
-        time_.advance(hold, stalled);
+        if (e.fault == Fault::CancelAtCutoff && powered()) {
+            time_.advance(static_cast<std::uint32_t>(cutoff_ - time_.us), stalled);
+            e.cancelledAt = time_.us;
+            wire.owner.cancelled = true;
+        }
+        time_.advance(waitUntilSafe(), stalled);
+        if (e.fault == Fault::ReleaseTimeout) {
+            // The physical timer finished. Lose release confirmation
+            // while waiting out the remainder of the caller's budget.
+            if (d.remainingUs > hold) time_.advance(d.remainingUs - hold);
+            state_.assist = Assist::Uncertain;
+            return failed;
+        }
     } else if (op == Op::Recover) {
-        if (powered() || state_.assist == Assist::Armed || state_.assist == Assist::Active) return unsafe;
+        if (waitUntilSafe() || state_.assist == Assist::Armed || state_.assist == Assist::Active)
+            return unsafe;
     } else {
         const auto expected = op == Op::Final || op == Op::Disarm ? Assist::Armed : Assist::Off;
         if (state_.assist != expected || triggered_) return unsafe;
@@ -373,7 +435,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (upstream_.lease) return busy;
     upstream_.lease = this;
     e.upstreamStart = time_.us;
-    auto result = e.fault == Fault::Fail ? failed : transfer(e, tx, rx);
+    auto result = e.fault == Fault::Fail ? failed : transfer(e, d, tx, rx);
     e.upstreamUs = std::max(1u, e.pollCount);
     time_.advance(e.upstreamUs, stalled);
     upstream_.lease = nullptr;
@@ -399,7 +461,12 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
         }
     }
     time_.advance(1, stalled); // Return to the owner with upstream idle.
+    if (op == Op::Arm && result.ok()) armStart_ = time_.us;
     if (op == Op::Final && result.ok()) {
+        // The authorized slot consumes the arm at backend acceptance.
+        // Its low ends at callback return, exactly when the hold begins.
+        e.duration = low;
+        time_.advance(low, stalled);
         e.data[0] = finalBit_;
         e.transferred = 1;
         status_.sbr = wires[e.channel].slot(finalBit_);
@@ -411,7 +478,45 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     return result;
 }
 
-Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
+Status FakeBus::arm(Event& e, const Dispatch& d) {
+    if (d.armId || e.shorted || !e.duration) return unsafe;
+    if (d.circuit) {
+        const auto& c = *d.circuit;
+        const auto recovery = d.envelope ? ceilUs(d.envelope->recoveryNs) : 0u;
+        if (sequence_ == UINT64_MAX || !c.armUs || !c.guaranteed ||
+            c.switched != (power_ == Power::ExternalCutoff) ||
+            !matches(state_.reserved, c.line) || c.speed != state_.speed ||
+            !c.envelopeId || c.envelopeId != wires[e.channel].owner.envelopeId ||
+            !d.supply || d.supply->speed != c.speed || !d.supply->activationUs ||
+            (!c.switched && *d.supply->activationUs != 0) || e.duration > d.supply->capacityUs ||
+            std::uint64_t{e.duration} + c.timerErrorUs + recovery > c.releaseUs) return unsafe;
+        if (d.envelope) {
+            const auto& line = *d.envelope;
+            const auto low = e.argument ? line.writeOne : line.writeZero;
+            if (!matches(state_.reserved, line.line) || line.id != c.envelopeId ||
+                line.speed != c.speed || !low.minNs || ceilUs(low.minNs) > low.maxNs / 1000)
+                return unsafe;
+            lowUs_ = ceilUs(low.minNs);
+        } else lowUs_ = 1;
+        e.reply.armId = armId_ = ++sequence_;
+        armUs_ = c.armUs;
+        floorUs_ = *d.supply->activationUs;
+        recoveryUs_ = recovery;
+        errorUs_ = c.timerErrorUs;
+        releaseUs_ = c.releaseUs;
+    } else {
+        if (power_ != Power::ExternalCutoff || state_.speed != WireSpeed::Standard ||
+            e.duration > 10005) return unsafe;
+        armId_ = lowUs_ = recoveryUs_ = armUs_ = 0;
+    }
+    finalBit_ = e.argument;
+    interval_ = e.duration;
+    unit_ = wires[e.channel].unit;
+    state_.assist = Assist::Armed;
+    return Status::Ok();
+}
+
+Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, std::uint8_t* rx) {
     auto& wire = wires[e.channel];
     switch (e.op) {
     case Op::Recover:
@@ -440,30 +545,45 @@ Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
     case Op::Apu:
         state_.apu = e.argument;
         return Status::Ok();
-    case Op::Arm:
-        if (power_ != Power::ExternalCutoff || state_.speed != WireSpeed::Standard ||
-            !e.duration || e.duration > 10005 || wire.shorted) return unsafe;
-        finalBit_ = e.argument;
-        interval_ = e.duration;
-        unit_ = wire.unit;
-        state_.assist = Assist::Armed;
-        return Status::Ok();
+    case Op::Arm: return arm(e, d);
     case Op::Final:
+        if (!armed()) return Status::Error(Err::Timeout, "Expired arm");
         return wire.shorted ? unsafe : Status::Ok();
     case Op::Disarm:
-    case Op::Complete:
-        if (e.fault == Fault::LostRelease) {
+    case Op::Complete: {
+        if (e.fault == Fault::LostRelease || e.fault == Fault::Interrupted) {
             state_.assist = Assist::Uncertain;
             return failed;
         }
-        if (e.op == Op::Complete) {
-            triggered_ = false;
-            if (wire.shorted) return shorted;
-            if (state_.assist != Assist::Active) return unsafe;
-            e.reply.heldUs = interval_;
+        if (e.op == Op::Disarm) {
+            state_.assist = Assist::Off;
+            return Status::Ok();
         }
+        triggered_ = false;
+        if (wire.shorted) return shorted;
+        if (state_.assist != Assist::Active) return unsafe;
         state_.assist = Assist::Off;
+        e.reply.heldUs = interval_;
+        if (!armId_) return Status::Ok();
+        e.reply.floorUs = floorUs_;
+        e.reply.safeUs = interval_ + recoveryUs_;
+        // Corrupt positive evidence independently of the cutoff.
+        // Even when the backend reports OK, retain the interlock.
+        switch (e.fault) {
+        case Fault::LateActivation:
+            if (floorUs_ == UINT32_MAX) e.reply.floorUs.reset();
+            else e.reply.floorUs = floorUs_ + 1;
+            break;
+        case Fault::EarlyRelease:
+            e.reply.heldUs = interval_ > errorUs_ ? interval_ - errorUs_ - 1 : 0;
+            break;
+        case Fault::LateRelease: e.reply.safeUs = releaseUs_ == UINT32_MAX ? 0u : releaseUs_ + 1; break;
+        case Fault::StaleCompletion: e.reply.armId = armId_ > 1 ? armId_ - 1 : UINT64_MAX; break;
+        default: return Status::Ok();
+        }
+        state_.assist = Assist::Uncertain;
         return Status::Ok();
+    }
     case Op::Reset:
     case Op::Write:
     case Op::Read:

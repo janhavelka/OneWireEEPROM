@@ -174,6 +174,12 @@ Use the [per-part limits and timing origins](prompts/SILICON.md#programming-powe
 for the selected marking, power mode and speed. Withhold an operation
 whose bounds are unresolved.
 
+Use the [shared powered slot](architecture.md#programming-dispatch-and-results)
+for the complete E/S byte. Reserve the exact requirement in the session
+plan before staging. See the [stage 3 edge windows](first-profile-evidence.md#final-slot-and-power).
+Stage 12 tests the transport with synthetic rows and pages. Profile
+authorization, completion pattern and verified readback remain separate.
+
 ## Deadlines, cancellation and results
 
 Bound retries, buffers and elapsed time. Before starting an irreversible operation,

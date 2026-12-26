@@ -38,13 +38,27 @@ struct Fixture {
     Time time;
     Upstream upstream;
     FakeBus bridge{time, upstream, Power::ExternalCutoff};
-    LineEnvelope line{testLine(bridge.port(0))}, second{testLine(bridge.port(1))};
+    LineEnvelope line{}, second{testLine(bridge.port(1))};
+    CopyCircuit circuit{};
     Transport port{timed(bridge.port(0), line)};
     Trace& trace{bridge.trace};
     ClaimSlot slots[2]{}, other[1]{};
     Bus bus, sibling;
 
     Fixture() {
+        circuit.line = port.line;
+        circuit.envelopeId = bridge.wires[0].owner.envelopeId;
+        circuit.guaranteed = circuit.switched = true;
+        circuit.sourceMinMv = circuit.sourceMaxMv = 3300;
+        circuit.sourceUa = 800;
+        circuit.pullupMilliOhm = 1000000;
+        circuit.switchMilliOhm = 100;
+        circuit.floorMv = 2800;
+        circuit.ceilingMv = 5250;
+        circuit.armUs = 1000;
+        circuit.releaseUs = 10010;
+        line = copyLine(circuit, false);
+        port.circuit = &circuit;
         CHECK(bus.bind({port, slots, 2}).ok());
         CHECK(sibling.bind({timed(bridge.port(1), second), other, 1}).ok());
     }

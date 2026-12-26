@@ -92,6 +92,33 @@ Numbers are callback indices in the named test.
 | Stall or BridgeReset, external cutoff | Final 3 loses timing or configuration | Possible, drain through cutoff, retain lease for recovery |
 | LostRelease, external cutoff | Complete 4 loses confirmation | Possible, physical cutoff still occurs, block siblings through recovery |
 
+## Programming interval
+
+[copy_limits](test_copy_limits.cpp) uses the [stage 57 rows](../docs/prompts/57_hil-programming.md)
+at both speeds. The standard path uses `copyLine` and the stage 9
+worksheet. Overdrive uses synthetic raw callbacks. Test each continuous
+and switched case on and outside the current, path loss, voltage and
+time bounds. The 300 Ω pull-up at 3.3 V and 2 mA leaves only 2.7 V.
+The separate synthetic bypass reaches the floor within 3 µs. A missing
+or late handoff fails. Only [BusTest](support/TestSession.h) can
+supply this test limit.
+
+[power_timer](test_power_timer.cpp) drives a two-line master directly.
+Advance backend time while the caller remains frozen. Inspect `armed()`,
+`powered()`, `cutoff()` and `safeAt()` without sending any command.
+An expired arm loses dispatch permission and retains the interlock.
+In continuous mode the cutoff ends the reservation for programming
+power while the ordinary supply stays connected.
+
+[power](test_power.cpp) tests the selected session under both lease
+types. Check seven ordinary bits at events 70–76, Arm 77, Final 78
+and Complete or Disarm 79. The expected wire bits are 11100000 for
+07h and 11111000 for 1Fh. A missing final report can leave zero
+credited E/S bytes and one possible copy. A proven refusal costs zero.
+Inject cancellation at cutoff, bridge reset, timer expiry races,
+stalled clocks and lost release. Early, late and interrupted supply
+cases challenge the returned evidence. The fake never drives a board.
+
 ## Foundation vectors
 
 The [transport_contract client](test_transport.cpp) supplies bounded

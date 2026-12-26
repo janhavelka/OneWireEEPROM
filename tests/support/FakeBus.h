@@ -12,9 +12,10 @@ namespace onewireeeprom::test {
 struct Time {
     std::uint64_t us{};
     std::uint32_t caller{};
+    bool frozen{};
     void advance(std::uint32_t ticks, bool stalled = false) {
         us += ticks;
-        if (!stalled) caller += ticks;
+        if (!frozen && !stalled) caller += ticks;
     }
 };
 
@@ -55,7 +56,9 @@ enum class Op {
 enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
-    Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance
+    Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance,
+    ExpiredArm, ExpiryRace, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
+    LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout
 };
 
 struct Injection {
@@ -77,6 +80,8 @@ struct Event {
     std::size_t faultIndex{};
     Wire::Mode mode{}; // Protocol state of this line at callback return.
     std::uint64_t start{}, end{}, upstreamStart{};
+    std::optional<std::uint64_t> cancelledAt{};
+    std::uint64_t armId{}; // Requested ticket. Compare with the returned evidence.
     std::uint32_t upstreamUs{}, channel{}, unit{}, duration{};
     const void* leaseBefore{};
     const void* leaseAfter{};
@@ -106,7 +111,7 @@ struct Trace {
     Difference bit(std::size_t event, bool expected) const;
 };
 
-enum class Power { HostOnly, ExternalCutoff };
+enum class Power { HostOnly, ExternalCutoff, Continuous };
 
 // One two-channel master. Keep this object and both referenced resources
 // stationary through release. Use distinct keys for distinct reservations.
@@ -120,8 +125,13 @@ public:
     Wire wires[2]{};
     Trace trace{};
     Injection faults[8]{};
+    // Autonomous timers, observable without invoking a backend callback.
+    // The logical interlock outlives the timer until positive confirmation.
+    bool armed() const;
+    std::uint64_t armExpiry() const { return armStart_ + armUs_; }
     bool powered() const;
     std::uint64_t cutoff() const { return cutoff_; }
+    std::uint64_t safeAt() const { return cutoff_ + recoveryUs_; }
 
 private:
     struct Context {
@@ -137,6 +147,8 @@ private:
     bool finalBit_{}, triggered_{};
     std::uint32_t interval_{}, unit_{};
     std::uint64_t cutoff_{};
+    std::uint64_t sequence_{}, armId_{}, armStart_{};
+    std::uint32_t armUs_{}, lowUs_{}, recoveryUs_{}, floorUs_{}, errorUs_{}, releaseUs_{};
 
     static Context& get(void* context);
     static Reply invoke(void* context, const Dispatch& d, Op op, bool argument = false,
@@ -144,7 +156,9 @@ private:
                         std::uint8_t* rx = nullptr, std::size_t length = 0);
     Status execute(Event& e, const Dispatch& d,
                    const std::uint8_t* tx, std::uint8_t* rx);
-    Status transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx);
+    Status transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, std::uint8_t* rx);
+    Status arm(Event& e, const Dispatch& d);
+    std::uint32_t waitUntilSafe() const;
     void invalidate();
 };
 

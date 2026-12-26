@@ -47,4 +47,29 @@ inline LineEnvelope searchLine(const Transport& port) {
     return deriveEnvelope(*reviewed, waveform, {ds2431, ds24b33}).value_or(LineEnvelope{});
 }
 
+// One reviewed standard route for the declared population. Include a
+// silent peer with the other timing row on the aggregate-load fixture.
+inline LineEnvelope copyLine(const CopyCircuit& c, bool page, std::uint32_t rise = 1000,
+                             std::uint32_t recovery = 5000) {
+    const auto fixed = [](std::uint32_t n) { return Quantity{n, n, 0, 0, n, n, 4, 5}; };
+    const bool mixed = c.peerUa != 0;
+    auto sheet = syntheticWorksheet(c.line, page ? 2u : 1u, mixed ? (page ? 1u : 2u) : 0u);
+    sheet.supplyMv = {c.sourceMinMv, c.sourceMaxMv, 0, 0, 2800, 5250, 4, 5};
+    sheet.voltageMv = {2800, 5250, 0, 0, 2800, 5250, 4, 5};
+    sheet.currentLimitUa = fixed(c.sourceUa);
+    sheet.loopMilliOhm = fixed(c.loopMilliOhm);
+    sheet.resistorOhm.range = fixed(c.pullupMilliOhm / 1000);
+    sheet.otherUa = fixed(c.peerUa + c.boardUa);
+    sheet.resistorOhm.otherUa = sheet.recoveryNs.otherUa = sheet.otherUa.high();
+    sheet.masterRiseNs = fixed(rise);
+    sheet.recoveryNs.range = fixed(recovery);
+    sheet.slotIdleNs = sheet.resetIdleNs = fixed(rise + recovery);
+    auto waveform = nominal;
+    // Both 5000 and 5001 ns recovery cases fit this whole-tick waveform.
+    waveform.resetHighNs = mixed ? 480000u : 306000u;
+    const auto reviewed = validateWorksheet(sheet);
+    if (!reviewed) return {};
+    return deriveEnvelope(*reviewed, waveform, {ds2431, ds24b33}).value_or(LineEnvelope{});
+}
+
 } // namespace onewireeeprom::test

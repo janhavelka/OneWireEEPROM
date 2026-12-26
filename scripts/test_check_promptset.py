@@ -224,10 +224,13 @@ def check_host_runner(base):
     search = f'add_test(search "{command}" -E true)\n'
     target = f'add_test(target "{command}" -E true)\n'
     selection = f'add_test(selection "{command}" -E true)\n'
+    copy_limits = f'add_test(copy_limits "{command}" -E true)\n'
+    power_timer = f'add_test(power_timer "{command}" -E true)\n'
+    power = f'add_test(power "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
-                + transfers + search + target + selection)
+                + transfers + search + target + selection + copy_limits + power_timer + power)
     for tests, expected in (
-        (complete, "PASS: 13 host tests executed"),
+        (complete, "PASS: 16 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -243,6 +246,9 @@ def check_host_runner(base):
         (complete.replace(search, ""), "[HOST_REQUIRED] search"),
         (complete.replace(target, ""), "[HOST_REQUIRED] target"),
         (complete.replace(selection, ""), "[HOST_REQUIRED] selection"),
+        (complete.replace(copy_limits, ""), "[HOST_REQUIRED] copy_limits"),
+        (complete.replace(power_timer, ""), "[HOST_REQUIRED] power_timer"),
+        (complete.replace(power, ""), "[HOST_REQUIRED] power"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),
