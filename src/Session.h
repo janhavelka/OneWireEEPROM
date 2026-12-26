@@ -30,15 +30,22 @@ struct Session {
     Transfer finishSession(Status primary = Status::Ok()) noexcept;
     WireStamp stamp() const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
-    Status reset(bool& present) noexcept;
+    // On success false means clean absence. No slots without a present reset.
+    Status resetLine(bool& present, WireSpeed speed = WireSpeed::Standard) noexcept;
+    std::optional<WireSpeed> speed() const noexcept;
+    // Exactly one non-null buffer. Discard all received bytes on any error.
+    Status transferBlock(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
     Status wait(const void* requiredMaster) noexcept;
-    TransportCall call{};
 
 private:
+    friend struct BusTest;
+    TransportCall call{};
     Bus* bus_{};
     BusBinding binding_{};
     Transfer result_{};
     bool started_{}, finished_{};
+    std::optional<WireSpeed> speed_{};
+    bool present_{};
 
     void invalidateSelection() noexcept;
 };

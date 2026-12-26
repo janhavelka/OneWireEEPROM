@@ -48,6 +48,10 @@ void resetLimits() {
     CHECK(!admitted(boundary, w));
     w.resetLowNs = 504000;
     CHECK(admitted(boundary, w) && admitted(cross, w));
+    w.presenceSampleNs = 68000; // 60 delay + 7 fall + 1 rise leaves no margin.
+    CHECK(!admitted(boundary, w));
+    w.presenceSampleNs = 69000;
+    CHECK(admitted(boundary, w));
     w.resetHighNs = 479000;
     CHECK(!admitted(boundary, w)); // No evidence for shorter reset high.
     CHECK(!admitted(syntheticWorksheet(route, 1, 2), w));
@@ -111,6 +115,16 @@ void slotsAndStartup() {
     auto coarse = b;
     coarse.tickUs = {2, 2, 0, 0, 2, 2, 4, 5};
     CHECK(!admitted(coarse, nominal));
+    auto distance = d;
+    distance.propagationNs = {1000, 1000, 0, 0, 1000, 1000, 4, 5};
+    w = nominal;
+    w.readSampleNs = 14000;
+    CHECK(!admitted(distance, w)); // 14 + 1 propagation + 0.5 margin exceeds 15.
+    const auto reviewed = validateWorksheet(d);
+    auto conflicting = ds2431;
+    conflicting.shortHighAllowed = false;
+    CHECK(reviewed && !deriveEnvelope(*reviewed, nominal, {conflicting, ds2431}));
+    CHECK(reviewed && !deriveEnvelope(*reviewed, nominal, {ds2431, conflicting}));
 }
 } // namespace
 

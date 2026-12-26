@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add reviewed line envelopes, standard reset and presence checks,
+  LSB-first byte transfers and host tests for timing and interrupted slots.
 - Add caller-owned Bus bindings, bounded ROM claims, shared master
   sessions and explicit recovery under acquired or borrowed ownership.
 - Add a checkout-only 1-Wire simulator and standalone host client for

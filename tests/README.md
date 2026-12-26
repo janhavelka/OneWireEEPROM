@@ -176,3 +176,16 @@ and [DS28E04-100 December 2011 p. 3](https://www.analog.com/media/en/technical-d
 The conditional reset limits, startup, recovery, sample margins and
 legacy timing refusals establish host behavior only. The table entries
 are test vectors. Stage 14 owns the first device profiles.
+
+[test_reset.cpp](test_reset.cpp) exercises the [session contract](../docs/architecture.md#qualified-wire-operations).
+The timed fake uses an independent clock, a 240 µs presence pulse and
+an optional pulse measurement. Check both early reset returns, lost
+speed, idle recovery and retained quarantine. The callback-only suites
+still use their original synthetic time units without an envelope.
+
+[test_transfers.cpp](test_transfers.cpp) uses literal bit strings for
+the published AN27 ROM above and the [stage 3 Match ROM frame](../docs/first-profile-evidence.md).
+The fake returns the published ROM on 33h. The transmit probe checks
+wire order alone. Inject failure at each of 72 outgoing and 64 incoming
+bits and each block prefix. Check independent physical totals, guard
+bytes, primary failure and release. A failed destination is unusable.

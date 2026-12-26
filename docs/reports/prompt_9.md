@@ -4,19 +4,19 @@
 | --- | --- |
 | Stage | 9 |
 | Status | PARTIAL |
-| Revision | 3b430630462e13838f035001dfe6ecf6dc415494 |
+| Revision | 557987c1b16b77401c61bffb020b5977948f051c |
 | Outputs | `reset-slots` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-Started 2026-12-26 on clean main at the revision above, synchronized
+Started 2026-12-26 on clean main at 3b43063, synchronized
 with origin/main. The [stage 8](prompt_8.md) implementation, tests and
 packed client match dd59cb3. Only the checkpoint files changed afterwards.
 No alternative input. Rechecked the [timing evidence](../first-profile-evidence.md#electrical-boundaries)
 and the [source inventory](../device-protocol-reference.md).
 
-First checkpoint on the base plus the worksheet and timing diff.
+First checkpoint at 557987c.
 [LineWorksheet.h](../../tests/support/LineWorksheet.h) and
 [LineTiming.h](../../tests/support/LineTiming.h) validate engineering
 inputs before handing off [LineEnvelope](../../include/OneWireEEPROM/Transport.h).
@@ -30,15 +30,125 @@ passed repository, promptset and 269 regression cases. PlatformIO 6.1.19
 matched all 21 archive members and the isolated client and example
 passed. Doxygen 1.13.2 passed seven headers and 325 declarations.
 
+### Source and reuse checks
+
+Read ADI's published tables and checked the local PDFs with PyMuPDF
+1.27.2.2 and SHA-256 against the [register](../references/sources.json).
+DS2431 Rev 16 pp. 2–3, 16–18 and DS24B33 Rev 6 pp. 2–4, 14, 18–19
+match the stage 3 editions and hashes. Inspected Figures 10 and 11.
+Recorded the DS28E04-100 Rev 12/11 hash and checked pp. 3, 27–28,
+Figures 15–16. These establish timing conditions, including the
+presence fall and the rise before final idle. Keep Q015 and Q022
+closed to traffic. No source copies or private evidence shipped.
+
+Compared the [peer rows](../peer-api.md#lifecycle-transport-and-identity)
+to AT21CS11 Transport.h at 7c94004 and the 24Cxx and MB85RC Config.h
+files at 104dd7e and af1aba7. They match clean local 5ba8ab7, d298f17
+and 3c8cad6 respectively. Kept terminal counts and explicit failure
+causes. Dallas presence is separate from target identification.
+Updated the internal names in the parity matrix without changing the
+dispositions. No sibling timing or I²C recovery clocks adopted.
+
+### Integrated reset-slots handoff
+
+The integrated diff over 557987c delivers the stage 9 portions of
+R002, R003, R008 and R012. See the [wire contract](../architecture.md#qualified-wire-operations).
+
+- [WorksheetOwner](../../tests/support/LineTiming.h) retains the
+  reviewed sheet, waveform and one immutable result per generation.
+  `validateWorksheet` covers the entire declared load. `deriveEnvelope`
+  admits every applicable voltage and recovery row with expanded errors.
+  The host [worksheet](../../tests/test_worksheet.cpp) and
+  [timing](../../tests/test_timing.cpp) suites check stale review,
+  silent peers, independent pull-up and recovery limits, startup,
+  639 versus 640 ± 1 µs, 4.5 V, loaded rise, mixed populations and
+  unsupported modes. The named device rows remain test data.
+- [Session](../../src/Session.h) owns `resetLine`, `speed` and
+  `transferBlock` in [Bus.cpp](../../src/Bus.cpp). `Bus::recover`
+  confirms release and uses one reset under the original lease. A
+  successful absent reset permits recovery but bars a following command.
+  [reset](../../tests/test_reset.cpp) and [session_lifecycle](../../tests/test_session.cpp)
+  cover the 480 µs endpoint, unknown speed, early return, failed reset,
+  interrupted slot, reentry, borrowed ownership and retained quarantine.
+- [TransportCall](../../src/Transport.cpp) shares `prepare`, `slot`,
+  `command`, `block` and `finish`. `transferSlots` assembles bytes LSB
+  first, checks the remaining slots and exit budget at every bit and
+  counts each complete byte once. `transferBlock` chooses acceleration
+  only before dispatch. [transfers](../../tests/test_transfers.cpp)
+  checks the AN27 [RomId](../../include/OneWireEEPROM/RomId.h), Match
+  frame, 136 bit failures and 17 short block prefixes on the
+  [timed fake](../../tests/support/FakeBus.cpp). Discard failed RX
+  storage even when physical counts are nonzero.
+- The [host entry point](../../scripts/run_host_tests.py) requires all
+  four new suites through CMake in the existing jobs. Updated checkout,
+  registration and public document checks. No change to the 21 shipped
+  paths or consumer dependencies.
+
+### Local verification on Windows, 2026-12-26
+
+Used the versions above, GCC C++17 without extensions, and the
+[workflow](../../.github/workflows/ci.yml) flags including warnings
+as errors, no exceptions and no RTTI. Tested the working changes
+against 557987c under ignored `build/p9`.
+
+- Configured Ninja Release and Debug with tests and examples enabled.
+  Added `-fanalyzer` for Debug. Ran `cmake --build <dir> --parallel 3`,
+  `python -B scripts/run_host_tests.py <dir> -C <config>` and the ROM
+  example. Both passed 10/10 and reported family 02 with a valid CRC.
+- `python -B scripts/check_package.py <fresh-dir>/package` passed the
+  CLI pack and 21 byte comparisons. Configured and built the isolated
+  client with strict Release flags and examples. CTest with
+  `--output-on-failure --no-tests=error` passed 1/1 and its ROM example
+  passed. `python -B scripts/check_doxygen.py` in a fresh input copy
+  passed seven headers, 327 declarations, both links and nine negatives.
+- Ran `python -B scripts/check_repository.py`, `scripts/check_promptset.py --next`,
+  `scripts/test_check_promptset.py` and Git working and staged whitespace
+  checks. Passed host registration, package, checkout and source guards
+  and 269 prompt cases.
+- Local sanitizer configuration BLOCKED. MinGW cannot link libasan
+  or libubsan. Repeat the workflow sanitizer commands on Linux with
+  both runtimes. Remote native, native-debug, sanitizer, package and
+  doxygen jobs NOT RUN under D052.
+
 ## Review
 
-Inspected Bus::recover, Session, TransportCall and the stage 7 bridge
-with their tests. Integrated review pending.
+Reread the [full prompt](../prompts/9_reset-slots.md) against the base
+through the integrated diff. Independent read-only reviewers worked
+concurrently on 557987c plus the implementation and regression tests.
+
+- The first integrated reset test expected an extra quarantine event.
+  Stuck busy already latches Uncertain. `failedReset` now checks that
+  state and the absence of another callback.
+- Both reviewers reproduced invalid envelope acceptance by the raw
+  checked path and early unlock on implausibly short failed callbacks.
+  Reproduced before repair in [qualifiedCallbacks](../../tests/test_transport.cpp).
+  Moved admission to `routeTiming` and verified live APU in `open`.
+  `minimumWireUs` now checks elapsed time against measured reset,
+  recovery, complete prefixes and final bit low, even on failure.
+  Preserve the original cause, quarantine and retain the lease on
+  contradictory time evidence.
+- The timing review found missing sample margins, order-dependent
+  duplicate participant rows and a short single-part reset-high bound.
+  Added regressions for all three and corrected the intersection.
+  The independent retest matched 162,360 combinations of population,
+  supply, preceding recovery, uncertainty and reset or presence timing,
+  plus 36 final-slot boundaries.
+- The session review found the overlapping 15–75 and 60–300 µs
+  presence pulses, inconsistent samples on interrupted callbacks and
+  lost block counts. Reproduced and fixed with the latest release bound,
+  terminal sample checks and explicit prefix faults. The independent
+  retest included 32 owner and clock-wrap cases under both lease modes.
+  A follow-up exposed missing write-low accounting on a failed three-slot
+  triplet and a malformed TX overcount. Reproduced both in
+  `qualifiedCallbacks`. Use the shortest possible direction write on
+  lost samples and clamp the index to the requested buffer. All 22 slot,
+  block and triplet probes plus the overcount retest passed on
+  src/Transport.cpp blob ce00d85. Original stage 6–8 clients still pass.
 
 ## Next action
 
-Complete the line admission, reset and transfer tests and independent
-review. Host scope only. Remote CI deferred under D052.
+Verify the committed candidate and close the stage checkpoint.
+Host scope only. Remote CI deferred under D052.
 
 ## Evidence record
 
@@ -47,7 +157,15 @@ review. Host scope only. Remote CI deferred under D052.
   "alternative": null,
   "inputs": {"8": "dd59cb37e060604e5be4a330b0b53f05b5244d34"},
   "reopened": null,
-  "evidence": [{"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"}],
+  "evidence": [
+    {"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"},
+    {"reference": "Electrical worksheet and timing checkpoint 557987c", "result": "PASS"},
+    {"reference": "Initial reset trace and independent timing and callback counterexamples", "result": "FAIL"},
+    {"reference": "Repaired route, pulse, release and terminal count cases with independent retests", "result": "PASS"},
+    {"reference": "Release and analysis Debug, 10 host suites each and ROM examples", "result": "PASS"},
+    {"reference": "PlatformIO, packed client, public API and repository checks", "result": "PASS"},
+    {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
+  ],
   "scope": {},
   "archive": null,
   "ci": {},

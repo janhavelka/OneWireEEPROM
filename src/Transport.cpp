@@ -15,6 +15,7 @@ constexpr auto timeout = Status::Error(Err::Timeout, "Transport time bound");
 constexpr auto busy = Status::Error(Err::Busy, "Master reserved");
 constexpr auto stale = Status::Error(Err::StaleBinding, "Stale transport");
 constexpr auto power = Status::Error(Err::PowerUnavailable, "Unsafe copy supply or release");
+constexpr auto lineFault = Status::Error(Err::LineFault, "Line timing or idle recovery");
 
 // The serialized owner must also exclude nested calls from its callbacks.
 struct Guard {
@@ -26,6 +27,47 @@ struct Guard {
 bool matches(const std::optional<Line>& actual, Line line) noexcept {
     return actual && actual->master == line.master && actual->channel == line.channel &&
            actual->configuration == line.configuration;
+}
+
+Status routeTiming(const Transport& port) noexcept {
+    const auto* e = port.envelope;
+    if (!e) return Status::Ok(); // Raw callback conformance tests have no Bus.
+    if (!matches(e->line, port.line) || e->tickUs != port.tickUs) return stale;
+    if (!e->valid() || (e->apu && !port.activePullup)) return invalid;
+    const auto bound = 1000ULL * port.callbackUs;
+    // Effective reset low ends at VTH. The extra rise is after the last
+    // presence release, before the final idle above threshold.
+    const auto reset = std::uint64_t{e->beforeResetNs} + e->resetLow.maxNs + e->riseNs + e->resetHighNs;
+    if (reset > bound || (port.triplet ? 3ULL : 1ULL) * e->slot.maxNs > bound ||
+        std::max(port.maxTxBytes, port.maxRxBytes) > bound / e->slot.maxNs / 8) return invalid;
+    return Status::Ok();
+}
+
+bool within(const std::optional<TimingWindow>& observed, TimingWindow expected) noexcept {
+    return !observed || (observed->minNs <= observed->maxNs &&
+                         observed->minNs >= expected.minNs && observed->maxNs <= expected.maxNs);
+}
+
+// Even on failure the completed prefix, reset and claimed idle must fit
+// the callback clock. Pre-reset idle may predate the call.
+std::uint32_t minimumWireUs(const LineEnvelope& e, ProtocolPhase phase,
+                            const Reply& r, std::size_t count, std::optional<bool> lastWrite) noexcept {
+    std::uint64_t ns = r.idleNs;
+    if (phase == ProtocolPhase::Reset) {
+        if (r.sample.value_or(false) || r.presenceWidth)
+            ns += std::uint64_t{r.presenceDelay.value_or(e.presenceDelay).minNs} +
+                  r.presenceWidth.value_or(e.presenceWidth).minNs;
+        const auto high = std::max(r.resetHighNs, e.resetHighNs);
+        ns = std::max<std::uint64_t>(ns, high) + r.resetLow.value_or(e.resetLow).minNs;
+    } else {
+        const auto done = std::min(count, r.count);
+        const auto slots = phase == ProtocolPhase::Select ? done : done * 8ULL;
+        if (slots) {
+            ns += !lastWrite ? e.readLow.minNs : *lastWrite ? e.writeOne.minNs : e.writeZero.minNs;
+            ns = (slots - 1) * e.slot.minNs + std::max<std::uint64_t>(e.slot.minNs, ns);
+        }
+    }
+    return static_cast<std::uint32_t>((ns + 999) / 1000);
 }
 
 std::uint32_t exitTime(std::uint32_t bound, WireSpeed speed) noexcept {
@@ -93,6 +135,9 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
     const bool unsent = trigger && !ok && !r.status.is(Err::Uncertain) && !r.count &&
                         r.copy == CopyState::Unsent;
     if (r.phase != phase || r.status.code > Err::Uncertain || !r.status.msg || r.status.is(Err::NoDevice) ||
+        (phase != ProtocolPhase::Reset && (r.resetLow || r.beforeResetNs || r.resetHighNs ||
+                                          r.presenceDelay || r.presenceWidth)) ||
+        ((r.presenceDelay || r.presenceWidth) && !r.sample.value_or(false)) ||
         r.status.is(Err::ConflictingReads) || r.status.is(Err::StalePreimage) ||
         r.status.is(Err::VerifyMismatch) || (!trigger && r.status.is(Err::Uncertain)) ||
         r.count > count || (ok && r.count != count) ||
@@ -124,7 +169,10 @@ bool LineEnvelope::valid() const noexcept {
     const std::uint64_t rise = riseNs;
     return presenceSample.minNs >= rise + presenceDelay.maxNs &&
            presenceSample.maxNs <= std::uint64_t{presenceDelay.minNs} + presenceWidth.minNs &&
-           resetHighNs >= std::uint64_t{presenceDelay.maxNs} + presenceWidth.maxNs + recoveryNs &&
+           presenceEndNs >= std::uint64_t{singleTiming ? presenceDelay.maxNs : presenceDelay.minNs}
+                            + presenceWidth.maxNs &&
+           presenceEndNs >= std::uint64_t{presenceDelay.maxNs} + presenceWidth.minNs &&
+           resetHighNs >= std::uint64_t{presenceEndNs} + recoveryNs &&
            writeOne.maxNs < writeZero.minNs &&
            readSample.minNs >= readLow.maxNs + rise &&
            slot.minNs >= std::max(writeZero.maxNs, readSample.maxNs) + rise + recoveryNs;
@@ -146,6 +194,8 @@ void MasterState::invalidate() noexcept {
 
 Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds) noexcept {
     if (!valid(t) || !plan.calls || (plan.recovery && plan.copy)) return invalid;
+    const auto timing = routeTiming(t);
+    if (!timing.ok()) return timing;
     std::uint32_t hold = 0;
     if (plan.copy) {
         const auto status = interval(t, *plan.copy, hold);
@@ -188,6 +238,10 @@ Status TransportCall::ownerStatus() const noexcept {
     if (live.connection != connection_ || live.configuration != request_.line.configuration) return stale;
     if (!live.authorized) return Status::Error(Err::Protected, "Authority lost");
     if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
+    if (const auto* e = request_.envelope) {
+        if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request_.line)) return stale;
+        if (live.poweredUs < e->startupUs) return Status::Error(Err::Busy, "Line starting up");
+    }
     return Status::Ok();
 }
 
@@ -256,6 +310,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     Guard guard(busy_);
     port_ = &t;
     request_ = {t.line, lease, ProtocolPhase::Select};
+    request_.envelope = t.envelope;
     plan_ = plan;
     job_ = deadline;
     connection_ = connection;
@@ -314,7 +369,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     }
     if (state.identity != t.line.master || state.generation != generation_ ||
         !matches(state.route, t.line) || state.speed != WireSpeed::Standard ||
-        !state.apu || (*state.apu && !t.activePullup)) {
+        !state.apu || (*state.apu && !t.activePullup) || (t.envelope && state.apu != t.envelope->apu)) {
         if (plan.recovery) quarantine(state);
         return fail(stale);
     }
@@ -341,10 +396,36 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     return true;
 }
 
-Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search) noexcept {
+Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search,
+                              std::optional<bool> lastWrite) noexcept {
     const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
     fail(checked(reply, request_.phase, count, kind, 0, &result_.index));
-    fail(clockStatus(count || sampled ? 1u : 0u));
+    std::uint32_t minimum = count || sampled ? 1u : 0u;
+    if (request_.envelope && minimum) {
+        const auto& e = *request_.envelope;
+        const bool reset = request_.phase == ProtocolPhase::Reset;
+        // The backend owns release, even after abort. Lost evidence bars
+        // unlock as well as dispatch until explicit recovery confirms idle.
+        if (reply.idleNs < e.recoveryNs || (reset && reply.resetHighNs < e.resetHighNs)) {
+            unsafe_ = true;
+            fail(lineFault);
+        }
+        if (reset) {
+            if (reply.beforeResetNs < e.beforeResetNs || !within(reply.resetLow, e.resetLow) ||
+                !within(reply.presenceDelay, e.presenceDelay) ||
+                !within(reply.presenceWidth, e.presenceWidth) ||
+                (reply.presenceDelay && reply.presenceWidth &&
+                 std::uint64_t{reply.presenceDelay->maxNs} + reply.presenceWidth->maxNs > e.presenceEndNs))
+                fail(lineFault);
+        }
+        // A complete triplet ends in a write even when the backend lost
+        // the samples. A one is the shortest possible direction slot.
+        if (search && reply.count >= 3) lastWrite = !reply.bits || reply.bits->direction;
+        minimum = std::max(1u, minimumWireUs(e, request_.phase, reply, count, lastWrite));
+    }
+    const auto elapsed = clockStatus(minimum);
+    if (!elapsed.ok() && request_.envelope && minimum) unsafe_ = true;
+    fail(elapsed);
     checkpoint(Assist::Off);
     return fail(clockStatus());
 }
@@ -358,12 +439,39 @@ Status TransportCall::reset(bool& present) noexcept {
     return result_.status();
 }
 
-Status TransportCall::slot(bool read, bool& bit, std::uint32_t followingSlots) noexcept {
+Status TransportCall::slot(bool read, bool& bit, std::uint32_t followingSlots, bool* completed) noexcept {
     if (!prepare(ProtocolPhase::Select, {}, followingSlots)) return result_.status();
     const auto r = read ? port_->readBit(port_->context, request_)
                         : port_->writeBit(port_->context, request_, bit);
-    if (command(r, 1, read).ok() && read) bit = *r.sample;
+    if (completed) *completed = r.count == 1;
+    if (command(r, 1, read, false, read ? std::nullopt : std::optional<bool>{bit}).ok() && read)
+        bit = *r.sample;
     return result_.status();
+}
+
+Status TransportCall::transferSlots(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept {
+    Guard guard(busy_);
+    if (length > plan_.commands / 8) return fail(invalid);
+    auto left = static_cast<std::uint32_t>(length * 8);
+    for (std::size_t i = 0; i < length; ++i) {
+        std::uint8_t byte{};
+        for (unsigned shift = 0; shift < 8; ++shift) {
+            const auto mask = static_cast<std::uint8_t>(1u << shift);
+            bool bit = tx && (tx[i] & mask);
+            bool completed = false;
+            const auto status = slot(rx != nullptr, bit, --left, &completed);
+            // Count a completed eighth slot even if the closing owner check failed.
+            if (completed && shift == 7) result_.addBytes(tx ? 1 : 0, rx ? 1 : 0);
+            if (!status.ok()) {
+                result_.phase = tx ? ProtocolPhase::Stage : ProtocolPhase::Read;
+                result_.index = i;
+                return status;
+            }
+            if (bit) byte |= mask;
+        }
+        if (rx) rx[i] = byte;
+    }
+    return Status::Ok();
 }
 
 Status TransportCall::readBit(bool& bit) noexcept {
@@ -390,7 +498,10 @@ Status TransportCall::block(ProtocolPhase phase, const std::uint8_t* tx, std::ui
     const auto reply = tx ? port_->writeBlock(port_->context, request_, tx, length)
                           : port_->readBlock(port_->context, request_, rx, length);
     result_.addBytes(tx ? reply.count : 0, rx ? reply.count : 0);
-    return command(reply, length);
+    std::optional<bool> lastWrite;
+    if (request_.envelope && tx && reply.count)
+        lastWrite = (tx[std::min(length, reply.count) - 1] & 0x80u) != 0;
+    return command(reply, length, false, false, lastWrite);
 }
 
 Status TransportCall::readBlock(std::uint8_t* bytes, std::size_t length) noexcept {
@@ -431,6 +542,7 @@ Status TransportCall::setSpeed(WireSpeed speed) noexcept {
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Select;
     if (!opened_ || finished_ || !port_->overdrive || speed > WireSpeed::Overdrive) return fail(invalid);
+    if (request_.envelope && speed != request_.envelope->speed) return fail(invalid);
     if (!prepare(ProtocolPhase::Select, speed)) return result_.status();
     speed_ = speed;
     return command(port_->speed(port_->context, request_, speed), 0);
@@ -441,6 +553,7 @@ Status TransportCall::setApu(bool enabled) noexcept {
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Select;
     if (!opened_ || finished_ || !port_->activePullup) return fail(invalid);
+    if (request_.envelope && enabled != request_.envelope->apu) return fail(invalid);
     if (!prepare(ProtocolPhase::Select)) return result_.status();
     apu_ = enabled;
     return command(port_->apu(port_->context, request_, enabled), 0);

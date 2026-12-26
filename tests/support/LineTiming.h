@@ -40,13 +40,14 @@ inline bool fitsWindow(TimingWindow actual, TimingWindow permitted) {
 // Call once after electrical review. Reject an uncovered millivolt, even
 // when another row for this participant happens to fit the waveform.
 inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const LineEnvelope& e) {
+    const auto margin = std::uint64_t{line.sampleMarginNs} + line.propagationNs;
     if (!p.count || p.count > p.conditions.size() || !p.minimumMv ||
         line.minimumMv < p.minimumMv || line.maximumMv > p.maximumMv ||
         !p.recoveryNs || e.recoveryNs < p.recoveryNs ||
         e.startupUs < std::max(p.powerUpPulseUs, p.oscillatorUs) ||
         !fitsWindow(e.writeZero, p.writeZero) || !fitsWindow(e.writeOne, p.writeOne) ||
         !fitsWindow(e.readLow, p.readLow) || !p.minimumSlotNs || e.slot.minNs < p.minimumSlotNs ||
-        e.readSample.maxNs + std::uint64_t{line.sampleMarginNs} > p.latestReadNs) return false;
+        e.readSample.maxNs + margin > p.latestReadNs) return false;
     std::uint64_t next = line.minimumMv;
     for (std::size_t i = 0; i < p.count; ++i) {
         const auto& c = p.conditions[i]; // Sorted by lower supply bound.
@@ -54,7 +55,8 @@ inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const 
         if (line.beforeResetNs < c.recoveryFromNs || line.beforeResetNs > c.recoveryThroughNs ||
             line.maximumMv < c.minimumMv || line.minimumMv > c.maximumMv) continue;
         if (next < c.minimumMv || !fitsWindow(e.resetLow, c.resetLow) ||
-            !fitsWindow(e.presenceSample, c.presenceSample)) return false;
+            !c.presenceSample.minNs || e.presenceSample.minNs < margin + e.riseNs + c.presenceSample.minNs ||
+            e.presenceSample.maxNs + margin > c.presenceSample.maxNs) return false;
         next = std::max(next, std::uint64_t{c.maximumMv} + 1);
     }
     return next > line.maximumMv;
@@ -79,7 +81,7 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
         bool covered = false;
         for (const auto& p : profiles) {
             if (group.id != p.id) continue;
-            if (!accepts(p, line, e)) return {};
+            if (covered || !accepts(p, line, e)) return {};
             covered = true;
             e.singleTiming = line.population == 1 && p.shortHighAllowed;
             // Any participant can respond alone. Cover all possible pulse
@@ -92,14 +94,44 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
             };
             if (!include(e.presenceDelay, p.presenceDelay) ||
                 !include(e.presenceWidth, p.presenceWidth)) return {};
+            if (p.presenceDelay.maxNs > UINT32_MAX - p.presenceWidth.maxNs) return {};
+            e.presenceEndNs = std::max(e.presenceEndNs, p.presenceDelay.maxNs + p.presenceWidth.maxNs);
         }
         if (!covered) return {};
     }
+    // On a wired AND the first falling edge and last release can belong
+    // to different devices. Their common sampling window ensures overlap.
+    if (line.population > 1) e.presenceWidth.maxNs = e.presenceEndNs - e.presenceDelay.minNs;
     const auto margin = std::uint64_t{line.sampleMarginNs} + line.propagationNs;
     if (!e.valid() || e.presenceSample.minNs < margin + e.riseNs + e.presenceDelay.maxNs ||
         e.presenceSample.maxNs + margin > std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.minNs ||
         e.readSample.minNs < margin + e.riseNs + e.readLow.maxNs) return {};
     return e;
 }
+
+// One stationary owner per route. End all borrowers before any update.
+// Even an in-range change or a failed review retires the previous result.
+class WorksheetOwner {
+public:
+    bool update(const LineWorksheet& sheet, Waveform waveform,
+                std::initializer_list<ParticipantTiming> profiles) {
+        limits_.reset();
+        if (sheet.line.configuration <= record_.line.configuration) return false;
+        record_ = sheet;
+        waveform_ = waveform;
+        const auto reviewed = validateWorksheet(record_);
+        if (reviewed) limits_ = deriveEnvelope(*reviewed, waveform_, profiles);
+        return limits_.has_value();
+    }
+
+    const LineEnvelope* current(Line line) const {
+        return limits_ && sameRoute(line, limits_->line) ? &*limits_ : nullptr;
+    }
+
+private:
+    LineWorksheet record_{};
+    Waveform waveform_{};
+    std::optional<LineEnvelope> limits_{};
+};
 
 } // namespace onewireeeprom::test

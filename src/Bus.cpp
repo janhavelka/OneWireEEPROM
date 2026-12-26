@@ -17,8 +17,11 @@ Status idle(const Transport& port, bool initial) noexcept {
     if (state.lease || state.reserved) return busy;
     // Validate only the incoming descriptor. A superseded configuration
     // must still allow the old binding to be retired safely.
-    if (initial && port.owner(port.ownerContext).configuration != port.line.configuration)
-        return stale;
+    if (initial) {
+        const auto live = port.owner(port.ownerContext);
+        if (live.configuration != port.line.configuration ||
+            (port.envelope && live.envelopeId != port.envelope->id)) return stale;
+    }
     // A freshly attached backend may need its first explicit recovery.
     if (state.assist != Assist::Off && !(initial && state.assist == Assist::Uncertain))
         return Status::Error(Err::PowerUnavailable, "Unsafe master");
@@ -35,6 +38,8 @@ Status Bus::bind(BusConfig config) noexcept {
     TransportBounds bounds{};
     const auto valid = estimate(config.transport, {}, bounds);
     if (!valid.ok()) return valid;
+    const auto* envelope = config.transport.envelope;
+    if (envelope && envelope->apu != config.apu) return invalid;
     if (bool(config.slots) != bool(config.capacity) ||
         (config.apu && !config.transport.activePullup)) return invalid;
     if (epoch_ == UINT64_MAX) return stale;
@@ -122,6 +127,7 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan) no
     if (bus.active_) return result_.primary = busy;
     binding_ = request.binding;
     if (!same(binding_, bus.binding())) return result_.primary = stale;
+    if (!bus.config_.transport.envelope) return result_.primary = invalid;
     const void* key = &bus.key_;
     plan.borrowed = request.lease.has_value();
     if (request.lease) {
@@ -177,10 +183,38 @@ bool Session::current(WireStamp saved, bool selection) noexcept {
            call.checkSession().ok();
 }
 
-Status Session::reset(bool& present) noexcept {
+std::optional<WireSpeed> Session::speed() const noexcept {
+    return stamp().binding.bus ? speed_ : std::nullopt;
+}
+
+Status Session::resetLine(bool& present, WireSpeed requested) noexcept {
     if (!bus_ || call.busy_) return busy;
     invalidateSelection();
-    return call.reset(present);
+    speed_.reset();
+    present_ = false;
+    call.request_.phase = ProtocolPhase::Reset;
+    // A bridge timing switch alone cannot move the participants to overdrive.
+    if (requested != WireSpeed::Standard)
+        return call.fail(Status::Error(Err::UnsupportedProfile, "Unsupported speed transition"));
+    const auto status = call.reset(present_);
+    if (status.ok()) {
+        speed_ = requested;
+        present = present_;
+    }
+    return status;
+}
+
+Status Session::transferBlock(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept {
+    if (!bus_ || call.busy_) return busy;
+    if (!call.result_.status().ok()) return call.result_.status();
+    call.request_.phase = tx ? ProtocolPhase::Stage : ProtocolPhase::Read;
+    if (!speed_ || bool(tx) == bool(rx) || !length) return call.fail(invalid);
+    if (!present_) return call.fail(Status::Error(Err::NoDevice, "No presence"));
+    const auto& port = bus_->config_.transport;
+    // Choose once before dispatch. A short transfer is terminal.
+    if (length <= (tx ? port.maxTxBytes : port.maxRxBytes))
+        return tx ? call.writeBlock(tx, length) : call.readBlock(rx, length);
+    return call.transferSlots(tx, rx, length);
 }
 
 Status Session::wait(const void* requiredMaster) noexcept {
@@ -193,7 +227,7 @@ Transfer Bus::recover(BusRequest request) noexcept {
     Session session;
     const TransportPlan plan{1, 0, 1, 0, {}, false, true};
     bool present{};
-    if (session.openSession(*this, request, plan).ok()) session.reset(present);
+    if (session.openSession(*this, request, plan).ok()) session.resetLine(present);
     return session.finishSession();
 }
 

@@ -166,26 +166,6 @@ inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w) {
     return out;
 }
 
-// One owner per route. Advance the epoch before every edit, even an in-range
-// one. Borrow the immutable result only until the next update.
-class WorksheetOwner {
-public:
-    bool update(const LineWorksheet& sheet) {
-        limits_.reset();
-        if (sheet.line.configuration <= record_.line.configuration) return false;
-        record_ = sheet;
-        limits_ = validateWorksheet(record_);
-        return limits_.has_value();
-    }
-    const ReviewedLine* current(Line line) const {
-        return limits_ && sameRoute(line, limits_->line) ? &*limits_ : nullptr;
-    }
-
-private:
-    LineWorksheet record_{};
-    std::optional<ReviewedLine> limits_{};
-};
-
 // Synthetic test data only. Private reference numbers, operating limits
 // and cable values below establish no rating or physical qualification.
 inline LineWorksheet syntheticWorksheet(Line line, std::uint32_t first = 1,

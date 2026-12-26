@@ -85,9 +85,11 @@
       "id": "DS28E04-100",
       "type": "manufacturer_datasheet",
       "title": "DS28E04-100",
-      "edition": "December 2011",
+      "edition": "19-6134 Rev 12/11, December 2011, 37 pages",
       "url": "https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf",
-      "use": "Memory, status, address inputs and PIO capabilities"
+      "sha256": "554c5dcece1deb5aaa2c0874261486c48a69e0bdd621b49e73bcd6defff81007",
+      "provenance": "Cached manufacturer PDF. Edition and timing tables checked against ADI on 2026-12-26.",
+      "use": "Conditional reset and presence timing, memory, status, address inputs and PIO capabilities"
     },
     {
       "id": "DS28E05",

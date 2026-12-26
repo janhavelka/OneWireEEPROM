@@ -29,7 +29,10 @@ struct Responder {
 };
 
 struct Wire {
-    OwnerState owner{1, 1, false, true};
+    OwnerState owner{1, 1, false, true, 7, UINT32_MAX};
+    bool measurePulses{true};
+    std::optional<TimingWindow> resetPulse{}; // Override the emitted reset.
+    TimingWindow delay{60000, 60000}, width{240000, 240000};
     Responder devices[8]{};
     bool shorted{};
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
@@ -49,7 +52,8 @@ enum class Op {
 
 enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
-    Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease
+    Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
+    Interrupted, ShortRecovery
 };
 
 struct Injection {

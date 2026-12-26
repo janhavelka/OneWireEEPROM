@@ -2,6 +2,7 @@
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
 #include "Session.h"
+#include "TestLine.h"
 
 #include <cstdio>
 #include <type_traits>
@@ -9,6 +10,8 @@
 namespace onewireeeprom {
 struct BusTest {
     static void exhaust(Bus& bus) { bus.epoch_ = UINT64_MAX - 1; }
+    // Stage 8 lifecycle probes inject individual backend operations.
+    static TransportCall& transport(Session& session) { return session.call; }
 };
 } // namespace onewireeeprom
 
@@ -32,18 +35,26 @@ constexpr TransportPlan copy{1, 0, 0, 0, CopyRequirement{800, 2800, 5250, 5, 100
 constexpr Occupancy full{20000, 20000};
 constexpr TransportBounds limits{20000, 20000, full, full, full, full, full};
 
+Transport timed(Transport port, const LineEnvelope& envelope) {
+    port.envelope = &envelope;
+    port.callbackUs = 1000;
+    port.maxTxBytes = port.maxRxBytes = 1;
+    return port;
+}
+
 struct Fixture {
     Time time;
     Upstream upstream;
     FakeBus bridge{time, upstream, Power::ExternalCutoff};
-    Transport port{bridge.port(0)};
+    LineEnvelope line{testLine(bridge.port(0))}, second{testLine(bridge.port(1))};
+    Transport port{timed(bridge.port(0), line)};
     Trace& trace{bridge.trace};
     ClaimSlot slots[2]{}, other[1]{};
     Bus bus, sibling;
 
     Fixture() {
         CHECK(bus.bind({port, slots, 2}).ok());
-        CHECK(sibling.bind({bridge.port(1), other, 1}).ok());
+        CHECK(sibling.bind({timed(bridge.port(1), second), other, 1}).ok());
     }
     BusRequest job(const Bus& line) const {
         return {line.binding(), 1, {time.caller, 20000}, limits};
@@ -155,14 +166,14 @@ void checkpoints() {
             if (p.reenter) {
                 p.reenter = false;
                 bool present{};
-                CHECK(p.session.reset(present).is(Err::Busy));
+                CHECK(p.session.resetLine(present).is(Err::Busy));
                 CHECK(p.session.finishSession().status().is(Err::Busy));
             }
             if (p.tick) {
                 p.tick = false;
                 p.time.advance(1);
             }
-            return OwnerState{1, 1, false, true};
+            return OwnerState{1, 1, false, true, 7, UINT32_MAX};
         };
         CHECK(f.bus.bind({port}).ok());
         const auto request = borrowed ? f.borrow() : f.job(f.bus);
@@ -175,7 +186,7 @@ void checkpoints() {
         probe.tick = true; // The owner query would mask the reversal without an entry sample.
         CHECK(!use.current(saved, true));
         bool present{};
-        CHECK(use.reset(present).is(Err::Timeout));
+        CHECK(use.resetLine(present).is(Err::Timeout));
         CHECK(use.finishSession().status().is(Err::Timeout));
         if (borrowed) f.unlock();
         CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Unlock}) == Difference::Match);
@@ -204,9 +215,9 @@ void admission() {
     }
     Fixture f;
     auto request = f.job(f.bus);
-    request.deadline.budgetUs = 24;
+    request.deadline.budgetUs = 4999;
     CHECK(f.bus.recover(request).status().is(Err::Timeout) && !f.trace.total);
-    request.deadline.budgetUs = 25;
+    request.deadline.budgetUs = 5000;
     CHECK(f.bus.recover(request).status().ok());
     CHECK(f.trace.compare({Op::Acquire, Op::Recover, Op::Select, Op::Reset, Op::Unlock}) == Difference::Match);
 }
@@ -245,13 +256,13 @@ void borrowing() {
         const auto before = use.stamp();
         CHECK(use.current(before, true));
         bool present{};
-        CHECK(use.reset(present).ok());
+        CHECK(use.resetLine(present).ok());
         CHECK(!use.current(before, true) && use.current(before, false));
         previous = use.stamp();
         CHECK(use.finishSession().status().ok() && f.state().lease == &alice);
         CHECK(!use.current(previous, true));
     }
-    f.time.advance(19977); // 14 left, one short of open + reset + finish.
+    f.time.advance(remaining(loan.deadline, f.time.caller) - 2999); // One short of open + reset + finish.
     Session late;
     CHECK(late.openSession(f.bus, loan, {1, 0, 1}).is(Err::Timeout));
     CHECK(late.finishSession().status().is(Err::Timeout));
@@ -263,16 +274,17 @@ void exclusion() {
     Fixture f;
     FakeBus independent(f.time, f.upstream);
     Bus separate;
-    CHECK(separate.bind({independent.port(0)}).ok());
+    const auto line = testLine(independent.port(0));
+    CHECK(separate.bind({timed(independent.port(0), line)}).ok());
     Session outer;
     CHECK(outer.openSession(f.bus, f.job(f.bus), {1, 0, 4, 10}).ok());
-    CHECK(outer.call.writeBit(true).ok() && !f.upstream.lease);
+    CHECK(BusTest::transport(outer).writeBit(true).ok() && !f.upstream.lease);
     const auto held = f.state().lease;
     CHECK(held && f.sibling.recover(f.job(f.sibling)).status().is(Err::Busy));
     CHECK(f.sibling.bind({f.bridge.port(1)}).is(Err::Busy));
     CHECK(f.trace.total == 3 && separate.recover(f.job(separate)).status().ok());
     CHECK(f.state().lease == held && !f.upstream.lease);
-    CHECK(outer.call.writeBit(false).ok());
+    CHECK(BusTest::transport(outer).writeBit(false).ok());
     CHECK(independent.trace.events[3].start >= f.trace.events[2].end);
     CHECK(independent.trace.events[4].end <= f.trace.events[3].start);
     CHECK(outer.wait(&f.bridge).is(Err::Busy));
@@ -303,7 +315,7 @@ void releaseFaults() {
         f.bridge.faults[0] = {4, Fault::LostRelease};
         Session use;
         CHECK(use.openSession(f.bus, request, copy).ok());
-        CHECK(!use.call.poweredBit(true).ok());
+        CHECK(!BusTest::transport(use).poweredBit(true).ok());
         const auto failed = use.finishSession();
         CHECK(failed.cleanup && failed.cleanup->is(Err::Transport));
         const auto key = f.state().lease;
@@ -325,7 +337,7 @@ void releaseFaults() {
             CHECK(f.state().lease == &alice);
             f.unlock();
         }
-        CHECK(use.call.effect() == CopyState::Possible);
+        CHECK(BusTest::transport(use).effect() == CopyState::Possible);
         CHECK(!use.finishSession().status().ok() && !f.state().lease);
         CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Arm, Op::Final, Op::Complete,
                                Op::Recover, Op::Select, Op::Reset, Op::Unlock}) == Difference::Match);
@@ -335,12 +347,12 @@ void releaseFaults() {
     f.bridge.faults[1] = {4, Fault::LostRelease};
     Session use;
     CHECK(use.openSession(f.bus, f.job(f.bus), copy).ok());
-    CHECK(use.call.poweredBit(true).is(Err::StaleBinding));
+    CHECK(BusTest::transport(use).poweredBit(true).is(Err::StaleBinding));
     const auto failed = use.finishSession();
     CHECK(failed.primary.is(Err::StaleBinding) && failed.cleanup && failed.cleanup->is(Err::Transport));
     CHECK(f.bus.recover(f.job(f.bus)).status().is(Err::StaleBinding));
     CHECK(!f.bus.bind({f.bridge.port(0)}).ok() && !f.bus.end().ok());
-    CHECK(f.state().lease && f.trace.total == 5 && use.call.effect() == CopyState::Possible);
+    CHECK(f.state().lease && f.trace.total == 5 && BusTest::transport(use).effect() == CopyState::Possible);
 }
 
 void generations() {
@@ -351,9 +363,9 @@ void generations() {
     CHECK(peer.finishSession().status().ok());
     CHECK(active.openSession(f.bus, f.job(f.bus), {1, 0, 2}).ok());
     const auto before = active.stamp();
-    CHECK(active.call.setApu(true).ok());
+    CHECK(BusTest::transport(active).setApu(false).ok());
     f.bridge.faults[0] = {6, Fault::BridgeReset};
-    CHECK(active.call.writeBit(true).is(Err::StaleBinding));
+    CHECK(BusTest::transport(active).writeBit(true).is(Err::StaleBinding));
     CHECK(!active.current(before, false) && !active.finishSession().status().ok());
     const auto lost = f.state();
     CHECK(lost.generation == 2 && !lost.route && !lost.speed && !lost.apu &&

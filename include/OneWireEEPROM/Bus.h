@@ -32,7 +32,7 @@ private:
 
 /// One physical line. Contexts and storage are borrowed through shutdown.
 struct BusConfig {
-    Transport transport{}; ///< Copied descriptor, immutable while bound.
+    Transport transport{}; ///< Copied descriptor. Without an envelope only passive binding and claims are possible.
     ClaimSlot* slots{};    ///< Exclusive caller array, null for zero capacity.
     std::size_t capacity{}; ///< Number of constructed slots.
     bool apu{};             ///< Required verified active pull-up setting at entry.
@@ -80,6 +80,8 @@ struct Bus {
     BusBinding binding() const noexcept;
     /// @param request Owner admission for safe release, route restoration and one reset.
     /// @return Transfer and cleanup evidence. Clean absence permits recovery.
+    /// Requires a live reviewed envelope and completed startup. The
+    /// callback must reserve reset high and confirm idle before returning.
     /// This establishes neither target identity nor completion of an earlier write.
     Transfer recover(BusRequest request) noexcept;
     /// @return Failure while claimed, reserved or unsafe. Keep all resources

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "LineWorksheet.h"
+#include "TestLine.h"
 
 #include <cstdio>
 
@@ -104,20 +104,28 @@ void timing() {
 void revisions() {
     WorksheetOwner owner;
     auto sheet = syntheticWorksheet(route);
-    CHECK(!owner.current(route) && owner.update(sheet));
-    CHECK(owner.current(route) && owner.current(route)->id == 7);
+    CHECK(!owner.current(route) && owner.update(sheet, nominal, {ds2431}));
+    const auto* limits = owner.current(route);
+    CHECK(limits && limits->id == 7 && limits->valid() && limits == owner.current(route));
     CHECK(!owner.current({&other, 1, 7}) && !owner.current({&master, 0, 7}));
     ++sheet.resistorOhm.range.maximum; // Still in range, but a new configuration.
     CHECK(validateWorksheet(sheet));
-    CHECK(!owner.update(sheet) && !owner.current(route));
+    CHECK(!owner.update(sheet, nominal, {ds2431}) && !owner.current(route));
     ++sheet.line.configuration;
     ++sheet.approved.configuration;
-    CHECK(owner.update(sheet) && owner.current(sheet.line) && !owner.current(route));
+    CHECK(owner.update(sheet, nominal, {ds2431}) && owner.current(sheet.line) && !owner.current(route));
+    auto changed = nominal;
+    changed.slotNs = 80000;
+    CHECK(!owner.update(sheet, changed, {ds2431}) && !owner.current(sheet.line));
+    ++sheet.line.configuration;
+    ++sheet.approved.configuration;
+    CHECK(owner.update(sheet, changed, {ds2431}));
+    CHECK(owner.current(sheet.line) && owner.current(sheet.line)->slot.minNs == 80000);
     ++sheet.line.configuration;
     ++sheet.approved.configuration;
     sheet.approvedGroups = 0;
-    CHECK(!owner.update(sheet) && !owner.current(sheet.line));
-    CHECK(!owner.update(syntheticWorksheet(route)) && !owner.current(route));
+    CHECK(!owner.update(sheet, nominal, {ds2431}) && !owner.current(sheet.line));
+    CHECK(!owner.update(syntheticWorksheet(route), nominal, {ds2431}) && !owner.current(route));
 }
 } // namespace
 

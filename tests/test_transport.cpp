@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
+#include "support/TestLine.h"
 
 #include <cstdio>
 #include <initializer_list>
@@ -57,6 +58,13 @@ struct Probe {
     }
 
     static Probe& get(void* p) { return *static_cast<Probe*>(p); }
+
+    void qualify(Transport& t, const LineEnvelope& e) {
+        live.envelopeId = e.id;
+        live.poweredUs = e.startupUs;
+        t.envelope = &e;
+        t.callbackUs = 2000;
+    }
 
     Transport basic() {
         Transport t{};
@@ -233,6 +241,116 @@ Status start(TransportCall& call, const Transport& t, TransportPlan plan = one,
     auto status = estimate(t, plan, bounds);
     if (!status.ok()) return status;
     return call.open(t, plan, bounds, {Probe::get(t.context).now, bounds.jobUs}, 4, lease);
+}
+
+void qualifiedCallbacks() {
+    for (unsigned i = 0; i < 3; ++i) {
+        Probe p;
+        auto t = p.bridge(false);
+        auto line = test::testLine(t);
+        p.qualify(t, line);
+        if (i == 0) line.resetLow = {81000, 81000};
+        if (i == 1) line.speed = WireSpeed::Overdrive;
+        if (i == 2) line.apu = true;
+        TransportCall call;
+        CHECK(!start(call, t).ok());
+        CHECK(!call.finish().status().ok() && !p.slots);
+    }
+    // At 75 us per slot the longest possible idle is 68 us after a
+    // write-one and 13 us after a write-zero. Even one extra tick fails.
+    struct Evidence {
+        std::optional<bool> write;
+        std::uint32_t idleNs, highNs, widthNs;
+    };
+    const Evidence impossible[]{
+        {{}, UINT32_MAX, 305000, 240000},
+        {{}, 5000, UINT32_MAX, 240000},
+        {{}, 5000, 305000, 300000},
+        {true, UINT32_MAX, 0, 0},
+        {true, 75000, 0, 0},
+        {true, 69000, 0, 0},
+        {false, 14000, 0, 0},
+    };
+    for (const auto& test : impossible) {
+        Probe p;
+        auto t = p.basic();
+        const auto line = test::testLine(t);
+        p.qualify(t, line);
+        TransportCall call;
+        CHECK(start(call, t).ok());
+        p.step = test.write ? 75u : 825u;
+        Reply r{Status::Ok(), test.write ? ProtocolPhase::Select : ProtocolPhase::Reset};
+        r.idleNs = test.idleNs;
+        if (test.write) r.count = 1;
+        else {
+            r.beforeResetNs = 5000;
+            r.resetHighNs = test.highNs;
+            r.resetLow = TimingWindow{520000, 520000};
+            r.presenceDelay = TimingWindow{60000, 60000};
+            r.presenceWidth = TimingWindow{test.widthNs, test.widthNs};
+        }
+        p.inject = r;
+        bool present{};
+        CHECK(!(test.write ? call.writeBit(*test.write) : call.reset(present)).ok());
+        const auto result = call.finish();
+        CHECK(result.cleanup && !result.cleanup->ok() && !p.unlocks);
+    }
+    for (bool reset : {true, false}) {
+        for (auto shortfall : {0u, 1u}) {
+            Probe p;
+            auto t = p.blocks();
+            const auto line = test::testLine(t);
+            p.qualify(t, line);
+            TransportCall call;
+            CHECK(start(call, t).ok());
+            Reply reply{error, reset ? ProtocolPhase::Reset : ProtocolPhase::Read};
+            reply.idleNs = 5000;
+            if (reset) {
+                reply.beforeResetNs = 5000;
+                reply.resetLow = TimingWindow{520000, 520000};
+                reply.resetHighNs = 305000;
+            } else reply.count = 1;
+            p.inject = reply;
+            p.step = (reset ? 825u : 600u) - shortfall;
+            bool present{};
+            std::uint8_t dst[2]{};
+            CHECK((reset ? call.reset(present) : call.readBlock(dst, 2)).is(Err::Transport));
+            const auto result = call.finish();
+            CHECK(result.primary.detail == -42 && result.cleanup && result.cleanup->ok() == !shortfall);
+            CHECK(p.unlocks == (shortfall ? 0u : 1u));
+            if (shortfall) CHECK(p.state.assist == Assist::Uncertain);
+        }
+    }
+    // On a failed triplet there are no samples, but count still tells
+    // whether the last completed slot was a read or a direction write.
+    for (auto count : {2u, 3u}) {
+        Probe p;
+        auto t = p.bridge(false);
+        const auto line = test::testLine(t);
+        p.qualify(t, line);
+        TransportCall call;
+        CHECK(start(call, t).ok());
+        p.step = count * 75;
+        p.inject = Reply{error, ProtocolPhase::Select, count};
+        p.inject->idleNs = 69000;
+        Triplet bits{};
+        CHECK(call.triplet(false, bits).is(Err::Transport));
+        const auto result = call.finish();
+        CHECK(result.cleanup && result.cleanup->ok() == (count == 2));
+    }
+    Probe p;
+    auto t = p.blocks();
+    const auto line = test::testLine(t);
+    p.qualify(t, line);
+    TransportCall call;
+    CHECK(start(call, t).ok());
+    p.step = 600;
+    p.inject = Reply{Status::Ok(), ProtocolPhase::Stage, 2};
+    p.inject->idleNs = 69000;
+    const std::uint8_t command = 0x96;
+    CHECK(call.writeBlock(&command, 1).is(Err::Protocol));
+    const auto result = call.finish();
+    CHECK(result.cleanup && !result.cleanup->ok() && !p.unlocks);
 }
 
 void descriptors() {
@@ -1178,6 +1296,7 @@ void powerTiming() {
 } // namespace
 
 int main() {
+    qualifiedCallbacks();
     descriptors();
     bounds();
     deadlines();

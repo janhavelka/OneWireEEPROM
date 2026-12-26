@@ -38,6 +38,29 @@ bool matches(const std::optional<Line>& actual, const Line& line) {
     return actual && actual->master == line.master && actual->channel == line.channel &&
            actual->configuration == line.configuration;
 }
+
+// Timed callbacks finish with the GPIO released. Model the interval
+// independently of the caller clock and of the upstream reservation.
+std::uint64_t wireTime(Event& e, const Wire& wire, const LineEnvelope& line) {
+    const bool reset = e.op == Op::Reset;
+    const bool early = e.fault == Fault::EarlyReturn;
+    const auto tick = line.tickUs * 1000ULL;
+    const auto idle = early && !reset ? 0u : line.recoveryNs;
+    if (!wire.shorted && e.fault != Fault::LostRelease) e.reply.idleNs = idle;
+    if (reset) {
+        const auto low = wire.resetPulse.value_or(line.resetLow);
+        const auto high = line.resetHighNs - (early ? std::min<std::uint64_t>(tick, line.resetHighNs) : 0);
+        e.reply.resetHighNs = static_cast<std::uint32_t>(high);
+        e.reply.beforeResetNs = line.beforeResetNs - (e.fault == Fault::ShortRecovery ? 1u : 0u);
+        if (wire.measurePulses && e.fault != Fault::Fail && !wire.shorted) e.reply.resetLow = low;
+        // Include rise from the end of presence to the start of final idle.
+        const auto ns = std::uint64_t{line.beforeResetNs} + low.maxNs + high + line.riseNs;
+        return (ns + 999) / 1000;
+    }
+    const auto slots = e.op == Op::Triplet ? 3ULL :
+                       e.op == Op::Read || e.op == Op::Write ? e.requested * 8ULL : 1ULL;
+    return (slots * line.slot.maxNs + 999) / 1000;
+}
 } // namespace
 
 void Wire::clear() {
@@ -277,7 +300,10 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     const bool polls = op == Op::Triplet || op == Op::Read || op == Op::Write ||
                        op == Op::ReadBit || op == Op::WriteBit || op == Op::Reset;
     const bool local = op == Op::Acquire || op == Op::Unlock;
-    const auto cost = op == Op::Wait ? e.duration : local ? 1u : polls ? 5u : 2u + hold;
+    auto& wire = wires[e.channel];
+    if (e.requested > Event::block) return invalid;
+    const auto wireUs = polls && d.envelope ? wireTime(e, wire, *d.envelope) : 0;
+    const auto cost = op == Op::Wait ? e.duration : local ? 1u : polls ? 5u + wireUs : 2u + hold;
     if (cost > d.limitUs || (!cleanup && cost > d.remainingUs))
         return Status::Error(Err::Timeout, "Callback budget");
     if (op == Op::Acquire) {
@@ -317,10 +343,31 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (upstream_.lease) return busy;
     upstream_.lease = this;
     e.upstreamStart = time_.us;
-    const auto result = e.fault == Fault::Fail ? failed : transfer(e, tx, rx);
+    auto result = e.fault == Fault::Fail ? failed : transfer(e, tx, rx);
     e.upstreamUs = std::max(1u, e.pollCount);
     time_.advance(e.upstreamUs, stalled);
     upstream_.lease = nullptr;
+    if (wireUs) {
+        time_.advance(static_cast<std::uint32_t>(wireUs), stalled);
+        if (op == Op::Reset && wire.resetPulse && !wire.measurePulses) {
+            // A disturbed pulse without duration evidence has no guarantee.
+            e.reply.sample.reset();
+            result = Status::Error(Err::LineFault, "Reset duration lost");
+        }
+        if (e.fault == Fault::Interrupted || e.fault == Fault::LostRelease) {
+            // A partial block retains its prefix. A lone interrupted slot
+            // may have emitted an edge without completing the bit.
+            if (op == Op::ReadBit || op == Op::WriteBit) e.transferred = 0;
+            e.reply.sample.reset();
+            e.reply.bits.reset();
+            wire.shorted = e.fault == Fault::LostRelease;
+            result = failed;
+        }
+        if (op == Op::Reset && wire.measurePulses && e.reply.sample.value_or(false)) {
+            e.reply.presenceDelay = wire.delay;
+            e.reply.presenceWidth = wire.width;
+        }
+    }
     time_.advance(1, stalled); // Return to the owner with upstream idle.
     if (op == Op::Final && result.ok()) {
         e.data[0] = finalBit_;
@@ -438,7 +485,9 @@ Status FakeBus::transfer(Event& e, const std::uint8_t* tx, std::uint8_t* rx) {
                 status_.busy = false;
                 return invalid;
             }
-            const auto count = e.fault == Fault::Partial ? std::min(e.faultIndex, e.requested) : e.requested;
+            const bool partial = e.fault == Fault::Partial || e.fault == Fault::Interrupted ||
+                                 e.fault == Fault::LostRelease;
+            const auto count = partial ? std::min(e.faultIndex, e.requested) : e.requested;
             for (std::size_t i = 0; i < count; ++i) {
                 if (tx) e.data[i] = tx[i];
                 for (unsigned bit = 0; bit < 8; ++bit) {

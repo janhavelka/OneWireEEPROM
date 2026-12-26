@@ -3,7 +3,8 @@
 The portable core implements CRC and ROM-ID helpers, provisional
 [synchronous results](../include/OneWireEEPROM/Types.h), a
 [transport contract](../include/OneWireEEPROM/Transport.h) and
-[Bus sessions](../include/OneWireEEPROM/Bus.h). Chip I/O
+[Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,
+presence and ordered byte transfers. Chip I/O
 and platform implementations remain planned.
 
 ## Responsibilities
@@ -95,6 +96,59 @@ and keys alive through successful teardown. Destruction does no I/O.
 Standalone recovery uses one checked reset. Driver recovery will keep
 the session open for the targeted search to supply that reset.
 
+### Qualified wire operations
+
+The owner reviews the [electrical worksheet](../tests/README.md#route-admission)
+once per configuration. Share one immutable `LineEnvelope` per route
+through teardown. The owner vouches for all inputs and the match between
+the qualification and backend. Keep the record and these limits alive
+while a reservation is retained. Before changing the setup, withdraw
+approval and retire the binding safely. Increment the configuration even
+for an in-range change. Discovery cannot narrow the permitted population.
+
+The backend must receive the configured envelope in `Dispatch` and
+deliver its entire waveform on every path. Include the longest block,
+abort, line release and recovery in `callbackUs`. A successful callback
+guarantees all unmeasured edges are in range. If a guarantee is lost,
+report failure. Include measurements only for edges actually observed,
+with their uncertainty. A bridge with a presence bit alone must leave
+the pulse measurements absent. `idleNs`, `beforeResetNs` and
+`resetHighNs` are lower guarantees. No timestamp accuracy is inferred
+from them. The elapsed clock check is an additional lower bound.
+
+1. Recheck owner identity, envelope ID, supply age, route and settings at
+   the callback boundary. The owner supplies a conservative saturating
+   age since minimum supply, accounting for initial charging. Wait out
+   spontaneous power-up presence and any oscillator startup. A premature
+   request returns Busy. The caller schedules any later attempt.
+2. `Session::resetLine` drops selection and participant speed knowledge
+   before each attempt. Require `beforeResetNs` above threshold before
+   driving low. Reserve `resetHighNs` after the rise, even on failure
+   or clean absence. Effective reset low ends at the threshold. Allow
+   an additional rise after presence releases, before final idle starts.
+   For example, 60 µs delay, 240 µs presence, 1 µs rise and 5 µs recovery
+   require 306 µs in total. Overlapping pulses can keep a mixed line low
+   longer than any individual pulse. Check the latest release too.
+   The [standard timing constraints](first-profile-evidence.md#electrical-boundaries)
+   include the mixed-population rule. An inconclusive low pulse requires a
+   fresh, admitted full reset. A verified bridge clock setting alone says
+   nothing about participant speed. A wire reset leaves connection and
+   master generations unchanged. No legacy shortcut, hard reset or
+   overdrive transition is admitted.
+3. Use the presence output only on success. A false sample allows
+   standalone recovery to finish cleanly and prevents a following command.
+   A closed or failed session has no known participant speed. Stuck
+   lines, malformed replies, timeout and transport errors keep their
+   distinct causes. If release, reset high or idle recovery cannot be
+   confirmed, quarantine the master until explicit safe recovery.
+4. `Session::transferBlock` takes exactly one buffer and a positive
+   length. Plan one callback if the whole block fits in that direction,
+   otherwise eight per byte. Send bytes in caller order, bit zero first.
+   Every software slot reserves the entire remaining block and cleanup.
+   Preserve physical whole-byte counts, including the eighth slot if
+   cancellation arrives at its return. A failed transfer stops the
+   session. Discard the whole destination on error. No prefix is replayed.
+
 ## Proposed transport boundary
 
 | Operation/capability | Required meaning |
@@ -159,8 +213,8 @@ on success, on control operations and when only the count is known.
 The first failure keeps this position in `Transfer::index` through cleanup.
 `Transfer` counts whole block bytes. The
 caller composing bytes from slots accounts for those bytes once.
-Unsupported block acceleration can be handled by the later Bus before
-dispatch. A dispatched prefix or triplet is never retried. The
+The Bus chooses block acceleration before dispatch. A dispatched prefix
+or triplet is never retried. The
 [search cases](prompts/ENGINEERING.md#master-conformance) distinguish
 hardware's third one on 11 from the software path stopping after two samples.
 Before each software slot reserve time for all remaining slots, including

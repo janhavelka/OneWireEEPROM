@@ -61,7 +61,7 @@ struct LineEnvelope {
     std::uint32_t riseNs{};       ///< Worst rise to all applicable high thresholds.
     std::uint32_t recoveryNs{};   ///< Required idle above threshold after a slot.
     std::uint32_t beforeResetNs{}; ///< Guaranteed idle above threshold before reset low.
-    std::uint32_t resetHighNs{};  ///< Full reserved reset-high interval after rise.
+    std::uint32_t resetHighNs{};  ///< Reset-high minimum after rise. Also budget rise after the presence pulse.
     bool singleTiming{};          ///< Entire population proven eligible for the shorter high interval.
     TimingWindow resetLow{};      ///< Standard reset low.
     TimingWindow presenceDelay{}; ///< Allowed delay from threshold crossing.
@@ -72,6 +72,7 @@ struct LineEnvelope {
     TimingWindow readLow{};       ///< Master read initiation low.
     TimingWindow readSample{};    ///< Read sample from start of slot.
     TimingWindow slot{};          ///< Entire slot including loaded recovery.
+    std::uint32_t presenceEndNs{}; ///< Latest end from reset rise, including overlapping participants.
 
     /// @return Internal consistency of the derived bounds. The owner validates their provenance.
     bool valid() const noexcept;
@@ -119,6 +120,7 @@ struct Reply {
     std::uint32_t heldUs{};         ///< Guaranteed interval from the edge on power completion.
     std::optional<std::size_t> index{}; ///< Known failed byte or slot, zero-based within this callback.
     std::uint32_t idleNs{};        ///< Guaranteed final idle above threshold, including interrupted slots.
+    std::uint32_t beforeResetNs{}; ///< Guaranteed idle above threshold preceding reset low.
     std::uint32_t resetHighNs{};   ///< Guaranteed free interval after reset rise, even on failure.
     std::optional<TimingWindow> resetLow{}; ///< Measured low only if observed, including measurement error.
     std::optional<TimingWindow> presenceDelay{}; ///< Measured delay only if observed.
@@ -335,9 +337,12 @@ private:
     bool prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed = {},
                  std::uint32_t followingSlots = 0) noexcept;
     Status clockStatus(std::uint32_t minimumUs = 0) noexcept;
-    Status command(Reply reply, std::size_t count, bool sampled = false, bool search = false) noexcept;
+    Status command(Reply reply, std::size_t count, bool sampled = false, bool search = false,
+                   std::optional<bool> lastWrite = {}) noexcept;
     Status block(ProtocolPhase phase, const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
-    Status slot(bool read, bool& bit, std::uint32_t followingSlots = 0) noexcept;
+    Status slot(bool read, bool& bit, std::uint32_t followingSlots = 0,
+                bool* completed = nullptr) noexcept;
+    Status transferSlots(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
     Status cleanup(Control callback, std::optional<std::uint32_t> trigger = {},
                    std::optional<std::uint32_t> unlockStart = {}) noexcept;
     void quarantine(const MasterState& state) noexcept;

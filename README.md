@@ -5,8 +5,8 @@ EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
-CRC-16 and ROM-ID helpers, provisional synchronous results and a checked
-callback interface and Bus lifecycle for a caller-owned 1-Wire master.
+CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
+Bus sessions, standard reset and ordered byte transfers for a caller-owned master.
 Memory discovery, chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
@@ -177,7 +177,26 @@ keeps the master reserved. Once safe to try, explicitly call `recover`
 with the same ownership and an admitted budget. It confirms safe release,
 restores the route and resets once. It cannot resolve an uncertain write.
 This provisional reset requires caller-verified electrical and timing
-conditions. Library envelope checks are still planned.
+conditions. Supply the immutable `Transport::envelope` through safe
+shutdown. A Bus without an envelope can hold software claims only.
+
+Before any reset, review the entire permitted route and population,
+including silent peers and startup load. Intersect the participants'
+timing rows with the actual voltage range and guaranteed preceding
+recovery. Include clock resolution and worst-case errors. Keep the
+worksheet with the owner and bind the resulting `LineEnvelope` to the
+master, channel and configuration. See the
+[route admission tests](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/README.md#route-admission).
+Publish its nonzero ID in `OwnerState::envelopeId` and the guaranteed
+time since minimum supply in `poweredUs`. Advance the configuration
+on any relevant change, withdraw approval and recompute before reuse.
+
+Reset callbacks must wait through the whole reset-high interval, even
+after detecting presence. Confirm release and sufficient idle above
+threshold after interrupted slots too. Missing evidence retains the
+reservation for explicit recovery. Only standard timing is admitted.
+The [wire contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#qualified-wire-operations)
+describes the callback evidence and short-read rules.
 
 End all drivers before `Bus::end`. Keep the Bus, storage, backend and
 callback contexts alive until shutdown succeeds. Resolve a failed shutdown
