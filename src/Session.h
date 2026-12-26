@@ -8,9 +8,13 @@ namespace onewireeeprom {
 struct Identity;
 struct MemorySource;
 struct MemoryRead;
+struct MemoryRequest;
+struct MemoryGrant;
+struct ControlCheck;
 struct Profile;
 struct OperatingWindow;
 struct SettingsSnapshot;
+struct Session;
 
 // Shared passive calculations and identity checks. No transport callbacks.
 bool same(BusBinding a, BusBinding b) noexcept;
@@ -56,6 +60,20 @@ private:
     RomId rom_{};
 };
 
+// One verified DS2431 scratchpad row. Only the live session can consume it.
+class StagedRow {
+public:
+    StagedRow() = default;
+    StagedRow(const StagedRow&) = delete;
+    StagedRow& operator=(const StagedRow&) = delete;
+
+private:
+    friend struct Session;
+    const Session* session_{};
+    Selection selection_{};
+    std::array<std::uint8_t, 3> fields_{};
+};
+
 // A sent slot still needs profile-specific completion evidence before
 // the caller may advance the same UnitResult to Confirmed.
 struct PoweredSlot {
@@ -82,6 +100,13 @@ struct Session {
     Status acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
     // Supply two disjoint, preflighted images of extent.length bytes.
     Status readEvidence(MemoryRead& read, Range extent, std::uint8_t* first, std::uint8_t* second) noexcept;
+    // Validate the entire ordinary edit before staging the row at caller
+    // offset done. The input contains exactly request.span.length bytes.
+    Status stageOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
+                         const ControlCheck& history, const std::uint8_t* input,
+                         std::size_t done, StagedRow& staged) noexcept;
+    Status takeStagedRow(StagedRow& staged, Range row, Selection& selection,
+                         std::array<std::uint8_t, 3>& fields) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
@@ -127,6 +152,8 @@ private:
     Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
     Status requireSelection(const Selection& selection) noexcept;
     Status readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
+    Status stageUnit(RomId rom, Range row, const std::array<std::uint8_t, 8>& intended,
+                     StagedRow& staged) noexcept;
 };
 
 } // namespace onewireeeprom

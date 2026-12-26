@@ -23,11 +23,18 @@ struct Upstream {
     const void* lease{};
 };
 
-// Optional DS2431 data and literal registers. No scratchpad or write model.
+// Optional DS2431 data and literal registers.
 struct ReadImage {
     std::array<std::uint8_t, 128> bytes{};
     std::array<std::uint8_t, 8> controls{};
     std::size_t frames{}; // Complete F0, TA1 and TA2 requests received.
+};
+
+// Literal scratchpad responses for one staging case. Independent of bytes
+// sent by the driver. Copy Scratchpad has no responder.
+struct ScratchpadReply {
+    std::array<std::uint8_t, 2> writeCrc{};
+    std::array<std::uint8_t, 13> readFrame{};
 };
 
 struct Responder {
@@ -36,6 +43,7 @@ struct Responder {
     unsigned position{};
     std::uint8_t storage{}; // Independent sentinel, never exposed by ROM traffic.
     ReadImage* image{}; // Borrowed for the lifetime of the fixture.
+    const ScratchpadReply* scratchpad{}; // Borrowed for the lifetime of the fixture.
 };
 
 struct Wire {
@@ -47,7 +55,8 @@ struct Wire {
     bool shorted{};
     bool samplesLow{}; // Input fault after F0, despite apparently normal idle.
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
-    enum class Mode { Idle, Command, ReadRom, Search, Match, Selected, ReadHeader, ReadMemory };
+    enum class Mode { Idle, Command, ReadRom, Search, Match, Selected, ReadHeader, ReadMemory,
+                      WriteScratchpad, WriteCrc, ReadScratchpad };
     Mode mode{};
     unsigned command{}, slots{};
 
@@ -115,6 +124,7 @@ struct Trace {
     std::array<Event, 256> events{};
     std::size_t size{}, total{};
     std::size_t capacity{events.size()};
+    std::size_t skip{}; // Optional prefix omitted from the stored trace.
     std::size_t owners{}, snapshots{}, clocks{}; // Passive queries, outside dispatch order.
     void append(Event event);
     Difference compare(std::initializer_list<Op> calls) const;

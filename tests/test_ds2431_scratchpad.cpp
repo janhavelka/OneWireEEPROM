@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: MIT
+#include "../src/Session.h"
+#include <OneWireEEPROM/OneWireEEPROM.h>
+#include "FakeBus.h"
+#include "TestLine.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+
+namespace {
+using namespace onewireeeprom;
+using namespace onewireeeprom::test;
+
+int failures{};
+#define CHECK(test) do { if (!(test)) { \
+    std::fprintf(stderr, "%d: %s\n", __LINE__, #test); ++failures; \
+} } while (false)
+
+using Row = std::array<std::uint8_t, 8>;
+using Fields = std::array<std::uint8_t, 3>;
+constexpr RomId target{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
+constexpr Region memory{RegionKind::Ordinary, {0, 128}};
+constexpr Region registers{RegionKind::Control, {128, 8}};
+constexpr Row open{0, 0, 0, 0, 0, 0x55, 0, 0};
+constexpr std::size_t acquisition = 66 + 2 + 2 + 66;
+constexpr std::size_t firstData = 2 + 66 + 2 + 1;
+constexpr std::size_t firstPreimage = firstData + 2 * acquisition;
+constexpr std::size_t secondPreimage = firstPreimage + acquisition;
+constexpr std::size_t stageSearch = 2 + 4 * acquisition;
+constexpr std::size_t writeHeader = stageSearch + 66 + 2;
+constexpr std::size_t readFields = writeHeader + 6;
+
+struct Vector {
+    std::size_t start, done;
+    std::uint8_t address;
+    Row row;
+    std::array<std::uint8_t, 2> writeCrc, readCrc;
+};
+
+// Rev 16 pp. 19–21. Preimage 00..07 except the final FF case.
+// CRCs derived offline using a separate bit-by-bit A001 recurrence.
+constexpr Vector vectors[]{
+    {0, 0, 0, {0x9a, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}, {0x40, 0x89}, {0xcd, 0x74}},
+    {1, 0, 0, {0x00, 0x9a, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}, {0xe3, 0x53}, {0x6e, 0xae}},
+    {2, 0, 0, {0x00, 0x01, 0x9a, 0x03, 0x04, 0x05, 0x06, 0x07}, {0xd5, 0x82}, {0x58, 0x7f}},
+    {3, 0, 0, {0x00, 0x01, 0x02, 0x9a, 0x04, 0x05, 0x06, 0x07}, {0xd5, 0x86}, {0x58, 0x7b}},
+    {4, 0, 0, {0x00, 0x01, 0x02, 0x03, 0x9a, 0x05, 0x06, 0x07}, {0xe6, 0x72}, {0x6b, 0x8f}},
+    {5, 0, 0, {0x00, 0x01, 0x02, 0x03, 0x04, 0x9a, 0x06, 0x07}, {0xf9, 0xb4}, {0x74, 0x49}},
+    {6, 0, 0, {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x9a, 0x07}, {0xa0, 0x9a}, {0x2d, 0x67}},
+    {7, 0, 0, {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9a}, {0x08, 0x33}, {0x85, 0xce}},
+    {127, 0, 120, {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9a}, {0x8b, 0xf2}, {0x05, 0x6f}},
+    {31, 0, 24, {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9a}, {0x88, 0x4c}, {0xfb, 0x6e}},
+    {31, 1, 32, {0x6b, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}, {0x8f, 0x6b}, {0xa8, 0x3c}},
+    {0, 0, 0, {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, {0x8e, 0x6f}, {0x03, 0x92}},
+};
+
+struct Fixture {
+    Time time;
+    Upstream upstream;
+    FakeBus bridge{time, upstream, Power::Continuous};
+    Wire& wire{bridge.wires[0]};
+    Trace& trace{bridge.trace};
+    Transport port{bridge.port(0)};
+    CopyCircuit circuit{syntheticCircuit(port.line)};
+    LineEnvelope line{};
+    ClaimSlot slot;
+    Bus bus;
+    Session session;
+    ReadImage image{};
+    ScratchpadReply reply{};
+    MemoryRequest request{};
+    MemoryGrant grant{};
+    ControlCheck history{};
+    StagedRow staged{};
+    Selection selection{};
+    Fields fields{};
+    std::array<std::uint8_t, 2> input{0x9a, 0x6b};
+    std::size_t done{};
+    bool opened{};
+
+    explicit Fixture(const Vector& vector = vectors[0]) : done(vector.done) {
+        circuit.switched = false;
+        circuit.sourceUa = 2500;
+        circuit.peerUa = 800;
+        circuit.sourceMinMv = 3400;
+        circuit.sourceMaxMv = 5250;
+        circuit.releaseUs = 12520;
+        line = copyLine(circuit, false);
+        port.envelope = &line;
+        port.circuit = &circuit;
+        port.supply = CopySupply{2500, 2800, 5250, 0, 12510};
+        port.callbackUs = 50000;
+        image.controls = open;
+        for (std::size_t index = 0; index < image.bytes.size(); ++index)
+            image.bytes[index] = static_cast<std::uint8_t>(index % 8);
+        if (vector.row[0] == 0xff) {
+            input[0] = 0xff;
+            image.bytes.fill(0xff);
+        }
+        reply.writeCrc = vector.writeCrc;
+        reply.readFrame[0] = vector.address;
+        reply.readFrame[2] = 7;
+        std::copy(vector.row.begin(), vector.row.end(), reply.readFrame.begin() + 3);
+        std::copy(vector.readCrc.begin(), vector.readCrc.end(), reply.readFrame.begin() + 11);
+        wire.devices[0] = {target, true};
+        wire.devices[0].image = &image;
+        wire.devices[0].scratchpad = &reply;
+        wire.devices[1] = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, true};
+        wire.owner.exclusiveRom = target;
+        CHECK(bus.bind({port, &slot, 1}).ok());
+
+        constexpr auto id = ProfileId::Ds2431A2Plus;
+        const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},
+                                  {7, id, 2800, 5250, -40, 85}, 27};
+        const auto count = vector.start == 31 ? 2u : 1u;
+        request = {source, MemoryOp::Edit, memory, {vector.start, count}};
+        grant = {source, MemoryOp::Edit, memory, registers, count};
+        history = {source, 1, open, request.span};
+        trace.skip = stageSearch;
+    }
+
+    void begin() {
+        MemoryPlan plan{};
+        CHECK(planMemory(request, plan).ok());
+        TransportPlan wirePlan{};
+        wirePlan.commands = plan.commandsPerCall;
+        CHECK(session.openSession(bus, {bus.binding(), 1, {time.caller, plan.bounds.jobUs}, plan.bounds},
+                                  wirePlan, target, history.generation).ok());
+        opened = true;
+    }
+
+    Status stage() { return session.stageOrdinary(request, grant, history, input.data(), done, staged); }
+
+    Status take(std::size_t address) { return session.takeStagedRow(staged, {address, 8}, selection, fields); }
+
+    const Event& event(std::size_t index) const { return trace.events[index - trace.skip]; }
+
+    ~Fixture() {
+        if (opened) session.finishSession();
+        CHECK(!upstream.lease && !bridge.powered() && !bridge.armed());
+        CHECK(bus.end().ok());
+    }
+};
+
+void literal() {
+    for (const auto& vector : vectors) {
+        Fixture f(vector);
+        f.begin();
+        const auto before = f.image.bytes;
+        CHECK(f.stage().ok());
+        CHECK(f.trace.total == readFields + 3 && f.image.frames == 4);
+        CHECK(f.take(vector.address).ok());
+        CHECK((f.fields == Fields{vector.address, 0, 7}));
+        CHECK(f.trace.total == readFields + 3);
+        CHECK(f.image.bytes == before && f.image.controls == open);
+        const auto& header = f.event(writeHeader);
+        CHECK(header.op == Op::Write && header.transferred == 3);
+        CHECK(header.data[0] == 0x0f && header.data[1] == vector.address && header.data[2] == 0);
+        const auto& payload = f.event(writeHeader + 1);
+        CHECK(payload.op == Op::Write && payload.transferred == 8);
+        CHECK(std::equal(vector.row.begin(), vector.row.end(), payload.data.begin()));
+        const auto& wcrc = f.event(writeHeader + 2);
+        CHECK(wcrc.op == Op::Read && wcrc.transferred == 2);
+        CHECK(std::equal(vector.writeCrc.begin(), vector.writeCrc.end(), wcrc.data.begin()));
+        CHECK(f.event(writeHeader + 3).op == Op::Reset);
+        for (auto index : {writeHeader - 1, writeHeader + 4}) {
+            const auto& match = f.event(index);
+            CHECK(match.op == Op::Write && match.transferred == 9 && match.data[0] == 0x55);
+            CHECK(std::equal(target.begin(), target.end(), match.data.begin() + 1));
+        }
+        const auto& command = f.event(writeHeader + 5);
+        CHECK(command.op == Op::Write && command.transferred == 1 && command.data[0] == 0xaa);
+        const auto& fields = f.event(readFields);
+        CHECK(fields.op == Op::Read && fields.transferred == 3);
+        CHECK(std::equal(f.fields.begin(), f.fields.end(), fields.data.begin()));
+        const auto& echoed = f.event(readFields + 1);
+        CHECK(echoed.op == Op::Read && echoed.transferred == 8);
+        CHECK(std::equal(vector.row.begin(), vector.row.end(), echoed.data.begin()));
+        const auto& rcrc = f.event(readFields + 2);
+        CHECK(rcrc.op == Op::Read && rcrc.transferred == 2);
+        CHECK(std::equal(vector.readCrc.begin(), vector.readCrc.end(), rcrc.data.begin()));
+        if (vector.row[0] == 0xff) {
+            const Region page{RegionKind::Ordinary, {0, 32}};
+            Preparation history{};
+            history.source = f.request.source;
+            history.page = page.physical;
+            history.verified.fill(0xff);
+            history.transfer = f.session.progress();
+            CHECK(checkPreparation({f.request.source, MemoryOp::Activate, registers, {0, 1}},
+                                   history).is(Err::Protected));
+        }
+    }
+}
+
+void refusals() {
+    Fixture f;
+    f.begin();
+    f.request.source.identity.profile = ProfileId::Ds2431Unmarked;
+    CHECK(f.stage().is(Err::UnsupportedProfile) && !f.image.frames && f.trace.total == 2);
+
+    Fixture limited;
+    limited.begin();
+    limited.grant.allowed.physical.length = 1;
+    CHECK(limited.stage().is(Err::Protected) && !limited.image.frames && limited.trace.total == 2);
+
+    Fixture crossing(vectors[9]);
+    crossing.begin();
+    crossing.history.expected[1] = crossing.image.controls[1] = 0x55;
+    CHECK(crossing.stage().is(Err::Protected) && crossing.image.frames == 2);
+    CHECK(crossing.trace.total < stageSearch);
+}
+
+void preimageFaults() {
+    for (auto event : {firstPreimage, secondPreimage}) {
+        Fixture f;
+        f.begin();
+        f.bridge.faults[0] = {event, Fault::Flip, 8}; // Untouched neighbor.
+        CHECK(f.stage().is(Err::ConflictingReads));
+        CHECK(f.trace.total == stageSearch);
+        CHECK(!f.take(0).ok() && f.fields == Fields{});
+    }
+    Fixture missing;
+    missing.begin();
+    missing.bridge.faults[0] = {secondPreimage, Fault::Partial, 7};
+    CHECK(!missing.stage().ok() && missing.trace.total < stageSearch);
+    CHECK(!missing.take(0).ok() && missing.fields == Fields{});
+}
+
+void malformed() {
+    for (std::size_t index = 0; index < 13; ++index) {
+        Fixture f;
+        f.begin();
+        f.reply.readFrame[index] ^= 1;
+        CHECK(f.stage().is(index < 3 ? Err::Protocol : Err::Crc));
+        CHECK(!f.take(0).ok() && f.fields == Fields{});
+    }
+    for (auto bit : {2, 3, 4, 5, 6, 7}) {
+        Fixture f;
+        f.begin();
+        f.reply.readFrame[2] ^= static_cast<std::uint8_t>(1u << bit);
+        CHECK(f.stage().is(Err::Protocol) && f.trace.total == readFields + 1);
+    }
+    for (std::size_t index = 0; index < 2; ++index) {
+        Fixture f;
+        f.begin();
+        f.reply.writeCrc[index] ^= 1;
+        CHECK(f.stage().is(Err::Crc) && f.trace.total == writeHeader + 3);
+    }
+    Fixture validCrc;
+    validCrc.begin();
+    validCrc.reply.readFrame[4] = 0x41; // Changed neighbor, valid CRC.
+    validCrc.reply.readFrame[11] = 0x8c;
+    validCrc.reply.readFrame[12] = 0xb0;
+    CHECK(validCrc.stage().is(Err::Protocol));
+    for (const auto& part : {Range{writeHeader, 3}, Range{writeHeader + 1, 8}, Range{writeHeader + 2, 2},
+                             Range{readFields, 3}, Range{readFields + 1, 8}, Range{readFields + 2, 2}}) {
+        for (std::size_t count = 0; count < part.length; ++count) {
+            Fixture f;
+            f.begin();
+            f.bridge.faults[0] = {part.offset, Fault::Partial, count};
+            CHECK(!f.stage().ok() && f.trace.total == part.offset + 1);
+            CHECK(!f.take(0).ok() && f.fields == Fields{});
+        }
+    }
+}
+
+void lifetime() {
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        f.wire.owner.cancelled = true;
+        CHECK(f.take(0).is(Err::Cancelled) && f.fields == Fields{});
+        CHECK(f.trace.total == readFields + 3);
+    }
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        ++f.wire.owner.connection;
+        CHECK(f.take(0).is(Err::StaleBinding) && f.fields == Fields{});
+    }
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok() && f.take(0).ok());
+        CHECK(f.take(0).is(Err::StaleBinding) && f.fields == Fields{});
+    }
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        CHECK(f.take(8).is(Err::StaleBinding) && f.fields == Fields{});
+    }
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        CHECK(f.session.finishSession().status().ok());
+        f.opened = false;
+        CHECK(f.take(0).is(Err::StaleBinding) && f.fields == Fields{});
+    }
+}
+} // namespace
+
+int main() {
+    literal();
+    refusals();
+    preimageFaults();
+    malformed();
+    lifetime();
+    return failures ? 1 : 0;
+}

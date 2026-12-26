@@ -36,7 +36,9 @@ bool romBit(const Responder& device) {
 
 void idleIfUnmatched(Wire& wire) {
     if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected &&
-        wire.mode != Wire::Mode::ReadHeader && wire.mode != Wire::Mode::ReadMemory) return;
+        wire.mode != Wire::Mode::ReadHeader && wire.mode != Wire::Mode::ReadMemory &&
+        wire.mode != Wire::Mode::WriteScratchpad && wire.mode != Wire::Mode::WriteCrc &&
+        wire.mode != Wire::Mode::ReadScratchpad) return;
     for (const auto& device : wire.devices)
         if (device.present && device.participating) return;
     wire.mode = Wire::Mode::Idle;
@@ -114,7 +116,7 @@ bool Wire::slot(bool released) {
     // Both Search and Match reach memory functions (DS2431 Fig. 9a).
     if (mode == Mode::Selected) {
         for (const auto& device : devices) {
-            if (device.present && device.participating && device.image) {
+            if (device.present && device.participating && (device.image || device.scratchpad)) {
                 mode = Mode::ReadHeader;
                 command = 0;
                 break;
@@ -125,7 +127,16 @@ bool Wire::slot(bool released) {
         // DS2431 Rev 16 Fig. 7b and pp. 12, 21. F0, TA1 and TA2 are
         // sent low bit first. The stream has no appended CRC.
         if (released) command |= 1u << slots;
-        if (++slots == 24) {
+        ++slots;
+        if (slots == 8 && command == 0xaa) {
+            slots = 0;
+            mode = Mode::ReadScratchpad;
+        } else if (slots == 24) {
+            if ((command & 0xffu) == 0x0f) {
+                slots = 0;
+                mode = Mode::WriteScratchpad;
+                return high;
+            }
             if ((command & 0xffu) != 0xf0) {
                 mode = Mode::Idle;
                 return high;
@@ -135,6 +146,21 @@ bool Wire::slot(bool released) {
             slots = (command >> 8) * 8;
             mode = Mode::ReadMemory;
         }
+    } else if (mode == Mode::WriteScratchpad) {
+        if (++slots == 64) {
+            slots = 0;
+            mode = Mode::WriteCrc;
+        }
+    } else if (mode == Mode::WriteCrc || mode == Mode::ReadScratchpad) {
+        const auto bit = slots % 8;
+        const auto index = slots / 8;
+        for (const auto& device : devices) {
+            if (!device.present || !device.participating || !device.scratchpad) continue;
+            const auto& reply = *device.scratchpad;
+            const auto value = mode == Mode::WriteCrc ? reply.writeCrc[index] : reply.readFrame[index];
+            high &= (value & (1u << bit)) != 0;
+        }
+        if (++slots == (mode == Mode::WriteCrc ? 16u : 104u)) mode = Mode::Idle;
     } else if (mode == Mode::ReadMemory) {
         const auto address = slots / 8;
         for (const auto& device : devices) {
@@ -171,7 +197,7 @@ bool Wire::slot(bool released) {
 
 void Trace::append(Event e) {
     e.sequence = total++;
-    if (size < capacity && size < events.size()) events[size++] = e;
+    if (e.sequence >= skip && size < capacity && size < events.size()) events[size++] = e;
 }
 
 Difference Trace::compare(std::initializer_list<Op> calls) const {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "OneWireEEPROM/Driver.h"
+#include "OneWireEEPROM/Crc.h"
 
 #include "Session.h"
 #include <algorithm>
@@ -480,7 +481,131 @@ Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept
             return Status::Error(Err::Protected, "Ordinary edit denied", static_cast<std::int32_t>(page));
     return Status::Ok();
 }
+
+using Row = std::array<std::uint8_t, 8>;
+
+Row mergeRow(Row preimage, const Unit& unit, const std::uint8_t* input) noexcept {
+    std::copy_n(input, unit.slice.length, preimage.data() + (unit.slice.offset - unit.physical.offset));
+    return preimage;
+}
+
+bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
+    const auto inverted = static_cast<std::uint16_t>(~raw);
+    return wire[0] == static_cast<std::uint8_t>(inverted) && wire[1] == (inverted >> 8);
+}
 } // namespace
+
+Status Session::stageOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
+                              const ControlCheck& history, const std::uint8_t* input,
+                              std::size_t done, StagedRow& staged) noexcept {
+    staged.session_ = nullptr;
+    const auto& source = request.source;
+    if (request.operation != MemoryOp::Edit ||
+        (source.identity.profile != ProfileId::Ds2431A1 &&
+         source.identity.profile != ProfileId::Ds2431A2Plus)) return call.fail(unsupported);
+
+    MemoryPlan plan{};
+    auto status = planMemory(request, plan);
+    if (status.ok()) status = checkScope(request, plan, grant, {});
+    if (!status.ok()) return call.fail(status);
+    if (!input || done >= request.span.length) return call.fail(invalid);
+    if (!contains(history.ordinary, plan.physical)) return call.fail(denied);
+
+    const auto entry = stamp();
+    if (!entry.binding.bus || !same(entry.binding, source.binding) ||
+        entry.connection != source.connection || call.requiredRom_ != source.rom ||
+        call.plan_.borrowed != request.borrowed || !source.content ||
+        !sameSource(source, history.source) || entry.generation != history.generation)
+        return call.fail(stale);
+
+    Unit unit{};
+    status = nextUnit(*plan.profile, request.region, request.span.offset + done,
+                      request.span.length - done, Boundary::Programming, unit);
+    if (!status.ok()) return call.fail(status);
+    if (done && unit.slice.offset != unit.physical.offset) return call.fail(invalid);
+
+    ControlRead controls{};
+    controls.read.source = source;
+    controls.read.generation = entry.generation;
+    Row comparison{};
+    status = readEvidence(controls.read, registers, controls.raw.data(), comparison.data());
+    if (!status.ok()) return status;
+    decodeControls(controls);
+    // Reuse the owner's expected bytes and source, but derive the range
+    // from the whole request, including every touched physical row.
+    auto check = history;
+    check.ordinary = plan.extent;
+    status = checkOrdinary(controls, check);
+    if (!status.ok()) return call.fail(status);
+
+    MemoryRead evidence{};
+    evidence.source = source;
+    Row preimage{};
+    status = readEvidence(evidence, unit.physical, preimage.data(), comparison.data());
+    if (!status.ok()) return status;
+    return stageUnit(source.rom, unit.physical, mergeRow(preimage, unit, input + done), staged);
+}
+
+Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& staged) noexcept {
+    if (row.length != intended.size() || row.offset % intended.size() ||
+        !contains({0, registers.offset}, row)) return call.fail(invalid);
+
+    // DS2431 Rev 16 Fig. 7a and pp. 19–21. ROM framing is excluded.
+    const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(row.offset),
+                               static_cast<std::uint8_t>(row.offset >> 8)};
+    std::uint8_t crc[2]{};
+    Selection selection{};
+    auto status = checkTarget(rom);
+    if (status.ok()) status = selectRom(rom, selection);
+    if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
+    if (status.ok()) status = transferSelected(selection, intended.data(), nullptr, intended.size());
+    if (status.ok()) status = transferSelected(selection, nullptr, crc, sizeof crc);
+    if (!status.ok()) return status;
+    const auto sent = crc16(intended.data(), intended.size(), crc16(write, sizeof write));
+    if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
+
+    constexpr std::uint8_t read = 0xaa;
+    std::array<std::uint8_t, 3> fields{};
+    Row echoed{};
+    status = reselectRom(selection);
+    if (status.ok()) status = transferSelected(selection, &read, nullptr, 1);
+    if (status.ok()) status = transferSelected(selection, nullptr, fields.data(), fields.size());
+    if (!status.ok()) return status;
+    // 07 requires E[2:0]=7, PF=AA=0 and the documented fixed zero bits.
+    // Reject invalid or short framing before assuming a trailing CRC.
+    if (fields[0] != write[1] || fields[1] != write[2] || fields[2] != 0x07)
+        return call.fail(Status::Error(Err::Protocol, "Unexpected Scratchpad TA/E/S"));
+    status = transferSelected(selection, nullptr, echoed.data(), echoed.size());
+    if (status.ok()) status = transferSelected(selection, nullptr, crc, sizeof crc);
+    if (!status.ok()) return status;
+    const auto header = crc16(fields.data(), fields.size(), crc16(&read, 1));
+    if (!matchesCrc(crc16(echoed.data(), echoed.size(), header), crc))
+        return call.fail(Status::Error(Err::Crc, "Read Scratchpad CRC"));
+    if (echoed != intended)
+        return call.fail(Status::Error(Err::Protocol, "Scratchpad row differs from intended bytes"));
+
+    staged.session_ = this;
+    staged.selection_ = selection;
+    staged.fields_ = fields;
+    return Status::Ok();
+}
+
+Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection,
+                              std::array<std::uint8_t, 3>& fields) noexcept {
+    selection = {};
+    fields = {};
+    const auto belongs = staged.session_ == this;
+    staged.session_ = nullptr;
+    if (!belongs || row.length != 8 ||
+        row.offset != (std::size_t{staged.fields_[1]} << 8 | staged.fields_[0]))
+        return call.fail(stale);
+    auto status = requireSelection(staged.selection_);
+    if (status.ok()) status = call.checkSession();
+    if (!status.ok()) return status;
+    selection = staged.selection_;
+    fields = staged.fields_;
+    return Status::Ok();
+}
 
 Status ControlRead::status() const noexcept {
     const auto status = read.status();
