@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | PARTIAL |
-| Revision | 1e92f8974e8aacea9c90d73bd11cc8578acecca7 |
+| Status | COMPLETE |
+| Revision | d22c847236848ff1cf17c58575ca8e56dfe6884a |
 | Outputs | `rom-selection` |
 | Checks | PASS |
 
@@ -28,7 +28,7 @@ can change on competing selections.
 
 ### rom-selection handoff
 
-The integrated diff on 1e92f89 covers the stage 11 portions of
+The implementation at d22c847 covers the stage 11 portions of
 R002, R008, R009 and R012. See [selection](../architecture.md#target-participation-and-selection).
 
 - [Bus::checkTarget](../../include/OneWireEEPROM/Bus.h) uses one
@@ -82,10 +82,32 @@ match the pins. Read only, with no sibling builds or synchronization.
 On the working diff, Ninja Release with GCC 15.1.0, CMake 4.0.1,
 Python 3.12.10 and strict workflow flags passed 13/13 via
 `python -B scripts/run_host_tests.py build/p11/first/release -C Release`
-and the ROM example. Local sanitizer configuration BLOCKED by missing
-MinGW libasan and libubsan. Repeat the workflow sanitizer commands on
-Linux with both runtimes. Remote native, native-debug, sanitizer,
-package and doxygen jobs NOT RUN under D052.
+and the ROM example. Repeated verification on clean d22c847 in fresh
+subdirectories of `build/p11/accepted`.
+
+- PASS for CMake with Ninja 1.12.1, C++17 without extensions, tests
+  and examples enabled and the [workflow](../../.github/workflows/ci.yml)
+  warnings as errors, exceptions and RTTI disabled. Release and Debug
+  with `-fanalyzer` on Debug each passed 13/13. Used
+  `cmake --build <dir> --parallel 3`,
+  `python -B scripts/run_host_tests.py <dir> -C <config>` and the
+  ROM example. Both examples reported a valid family 02 CRC.
+- PASS for `python -B scripts/check_package.py <dir>/package` with
+  PlatformIO 6.1.19. Independently compared the 22 extracted paths
+  and bytes against Git at d22c847. Built the isolated client in
+  Release. CTest with `--output-on-failure --no-tests=error` passed
+  1/1 and the packed ROM example passed.
+- PASS for `python -B scripts/check_doxygen.py` in a fresh input
+  copy. Doxygen 1.13.2 checked seven public headers, 353 declarations,
+  both links and nine negative cases. PASS for
+  `python -B scripts/check_repository.py`,
+  `python -B scripts/check_promptset.py --next`, working and staged
+  Git whitespace checks and `python -B scripts/test_check_promptset.py`
+  including host registration, package, sources and 269 prompt cases.
+- Local sanitizer configuration BLOCKED by missing MinGW libasan and
+  libubsan. Repeat the workflow sanitizer commands on Linux with both
+  runtimes. Remote native, native-debug, sanitizer, package and doxygen
+  jobs NOT RUN under D052.
 
 ## Review
 
@@ -108,11 +130,30 @@ traversal claims or tests changed. Independent retest of Search.cpp
 78c146d and Session.h 1cf4489 passed 504 command faults with the
 original counts, index, detail and cleanup.
 
+Both independent reviewers retested the final implementation blobs
+in d22c847, including Transport.cpp 2f43015, test_target.cpp 5fec1bc
+and test_selection.cpp 77cddc4. No outstanding findings.
+
+- Protocol review compared a separate polynomial and prefix model
+  with 60,224 probes, 28,576 inventory paths and 28,576 bracketed
+  transfers. Rechecked 21,256 reserved reselections, 12,448 faults
+  during reselection and 21,160 closing faults.
+- Consumer review tested the packed code through 421,212 injected
+  failures across acquired and borrowed leases, block and slot
+  limits and clock wrap. Covered 288 F0 phase checks, 288 reservation
+  conflicts, reentry attempts across 18,800 callbacks and alternating
+  guarded targets in successive sessions under 12 borrowed leases.
+
 ## Next action
 
-Finish independent retests and clean host, documentation and packed
-client verification on the integrated revision. No chip I/O, embedded
-build, hardware qualification or interoperability claim.
+[Stage 12](../prompts/12_programming-power.md) owns the powered last
+slot and cleanup in the reserved session. Retest selection invalidation
+and owner changes around the hold. Stages 14–16 must admit the exact
+profile, binding and operation, then bracket each acquisition. Stage 18
+must preserve scratchpad sequencing through same-ROM reselection.
+Search cannot detect every transient disconnect or prove physical
+uniqueness. No chip I/O, embedded build, hardware qualification or
+interoperability claim.
 
 ## Evidence record
 
@@ -127,6 +168,8 @@ build, hardware qualification or interoperability claim.
     {"reference": "Strict Release, 13 host suites and ROM example after fixes", "result": "PASS"},
     {"reference": "F0 command phase on Search.cpp 05a8097", "result": "FAIL"},
     {"reference": "Inventory and target phase regression on 78c146d", "result": "PASS"},
+    {"reference": "Independent protocol and consumer retests on the d22c847 implementation", "result": "PASS"},
+    {"reference": "Clean Release, analysis Debug, package and documentation at d22c847", "result": "PASS"},
     {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
