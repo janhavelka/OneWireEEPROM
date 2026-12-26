@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `exact-profiles` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,47 @@ Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 The passive query omitted the primary region kind. Recheck power
 limits and D027 preparation history against the shared result contract.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](#integrated-recheck).
+Passed `profiles`, `units`, `memory_bounds`, `memory_access`.
+
+### Integrated recheck
+
+Rechecked stages 5–16 on a clean `git archive` of 526cc25 after
+the 36df6c1, 0b135fe, c84198c and 526cc25 repairs. See the [bus audit](prompt_13.md#review)
+and [profile review](#review). The original producer evidence below
+is historical. No alternate inputs. Windows x64, GCC 15.1.0, CMake
+4.0.1, Ninja 1.12.1 and Python 3.12.10 under `build/audit1314`.
+
+- PASS for `cmake -G Ninja -S <source> -B <dir> -DCMAKE_BUILD_TYPE=<config> -DCMAKE_CXX_EXTENSIONS=OFF -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON`
+  with [workflow flags](../../.github/workflows/ci.yml) in
+  `CMAKE_CXX_FLAGS`, including Debug `-fanalyzer`.
+  `cmake --build <dir> --parallel 3` and
+  `python -B scripts/run_host_tests.py <dir> -C <config>` passed
+  28/28 in Release and 28/28 in Debug. Both ROM examples passed.
+- PASS for independent C++17 replays against the clean Release
+  libraries. Checked 140,226 legal spans including empty requests,
+  917,906 passive cost comparisons, 1,682,712 partition decisions and
+  4860 raw or corroborated reads at the estimated limit. All 12,447,702
+  simulated dispatches fit. Separate sweeps of 895,908 planning cases
+  and 420,678 footprints agreed. These sweeps overlap.
+- PASS for `python -B scripts/check_package.py <pack>` with
+  PlatformIO 6.1.19. Independently matched all 29 members byte for
+  byte with Git. Built `<pack>/client` alone in strict Release with
+  examples on. `ctest --test-dir <client> -C Release --output-on-failure --no-tests=error`
+  passed 1/1 and the packed ROM example passed. The packed status
+  factory accepted static text, nullptr and zero and rejected 7
+  in the message position with `g++ -std=c++17 -fsyntax-only`.
+- PASS for `python -B scripts/check_doxygen.py` under Doxygen 1.13.2
+  with 11 headers, 639 declarations, both links and nine negative
+  fixtures. PASS for `python -B scripts/test_check_promptset.py`,
+  including host registration, package, source and 269 prompt cases on
+  the unchanged scripts and plan before the final two-file C++ fix.
+  Repository, promptset, next-stage and working and staged whitespace
+  checks passed.
+- BLOCKED locally for the [sanitizer job](../../.github/workflows/ci.yml).
+  MinGW could not link libasan or libubsan. Repeat on Linux with
+  those runtimes. Remote CI NOT RUN under D052. No SDK, target,
+  physical qualification or interoperability claims.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -133,6 +173,36 @@ GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1. Kept local results under
 
 ## Review
 
+### 2026-12-26 independent audit
+
+The concurrent [bus reviewers](prompt_13.md#review) and an independent
+geometry review compared the actual profile changes and clients at
+2c74a01 with the [source tables](../first-profile-evidence.md) and the
+[operation contract](../consumer-integration.md#bounded-operations).
+
+- All three reproduced a D027 success with a failure index.
+  `Transfer::status` and `ReadResult::recordChunk` now reject it.
+  `checkPreparation` also rejects missing status text in transfer,
+  cleanup or row evidence. A valid four-copy history still requires
+  exactly 428 TX and 208 RX bytes.
+- The source replay admitted 3000–3200 mV and 4250 mV against an
+  independently bounded 3360–4200 mV circuit. `loaded` now requires
+  overlap without rounding away a fractional gap. It enforces
+  300000–2200000 mΩ for the ordinary pull-up even with a bypass.
+  The 0b135fe recheck found a transient could count towards the
+  guaranteed minimum. At c84198c the 4200 mV source with 10 mV
+  overshoot rejects a 4201 mV minimum and still checks the peak
+  against the participant ceiling.
+  See [DS2431 Rev 16 pp. 2, 12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=12)
+  [source:DS2431] and [original DS24B33 Rev 6 pp. 2, 14](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=14)
+  [source:DS24B33]. The owner still verifies the actual population.
+- Appended `MemoryPlan::regionKind` to identify primary ranges and used
+  it for grant and observation checks. The bounds suite and packed
+  client cover ordinary and control regions, including refusal.
+  Corrected the read support descriptions. No write operation was
+  enabled. Ambiguity, provenance, authority, D026 staging, D027 scope,
+  recovery, storage and boundary refusals still pass.
+
 Reread the complete [stage prompt](../prompts/14_exact-profiles.md).
 Independent silicon and consumer reviews examined 299c73f and the
 integrated diff. Reproduced these issues in failing cases before fixes.
@@ -164,9 +234,12 @@ protection changes and interrupted-page recovery remain unavailable.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"13": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": "2026-12-26",
+  "inputs": {"13": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Independent rechecks of power and ownership through 526cc25", "result": "PASS"},
+    {"reference": "Missing region kind and malformed preparation accepted at 2c74a01", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including profiles units memory_bounds memory_access", "result": "PASS"},
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},

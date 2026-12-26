@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `transport-contract` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,8 @@ Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 Session setup could forget an unexplained hold. The copy estimate
 could admit conflicting circuit and supply limits.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `transport_contract`.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
@@ -412,9 +413,11 @@ Git writes and synchronization.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": "2026-12-26",
+  "inputs": {"5": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Unexplained power and conflicting supply at 2c74a01, combined errors at 36df6c1 and refused recovery at 0b135fe", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including transport_contract", "result": "PASS"},
     {"reference": "Raw copy without a bounded circuit before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},

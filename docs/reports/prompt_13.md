@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `audit-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,10 @@ Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 Recheck the shared callbacks, the independent final-slot trace and
 clock bounds on wait and storage evidence.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `master_conformance`, `search_conformance`, `transport_contract`.
+The [independent reviews](#review) rechecked the
+shared transport and simulator changes. The product verdict remains partial.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -166,6 +169,71 @@ Used Windows, Python 3.12.10, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0.
 
 ## Review
 
+### 2026-12-26 independent audit
+
+Reread both original prompts and the changes from 577b30f to d8edb5b
+and d8edb5b to 63c0a8b against clean 2c74a01. Concurrent reviews
+covered source requirements and client behavior separately. Rechecked
+the pinned sibling headers, stage 3 timing notes and both original
+datasheets. The [master mapping](../master-conformance.md) and the
+[capability ledger](#capability-ledger) remain host evidence only.
+
+- The source replay selected 2Dh then 23h at the bit-2 fork. Failing
+  that direction produced the same first error and 2128 µs elapsed
+  on inventory and targeting. The separate consumer trace and
+  `search_conformance` checked basic and accelerated budgets, lost
+  responders, unexpected calls and duplicate unlock. The independent
+  A1 replay drained once on cancellation and retained the lease on a
+  short hold. For A2+, `poweredTrace` now releases at 61 µs. Its
+  1 µs rise completes the 62 µs effective low. The release timer
+  still needs 10006 µs plus 5 µs recovery.
+- Both reviewers found an unexplained hold could vanish before
+  cleanup. `unsafeOpen` now covers acquired and borrowed admission,
+  refused acquisition, recovery and peer ownership. `TransportCall`
+  preserves the first error, latches unsafe power on the matching
+  master and requires explicit recovery. A pre-dispatch refusal on
+  a quarantined loan leaves driver health unchanged.
+- The consumer replay lost authority at unlock. `read_blocks` retains
+  two received bytes and clears credit on source loss. A generic
+  transport failure preserves the checked prefix. `FakeBus` can now
+  report the callback cause independently of passive snapshots.
+- The conformance helpers accepted a reversed tick with UINT32_MAX
+  bounds. Both now use `remaining` to validate the two clock limits.
+  The source review also found conflicting copy limits, covered by
+  the [profile review](prompt_14.md#review).
+
+Reproduced failures before 36df6c1. The client recheck there exposed
+simultaneous stale generation or missing loan and active power, plus
+lost authority hidden by a malformed reply. The corresponding fixes at
+0b135fe preserve StaleBinding, Busy or Protocol while preventing
+unsafe reuse and invalidating prior read credit. The stale-generation
+probe now sees only quarantine before recovery, down from 69 callbacks
+including reset. A malformed fourth frame also invalidates the first
+row in `ds2431_evidence`.
+
+A new pair of concurrent reviews at 0b135fe found two more paths.
+A refused recovery lock could clear an earlier Uncertain observation,
+and an unreserved hold seen at preflight or teardown could be lost.
+Reproduced both before c84198c. Now `open` preserves both observations
+around lock acquisition. Live access checks, bind and shutdown share
+`inspectIdleMaster`. It can quarantine the unreserved backend without
+wire traffic. `refusedRecovery` includes the healthy refusal control.
+`unreservedPower` verifies neutral health, blocked probes, repeated
+shutdown refusal and explicit recovery. The independent preflight
+replay went from 140 callbacks and one F0 frame to one quarantine
+and zero frames. See the [final checks](prompt_14.md#integrated-recheck).
+
+At c84198c, the source reviewer independently checked the sustained
+and transient voltage limits for each device and the latch at bind.
+The client reviewer also observed an intermittent competing key during
+a refused recovery. That snapshot could erase the original uncertainty.
+Reproduced the ordinary reset before the fix. At 526cc25 the original
+hold survives a competing snapshot and `finish` checks current
+ownership. The rebuilt client blocked resets for no peer, a transient
+peer and a persistent peer. The persistent peer kept its reservation.
+An independent review of the final change confirmed the ownership
+guard and refusal tests. No host software blocker remains in this scope.
+
 Reread the [full prompt](../prompts/13_audit-bus.md). Two independent
 reviewers started concurrently on clean 577b30f. Each derived separate
 expectations and ran direct callbacks without the simulator. Reproduced
@@ -203,17 +271,20 @@ interoperability evidence. Implementation synchronized with origin/main.
 {
   "alternative": null,
   "inputs": {
-    "5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6",
-    "6": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "7": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "8": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "9": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "10": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "11": "37d4639d83c93e64cdb08777f0756b6558bb89ae",
-    "12": "37d4639d83c93e64cdb08777f0756b6558bb89ae"
+    "5": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "6": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "7": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "8": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "9": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "10": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "11": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
+    "12": "526cc25ca2d3f7717a848d3baf7096d27de19a32"
   },
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "Independent rechecks of power and ownership through 526cc25", "result": "PASS"},
+    {"reference": "Transient assist and ambiguous clock bounds at 2c74a01", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including master_conformance search_conformance transport_contract", "result": "PASS"},
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
@@ -225,6 +296,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

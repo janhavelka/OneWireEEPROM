@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `programming-power` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 Recheck copy admission at the voltage and resistance boundaries.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `copy_limits`, `power_timer`, `power`, `transport_contract`.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -282,9 +283,11 @@ claim. Implementation synchronized with origin/main.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"11": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": "2026-12-26",
+  "inputs": {"11": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Disjoint voltage ranges and excessive pull-up with bypass at 2c74a01, overshoot at 0b135fe", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including copy_limits power_timer power transport_contract", "result": "PASS"},
     {"reference": "Short authorization budget, disputed slot and master evidence loss before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including copy_limits power_timer power transport_contract", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including copy_limits power_timer power", "result": "PASS"},

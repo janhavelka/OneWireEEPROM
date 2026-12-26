@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 5 |
-| Status | PARTIAL |
-| Revision | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `status-results` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,8 @@ Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 74d8a24 is retained below.
 Successful transfers could carry a failure position. Invalid status
 text could pass preparation checks.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `status_results`, `crc_and_rom`.
 
 ### 2026-12-26 · Phase d acceptance
 
@@ -263,8 +264,10 @@ extending the shared types. The wrapper owns the closure commit and push.
 {
   "alternative": null,
   "inputs": {"4": "93f5ec69efdd8e68f61a521148230696f74f2e61"},
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "Contradictory successful transfer at 2c74a01", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including status_results crc_and_rom", "result": "PASS"},
     {"reference": "D032 pinned signatures and TEDS ReadSource comparison", "result": "PASS"},
     {"reference": "Strict focused status_results, GCC analysis and integer rejection", "result": "PASS"},
     {"reference": "Host runner controls and Doxygen 1.13.2 inventory and warning regressions", "result": "PASS"},

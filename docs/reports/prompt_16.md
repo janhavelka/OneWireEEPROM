@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `ds2431-read` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 An explicit binding or authority loss at unlock could retain read credit.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `ds2431_read`, `ds2431_evidence`, `read_blocks`.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -177,9 +178,11 @@ and closing-search failures across 31/32 for the original DS24B33.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"15": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": "2026-12-26",
+  "inputs": {"15": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Source loss at unlock at 2c74a01 and malformed source-loss replies at 36df6c1", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "Input verification at 52ece8d", "result": "PASS"},

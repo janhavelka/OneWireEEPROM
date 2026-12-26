@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 8 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `session-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 Recheck reservation, borrowed setup and cleanup after interlock changes.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `session_lifecycle`, `master_conformance`.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at ab4c3ab is retained below.
@@ -130,9 +131,11 @@ claims and targeted recovery. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"7": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": "2026-12-26",
+  "inputs": {"7": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Teardown after transient power at 0b135fe and lost interlock under contention at c84198c", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including session_lifecycle master_conformance", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including session_lifecycle master_conformance", "result": "PASS"},
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 6 and 7 input fingerprints", "result": "PASS"},

@@ -3,17 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | PARTIAL |
-| Revision | 37d4639d83c93e64cdb08777f0756b6558bb89ae |
+| Status | COMPLETE |
+| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
 | Outputs | `driver-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
 Recheck initialization and recovery under the revised session checks.
-Repeat the affected checks on the integrated revision.
+Revalidated at 526cc25 in the [integrated checks](prompt_14.md#integrated-recheck).
+Passed `driver_claims`, `driver_health`, `driver_recovery`.
 
 Reopened 2026-12-26 during the review of stages 11 and 12 at a201a2d.
 Prior acceptance at 0a71cd1 is retained below.
@@ -166,9 +167,11 @@ target and hardware claims open.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"14": "37d4639d83c93e64cdb08777f0756b6558bb89ae"},
-  "reopened": "2026-12-26",
+  "inputs": {"14": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "reopened": null,
   "evidence": [
+    {"reference": "Pre-dispatch refusal on a quarantined loan charged again at 36df6c1", "result": "FAIL"},
+    {"reference": "2026-12-26 integrated retest at 526cc25 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 0a71cd1 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "Input verification at 63c0a8b", "result": "PASS"},
