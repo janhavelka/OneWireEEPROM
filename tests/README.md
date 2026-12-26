@@ -1,7 +1,16 @@
 # Native test provenance
 
 The native suites exercise CRC and ROM helpers and provisional result
-accounting. They open no hardware and do not simulate a memory chip.
+accounting and transport callbacks. They open no hardware and do not simulate a memory chip.
+
+The [transport_contract client](test_transport.cpp) supplies bounded
+callback observations. Its literal triplets follow the
+[master comparison](../docs/prompts/ENGINEERING.md#master-conformance).
+Power cases use the [first-profile windows](../docs/first-profile-evidence.md#final-slot-and-power)
+for a standard DS2431 A2 row and an original DS24B33 page. Other
+durations, including four microseconds per callback, are artificial
+accounting inputs. The tests exercise capability combinations and
+failures, without establishing electrical or backend conformance.
 
 The [status_results client](test_status_results.cpp) uses synthetic
 observations from the [unit evidence rules](../docs/prompts/EVIDENCE.md).

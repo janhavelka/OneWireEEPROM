@@ -1,8 +1,9 @@
 # Architecture and transport design
 
-Status: accepted boundaries; transport and chip I/O interfaces remain proposed.
-The portable core implements CRC and ROM-ID helpers and provisional
-[synchronous results](../include/OneWireEEPROM/Types.h).
+The portable core implements CRC and ROM-ID helpers, provisional
+[synchronous results](../include/OneWireEEPROM/Types.h) and a
+[transport contract](../include/OneWireEEPROM/Transport.h). Chip I/O
+and platform implementations remain planned.
 
 ## Responsibilities
 
@@ -83,6 +84,71 @@ voltage/current and preserve timing on the selected cable and load. A simple
 write-byte callback followed by a delayed GPIO change may not satisfy the chip's
 programming-power transition. The firmware owner controls the entire
 [Class 1 mode window](consumer-integration.md#reading-a-coherent-image).
+
+### Checked callbacks
+
+The [implementation](../src/Transport.cpp) checks one invocation at a time.
+Use a fresh `TransportCall` in the same serialized owner. Never retain a
+callback argument, even on timeout. A callback owns all of its internal
+waits, abort and DMA quiescence. It must terminate without relying on the
+caller clock advancing. Changes to live owner state come through `owner`
+alone. Make cancellation sticky and never reuse a generation or lease key
+while an earlier observation could still be accepted.
+
+| Callback | Successful reply |
+| --- | --- |
+| Acquire, select, recover, speed, APU | Select phase, zero count. Verify reservation and route before slots |
+| Reset | Reset phase, zero count, explicit presence sample |
+| Read and write bit | Select phase, one slot. Only reads return a sample |
+| Read and write block | Read or Stage phase respectively, exact byte count, LSB first. Limits include framing |
+| Search | Select phase, three completed slots and both samples plus actual direction from this command. Clear stale results before submitting |
+| Wait | None phase, zero count, elapsed time at least the rounded delay |
+| Arm and final slot | Copy phase. Zero count for arm and one slot with Possible for final |
+| Disarm, complete, unlock | Cleanup phase, zero count. Only complete reports the guaranteed powered interval |
+
+Report the actual count on error. Omit samples on failure and use Unsent
+outside the final callback. `Transfer` counts whole block bytes. The
+caller composing bytes from slots accounts for those bytes once.
+Unsupported block acceleration can be handled by the later Bus before
+dispatch. A dispatched prefix or triplet is never retried. The
+[search cases](prompts/ENGINEERING.md#master-conformance) distinguish
+hardware's third one on 11 from the software path stopping after two samples.
+
+The backend supplies a worst-case callback bound in microseconds that
+includes tick conversion, owner and master checks, clock error, contention,
+sequential waits, abort and return. Include the explicit rounded wait or
+powered interval separately. Use only a clock with observable progress
+across successful wire slots and waits. The job and each observation gap
+must stay below half the 32-bit clock period. Discard expired jobs before a
+full wrap. A callback gets both the remaining time and its own cap. The
+original job deadline also covers subsequent calls. Pass the remaining
+call count on each admission. Budget contiguous work in one call.
+The [passive calculation](consumer-integration.md#bounded-operations)
+charges the whole call to CPU, wire and master, including cleanup. A
+borrowed lease also spans the gaps. Upstream use must end between callbacks.
+
+The backend stores the live `MasterState`. Reserve the exact line and
+lease before selecting a shared channel. `invalidate` preserves this
+reservation across configuration loss. `recover` confirms safe idle
+without forcing power off or resetting the wire. Use the same key and
+borrowed flag for retained ownership. If configuration was lost while
+idle, acquire in recovery mode before confirming release. Restore and
+verify configuration before traffic. An acquirer retains its key
+through failed cleanup. A caller changing speed must budget the approved
+return to standard mode before finishing. On failure, use explicit
+recovery to restore and verify standard timing before new traffic.
+
+For a copy, supply already derived loaded voltage and current guarantees.
+The descriptor has no voltage-setting command. The backend reserves a
+single bit and the rounded interval from its trailing edge. Only an
+unused arm may be disarmed. After possible dispatch the independent timer
+must hold through the entire interval, shut off autonomously and allow
+safe recovery within the declared bound. `complete` waits for evidence
+even with zero host budget. It can never cut power. Keep release and
+dispatch evidence separate. Only a later profile can confirm a copy.
+The [stage 3 limits](first-profile-evidence.md#final-slot-and-power)
+illustrate the different timing origins. Switched zero-offset copies
+remain withheld under D051.
 
 ## Shared masters and power states
 

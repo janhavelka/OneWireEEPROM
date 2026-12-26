@@ -5,7 +5,8 @@ EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
-CRC-16 and ROM-ID helpers plus provisional synchronous result types.
+CRC-16 and ROM-ID helpers, provisional synchronous results and a checked
+callback interface for a caller-owned 1-Wire master.
 Memory discovery, chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
@@ -128,11 +129,40 @@ continues to accumulate.
   can expose all 32 bytes. Each possible or confirmed copy costs one
   wear charge even when verification fails.
 
+## Using the provisional transport
+
+Supply a `Transport` for one configured line. Keep the descriptor,
+contexts and reservation key alive through safe release, including any
+recovery. The serialized owner controls scheduling, authorization,
+hardware and power. Each callback must terminate independently within
+its bound, quiesce hardware access to buffers and return exactly once.
+Never re-enter, retain arguments, retry or implicitly recover. Always
+discard a failed receive buffer.
+
+1. Call `estimate` with the maximum work for the remaining job. Give
+   `TransportCall::open` the same plan, the owner's independent limits,
+   original `Deadline`, connection generation and a unique lease key.
+   The initial speed is standard. A borrowed call requires the exact
+   reservation and verified route already in place.
+2. Count one command per ordinary callback. Reserve three for a search
+   triplet without hardware acceleration. A reset reports clean absence
+   through its output. Check status before using any sample. Use the
+   dedicated wait and copy fields for those operations.
+3. Call `finish` on every exit. Check the returned `Transfer::status`,
+   its primary and cleanup outcomes and `effect()`. Only an acquirer
+   unlocks. A failed power release retains ownership for explicit
+   recovery. A possible copy remains chargeable even on failure.
+
+These are low-level callbacks. No profile, line qualification, selection
+or write authorization is inferred. See the
+[backend obligations](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#checked-callbacks)
+and the [synthetic client](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_transport.cpp).
+
 ## Full repository layout
 
 | Path | Role |
 | --- | --- |
-| `include/OneWireEEPROM/` | CRC and ROM helpers, provisional status and result types |
+| `include/OneWireEEPROM/` | CRC and ROM helpers, provisional results and transport |
 | `src/` | Portable implementation |
 | `tests/` | Native executable tests and test-source notes |
 | `examples/host/` | Executable offline example |

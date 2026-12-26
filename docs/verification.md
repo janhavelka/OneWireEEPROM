@@ -17,7 +17,8 @@ not calibration validation, authenticity or standards certification.
 ## Current evidence
 
 See [foundation verification](foundation-verification.md) for CRC/ROM helpers
-and [stage 5](reports/prompt_5.md) for provisional result accounting. Device access, TEDS,
+and [stage 5](reports/prompt_5.md) for provisional result accounting.
+[Stage 6](reports/prompt_6.md) covers synthetic transport callbacks. Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 

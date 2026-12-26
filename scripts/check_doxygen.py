@@ -19,7 +19,7 @@ VERSION = "1.13.2"
 STRUCTS = {
     "Status": "code detail msg ok is Ok Error",
     "Range": "offset length",
-    "Transfer": "primary cleanup phase index txBytes rxBytes txOverflow rxOverflow status",
+    "Transfer": "primary cleanup phase index txBytes rxBytes txOverflow rxOverflow addBytes status",
     "ReadResult": "requested validPrefix transfer failed recordChunk status",
     "Mismatch": "offset expected actual",
     "UnitResult": ("physical compare skipped stagedBytes write attempt copy verify mismatch "
@@ -35,6 +35,32 @@ ENUMS = {
     "AttemptKind": "Ordinary Correction Recovery Restoration",
     "CopyState": "Unsent Possible Confirmed",
 }
+TRANSPORT = {
+    "Deadline": "startUs budgetUs",
+    "OwnerState": "connection configuration cancelled authorized",
+    "Line": "master channel configuration",
+    "MasterState": "identity generation lease route speed apu assist reserved invalidate",
+    "Triplet": "first complement direction",
+    "Reply": "status phase count copy sample bits heldUs",
+    "Dispatch": "line lease phase remainingUs limitUs",
+    "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs",
+    "CopySupply": "availableUa minimumMv maximumMv activationUs capacityUs speed",
+    "Transport": ("line context ownerContext owner master nowUs tickUs callbackUs upstreamUs acquire "
+                  "unlock quarantine recover reset readBit writeBit wait maxTxBytes maxRxBytes "
+                  "writeBlock readBlock triplet search shared select overdrive speed activePullup apu "
+                  "switched autonomous supply arm disarm finalSlot complete"),
+    "Occupancy": "totalUs longestUs",
+    "TransportBounds": "jobUs blockingUs wire master cpu upstream power",
+    "TransportPlan": "calls gapUs commands waitUs copy borrowed recovery",
+    "TransportCall": ("TransportCall TransportCall operator= open reset readBit writeBit readBlock "
+                      "writeBlock triplet setSpeed setApu wait poweredBit effect finish"),
+}
+TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Active Uncertain"}
+# Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
+# Check their visibility separately so moving a member cannot enlarge the API.
+PRIVATE_CALL = ("port_ plan_ job_ call_ request_ result_ connection_ generation_ speed_ apu_ "
+                "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ effect_ fail "
+                "ownerStatus checkpoint budget prepare clockStatus command block slot cleanup quarantine")
 
 
 def expected_declarations():
@@ -43,6 +69,9 @@ def expected_declarations():
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],
         "Types.h": ["checkUnits", "summarizeWrite"],
+        "Transport.h": ["remaining", "Control", "estimate", "OwnerQuery", "MasterQuery",
+                        "ClockQuery", "Quarantine", "BitControl", "Delay", "BlockWriter",
+                        "BlockReader", "SpeedControl", "ArmCopy"],
     }
     for name, fields in {**STRUCTS, **ENUMS}.items():
         symbols = headers["Status.h" if name in {"Status", "Err"} else "Types.h"]
@@ -50,6 +79,9 @@ def expected_declarations():
         symbols.extend(f"{name}::{field}" for field in fields.split())
         if name in ENUMS:
             symbols.append(f"toString({name})")
+    for name, fields in {**TRANSPORT, **TRANSPORT_ENUMS}.items():
+        headers["Transport.h"].append(name)
+        headers["Transport.h"].extend(f"{name}::{field}" for field in fields.split())
     return [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
             for header, names in headers.items() for name in names]
 
@@ -61,6 +93,7 @@ def check_public_pages(output):
     headers = sorted(name for name in CONSUMER_FILES if name.startswith("include/"))
     files = []
     members = []
+    private = []
     linked = set()
     for entry in ET.parse(xml / "index.xml").findall("compound"):
         kind = entry.get("kind")
@@ -68,7 +101,7 @@ def check_public_pages(output):
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
-                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS}) or
+                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT}) or
                 (kind == "namespace" and name == "onewireeeprom"),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]
@@ -87,6 +120,9 @@ def check_public_pages(output):
         for member in node.findall("sectiondef/memberdef"):
             symbol = member.findtext("qualifiedname") or member.findtext("name")
             location = member.find("location").get("file")
+            if member.get("prot") == "private":
+                private.append((location, symbol))
+                continue
             if symbol == "onewireeeprom::toString":
                 types = ["".join(p.itertext()) for p in member.findall("param/type")]
                 symbol += "(" + ",".join(types) + ")"
@@ -97,6 +133,9 @@ def check_public_pages(output):
                 or node.find("briefdescription/para") is not None, f"undocumented {ref}")
     expected = expected_declarations()
     require("DOC_HEADERS", sorted(files) == headers, f"expected {headers}, found {files}")
+    expected_private = [("include/OneWireEEPROM/Transport.h", "onewireeeprom::TransportCall::" + name)
+                        for name in PRIVATE_CALL.split()]
+    require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):
         require("DOC_LINK", page in linked, f"missing generated link to {page}")
@@ -147,6 +186,12 @@ def check_inventory_failures(root):
         subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
         must_fail("DOC_MEMBERS", check_public_pages, root / OUTPUT, detail=name)
     header.write_text(original, encoding="utf-8")
+    header = root / "include/OneWireEEPROM/Transport.h"
+    original = header.read_text(encoding="utf-8")
+    header.write_text(original.replace("port_{}", "unexpected_{}"), encoding="utf-8")
+    subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
+    must_fail("DOC_PRIVATE", check_public_pages, root / OUTPUT, detail="TransportCall::unexpected_")
+    header.write_text(original, encoding="utf-8")
     home = root / "README.md"
     markdown = home.read_text(encoding="utf-8")
     home.write_text(markdown.replace("[offline example](examples/README.md)", "offline example"),
@@ -154,7 +199,7 @@ def check_inventory_failures(root):
     subprocess.run(["doxygen", "Doxyfile"], cwd=root, check=True)
     must_fail("DOC_LINK", check_public_pages, root / OUTPUT, detail="examples/README.md")
     home.write_text(markdown, encoding="utf-8")
-    print("PASS: unexpected type, function, field, enum value and missing example link rejected")
+    print("PASS: unexpected type, function, public and private fields, enum value and missing example link rejected")
 
 
 def check_warnings():

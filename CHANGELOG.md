@@ -10,6 +10,9 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add a provisional borrowed 1-Wire transport with checked callback
+  evidence, passive time and power bounds, shared master reservations
+  and independent copy release.
 - Add provisional synchronous status and result types for valid read
   prefixes, per-unit write progress, uncertain copies and cleanup failures.
 - Add portable C++17 CRC-8, raw CRC-16 and ROM-ID helpers, native tests and

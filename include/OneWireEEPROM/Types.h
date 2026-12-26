@@ -38,6 +38,11 @@ struct Transfer {
     bool txOverflow{};               ///< Exact transmit total unavailable. txBytes saturated.
     bool rxOverflow{};               ///< Exact receive total unavailable. rxBytes saturated.
 
+    /// Accumulate physical counts independently, saturating on overflow.
+    /// @param tx Additional transmitted bytes.
+    /// @param rx Additional received bytes.
+    void addBytes(std::size_t tx, std::size_t rx) noexcept;
+
     /// @return Primary error first. Cleanup alone can prevent success.
     Status status() const noexcept;
 };

@@ -1,0 +1,810 @@
+// SPDX-License-Identifier: MIT
+#include <OneWireEEPROM/OneWireEEPROM.h>
+
+#include <cstdio>
+#include <initializer_list>
+#include <limits>
+#include <type_traits>
+
+namespace {
+using namespace onewireeeprom;
+int failures = 0;
+#define CHECK(test) do { if (!(test)) { \
+    std::fprintf(stderr, "%d: %s\n", __LINE__, #test); ++failures; \
+} } while (false)
+
+constexpr auto error = Status::Error(Err::Transport, "fault", -42);
+constexpr auto late = Status::Error(Err::Timeout, "late", -13);
+constexpr auto maximum = std::numeric_limits<std::uint32_t>::max();
+constexpr CopyRequirement row{800, 2800, 5250, 5, 10000};
+constexpr CopyRequirement page{2000, 2800, 5250, 0, 5000};
+constexpr TransportPlan one{1, 0, 1};
+constexpr TransportPlan copy{1, 0, 0, 0, row};
+constexpr int key = 1, other = 2;
+static_assert(!std::is_copy_constructible_v<TransportCall> && !std::is_move_constructible_v<TransportCall>);
+static_assert(std::is_same_v<decltype(Transport::finalSlot), Control>);
+static_assert(!std::is_invocable_v<decltype(Transport::finalSlot), void*, const Dispatch&, unsigned>);
+static_assert(!std::is_invocable_v<decltype(Transport::arm), void*, const Dispatch&, bool, unsigned, unsigned>);
+
+// Scripted callback observations only. No devices, bridge protocol or wire model.
+struct Probe {
+    Line line{this, 0, 9};
+    OwnerState live{4, 9, false, true};
+    MasterState state{this, 1, nullptr, line, WireSpeed::Standard, false, Assist::Off};
+    std::uint32_t now{}, step{1}, edge{}, duration{}, independent{}, armDelay{1};
+    std::uint32_t ownerUs{}, afterUnlockUs{};
+    std::uint32_t budget[20]{};
+    unsigned calls{}, locks{}, unlocks{}, selects{}, slots{}, searches{}, arms{}, sent{}, drains{}, disarms{};
+    unsigned holds{}, owners{}, recoveries{};
+    bool presence{true}, lastBit{}, cancelOnArm{}, cancelOnTrigger{}, losePower{}, shortHold{};
+    bool incoming[2]{true, false};
+    Triplet observation{};
+    Status unlockStatus{}, disarmStatus{}, releaseStatus{};
+    Reply final{Status::Ok(), ProtocolPhase::Copy, 1, CopyState::Possible};
+    std::optional<Reply> inject{};
+    TransportCall* nested{};
+
+    Reply next(const Dispatch& d, std::size_t count = 0) {
+        CHECK(calls < 20 && d.limitUs > 0);
+        if (calls < 20) budget[calls++] = d.remainingUs;
+        now += step;
+        if (inject) {
+            const auto response = *inject;
+            inject.reset();
+            return response;
+        }
+        return {Status::Ok(), d.phase, count};
+    }
+
+    static Probe& get(void* p) { return *static_cast<Probe*>(p); }
+
+    Transport basic() {
+        Transport t{};
+        t.context = t.ownerContext = this;
+        t.line = line;
+        t.tickUs = 1;
+        t.callbackUs = 4;
+        t.owner = [](void* p) {
+            auto& x = get(p);
+            ++x.owners;
+            x.now += x.ownerUs + (x.unlocks ? x.afterUnlockUs : 0u);
+            if (x.state.assist == Assist::Active) ++x.holds;
+            return x.live;
+        };
+        t.master = [](void* p) { return get(p).state; };
+        t.nowUs = [](void* p) { return get(p).now; };
+        t.acquire = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            ++x.locks;
+            auto r = x.next(d);
+            if (r.status.ok()) {
+                x.state.lease = d.lease;
+                x.state.reserved = d.line;
+            }
+            return r;
+        };
+        t.unlock = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            ++x.unlocks;
+            CHECK(x.state.assist == Assist::Off && x.state.lease == d.lease);
+            auto r = x.next(d);
+            r.status = x.unlockStatus;
+            if (r.status.ok()) {
+                x.state.lease = nullptr;
+                x.state.reserved.reset();
+            }
+            return r;
+        };
+        t.quarantine = [](void* p) { get(p).state.assist = Assist::Uncertain; };
+        t.recover = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            ++x.recoveries;
+            x.state.assist = Assist::Off;
+            return x.next(d);
+        };
+        t.reset = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            auto r = x.next(d);
+            if (r.status.ok()) r.sample = x.presence;
+            return r;
+        };
+        t.readBit = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            auto r = x.next(d, 1);
+            if (r.status.ok()) r.sample = x.incoming[x.slots % 2];
+            ++x.slots;
+            return r;
+        };
+        t.writeBit = [](void* p, const Dispatch& d, bool bit) {
+            auto& x = get(p);
+            ++x.slots;
+            x.lastBit = bit;
+            if (x.nested) CHECK(x.nested->writeBit(false).is(Err::Busy));
+            return x.next(d, 1);
+        };
+        t.wait = [](void* p, const Dispatch& d, std::uint32_t us) {
+            auto& x = get(p);
+            x.duration = us;
+            if (x.step) x.now += us;
+            return x.next(d);
+        };
+        return t;
+    }
+
+    Transport blocks() {
+        auto t = basic();
+        t.maxTxBytes = 2;
+        t.maxRxBytes = 3;
+        t.writeBlock = [](void* p, const Dispatch& d, const std::uint8_t* src, std::size_t n) {
+            CHECK(src[0] == 0x96);
+            return get(p).next(d, n);
+        };
+        t.readBlock = [](void* p, const Dispatch& d, std::uint8_t* dst, std::size_t n) {
+            dst[0] = 0x69;
+            return get(p).next(d, n);
+        };
+        return t;
+    }
+
+    Transport bridge(bool shared = true) {
+        auto t = blocks();
+        t.shared = shared;
+        t.upstreamUs = 2;
+        if (shared) t.select = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            CHECK(x.state.lease == d.lease && x.state.assist == Assist::Off);
+            ++x.selects;
+            x.state.route = d.line;
+            x.state.speed = WireSpeed::Standard;
+            x.state.apu = false;
+            return x.next(d);
+        };
+        t.overdrive = t.activePullup = t.triplet = true;
+        t.speed = [](void* p, const Dispatch& d, WireSpeed speed) {
+            get(p).state.speed = speed;
+            return get(p).next(d);
+        };
+        t.apu = [](void* p, const Dispatch& d, bool enabled) {
+            get(p).state.apu = enabled;
+            return get(p).next(d);
+        };
+        t.search = [](void* p, const Dispatch& d, bool preferred) {
+            auto& x = get(p);
+            ++x.searches;
+            x.lastBit = preferred;
+            const bool overrideReply = x.inject.has_value();
+            auto r = x.next(d, 3);
+            if (!overrideReply) r.bits = x.observation;
+            return r;
+        };
+        return t;
+    }
+
+    Transport powered() {
+        auto t = basic();
+        t.switched = t.autonomous = true;
+        t.supply = CopySupply{800, 2800, 5250, 5, 10005};
+        t.arm = [](void* p, const Dispatch& d, bool bit, std::uint32_t us) {
+            auto& x = get(p);
+            ++x.arms;
+            x.lastBit = bit;
+            x.duration = us;
+            x.state.assist = Assist::Armed;
+            x.live.cancelled = x.cancelOnArm;
+            x.now += x.armDelay - 1;
+            return x.next(d);
+        };
+        t.disarm = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            ++x.disarms;
+            auto r = x.next(d);
+            r.status = x.disarmStatus;
+            x.state.assist = Assist::Off; // Even a conflicting Off snapshot must not mask failure.
+            return r;
+        };
+        t.finalSlot = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            CHECK(x.state.assist == Assist::Armed && x.state.lease == d.lease);
+            ++x.sent;
+            x.next(d);
+            x.edge = x.now;
+            x.live.cancelled = x.cancelOnTrigger;
+            if (x.final.copy != CopyState::Unsent || x.final.count) x.state.assist = Assist::Active;
+            return x.final;
+        };
+        t.complete = [](void* p, const Dispatch& d) {
+            auto& x = get(p);
+            ++x.drains;
+            x.independent += x.duration;
+            x.now += x.duration;
+            auto r = x.next(d);
+            r.heldUs = x.duration - (x.shortHold ? 1u : 0u);
+            r.status = x.releaseStatus;
+            x.state.assist = x.losePower ? Assist::Uncertain : Assist::Off;
+            return r;
+        };
+        return t;
+    }
+};
+
+Status start(TransportCall& call, const Transport& t, TransportPlan plan = one,
+             const void* lease = &key) {
+    TransportBounds bounds{};
+    auto status = estimate(t, plan, bounds);
+    if (!status.ok()) return status;
+    return call.open(t, plan, bounds, {Probe::get(t.context).now, bounds.jobUs}, 4, lease);
+}
+
+void descriptors() {
+    Probe p;
+    TransportBounds cost{};
+    auto missing = [&](Transport t) {
+        TransportCall c;
+        CHECK(c.open(t, one, {}, {}, 4, &key).is(Err::InvalidArgument));
+        CHECK(!c.finish().status().ok() && p.calls == 0 && p.owners == 0);
+    };
+    auto t = p.basic();
+    CHECK(estimate(t, one, cost).ok());
+    for (auto member : {&Transport::acquire, &Transport::unlock, &Transport::recover,
+                        &Transport::reset, &Transport::readBit}) {
+        auto broken = t;
+        broken.*member = nullptr;
+        missing(broken);
+    }
+    t.owner = nullptr; missing(t);
+    t = p.basic(); t.nowUs = nullptr; missing(t);
+    t = p.basic(); t.master = nullptr; missing(t);
+    t = p.basic(); t.writeBit = nullptr; missing(t);
+    t = p.basic(); t.wait = nullptr; missing(t);
+    t = p.basic(); t.quarantine = nullptr; missing(t);
+    t = p.basic(); t.tickUs = 0; missing(t);
+    t = p.basic(); t.callbackUs = maximum; missing(t);
+    t = p.basic(); t.line.channel = 2; missing(t);
+    t = p.basic(); t.maxRxBytes = 1; missing(t);
+    t = p.blocks(); t.maxTxBytes = 0; missing(t);
+    t = p.bridge(); t.search = nullptr; missing(t);
+    t = p.bridge(); t.triplet = false; missing(t);
+    t = p.bridge(); t.select = nullptr; missing(t);
+    t = p.bridge(); t.overdrive = false; missing(t);
+    t = p.bridge(); t.apu = nullptr; missing(t);
+    t = p.powered(); t.autonomous = false; missing(t);
+    t = p.powered(); t.complete = nullptr; missing(t);
+    t = p.powered(); t.disarm = nullptr; missing(t);
+    t = p.powered(); t.arm = nullptr; missing(t);
+    t = p.powered(); t.finalSlot = nullptr; missing(t);
+    t = p.basic(); t.switched = true; missing(t);
+
+    // GPIO, RMT, UART, DS2482-100, DS2482-800, DS2484, DS2480B capability
+    // shapes only. The serial case has no whole-command triplet evidence.
+    auto serial = p.blocks();
+    serial.upstreamUs = 3;
+    for (const auto& descriptor : {p.basic(), p.blocks(), serial, p.bridge(false),
+                                   p.bridge(), p.bridge(false), serial}) {
+        CHECK(estimate(descriptor, one, cost).ok());
+        CHECK(estimate(descriptor, copy, cost).is(Err::PowerUnavailable));
+        TransportCall call;
+        bool present = false;
+        CHECK(start(call, descriptor).ok() && call.reset(present).ok() && present);
+        CHECK(call.finish().status().ok());
+        p.calls = 0;
+    }
+}
+
+void bounds() {
+    Probe p;
+    auto t = p.bridge();
+    TransportPlan plan{3, 10, 2, 5};
+    TransportBounds cost{};
+    t.tickUs = 4;
+    CHECK(estimate(t, plan, cost).ok() && !p.calls && !p.owners);
+    // Acquire, route, two commands, wait and unlock. 6 * 4 + ceil(5/4) * 4.
+    CHECK(cost.blockingUs == 32 && cost.jobUs == 116);
+    CHECK(cost.wire.totalUs == 96 && cost.master.longestUs == 32 && cost.cpu.totalUs == 96);
+    CHECK(cost.upstream.totalUs == 36 && cost.upstream.longestUs == 2 && !cost.power.totalUs);
+    for (auto resource : {&TransportBounds::wire, &TransportBounds::master,
+                          &TransportBounds::cpu, &TransportBounds::upstream}) {
+        for (auto field : {&Occupancy::totalUs, &Occupancy::longestUs}) {
+            TransportCall c;
+            auto limits = cost;
+            --((limits.*resource).*field);
+            CHECK(c.open(t, plan, limits, {0, 1000}, 4, &key).is(Err::Timeout));
+            CHECK(!c.finish().status().ok() && !p.calls);
+        }
+    }
+    TransportCall shortCall, full;
+    --cost.blockingUs;
+    CHECK(shortCall.open(t, plan, cost, {0, 1000}, 4, &key).is(Err::Timeout) && !p.calls);
+    ++cost.blockingUs;
+    CHECK(full.open(t, plan, cost, {0, 1000}, 4, &key).ok());
+    CHECK(full.writeBit(true).ok() && full.wait().ok() && p.duration == 8);
+    CHECK(full.writeBit(false).ok() && full.finish().status().ok());
+    CHECK(p.calls == 6 && p.budget[0] == 32 && p.budget[1] == 31 && p.budget[5] == 19);
+    plan.borrowed = true;
+    CHECK(estimate(t, plan, cost).ok() && cost.master.totalUs == cost.jobUs &&
+          cost.master.longestUs == cost.jobUs && cost.cpu.longestUs < cost.jobUs);
+    CHECK(!estimate(t, {maximum, 1, 1}, cost).ok());
+    CHECK(!estimate(t, {3, maximum, 1}, cost).ok());
+    CHECK(!estimate(t, {1, 0, maximum}, cost).ok());
+    CHECK(!estimate(t, {1, 0, 0, maximum}, cost).ok());
+    CHECK(!estimate(t, {0}, cost).ok());
+    CHECK(remaining({maximum - 3, 10}, 1) == 5 && remaining({0, 10}, 10) == 0);
+    CHECK(!remaining({100, 8}, 99) && !remaining({0, 0x80000000u}, 1));
+}
+
+void deadlines() {
+    Probe p;
+    const auto t = p.basic();
+    p.now = maximum;
+    TransportCall c;
+    CHECK(start(c, t, {1, 0, 2}).ok());
+    CHECK(c.writeBit(true).ok());
+    p.now += 7; // Seven left. The next callback and cleanup need eight.
+    CHECK(c.writeBit(false).is(Err::Timeout) && p.slots == 1);
+    CHECK(c.finish().status().is(Err::Timeout) && p.unlocks == 1 && p.budget[2] == 7);
+    for (auto step : {0u, 5u}) {
+        Probe q;
+        auto backend = q.basic();
+        TransportCall run;
+        CHECK(start(run, backend, {1, 0, 0, 4}).ok());
+        q.step = step;
+        CHECK(run.wait().is(Err::Timeout));
+        CHECK(run.finish().status().is(Err::Timeout) && q.calls == 3);
+    }
+    Probe stopped;
+    const auto frozen = stopped.basic();
+    TransportCall stalled;
+    stopped.step = 0;
+    CHECK(start(stalled, frozen).ok() && stalled.writeBit(false).is(Err::Timeout));
+    CHECK(!stalled.finish().status().ok() && stopped.calls == 3);
+
+    Probe checks;
+    auto inclusive = checks.basic();
+    checks.ownerUs = 1;
+    checks.step = 2;
+    TransportCall exact;
+    CHECK(start(exact, inclusive).ok() && exact.writeBit(false).ok());
+    checks.step = 1;
+    CHECK(exact.finish().status().ok() && checks.now <= 12);
+
+    Probe slow;
+    auto backend = slow.basic();
+    slow.step = 4;
+    slow.afterUnlockUs = 1;
+    TransportCall overrun;
+    CHECK(start(overrun, backend).ok() && overrun.writeBit(false).ok());
+    CHECK(overrun.finish().status().is(Err::Timeout) && slow.now == 13);
+
+    // A later owner query taking one tick must not hide clock reversal.
+    for (bool delay : {true, false}) {
+        Probe reversal;
+        auto backwards = reversal.basic();
+        reversal.now = 100;
+        reversal.ownerUs = 1;
+        backwards.wait = [](void* context, const Dispatch& d, std::uint32_t) {
+            return Probe::get(context).next(d);
+        };
+        TransportCall timed;
+        CHECK(start(timed, backwards, {1, 0, 1, 4}).ok());
+        reversal.step = maximum;
+        CHECK((delay ? timed.wait() : timed.writeBit(false)).is(Err::Timeout));
+        reversal.step = 1;
+        CHECK(timed.finish().status().is(Err::Timeout));
+    }
+}
+
+void ordinary() {
+    Probe p;
+    auto t = p.basic();
+    p.state.lease = &key;
+    p.state.reserved = t.line;
+    p.presence = false;
+    TransportCall c;
+    CHECK(start(c, t, {1, 0, 3, 0, {}, true}).ok());
+    bool value = true;
+    CHECK(c.reset(value).ok() && !value && p.state.generation == 1);
+    CHECK(c.readBit(value).ok() && value);
+    p.nested = &c;
+    CHECK(c.writeBit(true).ok() && p.lastBit && p.slots == 2);
+    CHECK(c.finish().status().ok() && !p.locks && !p.unlocks && p.state.lease == &key);
+
+    for (const auto code : {Err::LineFault, Err::Timeout, Err::Transport}) {
+        Probe q;
+        auto backend = q.basic();
+        TransportCall run;
+        CHECK(start(run, backend).ok());
+        q.inject = Reply{Status::Error(code, "fault", -1), ProtocolPhase::Reset};
+        CHECK(run.reset(value).is(code) && value);
+        CHECK(run.finish().phase == ProtocolPhase::Reset && q.unlocks == 1);
+    }
+    for (int fault = 0; fault != 4; ++fault) {
+        Probe q;
+        auto backend = q.basic();
+        TransportCall run;
+        CHECK(start(run, backend).ok());
+        if (!fault) q.live.cancelled = true;
+        if (fault == 1) q.live.authorized = false;
+        if (fault == 2) ++q.live.connection;
+        if (fault == 3) ++q.live.configuration;
+        CHECK(run.writeBit(true).is(!fault ? Err::Cancelled : fault == 1 ? Err::Protected : Err::StaleBinding));
+        CHECK(!run.finish().status().ok() && !q.slots && q.unlocks == 1);
+    }
+}
+
+void blocks() {
+    const std::uint8_t tx[]{0x96, 0x42, 0xf0};
+    std::uint8_t rx[4]{};
+    for (unsigned fault = 0; fault != 7; ++fault) {
+        Probe p;
+        auto t = p.blocks();
+        TransportCall c;
+        CHECK(start(c, t, {1, 0, 2}).ok());
+        if (!fault) {
+            CHECK(c.writeBlock(tx, 2).ok() && c.readBlock(rx, 3).ok() && rx[0] == 0x69);
+            const auto result = c.finish();
+            CHECK(result.status().ok() && result.txBytes == 2 && result.rxBytes == 3);
+            continue;
+        }
+        const Status status = fault < 4 ? c.writeBlock(fault == 1 ? nullptr : tx, fault == 2 ? 0 : 3)
+                                        : c.readBlock(fault == 4 ? nullptr : rx, fault == 5 ? 0 : 4);
+        CHECK(status.is(Err::InvalidArgument) && p.calls == 1 && !c.finish().status().ok());
+    }
+    const auto phase = ProtocolPhase::Read;
+    for (const auto& reply : {Reply{Status::Ok(), phase, 2}, Reply{Status::Ok(), phase, 4},
+                              Reply{Status::Ok(), ProtocolPhase::Copy, 3},
+                              Reply{Status::Ok(), static_cast<ProtocolPhase>(255), 3},
+                              Reply{Status::Ok(), phase, 3, CopyState::Possible},
+                              Reply{Status::Ok(), phase, 3, CopyState::Unsent, false},
+                              Reply{late, phase, 3}, Reply{error, phase, 1}}) {
+        Probe p;
+        auto t = p.blocks();
+        TransportCall c;
+        CHECK(start(c, t, {1, 0, 2}).ok());
+        p.inject = reply;
+        p.unlockStatus = error;
+        CHECK(c.readBlock(rx, 3).is(reply.status.ok() ? Err::Protocol : reply.status.code));
+        CHECK(!c.writeBit(true).ok() && !p.slots);
+        const auto result = c.finish();
+        CHECK(result.rxBytes == reply.count && result.phase == phase && result.cleanup &&
+              result.cleanup->detail == -42 && result.primary.detail == reply.status.detail);
+        CHECK(!c.finish().status().ok() && p.unlocks == 1);
+    }
+    for (auto count : {1u, 3u}) {
+        Probe p;
+        auto t = p.blocks();
+        TransportCall c;
+        CHECK(start(c, t).ok());
+        p.inject = Reply{Status::Ok(), ProtocolPhase::Stage, count};
+        CHECK(c.writeBlock(tx, 2).is(Err::Protocol) && c.finish().txBytes == count);
+    }
+}
+
+void searches() {
+    // Literal SBR, TSB and DIR cases from the master conformance table.
+    for (bool preferred : {false, true}) {
+        for (auto observed : {Triplet{false, false, preferred}, Triplet{false, true, false},
+                              Triplet{true, false, true}, Triplet{true, true, true}}) {
+            const bool absent = observed.first && observed.complement;
+            for (bool fast : {false, true}) {
+                Probe p;
+                auto t = fast ? p.bridge(false) : p.basic();
+                p.observation = observed;
+                p.incoming[0] = observed.first;
+                p.incoming[1] = observed.complement;
+                TransportCall c;
+                Triplet bits{};
+                CHECK(start(c, t, {1, 0, fast ? 1u : 3u}).ok());
+                CHECK(c.triplet(preferred, bits).is(absent ? Err::NoDevice : Err::Ok));
+                if (!absent) CHECK(bits.first == observed.first && bits.complement == observed.complement &&
+                                   bits.direction == observed.direction);
+                if (fast) CHECK(p.searches == 1 && p.lastBit == preferred && !p.slots);
+                else CHECK(!p.searches && p.slots == (absent ? 2u : 3u));
+                CHECK(c.finish().status().ok() != absent);
+            }
+            Probe p;
+            auto t = p.bridge(false);
+            TransportCall c;
+            p.observation = observed;
+            p.observation.direction = !observed.direction;
+            Triplet bits{};
+            CHECK(start(c, t).ok() && c.triplet(preferred, bits).is(Err::Protocol));
+            CHECK(!c.finish().status().ok() && !p.slots);
+        }
+    }
+    for (const auto& r : {Reply{late, ProtocolPhase::Select, 2},
+                          Reply{Status::Ok(), ProtocolPhase::Select, 3},
+                          Reply{Status::Ok(), ProtocolPhase::Select, 2, {}, {}, Triplet{}},
+                          Reply{error, ProtocolPhase::Select, 0}}) {
+        Probe p;
+        auto t = p.bridge(false);
+        TransportCall c;
+        Triplet bits{};
+        CHECK(start(c, t, {1, 0, 4}).ok());
+        p.inject = r;
+        CHECK(!c.triplet(true, bits).ok() && !c.triplet(true, bits).ok());
+        CHECK(!c.finish().status().ok() && p.searches == 1 && !p.slots);
+    }
+}
+
+void shared() {
+    Probe p;
+    auto first = p.bridge();
+    auto second = first;
+    second.line.channel = 1;
+    TransportCall a, b;
+    CHECK(start(a, first, {1, 0, 4}).ok());
+    CHECK(start(b, second, one, &other).is(Err::Busy) && !b.finish().status().ok());
+    CHECK(p.selects == 1 && p.locks == 1 && p.state.route->channel == 0);
+    CHECK(a.setSpeed(WireSpeed::Overdrive).ok() && a.setApu(true).ok());
+    bool present{};
+    CHECK(a.reset(present).ok() && present && p.state.generation == 1);
+    p.state.invalidate();
+    CHECK(p.state.generation == 2 && !p.state.route && !p.state.speed && !p.state.apu &&
+          p.state.assist == Assist::Uncertain && p.state.lease == &key);
+    CHECK(a.readBit(present).is(Err::StaleBinding) && !p.slots);
+    CHECK(!a.finish().status().ok() && !p.unlocks);
+    TransportCall blocked, recover, next;
+    CHECK(!start(blocked, second, one, &other).ok() && !blocked.finish().status().ok());
+    auto plan = one;
+    plan.recovery = true;
+    TransportCall wrongRoute;
+    CHECK(start(wrongRoute, second, plan).is(Err::Busy) && !p.recoveries && p.selects == 1);
+    CHECK(start(recover, first, plan).ok() && recover.reset(present).ok());
+    CHECK(recover.finish().status().ok() && p.recoveries == 1 && p.unlocks == 1);
+    CHECK(start(next, second).ok() && p.state.route->channel == 1 && next.finish().status().ok());
+    p.state.generation = std::numeric_limits<std::uint64_t>::max();
+    p.state.invalidate();
+    p.state.invalidate();
+    CHECK(!p.state.generation);
+
+    Probe idle;
+    auto transport = idle.bridge();
+    idle.state.invalidate();
+    TransportCall restored;
+    CHECK(start(restored, transport, plan).ok() && idle.locks == 1 && idle.recoveries == 1);
+    CHECK(restored.reset(present).ok() && restored.finish().status().ok() && idle.unlocks == 1);
+
+    Probe unstable;
+    auto lost = unstable.bridge();
+    unstable.state.invalidate();
+    lost.master = [](void* context) {
+        auto& x = Probe::get(context);
+        if (x.recoveries && ++x.holds == 2) x.state.assist = Assist::Uncertain;
+        return x.state;
+    };
+    TransportCall failed;
+    CHECK(!start(failed, lost, plan).ok() && !unstable.selects);
+    CHECK(!failed.finish().status().ok() && !unstable.unlocks);
+
+    Probe moved;
+    auto foreign = moved.bridge();
+    moved.state.invalidate();
+    foreign.recover = [](void* context, const Dispatch& d) {
+        auto& x = Probe::get(context);
+        x.state.assist = Assist::Off;
+        x.state.lease = &other;
+        return x.next(d);
+    };
+    TransportCall abandoned;
+    CHECK(start(abandoned, foreign, plan).is(Err::Busy));
+    CHECK(!abandoned.finish().status().ok() && !moved.selects && !moved.unlocks);
+    CHECK(moved.state.lease == &other && moved.state.assist == Assist::Off);
+
+    for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
+        Probe q;
+        auto t = q.basic();
+        TransportCall run;
+        CHECK(start(run, t).ok());
+        q.state.assist = assist;
+        CHECK(run.reset(present).is(Err::PowerUnavailable) && !run.writeBit(false).ok());
+        CHECK(q.calls == 1 && !run.finish().status().ok() && !q.unlocks);
+        CHECK(q.state.assist == Assist::Uncertain);
+    }
+}
+
+void electrical() {
+    Probe p;
+    TransportBounds bounds{};
+    auto good = p.powered();
+    CHECK(estimate(good, copy, bounds).ok());
+    CHECK(bounds.blockingUs == 10025 && bounds.power.longestUs == 10017 && bounds.power.totalUs == 10017);
+    for (auto bad : {CopySupply{799, 2800, 5250, 5, 10005}, CopySupply{800, 2799, 5250, 5, 10005},
+                     CopySupply{800, 2800, 5251, 5, 10005}, CopySupply{800, 2800, 5250, {}, 10005},
+                     CopySupply{800, 2800, 5250, 6, 10005}, CopySupply{800, 2800, 5250, 5, 10004}}) {
+        auto t = good;
+        t.supply = bad;
+        CHECK(estimate(t, copy, bounds).is(Err::PowerUnavailable));
+    }
+    auto plan = copy;
+    auto od = good;
+    od.overdrive = true;
+    od.speed = p.bridge(false).speed;
+    od.supply->speed = WireSpeed::Overdrive;
+    CHECK(!estimate(od, plan, bounds).ok());
+    ++plan.commands;
+    CHECK(!estimate(od, plan, bounds).ok());
+    ++plan.commands;
+    CHECK(estimate(od, plan, bounds).ok());
+    for (auto shortfall : {0u, 1u}) {
+        Probe fast;
+        auto backend = od;
+        backend.context = backend.ownerContext = &fast;
+        backend.line = fast.line;
+        fast.step = 4;
+        TransportCall run;
+        CHECK(start(run, backend, plan).ok() && run.setSpeed(WireSpeed::Overdrive).ok());
+        fast.now += shortfall;
+        if (shortfall) {
+            CHECK(run.poweredBit(false).is(Err::Timeout) && !fast.arms && !fast.sent);
+            CHECK(run.finish().status().is(Err::Timeout));
+        } else {
+            CHECK(run.poweredBit(false).ok() && run.setSpeed(WireSpeed::Standard).ok());
+            CHECK(run.finish().status().ok() && fast.now == 10033);
+        }
+    }
+    plan.commands = 0;
+    plan.copy->holdUs = maximum;
+    CHECK(!estimate(good, plan, bounds).ok());
+    plan.copy = page;
+    auto continuous = good;
+    continuous.supply = CopySupply{2000, 2800, 5250, 0, 5000};
+    CHECK(!estimate(continuous, plan, bounds).ok()); // No zero-offset switched handoff.
+    continuous.switched = false;
+    CHECK(estimate(continuous, plan, bounds).ok() && bounds.jobUs == 5020);
+    continuous.supply->capacityUs = 4999;
+    CHECK(!estimate(continuous, plan, bounds).ok());
+    good.tickUs = 4;
+    CHECK(!estimate(good, copy, bounds).ok());
+    good.supply->capacityUs = 10008;
+    CHECK(estimate(good, copy, bounds).ok() && bounds.jobUs == 10028);
+    TransportCall shortJob, shortPower, exact;
+    CHECK(shortJob.open(good, copy, bounds, {0, 10027}, 4, &key).is(Err::Timeout) && !p.calls);
+    --bounds.power.longestUs;
+    CHECK(shortPower.open(good, copy, bounds, {0, 10028}, 4, &key).is(Err::Timeout) && !p.calls);
+    ++bounds.power.longestUs;
+    p.step = 4;
+    CHECK(exact.open(good, copy, bounds, {0, 10028}, 4, &key).ok());
+    CHECK(exact.poweredBit(false).ok() && exact.effect() == CopyState::Possible);
+    CHECK(exact.finish().status().ok() && p.now == 10028 && p.duration == 10008 && !p.lastBit);
+}
+
+void powerFailures() {
+    for (const auto& reply : {Reply{Status::Ok(), ProtocolPhase::Read, 1, CopyState::Possible},
+                              Reply{Status::Ok(), ProtocolPhase::Copy, 0, CopyState::Unsent},
+                              Reply{Status::Ok(), ProtocolPhase::Copy, 2, CopyState::Possible},
+                              Reply{Status::Ok(), ProtocolPhase::Copy, 1, CopyState::Confirmed},
+                              Reply{late, ProtocolPhase::Copy, 0, CopyState::Possible}}) {
+        Probe p;
+        auto t = p.powered();
+        TransportCall c;
+        CHECK(start(c, t, {1, 0, 1, 0, row}).ok());
+        p.final = reply;
+        CHECK(c.poweredBit(false).is(reply.status.ok() ? Err::Protocol : Err::Timeout));
+        CHECK(c.effect() == CopyState::Possible && p.sent == 1 && p.drains == 1 && !p.disarms);
+        CHECK(p.independent == 10005 && p.now - p.edge >= 10005 && !c.writeBit(true).ok());
+        const auto result = c.finish();
+        CHECK(result.cleanup && result.cleanup->ok() && p.unlocks == 1 && !p.slots);
+        UnitResult unit{{0, 8}, Status::Ok(), false, 8};
+        CHECK(unit.recordAttempt(AttemptKind::Ordinary, c.effect()).ok());
+        unit.write = result.primary;
+        CHECK(unit.copy == CopyState::Possible);
+    }
+    for (bool cancelled : {false, true}) {
+        Probe p;
+        auto t = p.powered();
+        TransportCall c;
+        CHECK(start(c, t, copy).ok());
+        p.cancelOnArm = cancelled;
+        p.disarmStatus = error;
+        if (!cancelled) p.final = {late, ProtocolPhase::Copy};
+        CHECK(c.poweredBit(false).is(cancelled ? Err::Cancelled : Err::Timeout));
+        CHECK(c.effect() == CopyState::Unsent && p.disarms == 1 && !p.drains);
+        auto result = c.finish();
+        CHECK(result.cleanup && result.cleanup->detail == -42 && !p.unlocks && p.state.lease == &key);
+        CHECK(p.state.assist == Assist::Uncertain && p.sent == (cancelled ? 0u : 1u));
+    }
+    for (int fault = 0; fault != 4; ++fault) {
+        Probe p;
+        auto t = p.powered();
+        TransportCall c;
+        CHECK(start(c, t, copy).ok());
+        p.cancelOnTrigger = !fault;
+        p.losePower = fault == 1;
+        p.shortHold = fault == 2;
+        if (fault == 3) {
+            p.final = {late, ProtocolPhase::Copy, 0, CopyState::Possible};
+            p.releaseStatus = error;
+        }
+        CHECK(!c.poweredBit(false).ok() && p.holds && p.independent == 10005 && !p.disarms);
+        auto result = c.finish();
+        CHECK(c.effect() == CopyState::Possible && p.sent == 1 && p.drains == 1);
+        CHECK(result.cleanup && result.cleanup->ok() == !fault);
+        if (!fault) CHECK(result.primary.is(Err::Cancelled) && p.unlocks == 1);
+        else CHECK(!p.unlocks && p.state.assist == Assist::Uncertain && p.state.lease == &key);
+        if (fault == 3) CHECK(result.primary.detail == -13 && result.cleanup->detail == -42);
+    }
+    Probe p;
+    auto t = p.powered();
+    TransportCall c;
+    CHECK(start(c, t, copy).ok());
+    p.now += 4; // Acquisition took one, leaving one tick less than the entire powered tail.
+    CHECK(c.poweredBit(false).is(Err::Timeout) && !p.arms && !p.sent);
+    CHECK(c.finish().status().is(Err::Timeout) && p.unlocks == 1);
+}
+
+void contradictoryPower() {
+    Probe p;
+    auto t = p.powered();
+    t.arm = [](void* context, const Dispatch& d, bool, std::uint32_t us) {
+        auto& x = Probe::get(context);
+        x.duration = us;
+        x.state.assist = Assist::Active;
+        auto r = x.next(d, 1);
+        r.copy = CopyState::Possible;
+        return r;
+    };
+    TransportCall c;
+    CHECK(start(c, t, copy).ok() && c.poweredBit(false).is(Err::Protocol));
+    CHECK(c.effect() == CopyState::Possible && p.drains == 1 && p.independent >= 10005 && !p.disarms);
+    CHECK(!c.finish().status().ok());
+
+    Probe refused;
+    auto port = refused.powered();
+    refused.final = {Status::Error(Err::Protocol, "refusal", -55), ProtocolPhase::Copy};
+    TransportCall unsent;
+    CHECK(start(unsent, port, copy).ok() && unsent.poweredBit(false).detail == -55);
+    CHECK(unsent.effect() == CopyState::Unsent && refused.disarms == 1 && !refused.drains);
+    const auto rejected = unsent.finish();
+    CHECK(rejected.cleanup && rejected.cleanup->ok() && refused.unlocks == 1);
+
+    Probe lost;
+    auto replaced = lost.powered();
+    replaced.arm = [](void* context, const Dispatch& d, bool, std::uint32_t) {
+        auto& x = Probe::get(context);
+        x.state.assist = Assist::Armed;
+        x.state.lease = &other;
+        return x.next(d);
+    };
+    TransportCall foreign;
+    CHECK(start(foreign, replaced, copy).ok() && foreign.poweredBit(false).is(Err::Busy));
+    CHECK(!foreign.finish().status().ok() && !lost.disarms && !lost.sent && !lost.unlocks);
+    CHECK(lost.state.lease == &other && lost.state.assist == Assist::Armed);
+
+    for (unsigned fault = 0; fault != 3; ++fault) {
+        Probe q;
+        auto transport = q.powered();
+        q.incoming[0] = fault == 0;
+        q.incoming[1] = fault == 1;
+        transport.complete = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            x.state.assist = Assist::Off;
+            if (!x.incoming[0]) x.now += x.incoming[1] ? x.duration : d.limitUs;
+            auto r = x.next(d);
+            r.heldUs = x.incoming[1] ? maximum : x.duration;
+            return r;
+        };
+        TransportCall run;
+        CHECK(start(run, transport, {1, 0, 1, 0, row}).ok());
+        const auto first = run.poweredBit(false);
+        CHECK(!first.ok() && run.effect() == CopyState::Possible);
+        bool value{};
+        CHECK(run.reset(value).is(first.code));
+        const auto terminal = run.finish();
+        CHECK(terminal.primary.ok() && terminal.cleanup && terminal.cleanup->is(first.code));
+        CHECK(!q.unlocks && q.state.assist == Assist::Uncertain);
+    }
+}
+} // namespace
+
+int main() {
+    descriptors();
+    bounds();
+    deadlines();
+    ordinary();
+    blocks();
+    searches();
+    shared();
+    electrical();
+    powerFailures();
+    contradictoryPower();
+    return failures ? 1 : 0;
+}

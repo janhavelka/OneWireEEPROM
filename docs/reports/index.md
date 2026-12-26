@@ -11,6 +11,7 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 3 | [report](prompt_3.md) | 3ee065f52ba94a5d284d421245006d27e76441ef | COMPLETE |
 | 4 | [report](prompt_4.md) | 93f5ec69efdd8e68f61a521148230696f74f2e61 | COMPLETE |
 | 5 | [report](prompt_5.md) | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 | COMPLETE |
+| 6 | [report](prompt_6.md) | cd2e04897172f4ea371e3e53b2ede64673444ebb | COMPLETE |
 
 ## Checkpoint format
 

@@ -91,6 +91,11 @@ bool completedCopy(const UnitResult& unit) noexcept {
 }
 } // namespace
 
+void Transfer::addBytes(std::size_t tx, std::size_t rx) noexcept {
+    addCount(tx, txBytes, txOverflow);
+    addCount(rx, rxBytes, rxOverflow);
+}
+
 Status Transfer::status() const noexcept {
     if (!primary.ok()) return primary;
     if (cleanup && !cleanup->ok()) return *cleanup;
@@ -118,8 +123,7 @@ Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer obs
     }
 
     const bool exact = observed.rxBytes == expectedRx;
-    addCount(transfer.txBytes, observed.txBytes, observed.txOverflow);
-    addCount(transfer.rxBytes, observed.rxBytes, observed.rxOverflow);
+    observed.addBytes(transfer.txBytes, transfer.rxBytes);
     if (observed.primary.ok() && (!validTransfer(observed) || !exact)) {
         observed.primary = inconsistent;
     }

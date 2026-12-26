@@ -53,7 +53,7 @@ REQUIRED = (
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml",
     "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
-    "tests/test_status_results.cpp",
+    "tests/test_status_results.cpp", "tests/test_transport.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/first-profile-evidence.md",
@@ -104,6 +104,11 @@ def check_portable_includes(root):
             text = path.read_text(encoding="utf-8-sig").replace("\\\n", "")
             text = tokens.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if m[0].startswith("/")
                               else m[0], text)
+            code = tokens.sub(" ", text)
+            wait = re.search(r"\b(?:delay|delayMicroseconds|millis|micros|vTaskDelay|sleep_for|"
+                             r"sleep_until|usleep|nanosleep|Sleep|sleep|esp_rom_delay_us|ets_delay_us)\s*\(",
+                             code)
+            require("CORE_TIMING", not wait, f"{name}: use the bounded transport clock and waits")
             for operand in re.findall(r'^[ \t]*#[ \t]*include(?:_next)?\b(.*)$', text, re.M):
                 literal = re.fullmatch(r'\s*(?:<([^>\n]+)>|"([^"\n]+)")\s*', operand)
                 # The checker cannot determine which SDK a macro will expand to.

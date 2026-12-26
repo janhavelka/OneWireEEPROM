@@ -213,15 +213,17 @@ def check_host_runner(base):
     command = Path(shutil.which("cmake")).as_posix()
     suite = f'add_test(crc_and_rom "{command}" -E true)\n'
     other = f'add_test(status_results "{command}" -E true)\n'
+    transport = f'add_test(transport_contract "{command}" -E true)\n'
     for tests, expected in (
-        (suite + other, "PASS: 2 host tests executed"),
+        (suite + other + transport, "PASS: 3 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
-        (other, "[HOST_REQUIRED] crc_and_rom"),
-        (suite, "[HOST_REQUIRED] status_results"),
-        (suite + other + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
-        (suite + other.replace("-E true", "-E false"), "[HOST_CTEST]"),
+        (other + transport, "[HOST_REQUIRED] crc_and_rom"),
+        (suite + transport, "[HOST_REQUIRED] status_results"),
+        (suite + other, "[HOST_REQUIRED] transport_contract"),
+        (suite + other + transport + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
+        (suite + transport + other.replace("-E true", "-E false"), "[HOST_CTEST]"),
     ):
         (base / "CTestTestfile.cmake").write_text(tests, encoding="utf-8")
         result = subprocess.run(runner, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -299,6 +301,13 @@ def check_repository_rules(base):
     indirect = base / "src" / "Indirect.cpp"
     indirect.write_text('#define SDK_HEADER <Arduino.h>\n#include SDK_HEADER\n', encoding="utf-8")
     must_fail("INCLUDE_OPERAND", check_portable_includes, base, detail="SDK_HEADER")
+    indirect.unlink()
+    control = '// delay(1)\nconst char* description = "sleep_for(1)";\n'
+    indirect.write_text(control, encoding="utf-8")
+    check_portable_includes(base)
+    for call in ("delay(1)", "std::this_thread::sleep_for (duration)", "micros()"):
+        indirect.write_text(control + call + ";\n", encoding="utf-8")
+        must_fail("CORE_TIMING", check_portable_includes, base, detail="src/Indirect.cpp")
     indirect.unlink()
     backend = base / "backends" / "Private.c"
     backend.parent.mkdir()

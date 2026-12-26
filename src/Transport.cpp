@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: MIT
+#include "OneWireEEPROM/Transport.h"
+
+#include <algorithm>
+
+namespace onewireeeprom {
+namespace {
+constexpr std::uint32_t horizon = 0x7fffffffu;
+constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid transport request");
+constexpr auto protocol = Status::Error(Err::Protocol, "Contradictory callback evidence");
+constexpr auto timeout = Status::Error(Err::Timeout, "Transport time bound");
+constexpr auto busy = Status::Error(Err::Busy, "Master reserved");
+constexpr auto stale = Status::Error(Err::StaleBinding, "Stale transport");
+constexpr auto power = Status::Error(Err::PowerUnavailable, "Unsafe copy supply or release");
+
+// The serialized owner must also exclude nested calls from its callbacks.
+struct Guard {
+    bool& active;
+    explicit Guard(bool& flag) : active(flag) { active = true; }
+    ~Guard() { active = false; }
+};
+
+bool matches(const std::optional<Line>& actual, Line line) noexcept {
+    return actual && actual->master == line.master && actual->channel == line.channel &&
+           actual->configuration == line.configuration;
+}
+
+bool valid(const Transport& t) noexcept {
+    const bool copy = t.supply.has_value();
+    return t.line.master && t.owner && t.master && t.nowUs && t.tickUs && t.tickUs <= horizon &&
+           t.callbackUs && t.callbackUs <= horizon && t.upstreamUs <= t.callbackUs &&
+           t.acquire && t.unlock && t.quarantine && t.recover && t.reset && t.readBit &&
+           t.writeBit && t.wait && (t.maxTxBytes != 0) == bool(t.writeBlock) &&
+           (t.maxRxBytes != 0) == bool(t.readBlock) && t.triplet == bool(t.search) &&
+           t.shared == bool(t.select) && (t.shared || !t.line.channel) &&
+           t.overdrive == bool(t.speed) && t.activePullup == bool(t.apu) &&
+           copy == t.autonomous && (!t.switched || copy) && copy == bool(t.arm) &&
+           copy == bool(t.disarm) && copy == bool(t.finalSlot) && copy == bool(t.complete) &&
+           (!copy || t.supply->speed == WireSpeed::Standard ||
+            (t.overdrive && t.supply->speed == WireSpeed::Overdrive));
+}
+
+std::uint64_t rounded(std::uint64_t us, std::uint32_t tick) noexcept {
+    return ((us + tick - 1) / tick) * tick;
+}
+
+Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duration) noexcept {
+    if (!t.supply || !need.loadUa || !need.floorMv || !need.holdUs ||
+        need.floorMv > need.ceilingMv) return power;
+    const auto& s = *t.supply;
+    if (s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
+        s.maximumMv > need.ceilingMv || s.minimumMv > s.maximumMv ||
+        !s.activationUs || *s.activationUs > need.offsetUs ||
+        (!t.switched && *s.activationUs) || (t.switched && !need.offsetUs)) return power;
+    const auto us = rounded(std::uint64_t{need.offsetUs} + need.holdUs, t.tickUs);
+    if (us > horizon || us > s.capacityUs) return power;
+    duration = static_cast<std::uint32_t>(us);
+    return Status::Ok();
+}
+
+bool fits(Occupancy cost, Occupancy limit) noexcept {
+    return cost.totalUs <= limit.totalUs && cost.longestUs <= limit.longestUs;
+}
+
+bool fits(TransportBounds cost, TransportBounds limit) noexcept {
+    return cost.jobUs <= limit.jobUs && cost.blockingUs <= limit.blockingUs &&
+           fits(cost.wire, limit.wire) && fits(cost.master, limit.master) &&
+           fits(cost.cpu, limit.cpu) && fits(cost.upstream, limit.upstream) &&
+           fits(cost.power, limit.power);
+}
+
+// Only a matching failure with zero completed final slots can prove Unsent.
+// A malformed final report defaults to Possible even if its status says Ok.
+enum class Report { Plain, Sample, Search, Trigger, Release };
+Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
+               Report kind = Report::Plain, std::uint32_t hold = 0, bool* provenUnsent = nullptr) noexcept {
+    const bool ok = r.status.ok();
+    const bool trigger = kind == Report::Trigger;
+    const bool unsent = trigger && !ok && !r.count && r.copy == CopyState::Unsent;
+    if (r.phase != phase || r.status.code > Err::Uncertain || !r.status.msg ||
+        r.count > count || (ok && r.count != count) ||
+        r.sample.has_value() != (ok && kind == Report::Sample) ||
+        r.bits.has_value() != (ok && kind == Report::Search) ||
+        r.copy != (trigger && !unsent ? CopyState::Possible : CopyState::Unsent) ||
+        (kind != Report::Release && r.heldUs) ||
+        (ok && kind == Report::Release && r.heldUs < hold)) {
+        return Status::Error(Err::Protocol, protocol.msg, r.status.detail);
+    }
+    if (provenUnsent) *provenUnsent = unsent;
+    return r.status;
+}
+} // namespace
+
+std::uint32_t remaining(Deadline deadline, std::uint32_t nowUs) noexcept {
+    const std::uint32_t elapsed = nowUs - deadline.startUs;
+    return deadline.budgetUs <= horizon && elapsed < deadline.budgetUs
+               ? deadline.budgetUs - elapsed : 0;
+}
+
+void MasterState::invalidate() noexcept {
+    if (generation) ++generation; // Overflow retires the identity permanently.
+    route.reset();
+    speed.reset();
+    apu.reset();
+    assist = Assist::Uncertain;
+}
+
+Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds) noexcept {
+    if (!valid(t) || !plan.calls || (plan.recovery && plan.copy)) return invalid;
+    std::uint32_t hold = 0;
+    if (plan.copy) {
+        const auto status = interval(t, *plan.copy, hold);
+        if (!status.ok()) return status;
+        if (t.supply->speed == WireSpeed::Overdrive && plan.commands < 2) return power;
+    }
+    // A borrowed reservation spans scheduling gaps. Count one checkpoint
+    // allowance even if it performs no acquisition or release.
+    const std::uint64_t setup = (plan.borrowed ? 1u : 2u) + (plan.recovery ? 1u : 0u) +
+        (t.shared && (!plan.borrowed || plan.recovery) ? 1u : 0u);
+    const auto commands = setup + plan.commands + (plan.waitUs ? 1u : 0u) +
+                          (plan.copy ? 3u : 0u);
+    const auto call = commands * t.callbackUs + hold + rounded(plan.waitUs, t.tickUs);
+    if (call > horizon) return timeout;
+    const auto active = call * plan.calls;
+    const auto gaps = std::uint64_t{plan.calls - 1} * plan.gapUs;
+    if (active > horizon || gaps > horizon - active) return timeout;
+    const auto job = static_cast<std::uint32_t>(active + gaps);
+    const auto blocking = static_cast<std::uint32_t>(call);
+    const Occupancy cpu{static_cast<std::uint32_t>(active), blocking};
+    const auto lease = plan.borrowed ? Occupancy{job, job} : cpu;
+    const auto powerUs = plan.copy ? 3 * t.callbackUs + hold : 0u;
+    bounds = {job, blocking, lease, lease, cpu,
+              {static_cast<std::uint32_t>(commands * t.upstreamUs * plan.calls), t.upstreamUs},
+              {powerUs * plan.calls, powerUs}};
+    return Status::Ok();
+}
+
+Status TransportCall::fail(Status status) noexcept {
+    if (result_.primary.ok() && (!result_.cleanup || result_.cleanup->ok()) && !status.ok()) {
+        result_.phase = request_.phase;
+        result_.primary = status;
+    }
+    return result_.status();
+}
+
+Status TransportCall::ownerStatus() const noexcept {
+    const auto live = port_->owner(port_->ownerContext);
+    if (live.connection != connection_ || live.configuration != request_.line.configuration) return stale;
+    if (!live.authorized) return Status::Error(Err::Protected, "Authority lost");
+    if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
+    return Status::Ok();
+}
+
+Status TransportCall::checkpoint(Assist required, MasterState* setup) noexcept {
+    const auto owner = ownerStatus();
+    const auto state = port_->master(port_->context);
+    if (setup) *setup = state;
+    if (state.identity != request_.line.master || state.generation != generation_) return fail(stale);
+    if (state.lease != request_.lease || !matches(state.reserved, request_.line)) return fail(busy);
+    if (state.assist != required) return fail(power);
+    if (!setup && (!matches(state.route, request_.line) || state.speed != speed_ || state.apu != apu_))
+        return fail(stale);
+    return fail(owner);
+}
+
+Status TransportCall::budget(std::uint32_t limitUs, std::uint32_t reserveUs,
+                             std::optional<std::uint32_t> start) noexcept {
+    const auto now = port_->nowUs(port_->context);
+    // The pre-dispatch checks are inside this phase's bound. Deduct them
+    // from both the remaining time and the allowance passed to the backend.
+    const auto spent = now - start.value_or(now);
+    request_.remainingUs = std::min(remaining(job_, now), remaining(call_, now));
+    const bool exceeded = spent && spent >= port_->callbackUs;
+    request_.limitUs = exceeded ? limitUs : limitUs - spent;
+    const bool reversed = start.value_or(now) - lastUs_ > horizon;
+    lastUs_ = now;
+    return reversed || exceeded || now - call_.startUs > call_.budgetUs || now - job_.startUs > job_.budgetUs ||
+           request_.limitUs > request_.remainingUs || reserveUs > request_.remainingUs - request_.limitUs
+               ? timeout : Status::Ok();
+}
+
+Status TransportCall::clockStatus(std::uint32_t minimumUs) noexcept {
+    const auto now = port_->nowUs(port_->context);
+    const auto elapsed = now - lastUs_;
+    lastUs_ = now;
+    if (elapsed < minimumUs || elapsed > request_.limitUs || elapsed > request_.remainingUs)
+        return timeout;
+    request_.limitUs -= elapsed;
+    request_.remainingUs -= elapsed;
+    return Status::Ok();
+}
+
+void TransportCall::quarantine() noexcept {
+    unsafe_ = true;
+    port_->quarantine(port_->context);
+}
+
+Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBounds limits,
+                           Deadline deadline, std::uint64_t connection, const void* lease) noexcept {
+    if (busy_ || port_ || finished_) return busy;
+    Guard guard(busy_);
+    port_ = &t;
+    request_ = {t.line, lease, ProtocolPhase::Select};
+    plan_ = plan;
+    job_ = deadline;
+    connection_ = connection;
+    TransportBounds cost{};
+    if (!lease) return fail(invalid);
+    if (!fail(estimate(t, plan, cost)).ok()) return result_.status();
+    if (!fits(cost, limits)) return fail(timeout);
+    lastUs_ = t.nowUs(t.context);
+    call_ = {lastUs_, cost.blockingUs};
+    if (remaining(job_, lastUs_) < cost.jobUs) return fail(timeout);
+    if (!fail(ownerStatus()).ok()) return result_.status();
+    auto state = t.master(t.context);
+    generation_ = state.generation;
+    if (state.identity != t.line.master || !generation_) return fail(stale);
+    if (plan.copy) interval(t, *plan.copy, intervalUs_);
+
+    const bool retained = plan.borrowed || (plan.recovery && state.lease);
+    if (state.lease != (retained ? lease : nullptr) ||
+        (retained ? !matches(state.reserved, t.line) : state.reserved.has_value())) return fail(busy);
+    if (state.assist != Assist::Off && !(plan.recovery && state.assist == Assist::Uncertain))
+        return fail(power);
+
+    const auto release = plan.borrowed ? 0u : t.callbackUs;
+    const bool select = t.shared && (!plan.borrowed || plan.recovery);
+    const auto route = select ? t.callbackUs : 0u;
+    if (!retained) {
+        const auto tail = release + route + (plan.recovery ? t.callbackUs : 0u);
+        if (!fail(budget(t.callbackUs, tail, call_.startUs)).ok()) return result_.status();
+        const auto previous = state.assist;
+        fail(checked(t.acquire(t.context, request_), request_.phase));
+        checkpoint(previous, &state);
+        acquired_ = state.lease == lease;
+        if (!fail(clockStatus()).ok()) return result_.status();
+    } else {
+        acquired_ = !plan.borrowed;
+    }
+    if (plan.recovery) {
+        if (!fail(budget(t.callbackUs, release + route)).ok()) return result_.status();
+        fail(checked(t.recover(t.context, request_), request_.phase));
+        checkpoint(Assist::Off, &state);
+        if (!fail(clockStatus()).ok()) {
+            if (state.identity == t.line.master && state.lease == lease &&
+                matches(state.reserved, t.line)) quarantine();
+            return result_.status();
+        }
+    }
+    if (select) {
+        const auto start = t.nowUs(t.context);
+        if (!checkpoint(Assist::Off, &state).ok() ||
+            !fail(budget(t.callbackUs, release, start)).ok()) return result_.status();
+        fail(checked(t.select(t.context, request_), request_.phase));
+        checkpoint(Assist::Off, &state);
+        if (!fail(clockStatus()).ok()) return result_.status();
+    }
+    if (state.identity != t.line.master || state.generation != generation_ ||
+        !matches(state.route, t.line) || state.speed != WireSpeed::Standard ||
+        !state.apu || (*state.apu && !t.activePullup)) return fail(stale);
+    apu_ = *state.apu;
+    opened_ = fail(budget(0)).ok();
+    return result_.status();
+}
+
+bool TransportCall::prepare(ProtocolPhase phase) noexcept {
+    request_.phase = phase;
+    if (!opened_ || finished_ || !plan_.commands) return fail(invalid).ok();
+    const auto start = port_->nowUs(port_->context);
+    if (!checkpoint(Assist::Off).ok()) return false;
+    const auto bound = port_->callbackUs;
+    if (!fail(budget(bound, acquired_ ? bound : 0u, start)).ok()) return false;
+    --plan_.commands;
+    return true;
+}
+
+Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search) noexcept {
+    const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
+    fail(checked(reply, request_.phase, count, kind));
+    fail(clockStatus(count || sampled ? 1u : 0u));
+    checkpoint(Assist::Off);
+    return fail(clockStatus());
+}
+
+Status TransportCall::reset(bool& present) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    if (!prepare(ProtocolPhase::Reset)) return result_.status();
+    const auto r = port_->reset(port_->context, request_);
+    if (command(r, 0, true).ok()) present = *r.sample;
+    return result_.status();
+}
+
+Status TransportCall::slot(bool read, bool& bit) noexcept {
+    if (!prepare(ProtocolPhase::Select)) return result_.status();
+    const auto r = read ? port_->readBit(port_->context, request_)
+                        : port_->writeBit(port_->context, request_, bit);
+    if (command(r, 1, read).ok() && read) bit = *r.sample;
+    return result_.status();
+}
+
+Status TransportCall::readBit(bool& bit) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    return slot(true, bit);
+}
+
+Status TransportCall::writeBit(bool bit) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    return slot(false, bit);
+}
+
+Status TransportCall::block(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    const auto phase = tx ? ProtocolPhase::Stage : ProtocolPhase::Read;
+    if (!opened_ || finished_ || (!tx && !rx) || !length ||
+        length > (tx ? port_->maxTxBytes : port_->maxRxBytes))
+        return fail(invalid);
+    if (!prepare(phase)) return result_.status();
+    const auto reply = tx ? port_->writeBlock(port_->context, request_, tx, length)
+                          : port_->readBlock(port_->context, request_, rx, length);
+    result_.addBytes(tx ? reply.count : 0, rx ? reply.count : 0);
+    return command(reply, length);
+}
+
+Status TransportCall::readBlock(std::uint8_t* bytes, std::size_t length) noexcept {
+    return block(nullptr, bytes, length);
+}
+
+Status TransportCall::writeBlock(const std::uint8_t* bytes, std::size_t length) noexcept {
+    return block(bytes, nullptr, length);
+}
+
+Status TransportCall::triplet(bool preferred, Triplet& bits) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    if (!opened_ || finished_) return fail(invalid);
+    Triplet observed{};
+    const bool fast = port_->triplet;
+    if (fast) {
+        if (!prepare(ProtocolPhase::Select)) return result_.status();
+        const auto r = port_->search(port_->context, request_, preferred);
+        if (!command(r, 3, false, true).ok()) return result_.status();
+        observed = *r.bits;
+    } else {
+        if (plan_.commands < 3) return fail(invalid);
+        if (!slot(true, observed.first).ok() || !slot(true, observed.complement).ok())
+            return result_.status();
+    }
+    const bool direction = observed.first || (!observed.complement && preferred);
+    if (fast && direction != observed.direction) return fail(protocol);
+    if (observed.first && observed.complement) return fail(Status::Error(Err::NoDevice, "No responders"));
+    observed.direction = direction;
+    if (!fast && !slot(false, observed.direction).ok()) return result_.status();
+    bits = observed;
+    return Status::Ok();
+}
+
+Status TransportCall::setSpeed(WireSpeed speed) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    if (!opened_ || finished_ || !port_->overdrive || speed > WireSpeed::Overdrive) return fail(invalid);
+    if (!prepare(ProtocolPhase::Select)) return result_.status();
+    speed_ = speed;
+    return command(port_->speed(port_->context, request_, speed), 0);
+}
+
+Status TransportCall::setApu(bool enabled) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    if (!opened_ || finished_ || !port_->activePullup) return fail(invalid);
+    if (!prepare(ProtocolPhase::Select)) return result_.status();
+    apu_ = enabled;
+    return command(port_->apu(port_->context, request_, enabled), 0);
+}
+
+Status TransportCall::wait() noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    if (!opened_ || finished_ || !plan_.waitUs) return fail(invalid);
+    request_.phase = ProtocolPhase::None;
+    const auto duration = static_cast<std::uint32_t>(rounded(plan_.waitUs, port_->tickUs));
+    const auto bound = port_->callbackUs;
+    const auto start = port_->nowUs(port_->context);
+    if (!checkpoint(Assist::Off).ok() ||
+        !fail(budget(bound + duration, acquired_ ? bound : 0u, start)).ok()) return result_.status();
+    plan_.waitUs = 0;
+    fail(checked(port_->wait(port_->context, request_, duration), request_.phase));
+    fail(clockStatus(duration));
+    checkpoint(Assist::Off);
+    return fail(clockStatus());
+}
+
+// Mandatory cleanup is bounded by the backend even when the caller clock
+// fails. Never use an expired budget as permission to interrupt power.
+Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> trigger,
+                              std::optional<std::uint32_t> unlockStart) noexcept {
+    request_.phase = ProtocolPhase::Cleanup;
+    const auto start = unlockStart ? *unlockStart : port_->nowUs(port_->context);
+    fail(ownerStatus());
+    const auto hold = trigger ? intervalUs_ : 0u;
+    const auto time = budget(port_->callbackUs + hold, 0, start);
+    const auto r = callback(port_->context, request_);
+    auto status = checked(r, request_.phase, 0, trigger ? Report::Release : Report::Plain, hold);
+    const auto returned = clockStatus();
+    if (trigger && status.ok() && (r.heldUs > port_->supply->capacityUs ||
+        r.heldUs > lastUs_ - *trigger)) status = protocol;
+    const auto state = port_->master(port_->context);
+    if (status.ok() && (state.identity != request_.line.master || state.assist != Assist::Off ||
+                        state.lease != (unlockStart ? nullptr : request_.lease) ||
+                        (unlockStart ? state.reserved.has_value() : !matches(state.reserved, request_.line))))
+        status = power;
+    if (state.generation != generation_) fail(stale);
+    fail(ownerStatus());
+    const auto elapsed = clockStatus();
+    if (status.ok() && !time.ok()) status = time;
+    if (status.ok() && !returned.ok()) status = returned;
+    if (status.ok() && !elapsed.ok()) status = elapsed;
+    if (!status.ok() && state.identity == request_.line.master &&
+        (!state.lease || state.lease == request_.lease)) quarantine();
+    if (!result_.cleanup || result_.cleanup->ok()) result_.cleanup = status;
+    return result_.status();
+}
+
+Status TransportCall::poweredBit(bool bit) noexcept {
+    if (busy_) return busy;
+    Guard guard(busy_);
+    request_.phase = ProtocolPhase::Copy;
+    if (!opened_ || finished_ || !plan_.copy) return fail(invalid);
+    if (speed_ != port_->supply->speed || (speed_ != WireSpeed::Standard && !plan_.commands))
+        return fail(power);
+    const auto bound = port_->callbackUs;
+    const auto restore = speed_ == WireSpeed::Overdrive ? bound : 0u;
+    const auto tail = intervalUs_ + bound + restore + (acquired_ ? bound : 0u);
+    const auto start = port_->nowUs(port_->context);
+    if (!checkpoint(Assist::Off).ok() || !fail(budget(bound, bound + tail, start)).ok())
+        return result_.status();
+    plan_.copy.reset();
+    const auto armStart = lastUs_;
+    const auto arm = port_->arm(port_->context, request_, bit, intervalUs_);
+    fail(checked(arm, request_.phase));
+    MasterState armed{};
+    checkpoint(Assist::Armed, &armed);
+    fail(clockStatus());
+    if (arm.copy != CopyState::Unsent || arm.count || armed.assist == Assist::Active ||
+        armed.assist == Assist::Uncertain) {
+        // Contradictory arm evidence may itself imply a trigger.
+        effect_ = CopyState::Possible;
+        fail(protocol);
+        return cleanup(port_->complete, armStart);
+    }
+    const auto sameArm = [&](const MasterState& state) {
+        return state.identity == request_.line.master && state.generation == generation_ &&
+               state.lease == request_.lease && state.assist == Assist::Armed &&
+               matches(state.reserved, request_.line) && matches(state.route, request_.line) &&
+               state.speed == speed_ && state.apu == apu_;
+    };
+    if (!sameArm(armed)) return fail(power);
+    if (!fail(budget(bound, tail)).ok()) return cleanup(port_->disarm);
+
+    effect_ = CopyState::Possible;
+    const auto trigger = lastUs_;
+    const auto reply = port_->finalSlot(port_->context, request_);
+    bool unsent = false;
+    fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &unsent));
+    fail(clockStatus(1));
+    // Only positive evidence of non-dispatch AND the same unused arm
+    // allow disarm, even on timeout. A lost or contradictory report must drain.
+    if (unsent && sameArm(port_->master(port_->context))) {
+        effect_ = CopyState::Unsent;
+        return cleanup(port_->disarm);
+    }
+    checkpoint(Assist::Active);
+    if (!cleanup(port_->complete, trigger).ok()) return result_.status();
+    return checkpoint(Assist::Off);
+}
+
+Transfer TransportCall::finish() noexcept {
+    if (busy_) return {busy};
+    if (finished_) return result_;
+    Guard guard(busy_);
+    finished_ = true;
+    if (!port_) fail(invalid);
+    if (!opened_ && !acquired_) return result_;
+    request_.phase = ProtocolPhase::Cleanup;
+    const auto start = port_->nowUs(port_->context);
+    fail(ownerStatus());
+    const auto state = port_->master(port_->context);
+    if (state.generation != generation_ || (opened_ &&
+        (!matches(state.route, request_.line) || state.speed != speed_ || state.apu != apu_))) fail(stale);
+    if (unsafe_ || state.identity != request_.line.master || state.lease != request_.lease ||
+        !matches(state.reserved, request_.line) || state.assist != Assist::Off) {
+        if (!result_.cleanup || result_.cleanup->ok()) result_.cleanup = power;
+        if (!unsafe_ && state.identity == request_.line.master && state.lease == request_.lease)
+            quarantine();
+    } else if (acquired_) {
+        cleanup(port_->unlock, {}, start);
+    } else {
+        fail(budget(0));
+    }
+    return result_;
+}
+
+} // namespace onewireeeprom

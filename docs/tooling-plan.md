@@ -1,6 +1,7 @@
 # Tooling and verification baseline
 
-CRC and ROM helpers and provisional results ship today. Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
+CRC and ROM helpers, provisional results and transport callbacks ship today.
+Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
 and the [Foundation checks](../.github/workflows/ci.yml) job that tests each path.
 The [stage report](reports/prompt_2.md) records actual runs and missing evidence.
 
@@ -23,7 +24,7 @@ python3 scripts/check_doxygen.py
 
 | Current job | Path and acceptance check |
 | --- | --- |
-| native | [CMake](../CMakeLists.txt) builds Crc.cpp, RomId.cpp and Types.cpp into the C++17 static library. The alias `OneWireEEPROM::OneWireEEPROM` exposes include/. Require both [native suites](../tests/README.md) under NDEBUG. `crc_and_rom` checks fixed vectors, corruption and split seeds. `status_results` checks synchronous outcomes and counts. `rom_crc_example` must succeed for the published ROM, family 0x02. |
+| native | [CMake](../CMakeLists.txt) builds Crc.cpp, RomId.cpp, Types.cpp and Transport.cpp into the C++17 static library. The alias `OneWireEEPROM::OneWireEEPROM` exposes include/. Require all [native suites](../tests/README.md) under NDEBUG. `crc_and_rom` checks fixed vectors, corruption and split seeds. `status_results` checks synchronous outcomes and counts. `transport_contract` checks callback evidence, deadlines, reservations and power. `rom_crc_example` must succeed for the published ROM, family 0x02. |
 | native-debug | Repeat with Debug, g++, the same flags plus `-fanalyzer` and `-C Debug`. A compiler finding or test error fails the job. |
 | sanitizer | Separate Debug build with the common strict flags plus `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. Run the same tests with `-C Debug`. |
 | package | Run the [packed-client commands](prompts/VERIFICATION.md#plan-documentation-and-package-inventory) with PlatformIO Core 6.1.19. [prepare_client](../scripts/check_package.py) calls validate_exports against the independent CONSUMER_FILES list, packs a dirty copy and calls verify_archive before using any output. Build the [isolated client](../tests/package_client/CMakeLists.txt) against the extracted tree alone. `packed_client` checks the CRC, ROM and result APIs through the umbrella. Enable `ONEWIRE_EEPROM_BUILD_EXAMPLES` there to repeat the example from packed sources. |
@@ -33,14 +34,15 @@ python3 scripts/check_doxygen.py
 `--no-tests=error` and reads a new JUnit report. Empty, disabled, skipped,
 missing baseline and failing tests are errors. Register additions with
 `add_test` in the same build. [check_host_runner](../scripts/test_check_promptset.py)
-exercises two registrations, then each failure separately. The package
+exercises three registrations, then each failure separately. The package
 project has its own CTest registration and requires no checkout scripts.
 
 ## Repository and API checks
 
 - [check_repository.py](../scripts/check_repository.py) checks developer
   files separately from shipped bytes, local links, manifest version grammar,
-  license and portable includes. check_production rejects deferred work markers
+  license, portable includes and direct uses of common platform clocks and
+  blocking delays. check_production rejects deferred work markers
   in headers, sources and opt-in backends. This textual check cannot determine
   whether a plausible function body implements its contract.
 - check_local_sources validates recorded SHA-256 syntax. An explicit

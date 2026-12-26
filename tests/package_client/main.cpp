@@ -9,6 +9,9 @@ int main() {
                                  Status (*)(Err, const char*, std::int32_t)>);
     static_assert(Status::Ok().ok() && Status::Error(Err::Busy, "busy").detail == 0);
     static_assert(Status::Error(Err::Transport, "bridge", -42).detail == -42);
+    TransportBounds bounds{};
+    if (remaining({0xfffffffeu, 5}, 1) != 2 || estimate({}, {}, bounds).ok()) return 1;
+    static_assert(!std::is_copy_constructible_v<TransportCall>);
     ReadResult read{1};
     if (!read.recordChunk({0, 1}, 2, {Status::Ok(), {}, ProtocolPhase::Read, {}, 0, 2}).ok() ||
         !read.status().ok() || read.validPrefix != 1) return 1;

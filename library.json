@@ -50,10 +50,12 @@
       "include/OneWireEEPROM/OneWireEEPROM.h",
       "include/OneWireEEPROM/RomId.h",
       "include/OneWireEEPROM/Status.h",
+      "include/OneWireEEPROM/Transport.h",
       "include/OneWireEEPROM/Types.h",
       "library.json",
       "src/Crc.cpp",
       "src/RomId.cpp",
+      "src/Transport.cpp",
       "src/Types.cpp"
     ]
   }
