@@ -1028,6 +1028,34 @@ void powerTiming() {
     CHECK(release.cleanup && !release.cleanup->ok() && !reversed.unlocks);
     CHECK(reversed.state.assist == Assist::Uncertain && reversed.state.lease == &key);
 
+    // A bad trigger-return sample can also manufacture a full hold if
+    // the next passive check sees the clock catch up. Either callback
+    // can supply the first evidence of a possible trigger.
+    for (bool onArm : {false, true}) {
+        Probe edge;
+        auto backend = edge.powered();
+        backend.complete = port.complete; // Claims the interval after just one tick.
+        backend.nowUs = [](void* context) {
+            const auto& x = Probe::get(context);
+            return x.state.assist == Assist::Active && !x.holds ? x.now - x.duration : x.now;
+        };
+        if (onArm) backend.arm = [](void* context, const Dispatch& d, bool, std::uint32_t us) {
+            auto& x = Probe::get(context);
+            x.duration = us;
+            x.state.assist = Assist::Active;
+            auto r = x.next(d, 1);
+            r.copy = CopyState::Possible;
+            return r;
+        };
+        TransportCall run;
+        CHECK(start(run, backend, copy).ok());
+        CHECK(run.poweredBit(false).is(onArm ? Err::Protocol : Err::Timeout));
+        CHECK(run.effect() == CopyState::Possible && edge.drains == 1 && !edge.disarms);
+        const auto result = run.finish();
+        CHECK(result.cleanup && !result.cleanup->ok() && !edge.unlocks);
+        CHECK(edge.state.assist == Assist::Uncertain && edge.state.lease == &key);
+    }
+
     Probe backwards;
     auto t = backwards.powered();
     backwards.ownerUs = 1;

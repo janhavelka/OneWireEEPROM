@@ -378,8 +378,16 @@ Status TransportCall::triplet(bool preferred, Triplet& bits) noexcept {
         observed = *r.bits;
     } else {
         if (plan_.commands < (speed_ == WireSpeed::Overdrive ? 4u : 3u)) return fail(invalid);
-        if (!slot(true, observed.first).ok() || !slot(true, observed.complement).ok())
-            return result_.status();
+        // Use the first slot's dispatch sample. Its limit already accounts
+        // for passive checks. Reserve two more slots and a safe exit.
+        if (!prepare(ProtocolPhase::Select)) return result_.status();
+        const auto bound = port_->callbackUs;
+        if (request_.remainingUs - request_.limitUs < 2 * bound + exitTime(bound, speed_))
+            return fail(timeout);
+        const auto first = port_->readBit(port_->context, request_);
+        if (!command(first, 1, true).ok()) return result_.status();
+        observed.first = *first.sample;
+        if (!slot(true, observed.complement).ok()) return result_.status();
     }
     const bool direction = observed.first || (!observed.complement && preferred);
     if (fast && direction != observed.direction) return fail(protocol);
@@ -440,8 +448,11 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
     const auto r = callback(port_->context, request_);
     auto status = checked(r, request_.phase, 0, trigger ? Report::Release : Report::Plain, hold);
     const auto returned = clockStatus();
-    if (trigger && status.ok() && (r.heldUs > port_->supply->capacityUs ||
-        r.heldUs > lastUs_ - *trigger)) status = protocol;
+    if (trigger && status.ok()) {
+        const auto sinceTrigger = lastUs_ - *trigger;
+        if (sinceTrigger > horizon || r.heldUs > port_->supply->capacityUs ||
+            r.heldUs > sinceTrigger) status = protocol;
+    }
     const auto state = port_->master(port_->context);
     const bool disputed = !trigger && !unlockStart && possibleTrigger(r, state.assist);
     if (disputed) effect_ = CopyState::Possible;
@@ -477,7 +488,12 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     if (!checkpoint(Assist::Off).ok() || !fail(budget(bound, bound + tail, start)).ok())
         return result_.status();
     plan_.copy.reset();
+    auto dispatchStart = lastUs_;
     const auto finishPower = [&](std::optional<std::uint32_t> edge) {
+        // A reversal on either side of the trigger-return sample invalidates
+        // the hold evidence even if the clock catches up. Still drain power.
+        if (edge && (*edge - dispatchStart > horizon || lastUs_ - *edge > horizon))
+            result_.cleanup = timeout;
         if (!edge) {
             cleanup(port_->disarm);
             if (effect_ == CopyState::Possible) edge = lastUs_;
@@ -510,8 +526,15 @@ Status TransportCall::poweredBit(bool bit) noexcept {
         return fail(power);
     }
     if (!fail(budget(bound, tail)).ok()) return finishPower({});
+    // The final slot, disputed disarm and autonomous completion need the
+    // rest of the power window, regardless of unused ordinary commands.
+    if (lastUs_ - start > bound) {
+        fail(timeout);
+        return finishPower({});
+    }
 
     effect_ = CopyState::Possible;
+    dispatchStart = lastUs_;
     const auto reply = port_->finalSlot(port_->context, request_);
     bool unsent = false;
     fail(checked(reply, request_.phase, 1, Report::Trigger, 0, &unsent));

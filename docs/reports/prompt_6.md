@@ -10,6 +10,33 @@
 
 ## Evidence
 
+### 2026-12-26 · Focused repair pending independent review
+
+The strict Release build of `f7f7678877f161268359b5aeb78fa5966823160e`
+reproduced eight failed assertions in `searches` and `powerTiming`.
+Two additional cases in `tests/test_transport.cpp` reproduced a false
+release when the clock reversed at final-slot or disputed arm return
+and caught up before completion. The repaired `src/Transport.cpp` has
+SHA-256 `e38d657cc13ccc725bad6d2546ad8c0236558c5b857374d97d2ba61fc717e260`.
+
+- `triplet` reserves the second sample, direction and safe exit at the
+  first slot's dispatch check. A one-tick shortfall prevents all slots
+  in standard and overdrive modes.
+- `poweredBit` disarms before dispatch if the arm phase exhausted its
+  own allowance, even with unused ordinary commands.
+- `poweredBit` records a reversal on either side of the trigger sample.
+  `cleanup` still waits for autonomous completion and checks elapsed
+  time at return. A reversal invalidates hold evidence, retains the
+  lease and latches uncertain assist.
+
+On Windows with GCC 15.1.0, CMake/CTest 4.0.1, Ninja 1.12.1 and Python
+3.12.10, both strict C++17 builds passed all three registered host suites
+and both ROM examples returned family 02. Used the [local commands](#local-checks)
+with generator Ninja, C++ extensions off, the workflow warning flags and
+`-fanalyzer` for Debug. Logs are under `build/sync0959` in `repro.log`,
+`edge-repro.log`, `release-host.log` and `debug-host.log`. Remote CI remains deferred under
+D052. No target or physical tests ran. Acceptance remains open.
+
 ### 2026-12-26 · Acceptance review
 
 Reopened on 3513e40. A one-tick shortfall permitted a software triplet
@@ -258,8 +285,8 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
-Repair admission and release checks, rerun affected checks and repeat
-independent review before handing off.
+Independently review the admission and release repairs, refresh affected
+package evidence and verify the resulting revision before handing off.
 
 [Stage 7](../prompts/7_fake-bus.md) implements the reusable fake and bridge
 model against this descriptor. Rerun all three host suites. Bus lifecycle,
@@ -276,6 +303,7 @@ AgentCore owns all Git writes and synchronization.
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
   "reopened": "2026-12-26",
   "evidence": [
+    {"reference": "Focused repair over f7f7678, three host suites each in strict Release and GCC analysis Debug", "result": "PASS"},
     {"reference": "Triplet admission and hold reversal on 3513e40", "result": "FAIL"},
     {"reference": "Repaired callback timing, disputed power, speed restoration and reservation regressions over e062ff8", "result": "PASS"},
     {"reference": "Stage 5 inputs, stage 3 windows and pinned parity sources", "result": "PASS"},
