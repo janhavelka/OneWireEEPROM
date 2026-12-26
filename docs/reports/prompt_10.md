@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | PARTIAL |
-| Revision | 853e2eaa25e3e02b2c49d8c6224e44053aa2a2e6 |
+| Status | COMPLETE |
+| Revision | 7b259db04b6707dac23bb19b40be30c8de7f2c3b |
 | Outputs | `rom-search` |
 | Checks | PASS |
 
@@ -40,7 +40,7 @@ under D052.
 
 ### Integrated rom-search handoff
 
-The changes over 853e2ea complete the stage 10 portions of R002, R008,
+The integration at 7b259db completes the stage 10 portions of R002, R008,
 R009 and R012. See [ROM inventory](../architecture.md#rom-inventory).
 
 - `searchPlan` bounds one page by caller capacity, command count and
@@ -86,7 +86,8 @@ and configured comparisons remain with 11, 14–15 and 30/33.
 
 ### Local verification
 
-Used the versions above under ignored `build/p10` with C++17,
+Repeated verification at clean 7b259db under ignored
+`build/p10/accepted` with the versions above, C++17,
 `-DCMAKE_CXX_EXTENSIONS=OFF` and the [workflow](../../.github/workflows/ci.yml)
 warning and runtime flags. Both host configurations disable exceptions
 and RTTI.
@@ -96,7 +97,8 @@ and RTTI.
   `python -B scripts/run_host_tests.py <dir> -C <config>` and the
   ROM example. Each passed 11/11 and reported a valid family 02 CRC.
 - PASS for `python -B scripts/check_package.py <fresh-dir>/package`.
-  All 22 paths and bytes matched. Built its isolated client in Release
+  All 22 paths and bytes also matched the Git objects at 7b259db.
+  Built the isolated client in Release
   with examples. CTest with `--output-on-failure --no-tests=error`
   passed 1/1 and the packed ROM example passed.
 - PASS for `python -B scripts/check_doxygen.py` in a fresh input copy.
@@ -143,7 +145,12 @@ tests concurrently. Rechecked the original callers through cleanup.
 
 ## Next action
 
-Verify the committed candidate and finish the stage checkpoint.
+[Stage 11](../prompts/11_rom-selection.md) can extend `Session::searchPass`
+to follow a supplied ROM with the same triplet decision and stop on
+a forced mismatch. Keep targeted participation separate from the
+inventory cursor and a fresh Match ROM. [Stage 47](../prompts/47_ds28e04-100.md)
+owns the DS28E04-100 validation exception and Conditional Search.
+No target build, physical qualification or interoperability result.
 
 ## Evidence record
 
@@ -158,6 +165,7 @@ Verify the committed candidate and finish the stage checkpoint.
     {"reference": "PlatformIO, packed client and Doxygen", "result": "PASS"},
     {"reference": "Backend page ambiguity and corrupted family byte before fixes", "result": "FAIL"},
     {"reference": "Explicit continuation, raw CRC diagnostics and host regressions", "result": "PASS"},
+    {"reference": "Independent retests and clean host and package checks at 7b259db", "result": "PASS"},
     {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
