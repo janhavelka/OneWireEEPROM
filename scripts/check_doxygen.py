@@ -101,6 +101,10 @@ MEMORY = {
     "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover",
     "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
     "MemorySource": "binding route connection rom identity window content",
+    "ReadBuffer": "data capacity workspace workspaceBytes",
+    "ReadOrigin": "Unknown Targeted",
+    "ReadIntegrity": "None Corroborated",
+    "MemoryRead": "result source physical extent generation acquisitions origin integrity erasedByte status",
     "Protection": "Unknown NoControls Open Protected Emulated Locked",
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
@@ -117,7 +121,7 @@ DRIVER = {
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
-    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess end "
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read end "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
@@ -128,7 +132,7 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 # Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
 # Check their visibility separately so moving a member cannot enlarge the API.
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
-                "acquired_ unsafe_ finished_ busy_ opened_ dispatched_ lastUs_ intervalUs_ releaseUs_ powerUs_ "
+                "acquired_ unsafe_ sourceLost_ finished_ busy_ opened_ dispatched_ lastUs_ intervalUs_ releaseUs_ powerUs_ "
                 "effect_ sent_ fail "
                 "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
                 "searchBit cleanup quarantine")
@@ -219,7 +223,7 @@ def check_public_pages(output):
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
-                            for name in ("claim_", "settings_", "busy_", "check"))
+                            for name in ("claim_", "settings_", "busy_", "checkBinding", "check"))
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):

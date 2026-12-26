@@ -167,7 +167,9 @@ Status Session::requireSelection(const Selection& selection) noexcept {
     // compares the live assertion on both sides of each dispatch.
     if (call.requiredRom_ && *call.requiredRom_ != selection.rom_) return call.fail(stale);
     call.requiredRom_ = selection.rom_;
-    return selected(selection) ? Status::Ok() : call.fail(stale);
+    // The following reset, block or slot checks the live owner and
+    // master inside its callback budget. Do not query both twice.
+    return matchesStamp(selection.wire_, true) ? Status::Ok() : call.fail(stale);
 }
 
 Status Session::reselectRom(Selection& selection) noexcept {

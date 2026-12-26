@@ -4,8 +4,10 @@
 
 The portable core can [enumerate ROMs](architecture.md#rom-inventory)
 and [plan requests](device-profile-contract.md#passive-planning) for
-caller-declared original DS2431 and original DS24B33 parts. No memory
-I/O path is enabled. Exact identification remains an owner responsibility.
+caller-declared original DS2431 and original DS24B33 parts. The
+[ordinary DS2431 read path](architecture.md#ordinary-ds2431-reads)
+has native tests. Controls, programming and DS24B33 reads remain
+disabled. Exact identification remains an owner responsibility.
 No device has hardware qualification or independent TEDS-reader qualification in
 this repository. These are development targets, not a released compatibility list.
 

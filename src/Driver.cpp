@@ -208,12 +208,18 @@ bool Driver::isCurrent(const MemorySource& source, std::uint64_t generation) con
                                config.rom, config.identity, config.window, source.content});
 }
 
-Status Driver::checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept {
+Status Driver::checkBinding(const MemorySource& source) const noexcept {
     if (busy_) return busy;
     if (!isBound()) return stale;
     if (settings_.state == DriverState::Offline) return offline;
-    if (!settings_.initialized || !isCurrent(request.source, settings_.generation)) return stale;
+    if (!settings_.initialized || !isCurrent(source, settings_.generation)) return stale;
     if (!settings_.config.unique) return Status::Error(Err::Protected, "Target isolation required");
+    return Status::Ok();
+}
+
+Status Driver::checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept {
+    const auto binding = checkBinding(request.source);
+    if (!binding.ok()) return binding;
     Guard guard(busy_);
     const auto status = checkGrant(request, grant);
     if (!status.ok()) return status;

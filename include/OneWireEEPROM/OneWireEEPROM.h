@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Public entry point for the helpers, provisional results, transport, bus and memory planning.
+/// Public entry point for the helpers, provisional results, transport, bus and synchronous memory driver.
 
 /// @namespace onewireeeprom
 /// Portable operations on caller-owned 1-Wire data.

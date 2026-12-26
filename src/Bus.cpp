@@ -126,7 +126,8 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
     return Status::Ok();
 }
 
-Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan) noexcept {
+Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
+                            std::optional<RomId> target, std::uint64_t generation) noexcept {
     if (started_) return busy;
     started_ = true;
     if (bus.active_) return result_.primary = busy;
@@ -147,6 +148,10 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan) no
     bus_ = &bus;
     bus.active_ = true;
     invalidateSelection();
+    // Memory sessions require the initialized master generation and
+    // live uniqueness from admission, including the first search.
+    call.requiredRom_ = target;
+    call.generation_ = generation;
     const auto status = call.open(bus.config_.transport, plan, request.limits,
                                   request.deadline, request.connection, key);
     if (!status.ok()) return status;
@@ -181,12 +186,15 @@ WireStamp Session::stamp() const noexcept {
     return {binding_, call.connection_, call.generation_, bus_->selection_};
 }
 
-bool Session::current(WireStamp saved, bool selection) noexcept {
+bool Session::matchesStamp(WireStamp saved, bool selection) const noexcept {
     const auto live = stamp();
     return same(live.binding, saved.binding) && live.connection == saved.connection &&
            live.generation == saved.generation &&
-           (!selection || (live.selection && live.selection == saved.selection)) &&
-           call.checkSession().ok();
+           (!selection || (live.selection && live.selection == saved.selection));
+}
+
+bool Session::current(WireStamp saved, bool selection) noexcept {
+    return matchesStamp(saved, selection) && call.checkSession().ok();
 }
 
 std::optional<WireSpeed> Session::speed() const noexcept {

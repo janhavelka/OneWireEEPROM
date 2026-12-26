@@ -10,8 +10,8 @@ Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
-the programming timer with synthetic authorizations. Chip reads/writes and platform
-transports are planned. TEDS codecs belong to the separate
+ordinary DS2431 reads and the programming timer with synthetic authorizations.
+Writes, control access, DS24B33 reads and platform transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
 ## Implementation plan
@@ -135,7 +135,7 @@ continues to accumulate.
 ## Planning memory access
 
 Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
-provisional. No memory read, edit or permanent operation is enabled.
+provisional. Memory I/O currently covers only ordinary DS2431 reads.
 
 1. Supply an `Identity` with an exact `ProfileId` and a nonzero owner
    record for the original part and package marking. Keep the static
@@ -317,8 +317,44 @@ See [session ownership](https://github.com/janhavelka/OneWireEEPROM/blob/main/do
 
 Only a successful check through cleanup establishes Ready. Offline blocks
 ordinary access until explicit recovery. `checkAccess` checks proposed
-scope and live authority without sending commands. Memory I/O remains
-planned. See [driver health](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#driver-health).
+scope and live authority without sending commands. See [driver health](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#driver-health).
+
+## Reading DS2431 ordinary bytes
+
+Use an initialized driver for a known original part. The caller supplies
+the source, operation-specific grant, and a `BusRequest` with a deadline
+and resource limits in microseconds that cover `planMemory`. Keep the Bus,
+owner declarations, grant and writable disjoint buffers alive through
+return. The call is synchronous. It uses one reservation or borrows the
+owner's lease and leaves that lease held.
+
+~~~cpp
+using namespace onewireeeprom;
+// Read chip bytes 7 and 8. The caller already supplied driver, job,
+// source and a grant covering those bytes for MemoryOp::Read.
+MemoryRequest request{source, MemoryOp::Read, {RegionKind::Ordinary, {0, 128}}, {7, 2}};
+std::uint8_t data[2]{};
+const auto read = driver.read(job, request, grant, {data, sizeof data});
+if (read.status().ok()) {
+    // Both bytes passed the target checks. Raw reads have no data CRC.
+}
+~~~
+
+`MemoryOp::Read` is the default. For `MemoryOp::Corroborate`, plan again,
+obtain a grant for the entire `plan.extent` and supply 16 scratch bytes
+as the last two fields of `ReadBuffer` (pointer and capacity). This
+example crosses a row boundary, so corroboration reads bytes 0–15 twice
+and returns two bytes. A zero-length range at 128 needs no buffer or
+wire traffic. A nonempty read may end there but cannot include byte 128.
+
+`result.transfer.rxBytes` counts physical bytes, including incomplete
+frames. `result.validPrefix` counts checked destination bytes. The rest
+may have changed and is invalid. On failure inspect the first error,
+failed range and cleanup separately. Never publish a failed snapshot.
+`origin` describes target participation and `integrity` describes the
+prefix. Even matching FF data leaves `erasedByte` unknown and grants no
+initialization or programming rights. Raw data cannot justify skipping
+a write or preserving neighbors.
 
 ## Full repository layout
 

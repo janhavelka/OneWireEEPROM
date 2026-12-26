@@ -1,7 +1,27 @@
 # Native test provenance
 
-The native suites exercise CRC and ROM helpers and provisional result
-accounting and transport callbacks. They open no hardware and do not simulate memory arrays.
+The native suites exercise CRC and ROM helpers, provisional results,
+transport callbacks and memory reads. They open no hardware.
+
+## DS2431 ordinary reads
+
+Use [stage 3](../docs/first-profile-evidence.md) D and image P with
+[DS2431 Rev 16 Fig. 7b, pp. 11–12 and 21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
+[source:DS2431]. A responder with a `ReadImage` recognizes Match followed
+by F0h, TA1 and TA2 and returns LSB-first data. A disconnected responder
+releases the line. There is no model of staging, protection or persistence.
+
+- [ds2431_read](test_ds2431_read.cpp) checks literal frames and target
+  branches, 0000h, 007Fh, 31/32, full images, authority and unplug
+  with a live peer. A raw flipped bit can pass both target checks.
+- [read_blocks](test_read_blocks.cpp) crosses 7/8 under a loan with
+  two one-byte blocks. Count 2 × 66 search callbacks, reset and
+  Match, one header and two receives. Fail the second block, closing
+  search, owner check and acquired unlock independently.
+- [ds2431_evidence](test_ds2431_evidence.cpp) checks the full paired
+  extent, stale buffers, all 64 single-bit disagreements, first-row
+  credit on a later failure and source loss at cleanup. Two matching
+  FF images give no factory or preparation evidence.
 
 ## Passive memory plans
 
@@ -247,7 +267,7 @@ two complete Read ROM replies into a different CRC-valid value.
 `duplicates` requires zero transfer callbacks without owner assurance.
 `idleHigh` distinguishes identical FF samples only by the closing probe.
 The scratchpad opcodes in `reservedOperation` exercise sequencing only.
-The fake has no chip memory command semantics.
+These sequencing fixtures supply no read image.
 
 ## Bus sessions
 

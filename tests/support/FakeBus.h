@@ -23,11 +23,18 @@ struct Upstream {
     const void* lease{};
 };
 
+// Optional DS2431 ordinary data. No register, scratchpad or write model.
+struct ReadImage {
+    std::array<std::uint8_t, 128> bytes{};
+    std::size_t frames{}; // Complete F0, TA1 and TA2 requests received.
+};
+
 struct Responder {
     RomId rom{};
     bool present{}, participating{};
     unsigned position{};
     std::uint8_t storage{}; // Independent sentinel, never exposed by ROM traffic.
+    ReadImage* image{}; // Borrowed for the lifetime of the fixture.
 };
 
 struct Wire {
@@ -39,7 +46,7 @@ struct Wire {
     bool shorted{};
     bool samplesLow{}; // Input fault after F0, despite apparently normal idle.
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
-    enum class Mode { Idle, Command, ReadRom, Search, Match, Selected };
+    enum class Mode { Idle, Command, ReadRom, Search, Match, Selected, ReadHeader, ReadMemory };
     Mode mode{};
     unsigned command{}, slots{};
 
@@ -58,13 +65,13 @@ enum class Fault {
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
     Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance,
     ExpiredArm, ExpiryRace, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
-    LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout
+    LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip
 };
 
 struct Injection {
     std::size_t event{}; // Zero-based modifying callback index across both channels.
     Fault fault{};
-    std::size_t index{}; // First uncompleted byte or removed responder slot.
+    std::size_t index{}; // First uncompleted byte, removed responder slot or Flip bit in Op::Read (LSB first).
 };
 
 struct Poll {

@@ -236,12 +236,16 @@ def check_host_runner(base):
     driver_health = f'add_test(driver_health "{command}" -E true)\n'
     driver_claims = f'add_test(driver_claims "{command}" -E true)\n'
     driver_recovery = f'add_test(driver_recovery "{command}" -E true)\n'
+    ds2431_read = f'add_test(ds2431_read "{command}" -E true)\n'
+    ds2431_evidence = f'add_test(ds2431_evidence "{command}" -E true)\n'
+    read_blocks = f'add_test(read_blocks "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
-                + driver_health + driver_claims + driver_recovery)
+                + driver_health + driver_claims + driver_recovery
+                + ds2431_read + ds2431_evidence + read_blocks)
     for tests, expected in (
-        (complete, "PASS: 25 host tests executed"),
+        (complete, "PASS: 28 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -269,6 +273,9 @@ def check_host_runner(base):
         (complete.replace(driver_health, ""), "[HOST_REQUIRED] driver_health"),
         (complete.replace(driver_claims, ""), "[HOST_REQUIRED] driver_claims"),
         (complete.replace(driver_recovery, ""), "[HOST_REQUIRED] driver_recovery"),
+        (complete.replace(ds2431_read, ""), "[HOST_REQUIRED] ds2431_read"),
+        (complete.replace(ds2431_evidence, ""), "[HOST_REQUIRED] ds2431_evidence"),
+        (complete.replace(read_blocks, ""), "[HOST_REQUIRED] read_blocks"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),

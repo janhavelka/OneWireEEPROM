@@ -7,10 +7,12 @@ namespace {
 // DS2431 Rev 16 pp. 2-4 (notes 15, 19-21), 6-12, 19-22.
 // The ordinary data region ends before the two register/reserved rows.
 constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noexcept {
-    return {id, Manufacturer::MaximIntegrated, 16, 0x2d,
+    Profile profile{id, Manufacturer::MaximIntegrated, 16, 0x2d,
             128, 32, 8, 8, 8, true,
             {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x07, 0x58},
             copy};
+    profile.readImplemented = true;
+    return profile;
 }
 
 constexpr Profile profiles[]{

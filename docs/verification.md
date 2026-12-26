@@ -34,7 +34,10 @@ independent timer bounds and power recovery on the host.
 slices, authority and operation bounds without memory commands.
 [Stage 15](reports/prompt_15.md) exercises Driver claims, passive snapshots,
 targeted checks, owner refusals and recovery with three lease arrangements.
-Memory I/O, TEDS, embedded target builds and physical interoperability remain unverified. CI results
+[Stage 16](reports/prompt_16.md) checks ordinary DS2431 read traces,
+prefix validity and paired acquisitions against synthetic responders.
+Programming, TEDS, embedded target builds and physical interoperability
+remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 
 ## Bench authorization

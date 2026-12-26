@@ -79,6 +79,14 @@ struct Driver {
     /// @return Preflight only. Queries live authority and master without
     /// wire traffic. No reservation, selection or permission to send bytes.
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
+    /// @param job Original deadline, reservation and limits sized by planMemory.
+    /// @param request Ordinary DS2431 span. Read by default or Corroborate for whole rows.
+    /// @param grant Current permission covering the complete physical extent.
+    /// @param buffer Exclusive caller storage until synchronous return.
+    /// @return One tracked result. Empty spans require no traffic. On failure
+    /// inspect the valid prefix separately and discard any proposed snapshot.
+    MemoryRead read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                    ReadBuffer buffer) noexcept;
     /// @return Drop this claim and cache. Retry after an active session ends.
     Status end() noexcept;
 
@@ -106,6 +114,7 @@ private:
     SettingsSnapshot settings_{};
     mutable bool busy_{};
 
+    Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };
 

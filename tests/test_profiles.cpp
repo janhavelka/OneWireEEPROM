@@ -35,7 +35,8 @@ void identity() {
         bad.back() ^= 1;
         CHECK(!resolveProfile({id, 1}, bad));
         if (!p) continue;
-        CHECK(!p->readImplemented && !p->writeImplemented && !p->erasedByte);
+        CHECK(p->readImplemented == (id != ProfileId::Ds24b33));
+        CHECK(!p->writeImplemented && !p->erasedByte);
         CHECK(p->minimumC == -40 && p->maximumC == 85);
         CHECK(p->minimumMv == 2800 && p->maximumMv == 5250 && p->startupUs == 2000);
         CHECK(p->commands.addressOrder == AddressOrder::Ta1Ta2 && p->pageBytes == 32);

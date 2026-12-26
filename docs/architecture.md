@@ -74,10 +74,10 @@ budget when it extends dispatch.
 
 `checkGrant` reuses `checkOwner` from the transport checkpoints.
 Serialize these checks with route and permission changes. The owner
-keeps permission, copy history and its envelope record current. Stage
-15 binds the device. Stage 16 must reuse the query before opening a
-read session. Keep caller claims, owner authority, physical assurance
-and fresh wire evidence distinct through release.
+keeps permission, copy history and its envelope record current.
+`Driver::read` shares the passive binding and grant checks and performs
+the live checks inside the opening budget before acquisition. Keep
+caller claims, authority and fresh wire evidence distinct through release.
 
 ### Session ownership
 
@@ -168,9 +168,8 @@ the owner. It binds the request to this claim and exact declaration,
 requires configured uniqueness or isolation plus live assurance under
 `checkGrant`, and compares the master generation and power state.
 A successful preflight supplies no reservation or command permission.
-Stage 16 must check the same source inside the session and bracket each
-read with fresh participation checks. A bus-wide presence pulse alone
-cannot identify a target.
+The read session pins the same source through cleanup. A bus-wide
+presence pulse alone cannot identify a target.
 
 After an inconclusive probe, withhold ordinary authority even if all
 generations match. On absence or replacement, advance connection and
@@ -309,13 +308,15 @@ session exit makes earlier tokens unusable.
 For each read acquisition under [D034](prompts/EVIDENCE.md#read-integrity-and-preservation)
 check the target, Match, transfer the frame with `transferSelected`, then
 use `confirmTarget` for another fresh targeted pass. The closing check
-consumes the selection. Discard data if either check, the transfer or
-session cleanup fails. Recheck the binding and authority before use.
+consumes the selection. Never publish a failed call. A cleanup error
+alone preserves previously checked bytes for diagnostics. A lost
+reservation, authority or generation invalidates even that prefix.
+Recheck the binding and authority before use.
 Within a reserved scratchpad sequence only, `reselectRom` can consume a
 still-current token to reset and Match that same target without inserting
 a probe. A separate reset loses that option.
 
-The first guarded operation pins `OwnerState::exclusiveRom` to that ROM
+A read session or the first guarded operation pins `OwnerState::exclusiveRom`
 through cleanup. Require the owner's live assurance of uniqueness or
 controlled isolation on both sides of each callback. One inventory
 path, a software claim and two identical Match responders are consistent
@@ -323,6 +324,25 @@ with different physical memories. Never infer assurance from wire traffic.
 Different targets can use successive sessions under a borrowed lease.
 These are internal transport gates. Exact profile and operation admission
 remain mandatory before any memory command.
+
+### Ordinary DS2431 reads
+
+[Rev 16 Fig. 5 and Fig. 7b](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
+[source:DS2431] bounds ordinary data to 0000h–007Fh. In
+[Memory.cpp](../src/Memory.cpp), `readRange` uses one raw acquisition
+for the whole checked interval. `Session::readFrame` sends F0h, TA1,
+TA2 and clocks exactly the requested bytes without a trailing CRC.
+Splitting RX for a block limit leaves the frame open. Only a complete
+acquisition with a successful closing search can earn prefix credit.
+
+For corroboration, `readEvidence` compares two fresh acquisitions per
+eight-byte row before copying the requested slice. One mismatch stops
+the call. The comparison index is relative to that row. The destination
+prefix may span earlier rows. Scratch can expose authorized neighbors.
+The backend must actually acquire and store each byte it reports.
+A replaying backend, repeated identical corruption and a disconnect
+invisible to both target checks and the owner can evade detection.
+Keep the content revision current separately from the master generation.
 
 ## Proposed transport boundary
 

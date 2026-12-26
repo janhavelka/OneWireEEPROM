@@ -287,6 +287,9 @@ Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPer
 }
 
 Status TransportCall::fail(Status status) noexcept {
+    // Preserve the first cause but never hide later evidence that a
+    // previously completed read belongs to a stale or unauthorized source.
+    if (status.is(Err::StaleBinding) || status.is(Err::Protected)) sourceLost_ = true;
     if (result_.primary.ok() && (!result_.cleanup || result_.cleanup->ok()) && !status.ok()) {
         result_.phase = request_.phase;
         result_.primary = status;
@@ -302,7 +305,6 @@ Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connec
                   std::optional<RomId> requiredRom) noexcept {
     if (live.connection != connection || live.configuration != request.line.configuration) return stale;
     if (!live.authorized) return Status::Error(Err::Protected, "Authority lost");
-    if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
     if (requiredRom && live.exclusiveRom != requiredRom)
         return Status::Error(Err::Protected, "Target uniqueness or isolation unconfirmed");
     if (request.circuit && live.envelopeId != request.circuit->envelopeId) return stale;
@@ -310,6 +312,7 @@ Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connec
         if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request.line)) return stale;
         if (live.poweredUs < e->startupUs) return Status::Error(Err::Busy, "Line starting up");
     }
+    if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
     return Status::Ok();
 }
 
@@ -319,6 +322,7 @@ Status TransportCall::checkpoint(Assist required, MasterState* snapshot) noexcep
     if (snapshot) *snapshot = state;
     if (state.identity != request_.line.master || state.lease != request_.lease ||
         !matches(state.reserved, request_.line)) {
+        sourceLost_ = true;
         unsafe_ = true;
         return fail(state.identity != request_.line.master ? stale : busy);
     }
@@ -401,8 +405,9 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     if (remaining(job_, lastUs_) < cost.jobUs) return fail(timeout);
     if (!fail(ownerStatus()).ok()) return result_.status();
     auto state = t.master(t.context);
+    if (state.identity != t.line.master || !state.generation ||
+        (generation_ && generation_ != state.generation)) return fail(stale);
     generation_ = state.generation;
-    if (state.identity != t.line.master || !generation_) return fail(stale);
 
     const bool retained = plan.borrowed || (plan.recovery && state.lease);
     if (state.lease != (retained ? lease : nullptr) ||
@@ -707,7 +712,7 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
                         state.lease != (unlockStart ? nullptr : request_.lease) ||
                         (unlockStart ? state.reserved.has_value() : !matches(state.reserved, request_.line))))
         status = power;
-    if (state.generation != generation_ || (!unlockStart &&
+    if (state.identity != request_.line.master || state.generation != generation_ || (!unlockStart &&
         (!matches(state.route, request_.line) || state.speed != speed_ || state.apu != apu_))) fail(stale);
     fail(ownerStatus());
     const auto elapsed = clockStatus();
@@ -847,6 +852,7 @@ Transfer TransportCall::finish() noexcept {
     const bool wrongSpeed = state.speed != WireSpeed::Standard;
     if (unsafe_ || wrongSpeed || state.identity != request_.line.master || state.lease != request_.lease ||
         !matches(state.reserved, request_.line) || state.assist != Assist::Off) {
+        sourceLost_ = true;
         if (!result_.cleanup || result_.cleanup->ok()) result_.cleanup = wrongSpeed ? stale : power;
         quarantine(state);
     } else if (acquired_) {

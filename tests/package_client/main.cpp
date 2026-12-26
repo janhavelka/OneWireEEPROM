@@ -11,7 +11,11 @@ int main() {
     static_assert(Status::Error(Err::Transport, "bridge", -42).detail == -42);
     static_assert(!std::is_copy_constructible_v<Bus> && !std::is_move_constructible_v<Bus>);
     static_assert(std::is_same_v<decltype(&Driver::getSettings), SettingsSnapshot (Driver::*)() const>);
-    const Driver driver;
+    Driver device;
+    const Driver& driver = device;
+    const auto unavailable = device.read({}, {}, {}, {});
+    if (unavailable.status().ok() || unavailable.origin != ReadOrigin::Unknown ||
+        unavailable.result.validPrefix || unavailable.acquisitions || unavailable.erasedByte) return 1;
     if (driver.getSettings().available || driver.isBound() || driver.state() != DriverState::Uninit)
         return 1;
     Bus bus;
@@ -21,7 +25,7 @@ int main() {
     if (!bus.checkTarget({}, corrupt).status().is(Err::Crc)) return 1;
     const auto* profile = resolveProfile({ProfileId::Ds2431A2Plus, 1}, {0x2d, 1, 2, 3, 4, 5, 6, 0x57});
     Unit unit{};
-    if (!profile || profile->writeImplemented ||
+    if (!profile || !profile->readImplemented || profile->writeImplemented ||
         !nextUnit(*profile, {RegionKind::Ordinary, {0, 128}}, 7, 2, Boundary::Programming, unit).ok() ||
         unit.physical.offset != 0 || unit.physical.length != 8 || unit.slice.length != 1) return 1;
     MemoryPlan plan{};

@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Passive bounds for exact devices. No probes or memory commands.
+/// Exact memory ranges, admission, caller storage and read evidence.
 
 #include "OneWireEEPROM/Bus.h"
 #include "OneWireEEPROM/Profile.h"
@@ -87,6 +87,44 @@ struct MemorySource {
     Identity identity{};    ///< Owner-declared exact silicon.
     OperatingWindow window{}; ///< Reviewed conditions on this route.
     std::uint64_t content{}; ///< Owner change counter. Zero disallows reusing observations.
+};
+
+/// Caller storage for one synchronous read. Keep these ranges writable,
+/// disjoint and exclusively available through terminal cleanup.
+struct ReadBuffer {
+    std::uint8_t* data{};      ///< Destination. Only the valid prefix has checked data.
+    std::size_t capacity{};    ///< Destination bytes. Zero permits a null pointer.
+    std::uint8_t* workspace{}; ///< Temporary images for independent acquisitions.
+    std::size_t workspaceBytes{}; ///< Available scratch bytes, as sized by planMemory.
+};
+
+/// Participation evidence, independent of payload integrity.
+enum class ReadOrigin : std::uint8_t {
+    Unknown, ///< No complete evidence for the acquisition or source lost.
+    Targeted ///< Fresh full-ROM checks before and after the acquired bytes.
+};
+
+/// Integrity of the credited prefix. Neither case includes a payload CRC.
+enum class ReadIntegrity : std::uint8_t {
+    None,        ///< Raw bytes or no validated prefix.
+    Corroborated ///< Two independently addressed, matching full-unit reads.
+};
+
+/// Result for one ordinary read. Never publish a failed call as a snapshot.
+/// Keep the Bus alive when comparing the saved source with a live binding.
+struct MemoryRead {
+    ReadResult result{};   ///< Counts, caller-relative valid prefix, failure and cleanup.
+    MemorySource source{}; ///< Requested ROM, profile, route and owner generations.
+    Range physical{};      ///< Requested chip bytes once the range resolves.
+    Range extent{};        ///< Required physical bytes including corroboration neighbors.
+    std::uint64_t generation{}; ///< Master generation at entry, zero without a session.
+    std::size_t acquisitions{}; ///< Complete bracketed frames, including conflicting ones.
+    ReadOrigin origin{};   ///< Participation through the last attempted acquisition.
+    ReadIntegrity integrity{}; ///< Integrity of validPrefix only.
+    std::optional<std::uint8_t> erasedByte{}; ///< Sourced factory value or unknown, independent of data.
+
+    /// @return Success only after all requested bytes and successful cleanup.
+    Status status() const noexcept { return result.status(); }
 };
 
 /// Protection observations describe an extent. They never authorize a copy.

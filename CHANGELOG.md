@@ -6,10 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
-Chip I/O, embedded transports and hardware qualification remain planned.
+Programming, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add bounded raw and corroborated DS2431 reads with separate physical
+  counts, valid prefix, target evidence and cleanup status.
 - Add synchronous Driver binding, targeted initialization, neutral probes,
   recovery under one lease and passive health snapshots for both originals.
 - Add passive memory estimates, source-bound grants, caller storage

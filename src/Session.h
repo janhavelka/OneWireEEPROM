@@ -7,6 +7,7 @@ namespace onewireeeprom {
 
 struct Identity;
 struct MemorySource;
+struct MemoryRead;
 struct Profile;
 struct OperatingWindow;
 struct SettingsSnapshot;
@@ -69,9 +70,15 @@ struct Session {
     static bool owns(const Claim& token, const void* owner) noexcept;
     static Status release(const Claim& token, const void* owner) noexcept;
 
-    Status openSession(Bus& bus, BusRequest request, TransportPlan plan) noexcept;
+    Status openSession(Bus& bus, BusRequest request, TransportPlan plan,
+                       std::optional<RomId> target = {}, std::uint64_t generation = 0) noexcept;
     Transfer finishSession(Status primary = Status::Ok()) noexcept;
     WireStamp stamp() const noexcept;
+    Transfer progress() const noexcept { return call.result_; }
+    bool sourceLost() const noexcept { return call.sourceLost_; }
+    Status acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
+    // Supply two disjoint, preflighted images of extent.length bytes.
+    Status readEvidence(MemoryRead& read, Range extent, std::uint8_t* first, std::uint8_t* second) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
@@ -108,6 +115,7 @@ private:
     bool present_{};
     std::optional<RomId> participant_{};
 
+    bool matchesStamp(WireStamp saved, bool selection) const noexcept;
     void invalidateSelection() noexcept;
     // Exactly one non-null buffer. Raw slots are for ROM framing and the
     // guarded transfer above. Discard all received bytes on any error.
@@ -115,6 +123,7 @@ private:
     Status sendRomFrame(const std::uint8_t* bytes, std::size_t length) noexcept;
     Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
     Status requireSelection(const Selection& selection) noexcept;
+    Status readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
 };
 
 } // namespace onewireeeprom

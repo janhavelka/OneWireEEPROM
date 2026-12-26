@@ -35,7 +35,8 @@ bool romBit(const Responder& device) {
 }
 
 void idleIfUnmatched(Wire& wire) {
-    if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected) return;
+    if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected &&
+        wire.mode != Wire::Mode::ReadHeader && wire.mode != Wire::Mode::ReadMemory) return;
     for (const auto& device : wire.devices)
         if (device.present && device.participating) return;
     wire.mode = Wire::Mode::Idle;
@@ -110,7 +111,39 @@ bool Wire::slot(bool released) {
         }
         return high;
     }
-    if (mode == Mode::Command) {
+    // Search also ends in Selected. Only a full Match opens a memory frame.
+    if (mode == Mode::Selected && command == 0x55) {
+        for (const auto& device : devices) {
+            if (device.present && device.participating && device.image) {
+                mode = Mode::ReadHeader;
+                command = 0;
+                break;
+            }
+        }
+    }
+    if (mode == Mode::ReadHeader) {
+        // DS2431 Rev 16 Fig. 7b and pp. 12, 21. F0, TA1 and TA2 are
+        // sent low bit first. The stream has no appended CRC.
+        if (released) command |= 1u << slots;
+        if (++slots == 24) {
+            if ((command & 0xffu) != 0xf0) {
+                mode = Mode::Idle;
+                return high;
+            }
+            for (auto& device : devices)
+                if (device.present && device.participating && device.image) ++device.image->frames;
+            slots = (command >> 8) * 8;
+            mode = Mode::ReadMemory;
+        }
+    } else if (mode == Mode::ReadMemory) {
+        const auto address = slots / 8;
+        for (const auto& device : devices) {
+            if (!device.present || !device.participating || !device.image ||
+                address >= device.image->bytes.size()) continue;
+            high &= (device.image->bytes[address] & (1u << (slots % 8))) != 0;
+        }
+        if (++slots >= 128 * 8) mode = Mode::Idle;
+    } else if (mode == Mode::Command) {
         if (released) command |= 1u << slots;
         if (++slots == 8) {
             switch (command) {
@@ -642,7 +675,8 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
                 if (tx) e.data[i] = tx[i];
                 for (unsigned bit = 0; bit < 8; ++bit) {
                     const auto mask = static_cast<std::uint8_t>(1u << bit);
-                    const bool sample = wire.slot(!tx || (tx[i] & mask) != 0);
+                    bool sample = wire.slot(!tx || (tx[i] & mask) != 0);
+                    if (rx && e.fault == Fault::Flip && e.faultIndex == 8 * i + bit) sample = !sample;
                     if (rx && sample) e.data[i] |= mask;
                 }
                 if (rx) rx[i] = e.data[i];

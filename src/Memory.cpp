@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "OneWireEEPROM/Memory.h"
+#include "OneWireEEPROM/Driver.h"
 
 #include "Session.h"
 #include <algorithm>
@@ -152,8 +152,7 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     return Status::Ok();
 }
 
-// Match Session::transferBlock. A frame beyond the block maximum can
-// always fall back to individual slots. Splitting it cannot cost more.
+// Match Session::transferBlock for an unsplit TX or RX.
 std::uint32_t callbacks(std::size_t length, std::size_t maximum) noexcept {
     return length <= maximum ? 1u : static_cast<std::uint32_t>(8 * length);
 }
@@ -166,7 +165,11 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
     const auto rx = [&](std::size_t bytes) { return callbacks(bytes, port.maxRxBytes); };
     const auto match = 1u + tx(9);
     const auto read = [&](std::size_t bytes) {
-        return 2 * pass.commands + match + tx(3) + rx(bytes);
+        // A nonempty F0 stream can span multiple RX blocks under one
+        // Match. Other commands still use the unsplit fallback above.
+        const auto blocks = port.maxRxBytes
+            ? static_cast<std::uint32_t>(1 + (bytes - 1) / port.maxRxBytes) : rx(bytes);
+        return 2 * pass.commands + match + tx(3) + blocks;
     };
 
     // Both compiled profiles have at most 16 units and 512 bytes.
@@ -230,11 +233,9 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     return budgetMemory(*port, request, plan);
 }
 
-Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
+namespace {
+Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                   std::optional<Trigger> trigger) noexcept {
-    MemoryPlan plan{};
-    const auto status = planMemory(request, plan);
-    if (!status.ok()) return status;
     const auto& source = request.source;
     if (!sameSource(source, grant.source)) return stale;
     const Region primary{request.region.kind, plan.extent};
@@ -255,6 +256,17 @@ Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
         if (request.operation != MemoryOp::Recover &&
             (trigger->charged > ordinal || trigger->skipped != ordinal - trigger->charged)) return denied;
     }
+    return Status::Ok();
+}
+} // namespace
+
+Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
+                  std::optional<Trigger> trigger) noexcept {
+    MemoryPlan plan{};
+    auto status = planMemory(request, plan);
+    if (status.ok()) status = checkScope(request, plan, grant, trigger);
+    if (!status.ok()) return status;
+    const auto& source = request.source;
     const auto* port = Session::transport(source.binding);
     if (!port) return stale;
     Dispatch dispatch{};
@@ -264,10 +276,8 @@ Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
     return checkOwner(port->owner(port->ownerContext), dispatch, source.connection, source.rom);
 }
 
-Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept {
-    MemoryPlan plan{};
-    const auto status = planMemory(request, plan);
-    if (!status.ok()) return status;
+namespace {
+Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage) noexcept {
     const auto op = request.operation;
     const auto payload = op == MemoryOp::Prepare || op == MemoryOp::Activate ? 0 : request.span.length;
     const bool expected = storage.expected || storage.expectedBytes || op == MemoryOp::Recover;
@@ -299,6 +309,14 @@ Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcep
     return Status::Ok();
 }
 
+} // namespace
+
+Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept {
+    MemoryPlan plan{};
+    const auto status = planMemory(request, plan);
+    return status.ok() ? checkStorage(request, plan, storage) : status;
+}
+
 Status checkPreparation(const MemoryRequest& activation, const Preparation& preparation) noexcept {
     if (activation.operation != MemoryOp::Activate) return invalid;
     MemoryPlan plan{};
@@ -325,6 +343,156 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
     for (const auto byte : preparation.verified)
         if (byte != 0xff) return denied;
     return Status::Ok();
+}
+
+// DS2431 Rev 16 Fig. 7b and pp. 12, 21. One continuous stream,
+// low address first. Only the closing Search resets the frame. No CRC.
+Status Session::readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept {
+    const std::uint8_t header[]{0xf0, static_cast<std::uint8_t>(extent.offset),
+                               static_cast<std::uint8_t>(extent.offset >> 8)};
+    auto status = transferSelected(selection, header, nullptr, sizeof header);
+    if (!status.ok()) {
+        // The F0 header is part of the read, not scratchpad staging.
+        if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Read;
+        return status;
+    }
+    const auto maximum = call.port_->maxRxBytes;
+    for (std::size_t done = 0; done < extent.length;) {
+        const auto left = extent.length - done;
+        const auto count = maximum ? std::min(maximum, left) : left;
+        status = transferSelected(selection, nullptr, bytes + done, count);
+        if (!status.ok()) {
+            if (call.result_.index) *call.result_.index += done;
+            return status;
+        }
+        done += count;
+    }
+    return status;
+}
+
+// Each call starts and consumes its own participation evidence. Every
+// callback checks the same lease, generations and live ROM assurance.
+Status Session::acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept {
+    read.origin = ReadOrigin::Unknown;
+    Selection selection{};
+    auto status = checkTarget(read.source.rom);
+    if (status.ok()) status = selectRom(read.source.rom, selection);
+    if (status.ok()) status = readFrame(selection, extent, bytes);
+    if (status.ok()) status = confirmTarget(selection);
+    if (status.ok()) {
+        read.origin = ReadOrigin::Targeted;
+        ++read.acquisitions;
+    }
+    return status;
+}
+
+Status Session::readEvidence(MemoryRead& read, Range extent,
+                             std::uint8_t* first, std::uint8_t* second) noexcept {
+    // Never seed the first image from cached or uninitialized bytes.
+    // The backend must still write every byte it reports as complete.
+    std::fill_n(first, extent.length, std::uint8_t{0xa5});
+    auto status = acquireRead(read, extent, first);
+    if (!status.ok()) return status;
+    // A reused comparison buffer cannot stand in for another response.
+    for (std::size_t i = 0; i < extent.length; ++i)
+        second[i] = static_cast<std::uint8_t>(~first[i]);
+    status = acquireRead(read, extent, second);
+    if (!status.ok()) return status;
+    for (std::size_t i = 0; i < extent.length; ++i) {
+        if (first[i] != second[i]) {
+            call.request_.phase = ProtocolPhase::Compare;
+            call.result_.index = i;
+            return call.fail(Status::Error(Err::ConflictingReads, "Independent reads differ"));
+        }
+    }
+    return status;
+}
+
+namespace {
+Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, MemoryRead& read) noexcept {
+    auto& result = read.result;
+    const bool paired = plan.acquisitions > 1;
+    auto unit = plan.first;
+    while (result.validPrefix < result.requested) {
+        const auto done = result.validPrefix;
+        const auto extent = paired ? unit.physical : plan.physical;
+        const auto slice = paired ? unit.slice : plan.physical;
+        const auto status = paired
+            ? session.readEvidence(read, extent, buffer.workspace, buffer.workspace + extent.length)
+            : session.acquireRead(read, extent, buffer.data);
+
+        // recordChunk expects just this slice's traffic. The session keeps
+        // cumulative counts through the one terminal cleanup.
+        auto observed = session.progress();
+        observed.txBytes -= result.transfer.txBytes;
+        observed.rxBytes -= result.transfer.rxBytes;
+        if (!status.ok()) observed.primary = status;
+        const auto expected = extent.length * (paired ? 2u : 1u);
+        const auto credited = result.recordChunk({done, slice.length}, expected, observed);
+        if (!credited.ok()) return credited;
+        if (!paired) break;
+        std::copy_n(buffer.workspace + (slice.offset - extent.offset), slice.length, buffer.data + done);
+        read.integrity = ReadIntegrity::Corroborated;
+        if (result.validPrefix == result.requested) break;
+        const auto next = nextUnit(*plan.profile, {RegionKind::Ordinary, plan.extent},
+                                   plan.physical.offset - plan.extent.offset + result.validPrefix,
+                                   result.requested - result.validPrefix, Boundary::Programming, unit);
+        if (!next.ok()) return next;
+    }
+    return Status::Ok();
+}
+} // namespace
+
+MemoryRead Driver::read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                        ReadBuffer buffer) noexcept {
+    MemoryRead read{};
+    read.source = request.source;
+    auto& result = read.result;
+    result.requested = request.span.length;
+
+    // Share passive validation with the public planning queries. The
+    // opening checkpoint does the live part of checkAccess inside the
+    // original budget, before acquisition or any other wire callback.
+    MemoryPlan plan{};
+    auto status = planMemory(request, plan);
+    read.physical = plan.physical;
+    read.extent = plan.extent;
+    if (plan.profile) read.erasedByte = plan.profile->erasedByte;
+    if (status.ok() && (!plan.profile->readImplemented ||
+        (request.operation != MemoryOp::Read && request.operation != MemoryOp::Corroborate)))
+        status = unsupported;
+    if (status.ok()) status = checkBinding(read.source);
+    if (status.ok() && (!same(job.binding, read.source.binding) || job.connection != read.source.connection ||
+                        job.lease.has_value() != request.borrowed)) status = stale;
+    if (status.ok()) status = checkScope(request, plan, grant, {});
+    if (status.ok()) status = checkStorage(request, plan, {buffer.data, buffer.capacity,
+                                                          buffer.workspace, buffer.workspaceBytes});
+    if (!status.ok() || !result.requested) {
+        result.transfer.primary = status;
+        return read;
+    }
+
+    Guard guard(busy_);
+    Session session;
+    TransportPlan wire{};
+    wire.commands = plan.commandsPerCall;
+    status = session.openSession(*claim_.bus, job, wire, read.source.rom, settings_.generation);
+    const auto entry = session.stamp();
+    read.generation = entry.generation;
+    if (status.ok() && !isCurrent(read.source, read.generation)) status = stale;
+    if (status.ok()) status = readRange(session, plan, buffer, read);
+    result.transfer = session.finishSession(status);
+    session.track(settings_, entry);
+
+    // Cleanup alone can fail after a checked prefix. Lost authority or
+    // identity invalidates the source, including at the final unlock.
+    if (session.sourceLost() || (status.ok() && !result.transfer.primary.ok())) {
+        result.validPrefix = 0;
+        read.origin = ReadOrigin::Unknown;
+        read.integrity = ReadIntegrity::None;
+        if (entry.binding.bus) result.failed = Range{0, result.requested};
+    }
+    return read;
 }
 
 } // namespace onewireeeprom

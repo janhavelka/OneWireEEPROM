@@ -77,8 +77,8 @@ entire allowed population including silent peers. Bind that record to
 the Bus epoch, route, backend and configuration generation. Advance the
 configuration and replace the record on drift. `fitsProfile` additionally
 checks the target's standard timing limits. No search can qualify a
-population. The two operation flags remain false until command producers
-supply usable paths.
+population. Only the original DS2431 records enable `readImplemented`
+for ordinary bytes. All programming paths remain disabled.
 
 [planMemory](../src/Memory.cpp) returns the caller's chip bytes in
 `physical`, the complete primary read extent in `extent` and the mutation
