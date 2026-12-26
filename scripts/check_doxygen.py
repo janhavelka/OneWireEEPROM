@@ -76,6 +76,28 @@ BUS = {
     "SearchResult": "transfer stored valid complete canResume",
     "Bus": "Bus Bus operator= bind binding estimateSearch search checkTarget recover end",
 }
+PROFILE = {
+    "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433"),
+    "Identity": "profile provenance",
+    "Manufacturer": "MaximIntegrated AnalogDevices",
+    "AddressOrder": "Ta1Ta2",
+    "FrameCrc": "None Inverted16",
+    "ReadEffect": "Preserve OverwriteTargetAndScratchpad",
+    "CopyOrigin": "LastEsRise LastEsRisePlusReh",
+    "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
+                       "copyCrc completion"),
+    "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
+                "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
+                "maximumMv erasedByte readImplemented writeImplemented"),
+    "ScratchpadFrame": "endingOffset writeCrc fullUnit",
+}
+MEMORY = {
+    "RegionKind": "Ordinary Control Otp Reserved",
+    "Region": "kind physical",
+    "Boundary": "Page Scratchpad Programming",
+    "Unit": "physical alignment slice",
+}
 PRIVATE_BUS = {
     "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
     "Bus": "Session BusTest config_ epoch_ serial_ selection_ active_ key_ replace",
@@ -92,6 +114,8 @@ PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ gen
 def expected_declarations():
     headers = {
         "Bus.h": [],
+        "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame"],
+        "Memory.h": ["checkRange", "nextUnit"],
         "Crc.h": ["crc8", "crc16"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],
@@ -106,12 +130,11 @@ def expected_declarations():
         symbols.extend(f"{name}::{field}" for field in fields.split())
         if name in ENUMS:
             symbols.append(f"toString({name})")
-    for name, fields in BUS.items():
-        headers["Bus.h"].append(name)
-        headers["Bus.h"].extend(f"{name}::{field}" for field in fields.split())
-    for name, fields in {**TRANSPORT, **TRANSPORT_ENUMS}.items():
-        headers["Transport.h"].append(name)
-        headers["Transport.h"].extend(f"{name}::{field}" for field in fields.split())
+    for header, declarations in (("Bus.h", BUS), ("Transport.h", TRANSPORT | TRANSPORT_ENUMS),
+                                 ("Profile.h", PROFILE), ("Memory.h", MEMORY)):
+        for name, fields in declarations.items():
+            headers[header].append(name)
+            headers[header].extend(f"{name}::{field}" for field in fields.split())
     return [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
             for header, names in headers.items() for name in names]
 
@@ -131,7 +154,7 @@ def check_public_pages(output):
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
-                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT | BUS}) or
+                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY}) or
                 (kind == "namespace" and name == "onewireeeprom"),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]

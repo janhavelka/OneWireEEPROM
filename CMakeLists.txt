@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
-set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp src/Bus.cpp src/Search.cpp)
+set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp src/Bus.cpp src/Search.cpp
+    src/Profile.cpp src/Memory.cpp)
 
 if(COMMAND idf_component_register)
     idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)
@@ -36,7 +37,7 @@ else()
         add_executable(fake_client tests/fake_client.cpp)
         target_link_libraries(fake_client PRIVATE fake_bus_support)
         add_test(NAME fake_client COMMAND fake_client)
-        foreach(suite IN ITEMS worksheet timing master_conformance search_conformance)
+        foreach(suite IN ITEMS worksheet timing master_conformance search_conformance profiles units)
             add_executable(${suite} tests/test_${suite}.cpp)
             target_include_directories(${suite} PRIVATE tests/support)
             target_link_libraries(${suite} PRIVATE OneWireEEPROM)

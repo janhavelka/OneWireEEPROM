@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add exact original DS2431 and DS24B33 silicon records, command
+  evidence and partition-aware unit traversal without chip access.
 - Add programming power admission, a single timed authorization slot,
   and independent dispatch and release evidence. Exercise cancellation,
   expired arms and shared-master recovery in the host simulator.

@@ -7,7 +7,8 @@ EPROM profiles are part of the extension plan.
 **Status: development foundation.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
 Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
-and targeted ROM checks for a caller-owned master. Host tests exercise
+and targeted ROM checks for a caller-owned master. Exact DS2431 and original
+DS24B33 records describe command evidence and physical units. Host tests exercise
 the programming timer with synthetic authorizations. Chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.

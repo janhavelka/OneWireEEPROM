@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+#include "OneWireEEPROM/Profile.h"
+#include "OneWireEEPROM/Memory.h"
+
+namespace onewireeeprom {
+namespace {
+// DS2431 Rev 16 pp. 2-4 (notes 15, 19-21), 6-12, 19-22.
+// The ordinary data region ends before the two register/reserved rows.
+constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noexcept {
+    return {id, Manufacturer::MaximIntegrated, 16, 0x2d,
+            128, 32, 8, 8, 8, true,
+            {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x07, 0x58},
+            copy};
+}
+
+constexpr Profile profiles[]{
+    ds2431(ProfileId::Ds2431A1, CopyRequirement{800, 2800, 5250, 5, 12500}),
+    ds2431(ProfileId::Ds2431A2Plus, CopyRequirement{800, 2800, 5250, 5, 10000}),
+    ds2431(ProfileId::Ds2431Unmarked, std::nullopt),
+    // Original DS24B33 Rev 6 pp. 2-4 (notes 15, 18-19), 7-13, 20-22.
+    // Silicon can copy one byte. D026 still requires the whole page.
+    {ProfileId::Ds24b33, Manufacturer::AnalogDevices, 6, 0x23,
+     512, 32, 32, 1, 32, false,
+     {ReadEffect::OverwriteTargetAndScratchpad, CopyOrigin::LastEsRise, FrameCrc::None, 0x1f, 0x40},
+     CopyRequirement{2000, 2800, 5250, 0, 5000}}
+};
+} // namespace
+
+const Profile* resolveProfile(Identity identity, const RomId& rom) noexcept {
+    if (!identity.provenance || !romCrcValid(rom)) return nullptr;
+    for (const auto& p : profiles)
+        if (p.id == identity.profile && p.family == familyCode(rom)) return &p;
+    return nullptr;
+}
+
+bool knownProfile(const Profile& profile) noexcept {
+    for (const auto& p : profiles)
+        if (&profile == &p) return true;
+    return false;
+}
+
+bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
+    // Standard full-range limits, DS2431 pp. 2-4, 16-18 and original
+    // DS24B33 pp. 2-4, 14, 18-19. No legacy timing shortcuts (Q022).
+    // valid() already checks rise, sample, recovery and reset-high ordering.
+    if (!knownProfile(profile) || !e.valid() || e.startupUs < profile.startupUs || e.recoveryNs < 5000 ||
+        e.slot.minNs < 65000 || e.readLow.minNs < 5000 || e.readSample.maxNs > 15000 ||
+        e.writeZero.maxNs > 120000 || e.writeOne.maxNs > 15000) return false;
+
+    // The aggregate presence windows must include a response from this
+    // part alone. Overlapping pulses can make the observed low longer.
+    if (e.presenceDelay.minNs > 15000 || e.presenceDelay.maxNs < 60000 ||
+        e.presenceWidth.minNs > 60000 || e.presenceWidth.maxNs < 240000 ||
+        e.presenceEndNs < 300000) return false;
+
+    switch (profile.id) {
+    case ProfileId::Ds2431A1:
+    case ProfileId::Ds2431A2Plus:
+    case ProfileId::Ds2431Unmarked:
+        return e.resetLow.maxNs <= 640000 && e.writeZero.minNs >= 52100 && e.writeOne.minNs >= 1000;
+    case ProfileId::Ds24b33: {
+        const auto resetLimit = e.beforeResetNs >= 10000 ? 960000u : 640000u;
+        return e.resetLow.maxNs <= resetLimit && e.writeZero.minNs >= 60000 &&
+               e.writeOne.minNs >= 5000;
+    }
+    default: return false;
+    }
+}
+
+std::optional<ScratchpadFrame> scratchpadFrame(const Profile& profile, Range physical) noexcept {
+    Unit unit{};
+    const Region data{RegionKind::Ordinary, {0, profile.capacity}};
+    if (!nextUnit(profile, data, physical.offset, physical.length, Boundary::Scratchpad, unit).ok() ||
+        unit.slice.length != physical.length || physical.length < profile.minimumCopyBytes)
+        return {};
+    // D admits only aligned complete rows. B offers the write CRC whenever
+    // the last byte reaches offset 31, even on a shorter transfer.
+    const auto end = unit.slice.offset - unit.physical.offset + unit.slice.length - 1;
+    const auto crc = end == profile.commands.endingMask ? FrameCrc::Inverted16 : FrameCrc::None;
+    return ScratchpadFrame{static_cast<std::uint8_t>(end), crc, physical.length == profile.unitBytes};
+}
+
+} // namespace onewireeeprom

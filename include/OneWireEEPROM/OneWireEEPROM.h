@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Public entry point for the helpers, provisional results, transport and bus.
+/// Public entry point for the helpers, provisional results, transport, bus and memory planning.
 
 /// @namespace onewireeeprom
 /// Portable operations on caller-owned 1-Wire data.
@@ -13,3 +13,5 @@
 #include "OneWireEEPROM/Types.h"
 #include "OneWireEEPROM/Transport.h"
 #include "OneWireEEPROM/Bus.h"
+#include "OneWireEEPROM/Profile.h"
+#include "OneWireEEPROM/Memory.h"

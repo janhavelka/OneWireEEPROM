@@ -1,7 +1,7 @@
 {
   "name": "OneWireEEPROM",
   "version": "0.1.0-dev.1",
-  "description": "Portable 1-Wire memory library foundation: CRC and ROM helpers, with exact EEPROM profiles and TEDS integration planned",
+  "description": "Portable 1-Wire memory library foundation: CRC and ROM helpers, exact EEPROM profiles and passive memory planning",
   "keywords": [
     "1-wire",
     "onewire",
@@ -48,7 +48,9 @@
       "examples/host/rom_crc.cpp",
       "include/OneWireEEPROM/Bus.h",
       "include/OneWireEEPROM/Crc.h",
+      "include/OneWireEEPROM/Memory.h",
       "include/OneWireEEPROM/OneWireEEPROM.h",
+      "include/OneWireEEPROM/Profile.h",
       "include/OneWireEEPROM/RomId.h",
       "include/OneWireEEPROM/Status.h",
       "include/OneWireEEPROM/Transport.h",
@@ -56,6 +58,8 @@
       "library.json",
       "src/Bus.cpp",
       "src/Crc.cpp",
+      "src/Memory.cpp",
+      "src/Profile.cpp",
       "src/RomId.cpp",
       "src/Search.cpp",
       "src/Session.h",

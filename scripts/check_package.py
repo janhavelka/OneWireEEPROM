@@ -23,6 +23,8 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Types.h", "src/Crc.cpp", "src/RomId.cpp", "src/Types.cpp",
     "include/OneWireEEPROM/Bus.h", "src/Bus.cpp", "src/Search.cpp", "src/Session.h",
     "include/OneWireEEPROM/Transport.h", "src/Transport.cpp",
+    "include/OneWireEEPROM/Profile.h", "src/Profile.cpp",
+    "include/OneWireEEPROM/Memory.h", "src/Memory.cpp",
 }
 # PlatformIO Core 6.1.19 appends these root names to the filters even
 # with an explicit include list. Check the checkout before making a copy.

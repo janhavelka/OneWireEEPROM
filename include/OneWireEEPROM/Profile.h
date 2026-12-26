@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+/// @file
+/// Passive silicon facts. No query probes a ROM or permits a command.
+
+#include "OneWireEEPROM/Transport.h"
+
+namespace onewireeeprom {
+
+/// Stable owner declarations. A family code never selects an entry.
+enum class ProfileId : std::uint8_t {
+    Unknown = 0,           ///< Inventory only.
+    Ds2431A1 = 1,          ///< Original DS2431 branded A1.
+    Ds2431A2Plus = 2,      ///< Original DS2431 branded A2 or later.
+    Ds2431Unmarked = 3,    ///< Proven original DS2431, marking unresolved. No programming.
+    Ds24b33 = 4,           ///< Proven original DS24B33.
+    Ds2431Automotive = 5,  ///< Excluded DS2431-A1 automotive ordering part.
+    Ds24b33A = 6,          ///< Separate variant outside the original profile.
+    Ds24b33Unresolved = 7, ///< Original versus A unknown. Inventory only.
+    Ds28e07 = 8,           ///< Other 2Dh part, unsupported.
+    Ds2433 = 9             ///< Other 23h part, unsupported.
+};
+
+/// Owner evidence for one ROM. Retire the binding when the record changes.
+struct Identity {
+    ProfileId profile{};        ///< Exact declaration including marking class.
+    std::uint64_t provenance{}; ///< Nonzero owner record for maker, part, package and revision.
+};
+
+/// Manufacturer as listed on the applicable data sheet.
+enum class Manufacturer : std::uint8_t {
+    MaximIntegrated, ///< DS2431 Rev 16.
+    AnalogDevices    ///< Original DS24B33 Rev 6.
+};
+
+/// Wire address layout.
+enum class AddressOrder : std::uint8_t {
+    Ta1Ta2 ///< Two bytes, low then high.
+};
+
+/// Integrity field at the end of one memory command.
+enum class FrameCrc : std::uint8_t {
+    None,      ///< No payload CRC.
+    Inverted16 ///< Inverted CRC-16, low byte first, including opcode and excluding ROM selection.
+};
+
+/// Read Memory effects on an existing scratchpad.
+enum class ReadEffect : std::uint8_t {
+    Preserve,                    ///< Leaves target address, flags and scratchpad intact.
+    OverwriteTargetAndScratchpad ///< Masks address to nine bits, replaces TA and loads pages while reading.
+};
+
+/// Programming clock reference at the device.
+enum class CopyOrigin : std::uint8_t {
+    LastEsRise,       ///< Trailing rising edge of the final E/S slot.
+    LastEsRisePlusReh ///< Same edge plus the speed-specific maximum tREH.
+};
+
+/// Command evidence independent of the selected edit policy.
+struct MemoryCommands {
+    ReadEffect readEffect{};  ///< Read Memory side effects.
+    CopyOrigin origin{};      ///< Start of the specified programming interval.
+    FrameCrc scratchpadCrc{}; ///< Read Scratchpad covers actual TA, E/S and returned data if present.
+    std::uint8_t endingMask{}; ///< E/S bits holding the last complete byte offset.
+    std::uint8_t fixedZeroMask{}; ///< E/S reserved bits required clear.
+    AddressOrder addressOrder{AddressOrder::Ta1Ta2}; ///< Both original parts transmit TA1 first.
+    FrameCrc memoryCrc{};     ///< Read Memory integrity field.
+    FrameCrc copyCrc{};       ///< Copy Scratchpad integrity field.
+    std::uint8_t completion{0xaa}; ///< First eight alternating bits before reset, still require readback.
+};
+
+/// Immutable records returned by resolveProfile. Geometry and copy
+/// requirements describe the part independently of compiled operations.
+struct Profile {
+    ProfileId id{};              ///< Exact part and revision class.
+    Manufacturer manufacturer{}; ///< Source manufacturer.
+    std::uint8_t documentRevision{}; ///< Data sheet revision.
+    std::uint8_t family{};       ///< Necessary ROM consistency check only.
+    std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
+    std::size_t pageBytes{};     ///< Logical page size.
+    std::size_t scratchpadBytes{}; ///< Physical staging buffer.
+    std::size_t minimumCopyBytes{}; ///< Smallest silicon copy within one scratchpad.
+    std::size_t unitBytes{};     ///< Driver edit size and alignment, including D026.
+    bool controls{};             ///< Separate protection registers govern page permissions.
+    MemoryCommands commands{};   ///< Command evidence for this exact revision.
+    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved timing.
+    std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only. Overdrive unavailable.
+    std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
+    std::int16_t minimumC{-40};  ///< Lower operating temperature in degrees Celsius.
+    std::int16_t maximumC{85};   ///< Upper operating temperature in degrees Celsius.
+    std::uint32_t minimumMv{2800}; ///< Minimum voltage at the part.
+    std::uint32_t maximumMv{5250}; ///< Maximum voltage at the part.
+    std::optional<std::uint8_t> erasedByte{}; ///< No guaranteed factory blank value for either part.
+    bool readImplemented{};      ///< Compiled memory read path.
+    bool writeImplemented{};     ///< Compiled memory programming path.
+};
+
+/// @param identity Declaration backed by the caller's provenance record.
+/// @param rom Full ROM in wire order.
+/// @return Static facts or null for missing provenance, unsupported silicon,
+/// mismatched family or invalid CRC. No presence or uniqueness inference.
+const Profile* resolveProfile(Identity identity, const RomId& rom) noexcept;
+
+/// @param profile Reference to the original immutable record.
+/// @return True only for a library record. A copied or fabricated record
+/// cannot substitute different geometry or timing for an exact ID.
+bool knownProfile(const Profile& profile) noexcept;
+
+/// @param profile Record from resolveProfile.
+/// @param envelope Reviewed receiver timings including uncertainty and all peers.
+/// @return Whether this part's standard timing limits fit. Population, supply,
+/// temperature, backend, provenance and owner checks remain separate.
+bool fitsProfile(const Profile& profile, const LineEnvelope& envelope) noexcept;
+
+/// Ordinary data only. Silicon may copy a shorter span than the driver stages.
+struct ScratchpadFrame {
+    std::uint8_t endingOffset{}; ///< Expected ending offset with AA, PF and reserved bits clear.
+    FrameCrc writeCrc{};         ///< Write Scratchpad covers TA and transmitted bytes if present.
+    bool fullUnit{};             ///< Meets the driver's full aligned edit policy. No copy authority.
+};
+
+/// @param profile Record from resolveProfile.
+/// @param physical Proposed staging span in ordinary chip coordinates.
+/// @return Wire evidence for a legal silicon copy range or empty for an
+/// invalid range. A CRC alone cannot satisfy full-page staging.
+std::optional<ScratchpadFrame> scratchpadFrame(const Profile& profile, Range physical) noexcept;
+
+} // namespace onewireeeprom
