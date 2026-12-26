@@ -316,7 +316,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     e.leaseBefore = state.lease;
     e.before = state.assist;
     e.reply.phase = d.phase;
-    auto cause = Err::Transport;
+    std::optional<Err> cause;
     for (const auto& fault : bus.faults) {
         if (fault.event == bus.trace.total && fault.fault != Fault::None) {
             e.fault = fault.fault;
@@ -340,8 +340,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     }
     const auto callerStart = bus.time_.caller;
     e.reply.status = bus.execute(e, d, tx, rx);
-    if (e.fault == Fault::Fail && e.reply.status.is(Err::Transport))
-        e.reply.status = Status::Error(cause, failed.msg, failed.detail);
+    if (cause) e.reply.status = Status::Error(*cause, failed.msg, failed.detail);
     e.reply.count = e.transferred;
     if (e.fault == Fault::Excess) ++e.reply.count; // Lie only in the report.
     switch (e.fault) {

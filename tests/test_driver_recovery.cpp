@@ -161,6 +161,20 @@ void missing() {
 }
 
 void borrowedQuarantine() {
+    // Refusing a lease that is already quarantined transfers nothing
+    // and must not charge the same fault to this driver again.
+    {
+        Fixture f;
+        f.recover(f.request());
+        const auto loan = f.request(true);
+        f.port.quarantine(f.port.context);
+        const auto before = f.trace.total;
+        CHECK(f.driver.initialize(loan).status().is(Err::PowerUnavailable));
+        CHECK(f.trace.total == before && f.state().assist == Assist::Uncertain);
+        CHECK(f.driver.isInitialized() && !f.driver.getSettings().totalFailures);
+        f.recover(loan);
+    }
+
     for (auto fault : {Fault::Cancel, Fault::Revoke, Fault::Fail}) {
         Fixture f;
         f.recover(f.request());

@@ -165,6 +165,16 @@ bool fits(TransportBounds cost, TransportBounds limit) noexcept {
 
 enum class Report { Plain, Sample, Search, Trigger, Release };
 
+bool losesSource(Status status) noexcept {
+    return status.is(Err::StaleBinding) || status.is(Err::Protected);
+}
+
+bool canQuarantine(const MasterState& state, const Dispatch& request) noexcept {
+    return state.identity == request.line.master &&
+           ((!state.lease && !state.reserved) ||
+            (state.lease == request.lease && matches(state.reserved, request.line)));
+}
+
 bool possibleTrigger(const Reply& r, Assist assist) noexcept {
     return r.status.is(Err::Uncertain) || r.copy != CopyState::Unsent || r.count || r.heldUs ||
            r.floorUs || r.safeUs || assist == Assist::Active || assist == Assist::Uncertain;
@@ -288,7 +298,7 @@ Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPer
 Status TransportCall::fail(Status status) noexcept {
     // Preserve the first cause but never hide later evidence that a
     // previously completed read belongs to a stale or unauthorized source.
-    if (status.is(Err::StaleBinding) || status.is(Err::Protected)) sourceLost_ = true;
+    if (losesSource(status)) sourceLost_ = true;
     if (result_.primary.ok() && (!result_.cleanup || result_.cleanup->ok()) && !status.ok()) {
         result_.phase = request_.phase;
         result_.primary = status;
@@ -377,9 +387,7 @@ Status TransportCall::clockStatus(std::uint32_t minimumUs) noexcept {
 
 void TransportCall::quarantine(const MasterState& state) noexcept {
     unsafe_ = true;
-    if (state.identity == request_.line.master && state.assist != Assist::Uncertain &&
-        ((!state.lease && !state.reserved) ||
-         (state.lease == request_.lease && matches(state.reserved, request_.line))))
+    if (state.assist != Assist::Uncertain && canQuarantine(state, request_))
         port_->quarantine(port_->context);
 }
 
@@ -409,6 +417,9 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     if (remaining(job_, lastUs_) < cost.jobUs) return fail(timeout);
     if (!fail(ownerStatus()).ok()) return result_.status();
     auto state = t.master(t.context);
+    // Stale generations and missing loans take error precedence, but
+    // neither disproves a hold. Never interfere with another owner.
+    unsafe_ = state.assist != Assist::Off && canQuarantine(state, request_);
     if (state.identity != t.line.master || !state.generation ||
         (generation_ && generation_ != state.generation)) return fail(stale);
     generation_ = state.generation;
@@ -416,10 +427,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     const bool retained = plan.borrowed || (plan.recovery && state.lease);
     if (state.lease != (retained ? lease : nullptr) ||
         (retained ? !matches(state.reserved, t.line) : state.reserved.has_value())) return fail(busy);
-    if (state.assist != Assist::Off && !(plan.recovery && state.assist == Assist::Uncertain)) {
-        unsafe_ = true;
-        return fail(power);
-    }
+    if (unsafe_ && !(plan.recovery && state.assist == Assist::Uncertain)) return fail(power);
 
     const auto release = t.callbackUs;
     const bool select = t.shared && (!plan.borrowed || plan.recovery);
@@ -440,9 +448,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
         acquired_ = state.lease == lease;
         // A refused acquisition never held a lease. Only an unexplained
         // hold on this unreserved master needs a safety latch.
-        if (!acquired_)
-            unsafe_ = state.identity == t.line.master && !state.lease && !state.reserved &&
-                      state.assist != Assist::Off;
+        if (!acquired_) unsafe_ = state.assist != Assist::Off && canQuarantine(state, request_);
         if (!status.ok()) return status;
     } else {
         acquired_ = !plan.borrowed;
@@ -454,6 +460,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
             quarantine(state);
             return result_.status();
         }
+        unsafe_ = false;
     }
     if (select) {
         const auto start = t.nowUs(t.context);
@@ -495,6 +502,8 @@ Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool
                               std::optional<bool> lastWrite, const std::uint8_t* received) noexcept {
     dispatched_ = true;
     const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
+    // Even a malformed reply can withdraw the source of an earlier row.
+    if (losesSource(reply.status)) sourceLost_ = true;
     const auto report = checked(reply, request_.phase, count, kind, 0, &result_.index);
     fail(report);
     std::uint32_t minimum = count || sampled ? 1u : 0u;
@@ -701,6 +710,7 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
     const auto hold = trigger ? intervalUs_ - error : 0u;
     const auto time = budget(port_->callbackUs + (trigger ? releaseUs_ : 0u), 0, start);
     const auto r = callback(port_->context, request_);
+    if (losesSource(r.status)) sourceLost_ = true;
     auto status = checked(r, request_.phase, 0, trigger ? Report::Release : Report::Plain, hold);
     const auto returned = clockStatus();
     if (circuit && !unlockStart && status.ok() && (!request_.armId || r.armId != request_.armId))
@@ -738,9 +748,7 @@ Status TransportCall::cleanup(Control callback, std::optional<std::uint32_t> tri
     // Await a disputed disarm before latching the backend. A foreign
     // snapshot still bars this call from later unlocking the reservation.
     if (!disputed && !result_.cleanup->ok()) quarantine(state);
-    // A cleanup error stays separate from primary. Still record any
-    // explicit loss of authority or binding reported by this callback.
-    return fail(status);
+    return result_.status();
 }
 
 Status TransportCall::poweredBit(bool bit) noexcept {

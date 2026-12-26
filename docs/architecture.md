@@ -147,8 +147,8 @@ to the existing streak. Only explicit successful
 `recover` restores an Offline binding. `initialize` and `recover` update
 health once after session cleanup. `begin` calls bind then initialize.
 Probe, caller validation, pre-dispatch refusals, cancellation, denied
-authority and contention stay neutral unless cleanup fails or a borrowed
-recovery leaves the master quarantined.
+authority and contention stay neutral unless cleanup fails or a dispatched
+setup leaves the master quarantined.
 `recordHealth` counts calls, including a dispatched bridge failure during
 acquisition. Every counter saturates at UINT32_MAX. Status retains the
 latest tracked result and last error separately. Optional times are
@@ -343,7 +343,7 @@ Splitting RX for a block limit leaves the frame open. Only a complete
 acquisition with a successful closing search can earn prefix credit.
 An unlock failure preserves that credit unless it reports a lost
 binding or authority. Either loss invalidates the source through
-cleanup, even if a later passive sample appears current.
+cleanup, even in a malformed reply or if a later sample appears current.
 
 For corroboration, `readEvidence` compares two fresh acquisitions per
 eight-byte row before copying the requested slice. One mismatch stops

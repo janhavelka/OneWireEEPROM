@@ -264,6 +264,17 @@ void disagreement() {
 }
 
 void lostAuthority() {
+    // A malformed fourth frame reports an impossible count and loss of
+    // authority. The protocol error must also invalidate the first row.
+    for (auto cause : {Err::Protected, Err::StaleBinding}) {
+        Fixture changed;
+        changed.request.span = {7, 2};
+        changed.bridge.faults[0] = {secondData + 2 * acquisition, Fault::Excess, 0, cause};
+        const auto read = changed.read();
+        CHECK(read.status().is(Err::Protocol) && read.acquisitions == 3);
+        CHECK(!read.result.validPrefix && read.integrity == ReadIntegrity::None);
+    }
+
     // Revoke assurance on the second opening reset. A full valid first
     // acquisition and unchanged generations cannot admit another frame.
     Fixture f;

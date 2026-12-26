@@ -22,10 +22,10 @@ void increment(std::uint32_t& count) noexcept {
 } // namespace
 
 void Session::track(SettingsSnapshot& settings, WireStamp entry) const noexcept {
-    // A borrowed recovery can quarantine the master during open without
-    // trying to unlock it. A refused acquisition never held a lease.
+    // A dispatched setup can quarantine the master without an unlock.
+    // Refusing an already unsafe master before dispatch is health neutral.
     const bool unsafe = (result_.cleanup && !result_.cleanup->ok()) ||
-                        (call.plan_.borrowed && call.unsafe_);
+                        (call.dispatched_ && call.unsafe_);
     if (call.dispatched_ || unsafe)
         recordHealth(settings, result_.status(), call.lastUs_, entry, unsafe);
 }

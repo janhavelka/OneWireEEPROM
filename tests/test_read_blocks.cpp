@@ -145,13 +145,14 @@ void failure() {
     }
 }
 
-void cleanup(Err cause) {
+void cleanup(Err cause, Fault fault) {
     Fixture f(false);
-    f.bridge.faults[0] = {139, Fault::Fail, 0, cause};
+    f.bridge.faults[0] = {139, fault, 0, cause};
     const auto read = f.run();
     const auto& r = read.result;
-    CHECK(r.transfer.primary.ok() && r.transfer.cleanup && r.transfer.cleanup->is(cause));
-    CHECK(read.status().is(cause) && r.transfer.rxBytes == 2);
+    const auto expected = fault == Fault::Excess ? Err::Protocol : cause;
+    CHECK(r.transfer.primary.ok() && r.transfer.cleanup && r.transfer.cleanup->is(expected));
+    CHECK(read.status().is(expected) && r.transfer.rxBytes == 2);
     if (cause == Err::Transport) {
         CHECK(r.validPrefix == 2 && read.origin == ReadOrigin::Targeted);
     } else {
@@ -198,7 +199,10 @@ void preflight() {
 int main() {
     borrowed();
     failure();
-    for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) cleanup(cause);
+    for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) {
+        cleanup(cause, Fault::Fail);
+        cleanup(cause, Fault::Excess);
+    }
     lostReservation();
     preflight();
     return failures ? 1 : 0;
