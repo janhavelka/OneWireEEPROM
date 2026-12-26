@@ -136,12 +136,13 @@ transport observation and supported identity rules.
 
 [test_session.cpp](test_session.cpp) uses the same two-line fake and
 synthetic copy row as [test_fake_bus.cpp](test_fake_bus.cpp). The three
-synthetic family 02 ROMs use serials 1?3 with fixed CRC bytes 4D, 14 and
+synthetic family 02 ROMs use serials 1 through 3 with fixed CRC bytes 4D, 14 and
 23. They identify software owners only. Check the [ownership contract](../docs/architecture.md#session-ownership).
 
 | Case | Expected observations |
 | --- | --- |
 | claims, binding | No dispatch on claim conflict, stale release, bad descriptor, rebind or epoch exhaustion. Preserve both sides of rejected moves. |
+| checkpoints | Reject nested reset and finish during selection checks. A tick inside the owner query cannot hide a clock reversal under either kind of lease. |
 | admission, borrowing | Failed acquisition ends immediately. Failed recovery retains ownership. Two clients under one lease consume the original deadline across wrap. |
 | exclusion | A second master uses the upstream bus between slots. A sibling and a dependent wait both fail without dispatch. |
 | releaseFaults | Lost completion retains the lease and possible effect. Only safe recovery permits a reset and the acquirer's unlock. Configuration change prevents stale recovery. |

@@ -285,6 +285,7 @@ private:
     Status fail(Status status) noexcept;
     Status ownerStatus() const noexcept;
     Status checkpoint(Assist required, MasterState* snapshot = nullptr) noexcept;
+    Status checkSession() noexcept;
     Status budget(std::uint32_t limitUs, std::uint32_t reserveUs = 0,
                   std::optional<std::uint32_t> start = {}) noexcept;
     bool prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed = {},

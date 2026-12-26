@@ -72,7 +72,7 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 # Check their visibility separately so moving a member cannot enlarge the API.
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ speed_ apu_ "
                 "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ effect_ fail "
-                "ownerStatus checkpoint budget prepare clockStatus command block slot cleanup quarantine")
+                "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot cleanup quarantine")
 
 
 def expected_declarations():

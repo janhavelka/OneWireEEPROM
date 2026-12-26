@@ -65,6 +65,7 @@ struct Fixture {
 
 void claims() {
     Fixture f;
+    const auto owners = f.trace.owners;
     Claim one, two, three, remote;
     CHECK(Session::claim(f.bus, &alice, a, one).ok());
     CHECK(Session::claim(f.bus, &bob, a, two).is(Err::Busy));
@@ -95,7 +96,7 @@ void claims() {
     CHECK(Session::claim(f.bus, &carol, c, three).ok());
     CHECK(f.bus.bind({f.port, f.other, 1}).is(Err::Busy));
     CHECK(Session::owns(one, &alice) && Session::owns(three, &carol));
-    CHECK(!f.trace.total && !f.trace.owners && !f.trace.clocks);
+    CHECK(!f.trace.total && f.trace.owners == owners && !f.trace.clocks);
     CHECK(f.bus.recover(f.job(f.bus)).status().ok());
     CHECK(Session::owns(three, &carol) && Session::owns(two, &bob));
     CHECK(Session::release(three, &carol).ok());
@@ -115,7 +116,11 @@ void binding() {
     bad = f.port;
     bad.line.master = &bob;
     CHECK(f.bus.bind({bad}).is(Err::StaleBinding));
+    bad = f.port;
+    ++bad.line.configuration;
+    CHECK(f.bus.bind({bad, f.slots, 2}).is(Err::StaleBinding));
     CHECK(f.bus.binding().epoch == original.binding.epoch && Session::owns(first, &alice));
+    ++f.bridge.wires[0].owner.configuration; // Retiring a superseded binding remains legal.
     FakeBus replacement(f.time, f.upstream);
     const BusConfig next{replacement.port(0), f.slots, 2};
     CHECK(f.bus.bind(next).ok());
@@ -132,6 +137,50 @@ void binding() {
     CHECK(f.bus.recover(prior).status().is(Err::StaleBinding));
     CHECK(f.bus.end().ok() && f.bus.bind(next).is(Err::StaleBinding));
     CHECK(!f.trace.total && !replacement.trace.total);
+}
+
+void checkpoints() {
+    for (bool borrowed : {false, true}) {
+        Fixture f;
+        Session use;
+        struct Probe {
+            Session& session;
+            Time& time;
+            bool reenter{}, tick{};
+        } probe{use, f.time};
+        auto port = f.port;
+        port.ownerContext = &probe;
+        port.owner = [](void* context) {
+            auto& p = *static_cast<Probe*>(context);
+            if (p.reenter) {
+                p.reenter = false;
+                bool present{};
+                CHECK(p.session.reset(present).is(Err::Busy));
+                CHECK(p.session.finishSession().status().is(Err::Busy));
+            }
+            if (p.tick) {
+                p.tick = false;
+                p.time.advance(1);
+            }
+            return OwnerState{1, 1, false, true};
+        };
+        CHECK(f.bus.bind({port}).ok());
+        const auto request = borrowed ? f.borrow() : f.job(f.bus);
+        CHECK(use.openSession(f.bus, request, {1, 0, 1}).ok());
+        const auto saved = use.stamp();
+        probe.reenter = true;
+        CHECK(use.current(saved, true) && !probe.reenter);
+        CHECK(use.stamp().selection == saved.selection && f.trace.total == 2);
+        --f.time.caller;
+        probe.tick = true; // The owner query would mask the reversal without an entry sample.
+        CHECK(!use.current(saved, true));
+        bool present{};
+        CHECK(use.reset(present).is(Err::Timeout));
+        CHECK(use.finishSession().status().is(Err::Timeout));
+        if (borrowed) f.unlock();
+        CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Unlock}) == Difference::Match);
+        CHECK(f.bus.end().ok());
+    }
 }
 
 void admission() {
@@ -234,6 +283,20 @@ void exclusion() {
 }
 
 void releaseFaults() {
+    {
+        Fixture f;
+        f.bridge.faults[0] = {2, Fault::Fail};
+        Session use;
+        CHECK(use.openSession(f.bus, f.job(f.bus), {}).ok());
+        const auto key = f.state().lease;
+        const auto failed = use.finishSession();
+        CHECK(failed.primary.ok() && failed.cleanup && failed.cleanup->is(Err::Transport));
+        CHECK(key && f.state().lease == key && f.state().assist == Assist::Uncertain);
+        CHECK(f.bus.recover(f.job(f.bus)).status().ok());
+        CHECK(use.finishSession().status().is(Err::Transport) && !f.state().lease);
+        CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Unlock, Op::Quarantine,
+                               Op::Recover, Op::Select, Op::Reset, Op::Unlock}) == Difference::Match);
+    }
     for (bool borrowed : {false, true}) {
         Fixture f;
         auto request = borrowed ? f.borrow() : f.job(f.bus);
@@ -318,6 +381,7 @@ void generations() {
 int main() {
     claims();
     binding();
+    checkpoints();
     admission();
     borrowing();
     exclusion();

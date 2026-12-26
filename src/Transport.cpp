@@ -187,6 +187,14 @@ Status TransportCall::checkpoint(Assist required, MasterState* snapshot) noexcep
     return fail(owner);
 }
 
+Status TransportCall::checkSession() noexcept {
+    if (busy_ || !opened_ || finished_) return busy;
+    Guard guard(busy_);
+    const auto start = port_->nowUs(port_->context);
+    checkpoint(Assist::Off);
+    return fail(budget(0, 0, start));
+}
+
 Status TransportCall::budget(std::uint32_t limitUs, std::uint32_t reserveUs,
                              std::optional<std::uint32_t> start) noexcept {
     const auto now = port_->nowUs(port_->context);

@@ -15,6 +15,10 @@ Status idle(const Transport& port, bool initial) noexcept {
     const auto state = port.master(port.context);
     if (state.identity != port.line.master || (initial && !state.generation)) return stale;
     if (state.lease || state.reserved) return busy;
+    // Validate only the incoming descriptor. A superseded configuration
+    // must still allow the old binding to be retired safely.
+    if (initial && port.owner(port.ownerContext).configuration != port.line.configuration)
+        return stale;
     // A freshly attached backend may need its first explicit recovery.
     if (state.assist != Assist::Off && !(initial && state.assist == Assist::Uncertain))
         return Status::Error(Err::PowerUnavailable, "Unsafe master");
@@ -170,7 +174,7 @@ bool Session::current(WireStamp saved, bool selection) noexcept {
     return same(live.binding, saved.binding) && live.connection == saved.connection &&
            live.generation == saved.generation &&
            (!selection || (live.selection && live.selection == saved.selection)) &&
-           !call.busy_ && call.checkpoint(Assist::Off).ok();
+           call.checkSession().ok();
 }
 
 Status Session::reset(bool& present) noexcept {

@@ -163,9 +163,10 @@ and the [synthetic client](https://github.com/janhavelka/OneWireEEPROM/blob/main
 Start the backend first. Dedicate one stationary `Bus` and an array of
 `ClaimSlot` to each physical route. Call `bind` with the transport, array,
 capacity and expected active pull-up setting. Zero slots allow bus-only
-work. Binding checks the descriptor and passive master state without wire
-traffic. Save `binding()` with the owner's connection generation. Even
-replacement on the same line invalidates old tokens and claims.
+work. Binding checks the descriptor, the owner's configuration generation
+and passive master state without wire traffic. A rejected replacement
+preserves the current claims. Save `binding()` with the owner's connection
+generation. Even replacement on the same line invalidates old tokens and claims.
 
 For standalone recovery pass a `BusRequest` with that binding, connection,
 original deadline and limits. Estimate one command with recovery enabled.
