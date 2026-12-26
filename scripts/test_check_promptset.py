@@ -214,16 +214,21 @@ def check_host_runner(base):
     suite = f'add_test(crc_and_rom "{command}" -E true)\n'
     other = f'add_test(status_results "{command}" -E true)\n'
     transport = f'add_test(transport_contract "{command}" -E true)\n'
+    fake = f'add_test(fake_bus "{command}" -E true)\n'
+    client = f'add_test(fake_client "{command}" -E true)\n'
+    complete = suite + other + transport + fake + client
     for tests, expected in (
-        (suite + other + transport, "PASS: 3 host tests executed"),
+        (complete, "PASS: 5 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
-        (other + transport, "[HOST_REQUIRED] crc_and_rom"),
-        (suite + transport, "[HOST_REQUIRED] status_results"),
-        (suite + other, "[HOST_REQUIRED] transport_contract"),
-        (suite + other + transport + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
-        (suite + transport + other.replace("-E true", "-E false"), "[HOST_CTEST]"),
+        (complete.replace(suite, ""), "[HOST_REQUIRED] crc_and_rom"),
+        (complete.replace(other, ""), "[HOST_REQUIRED] status_results"),
+        (complete.replace(transport, ""), "[HOST_REQUIRED] transport_contract"),
+        (complete.replace(fake, ""), "[HOST_REQUIRED] fake_bus"),
+        (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
+        (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
+        (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),
     ):
         (base / "CTestTestfile.cmake").write_text(tests, encoding="utf-8")
         result = subprocess.run(runner, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

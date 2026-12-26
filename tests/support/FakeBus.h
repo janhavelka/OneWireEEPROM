@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <OneWireEEPROM/RomId.h>
+#include <OneWireEEPROM/Transport.h>
+
+#include <initializer_list>
+
+namespace onewireeeprom::test {
+
+// Share time across masters. Only the caller's clock can stall.
+struct Time {
+    std::uint64_t us{};
+    std::uint32_t caller{};
+    void advance(std::uint32_t ticks, bool stalled = false) {
+        us += ticks;
+        if (!stalled) caller += ticks;
+    }
+};
+
+struct Upstream {
+    const void* lease{};
+};
+
+struct Responder {
+    RomId rom{};
+    bool present{}, participating{};
+    unsigned position{};
+};
+
+struct Wire {
+    OwnerState owner{1, 1, false, true};
+    Responder devices[8]{};
+    bool shorted{};
+    std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
+    enum class Mode { Idle, Command, ReadRom, Search, Selected };
+    Mode mode{};
+    unsigned command{}, slots{};
+
+    void clear();
+    bool reset();
+    bool slot(bool released);
+};
+
+enum class Op {
+    Acquire, Select, Recover, Reset, ReadBit, WriteBit, Read, Write, Triplet,
+    Speed, Apu, Wait, Arm, Final, Disarm, Complete, Unlock, Quarantine
+};
+
+enum class Fault {
+    None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
+    Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease
+};
+
+struct Injection {
+    std::size_t event{}; // Zero-based modifying callback index across both channels.
+    Fault fault{};
+    std::size_t index{}; // First uncompleted byte or removed responder slot.
+};
+
+struct Poll {
+    bool busy{}, sbr{}, tsb{}, dir{};
+    bool firstUpdated{}, secondUpdated{}; // Simulator provenance, not register bits.
+};
+
+struct Event {
+    static constexpr std::size_t block = 64;
+    std::size_t sequence{};
+    Op op{};
+    Fault fault{};
+    std::uint64_t start{}, end{}, upstreamStart{};
+    std::uint32_t upstreamUs{}, channel{}, unit{}, duration{};
+    const void* leaseBefore{};
+    const void* leaseAfter{};
+    std::optional<WireSpeed> speed{};
+    std::optional<bool> apu{};
+    Assist before{}, after{};
+    bool argument{}, shorted{};
+    std::uint8_t selectCode{}, readback{};
+    std::array<std::uint8_t, block> data{}; // Bytes or one slot in bit 0.
+    std::size_t requested{}, transferred{};
+    Poll polls[4]{};
+    unsigned pollCount{};
+    Reply reply{};
+};
+
+enum class Difference {
+    Match, Truncated, Gap, Order, MissingCall, MissingRelease, ExtraCall, Bit
+};
+
+struct Trace {
+    std::array<Event, 256> events{};
+    std::size_t size{}, total{};
+    std::size_t capacity{events.size()};
+    std::size_t owners{}, snapshots{}, clocks{}; // Passive queries, outside dispatch order.
+    void append(Event event);
+    Difference compare(std::initializer_list<Op> calls) const;
+    Difference bit(std::size_t event, bool expected) const;
+};
+
+enum class Power { HostOnly, ExternalCutoff };
+
+// One two-channel master. Keep this object and both referenced resources
+// stationary through release. Use distinct keys for distinct reservations.
+class FakeBus {
+public:
+    FakeBus(Time& time, Upstream& upstream, Power power = Power::HostOnly);
+    FakeBus(const FakeBus&) = delete;
+    FakeBus& operator=(const FakeBus&) = delete;
+
+    Transport port(std::uint32_t channel);
+    Wire wires[2]{};
+    Trace trace{};
+    Injection faults[8]{};
+    bool powered() const;
+    std::uint64_t cutoff() const { return cutoff_; }
+
+private:
+    struct Context {
+        FakeBus& bus;
+        std::uint32_t channel;
+    };
+    Context contexts_[2]{{*this, 0}, {*this, 1}};
+    Time& time_;
+    Upstream& upstream_;
+    Power power_;
+    MasterState state_{this, 1, nullptr, {}, WireSpeed::Standard, false, Assist::Off};
+    Poll status_{};
+    bool finalBit_{}, triggered_{};
+    std::uint32_t interval_{}, unit_{};
+    std::uint64_t cutoff_{};
+
+    static Context& get(void* context);
+    static Reply invoke(void* context, const Dispatch& d, Op op, bool argument = false,
+                        std::uint32_t duration = 0, const std::uint8_t* tx = nullptr,
+                        std::uint8_t* rx = nullptr, std::size_t length = 0);
+    Status execute(Event& e, const Dispatch& d, std::size_t index,
+                   const std::uint8_t* tx, std::uint8_t* rx);
+    Status transfer(Event& e, std::size_t index, const std::uint8_t* tx, std::uint8_t* rx);
+    void invalidate();
+};
+
+} // namespace onewireeeprom::test

@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add a checkout-only 1-Wire simulator and standalone host client for
+  ROM responses, shared bridge faults and autonomous power tests.
 - Add a provisional borrowed 1-Wire transport with checked callback
   evidence, passive time and power bounds, shared master reservations
   and independent copy release.

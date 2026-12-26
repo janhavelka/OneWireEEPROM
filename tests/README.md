@@ -1,7 +1,83 @@
 # Native test provenance
 
 The native suites exercise CRC and ROM helpers and provisional result
-accounting and transport callbacks. They open no hardware and do not simulate a memory chip.
+accounting and transport callbacks. They open no hardware and do not simulate memory arrays.
+
+## Reusable host bus
+
+Compile [FakeBus.cpp](support/FakeBus.cpp) with C++17, add `tests/support`
+to the include path and link the core. [fake_client.cpp](fake_client.cpp)
+is a complete standalone example. In a checkout with tests enabled,
+linking `fake_bus_support` supplies those inputs. The fixture never ships
+in the production target or PlatformIO archive.
+
+Keep the [FakeBus](support/FakeBus.h), Time, Upstream, descriptor and
+lease key alive through cleanup. Share Time for comparable timestamps
+and Upstream for contention. Ports 0 and 1 share one master. Set
+`devices[i]` to a ROM and presence flag before reset. Equal ROMs still
+have separate positions and participation. A shorted wire fails the
+observation. Extend `Wire::slot` as exact profiles arrive. Only ROM
+commands 33 and F0 are decoded today.
+
+In [fake_bus](test_fake_bus.cpp), `wireOrder` clocks F0 and all 64 ROM
+bits least significant first. The ROM comes from the fixed AN27 Table 1
+vector below. The conflicting 01 family bit is synthetic. Read ROM 33
+uses the command from [DS2431 Rev 16 p. 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=13)
+[source:DS2431]. Only the standalone example assumes a single responder.
+These vectors assign no chip identity. They require no CRC computation.
+
+- [AN187 v1.1 Tables 1–2](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+  [source:ADI-AN187] supplies the two wired-AND samples and direction filtering.
+- [DS2482-800 Rev 6 pp. 6–10, 12–15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=12)
+  [source:DS2482-800] supplies the selector pairs F0/B8 and E1/B1,
+  configuration, reset and busy semantics. The first poll of a triplet
+  has fresh SBR. The second adds TSB and DIR, still busy. The last
+  follows the direction slot, including a one on 11. Update flags are
+  simulator evidence. A real backend must prove fresh status itself.
+- Timing is synthetic. One tick is one virtual microsecond. A successful
+  bridge transfer uses one upstream tick per poll (one for unpolled
+  controls) and one free return tick. A block models one bounded
+  callback, without byte-level bridge framing. Host-only pull-up lacks
+  copy capability. `ExternalCutoff` models the [synthetic row](../docs/first-profile-evidence.md#final-slot-and-power)
+  with 5 + 10,000 ticks from the final edge. Advance Time with
+  `stalled=true` to stop caller progress alone. Physical cutoff and
+  confirmation of release under the master lease are distinct.
+
+### Fault cases
+
+Set a free `faults` entry to `{event, Fault::name, index}`. The first
+match wins. Event zero starts the modifying callbacks across both lines,
+including failed attempts and quarantine. Passive queries have separate
+counters. The optional index selects a byte or responder. Reuse these
+injections and ordinary C++ assertions with each new caller.
+Check `trace.compare` before using individual observations. It rejects
+lost order, gaps and overflow beyond the configured capacity (maximum
+256 events). `transferred` counts actual slots or block bytes even if
+`reply.count` disagrees. Each successful Final records one possible
+attempt against the unit captured at Arm. No case confirms memory data.
+
+All rows use the two-line bridge. Ordinary calls start with Acquire and
+Select, end with Unlock and leave the copy unsent unless stated otherwise.
+Numbers are callback indices in the named test.
+
+| Case and profile | Phase and injection | Expected calls, effect and cleanup |
+| --- | --- | --- |
+| WrongChannel, port 0 | Select 1 reads B1 | Refuse before reset, unlock |
+| Remove, ROM search | After reset and F0, remove slot 0 at 4 or 5 | Surviving peers respond. With none, hardware sends 111, software stops at 11. Unlock |
+| StaleTriplet, ROM search | Second triplet 5 returns prior 01 | Three physical slots, reject stale result, no replay, unlock |
+| StuckBusy, ROM search | Triplet 5 never clears busy | Stop at four polls, release upstream, retain master |
+| Partial, block | Write 3 after wait, or read 4 after reset and 33 | Stop at byte 1 or 2 respectively, keep prefix count, unlock |
+| Excess, ROM read | Read 4 reports five bytes for four | Four transferred, protocol error, unlock |
+| Cancel, Replace, Configure, Revoke, Stall, shorted | Reset 2 changes owner state, stalls the clock or sees low | Reject sample, suppress following bit, unlock |
+| BridgeReset, both lines | Configuration lost on write in resetScopes | Invalidate both selections, retain key, Recover and Select before unlock |
+| Fail, reservation | Unlock 2 fails | Quarantine with lease |
+| Cancel, external cutoff | Arm 2 changes owner state | Disarm without Final, unlock. Fail at Disarm 3 retains the lease |
+| Fail, external cutoff | Final 3 refused | Unsent, disarm then unlock even with expired caller budget |
+| Cancel or Excess, external cutoff | Final 3 sets cancellation or changes count | Possible, Complete after cutoff, unlock with primary failure |
+| Stall or BridgeReset, external cutoff | Final 3 loses timing or configuration | Possible, drain through cutoff, retain lease for recovery |
+| LostRelease, external cutoff | Complete 4 loses confirmation | Possible, physical cutoff still occurs, block siblings through recovery |
+
+## Foundation vectors
 
 The [transport_contract client](test_transport.cpp) supplies bounded
 callback observations. Its literal triplets follow the
