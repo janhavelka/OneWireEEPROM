@@ -32,7 +32,7 @@ struct Probe {
     OwnerState live{4, 9, false, true};
     MasterState state{this, 1, nullptr, line, WireSpeed::Standard, false, Assist::Off};
     std::uint32_t now{}, step{1}, edge{}, duration{}, independent{}, armDelay{1};
-    std::uint32_t ownerUs{}, afterUnlockUs{};
+    std::uint32_t ownerUs{}, afterUnlockUs{}, beforeTriggerUs{};
     std::uint32_t budget[20]{};
     unsigned calls{}, locks{}, unlocks{}, selects{}, slots{}, searches{}, arms{}, sent{}, drains{}, disarms{};
     unsigned holds{}, owners{}, recoveries{};
@@ -536,6 +536,27 @@ void blocks() {
 }
 
 void searches() {
+    // Reserve all remaining slots and the exit before taking a sample.
+    for (bool overdrive : {false, true}) {
+        for (unsigned shortfall : {0u, 1u}) {
+            Probe p;
+            auto t = p.basic();
+            t.overdrive = overdrive;
+            if (overdrive) t.speed = p.bridge(false).speed;
+            p.step = t.callbackUs;
+            p.now = maximum - 5;
+            TransportCall c;
+            CHECK(start(c, t, {1, 0, overdrive ? 5u : 3u}).ok());
+            if (overdrive) CHECK(c.setSpeed(WireSpeed::Overdrive).ok());
+            p.now += shortfall;
+            Triplet bits{};
+            CHECK(c.triplet(false, bits).is(shortfall ? Err::Timeout : Err::Ok));
+            CHECK(p.slots == (shortfall ? 0u : 3u));
+            if (overdrive && !shortfall) CHECK(c.setSpeed(WireSpeed::Standard).ok());
+            CHECK(c.finish().status().ok() == !shortfall);
+        }
+    }
+
     // Literal SBR, TSB and DIR cases from the master conformance table.
     for (bool preferred : {false, true}) {
         for (auto observed : {Triplet{false, false, preferred}, Triplet{false, true, false},
@@ -963,6 +984,50 @@ void contradictoryPower() {
 }
 
 void powerTiming() {
+    // Extra ordinary commands cannot extend the separate power window.
+    for (unsigned shortfall : {0u, 1u}) {
+        Probe p;
+        auto port = p.powered();
+        p.step = port.callbackUs;
+        p.now = maximum - 6;
+        p.beforeTriggerUs = shortfall;
+        port.nowUs = [](void* context) {
+            auto& x = Probe::get(context);
+            if (x.state.assist == Assist::Armed && ++x.holds == 3) x.now += x.beforeTriggerUs;
+            return x.now;
+        };
+        TransportCall run;
+        CHECK(start(run, port, {1, 0, 6, 0, row}).ok());
+        CHECK(run.poweredBit(true).is(shortfall ? Err::Timeout : Err::Ok));
+        CHECK(p.arms == 1 && p.sent == 1 - shortfall && p.disarms == shortfall);
+        CHECK(run.effect() == (shortfall ? CopyState::Unsent : CopyState::Possible));
+        CHECK(run.finish().status().ok() == !shortfall && p.unlocks == 1);
+    }
+
+    // Underflow between the trigger and a premature completion must
+    // never turn a failed clock check into proof of a full hold.
+    Probe reversed;
+    auto port = reversed.powered();
+    port.owner = [](void* context) {
+        auto& x = Probe::get(context);
+        if (x.state.assist == Assist::Active && !x.holds++) x.now -= 2;
+        return x.live;
+    };
+    port.complete = [](void* context, const Dispatch& d) {
+        auto& x = Probe::get(context);
+        ++x.drains;
+        x.state.assist = Assist::Off;
+        auto r = x.next(d);
+        r.heldUs = x.duration;
+        return r;
+    };
+    TransportCall early;
+    CHECK(start(early, port, copy).ok() && early.poweredBit(false).is(Err::Timeout));
+    CHECK(reversed.drains == 1 && early.effect() == CopyState::Possible);
+    const auto release = early.finish();
+    CHECK(release.cleanup && !release.cleanup->ok() && !reversed.unlocks);
+    CHECK(reversed.state.assist == Assist::Uncertain && reversed.state.lease == &key);
+
     Probe backwards;
     auto t = backwards.powered();
     backwards.ownerUs = 1;

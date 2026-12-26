@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | COMPLETE |
-| Revision | e062ff809b636397150f91ba3a7c0f2c4b6acd81 |
+| Status | PARTIAL |
+| Revision | 3513e4004a4414abdd89f850c7a101115b45fe74 |
 | Outputs | `transport-contract` |
-| Checks | PASS |
+| Checks | FAIL |
 
 ## Evidence
+
+### 2026-12-26 · Acceptance review
+
+Reopened on 3513e40. A one-tick shortfall permitted a software triplet
+to start. A reversed clock during a hold let an early completion pass
+cleanup and unlock. No downstream stage had started.
 
 ### 2026-12-26 · Checkpoint review
 
@@ -252,6 +258,9 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
+Repair admission and release checks, rerun affected checks and repeat
+independent review before handing off.
+
 [Stage 7](../prompts/7_fake-bus.md) implements the reusable fake and bridge
 model against this descriptor. Rerun all three host suites. Bus lifecycle,
 byte fallback, participant envelopes, search and powered integration
@@ -265,8 +274,9 @@ AgentCore owns all Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
+    {"reference": "Triplet admission and hold reversal on 3513e40", "result": "FAIL"},
     {"reference": "Repaired callback timing, disputed power, speed restoration and reservation regressions over e062ff8", "result": "PASS"},
     {"reference": "Stage 5 inputs, stage 3 windows and pinned parity sources", "result": "PASS"},
     {"reference": "Strict Release and GCC analysis Debug, three native suites and ROM example", "result": "PASS"},
