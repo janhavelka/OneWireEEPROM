@@ -25,6 +25,8 @@ struct OwnerState {
     std::uint64_t configuration{}; ///< Changes with any relevant line setting.
     bool cancelled{};              ///< Stop before further ordinary dispatch.
     bool authorized{};             ///< Current authority for this exact operation.
+    std::uint64_t envelopeId{};    ///< Live reviewed route ID, zero on withdrawal.
+    std::uint32_t poweredUs{};     ///< Guaranteed age since minimum supply, saturating. Zero if unknown.
 };
 
 /// Stable route and owner configuration, independent of bridge resets.
@@ -38,6 +40,41 @@ struct Line {
 enum class WireSpeed : std::uint8_t {
     Standard, ///< Required initial mode.
     Overdrive ///< Requires explicit backend and participant support.
+};
+
+/// Inclusive interval at the receiver, including all uncertainty.
+struct TimingWindow {
+    std::uint32_t minNs{}; ///< Earliest edge or shortest duration in nanoseconds.
+    std::uint32_t maxNs{}; ///< Latest edge or longest duration in nanoseconds.
+};
+
+/// Immutable result of intersecting a reviewed route with its entire permitted
+/// population. All waveform windows include clock, load and edge errors.
+/// A bound is a guarantee, never a measurement of an individual transaction.
+struct LineEnvelope {
+    Line line{};                  ///< Configuration epoch covers all electrical and timing inputs.
+    std::uint64_t id{};           ///< Nonzero owner reference to the qualification record.
+    WireSpeed speed{};            ///< Only standard is currently admitted.
+    bool apu{};                   ///< Active pull-up setting used in qualification.
+    std::uint32_t tickUs{};       ///< Reviewed backend clock quantum.
+    std::uint32_t startupUs{};    ///< Supply settling and spontaneous presence exclusion.
+    std::uint32_t riseNs{};       ///< Worst rise to all applicable high thresholds.
+    std::uint32_t recoveryNs{};   ///< Required idle above threshold after a slot.
+    std::uint32_t beforeResetNs{}; ///< Guaranteed idle above threshold before reset low.
+    std::uint32_t resetHighNs{};  ///< Full reserved reset-high interval after rise.
+    bool singleTiming{};          ///< Entire population proven eligible for the shorter high interval.
+    TimingWindow resetLow{};      ///< Standard reset low.
+    TimingWindow presenceDelay{}; ///< Allowed delay from threshold crossing.
+    TimingWindow presenceWidth{}; ///< Allowed observed pulse width.
+    TimingWindow presenceSample{}; ///< Master sample after release.
+    TimingWindow writeZero{};     ///< Effective write-zero low.
+    TimingWindow writeOne{};      ///< Effective write-one low.
+    TimingWindow readLow{};       ///< Master read initiation low.
+    TimingWindow readSample{};    ///< Read sample from start of slot.
+    TimingWindow slot{};          ///< Entire slot including loaded recovery.
+
+    /// @return Internal consistency of the derived bounds. The owner validates their provenance.
+    bool valid() const noexcept;
 };
 
 /// Shared copy interlock, including continuous supply reservations.
@@ -81,6 +118,11 @@ struct Reply {
     std::optional<Triplet> bits{};  ///< Required only for a complete accelerated triplet.
     std::uint32_t heldUs{};         ///< Guaranteed interval from the edge on power completion.
     std::optional<std::size_t> index{}; ///< Known failed byte or slot, zero-based within this callback.
+    std::uint32_t idleNs{};        ///< Guaranteed final idle above threshold, including interrupted slots.
+    std::uint32_t resetHighNs{};   ///< Guaranteed free interval after reset rise, even on failure.
+    std::optional<TimingWindow> resetLow{}; ///< Measured low only if observed, including measurement error.
+    std::optional<TimingWindow> presenceDelay{}; ///< Measured delay only if observed.
+    std::optional<TimingWindow> presenceWidth{}; ///< Measured width only if observed.
 };
 
 /// Input to one bounded callback. Validate the reservation before touching hardware.
@@ -90,6 +132,7 @@ struct Dispatch {
     ProtocolPhase phase{};       ///< Requested phase.
     std::uint32_t remainingUs{}; ///< Job and call time left, possibly zero in mandatory cleanup.
     std::uint32_t limitUs{};     ///< Independent callback bound including abort and quiescence.
+    const LineEnvelope* envelope{}; ///< Required guarantees for a qualified line operation.
 };
 
 /// Synthetic or derived copy requirement. Voltage limits are passive comparisons only.
@@ -176,6 +219,7 @@ struct Transport {
     Control disarm{};               ///< Confirm unused arm cancelled without sending a slot.
     Control finalSlot{};            ///< Emit only the reserved bit and start independent timing atomically.
     Control complete{};             ///< Await autonomous release and heldUs since trigger return. Never cut power.
+    const LineEnvelope* envelope{};  ///< Required by Bus. Borrow immutable through safe teardown.
 };
 
 /// Conservative maximum usage of a resource in one job.

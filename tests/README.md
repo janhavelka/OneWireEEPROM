@@ -147,3 +147,32 @@ synthetic family 02 ROMs use serials 1 through 3 with fixed CRC bytes 4D, 14 and
 | exclusion | A second master uses the upstream bus between slots. A sibling and a dependent wait both fail without dispatch. |
 | releaseFaults | Lost completion retains the lease and possible effect. Only safe recovery permits a reset and the acquirer's unlock. Configuration change prevents stale recovery. |
 | generations | A bridge reset invalidates stamps on both channels. Wrong selector readback prevents reset. Recheck speed, APU and route after recovery. |
+
+## Route admission
+
+[LineWorksheet.h](support/LineWorksheet.h) is host support for an owner or
+qualification harness. In [test_worksheet.cpp](test_worksheet.cpp) the
+numbers are synthetic. Record each reviewed choice and each measured
+quantity with its corners, tolerance, uncertainty and evidence references.
+Record initial and steady loads, including disconnected branches that
+can become connected during operation. The owner must bound the entire
+permitted configuration and check each power mode and branch. No example
+distance from [AN148](../docs/prompts/SILICON.md#line-envelope) is a rating.
+Advance the configuration even for an in-range change. Retire the old
+envelope before calling `WorksheetOwner::update`.
+
+[LineTiming.h](support/LineTiming.h) intersects all applicable rows for
+each allowed participant, then returns one portable `LineEnvelope`.
+Use effective waveform values after edge compensation. Include the
+worst error of every path, including block transfers and abort, and
+account for propagation at the sample. The timer must represent the
+requested waveform. A missing row, unqualified peer or empty intersection
+rejects the route. Bind only the immutable result and publish its ID
+with the current configuration. Zero withdraws approval.
+
+[test_timing.cpp](test_timing.cpp) uses [literal test rows](support/TestLine.h)
+from the [first two timing tables](../docs/first-profile-evidence.md#electrical-boundaries)
+and [DS28E04-100 December 2011 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=3).
+The conditional reset limits, startup, recovery, sample margins and
+legacy timing refusals establish host behavior only. The table entries
+are test vectors. Stage 14 owns the first device profiles.

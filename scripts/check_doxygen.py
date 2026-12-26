@@ -37,18 +37,23 @@ ENUMS = {
 }
 TRANSPORT = {
     "Deadline": "startUs budgetUs",
-    "OwnerState": "connection configuration cancelled authorized",
+    "OwnerState": "connection configuration cancelled authorized envelopeId poweredUs",
     "Line": "master channel configuration",
+    "TimingWindow": "minNs maxNs",
+    "LineEnvelope": ("line id speed apu tickUs startupUs riseNs recoveryNs beforeResetNs resetHighNs "
+                     "singleTiming resetLow presenceDelay presenceWidth presenceSample writeZero "
+                     "writeOne readLow readSample slot valid"),
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
-    "Reply": "status phase count copy sample bits heldUs index",
-    "Dispatch": "line lease phase remainingUs limitUs",
+    "Reply": ("status phase count copy sample bits heldUs index idleNs resetHighNs resetLow "
+              "presenceDelay presenceWidth"),
+    "Dispatch": "line lease phase remainingUs limitUs envelope",
     "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs",
     "CopySupply": "availableUa minimumMv maximumMv activationUs capacityUs speed",
     "Transport": ("line context ownerContext owner master nowUs tickUs callbackUs upstreamUs acquire "
                   "unlock quarantine recover reset readBit writeBit wait maxTxBytes maxRxBytes "
                   "writeBlock readBlock triplet search shared select overdrive speed activePullup apu "
-                  "switched autonomous supply arm disarm finalSlot complete"),
+                  "switched autonomous supply arm disarm finalSlot complete envelope"),
     "Occupancy": "totalUs longestUs",
     "TransportBounds": "jobUs blockingUs wire master cpu upstream power",
     "TransportPlan": "calls gapUs commands waitUs copy borrowed recovery",

@@ -110,6 +110,26 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
 }
 } // namespace
 
+bool LineEnvelope::valid() const noexcept {
+    if (!line.master || !line.configuration || !id || !tickUs || !startupUs || !riseNs ||
+        !recoveryNs || beforeResetNs < recoveryNs || speed != WireSpeed::Standard) return false;
+    for (const auto w : {resetLow, presenceDelay, presenceWidth, presenceSample,
+                         writeZero, writeOne, readLow, readSample, slot})
+        if (!w.minNs || w.minNs > w.maxNs) return false;
+
+    // Speed exit threshold only. The participant intersection may be tighter.
+    // No extended hard reset (Q015), even as a fallback after clean absence.
+    if (resetLow.minNs < 480000 || resetLow.maxNs > 5000000 ||
+        (!singleTiming && resetHighNs < 480000)) return false;
+    const std::uint64_t rise = riseNs;
+    return presenceSample.minNs >= rise + presenceDelay.maxNs &&
+           presenceSample.maxNs <= std::uint64_t{presenceDelay.minNs} + presenceWidth.minNs &&
+           resetHighNs >= std::uint64_t{presenceDelay.maxNs} + presenceWidth.maxNs + recoveryNs &&
+           writeOne.maxNs < writeZero.minNs &&
+           readSample.minNs >= readLow.maxNs + rise &&
+           slot.minNs >= std::max(writeZero.maxNs, readSample.maxNs) + rise + recoveryNs;
+}
+
 std::uint32_t remaining(Deadline deadline, std::uint32_t nowUs) noexcept {
     const std::uint32_t elapsed = nowUs - deadline.startUs;
     return deadline.budgetUs <= horizon && elapsed < deadline.budgetUs
