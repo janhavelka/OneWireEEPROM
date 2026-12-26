@@ -217,7 +217,12 @@ Transport FakeBus::port(std::uint32_t channel) {
     t.master = [](void* p) {
         auto& bus = get(p).bus;
         ++bus.trace.snapshots;
-        return bus.state_;
+        auto state = bus.state_;
+        if (bus.nextAssist) {
+            state.assist = *bus.nextAssist;
+            bus.nextAssist.reset();
+        }
+        return state;
     };
     t.nowUs = [](void* p) {
         auto& bus = get(p).bus;

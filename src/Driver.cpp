@@ -224,7 +224,7 @@ Status Driver::checkAccess(const MemoryRequest& request, const MemoryGrant& gran
     const auto status = checkGrant(request, grant);
     if (!status.ok()) return status;
     const auto& port = *Session::transport(request.source.binding);
-    const auto master = port.master(port.context);
+    const auto master = inspectIdleMaster(port);
     if (master.identity != port.line.master || master.generation != settings_.generation) return stale;
     if (master.assist != Assist::Off) return Status::Error(Err::PowerUnavailable, "Unsafe master");
     return Status::Ok();

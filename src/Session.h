@@ -25,6 +25,9 @@ bool sameDeclaration(Identity a, const OperatingWindow& x, Identity b, const Ope
 bool sameSource(const MemorySource& a, const MemorySource& b) noexcept;
 Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept;
 
+// Query outside a session. Latch unclaimed power without touching the wire.
+MasterState inspectIdleMaster(const Transport& port) noexcept;
+
 // The serialized owner must also exclude nested calls from its callbacks.
 struct Guard {
     bool& active;

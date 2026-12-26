@@ -97,11 +97,12 @@ std::uint32_t recoveryUs(const Transport& t) noexcept {
 bool loaded(const CopyCircuit& c, const CopySupply& supply, CopyRequirement need) noexcept {
     const auto floor = std::max(c.floorMv, need.floorMv);
     const auto ceiling = std::min(c.ceilingMv, need.ceilingMv);
+    // Positive transients count towards the ceiling only.
     const auto peak = std::uint64_t{c.sourceMaxMv} + c.overshootMv;
     if (!c.guaranteed || !c.floorMv || !c.sourceMinMv || c.sourceMinMv > c.sourceMaxMv ||
         c.pullupMilliOhm < 300000 || c.pullupMilliOhm > 2200000 ||
         supply.minimumMv < floor || supply.maximumMv > ceiling ||
-        peak > ceiling || peak < supply.minimumMv) return false;
+        peak > ceiling || c.sourceMaxMv < supply.minimumMv) return false;
     const auto load = std::uint64_t{need.loadUa} + c.peerUa + c.chargingUa + c.boardUa;
     if (load > c.sourceUa || load > supply.availableUa) return false;
     const auto required = std::uint64_t{floor} + c.fixedMv + c.droopMv;
@@ -385,6 +386,13 @@ Status TransportCall::clockStatus(std::uint32_t minimumUs) noexcept {
     return Status::Ok();
 }
 
+MasterState inspectIdleMaster(const Transport& port) noexcept {
+    const auto state = port.master(port.context);
+    if (state.identity == port.line.master && !state.lease && !state.reserved &&
+        state.assist != Assist::Off) port.quarantine(port.context);
+    return state;
+}
+
 void TransportCall::quarantine(const MasterState& state) noexcept {
     unsafe_ = true;
     if (state.assist != Assist::Uncertain && canQuarantine(state, request_))
@@ -444,11 +452,13 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     if (!retained) {
         const auto tail = release + route + (plan.recovery ? t.callbackUs : 0u);
         if (!fail(budget(t.callbackUs, tail, call_.startUs)).ok()) return result_.status();
-        const auto status = setup(t.acquire, state.assist);
+        const auto before = state.assist;
+        const auto status = setup(t.acquire, before);
         acquired_ = state.lease == lease;
-        // A refused acquisition never held a lease. Only an unexplained
-        // hold on this unreserved master needs a safety latch.
-        if (!acquired_) unsafe_ = state.assist != Assist::Off && canQuarantine(state, request_);
+        // A refused lock cannot clear an earlier hold. Preserve either
+        // observation without treating ordinary contention as power loss.
+        if (!acquired_) unsafe_ = canQuarantine(state, request_) &&
+                                 (before != Assist::Off || state.assist != Assist::Off);
         if (!status.ok()) return status;
     } else {
         acquired_ = !plan.borrowed;

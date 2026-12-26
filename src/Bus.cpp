@@ -8,7 +8,7 @@ constexpr auto stale = Status::Error(Err::StaleBinding, "Stale bus scope");
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid bus configuration");
 
 Status idle(const Transport& port, bool initial) noexcept {
-    const auto state = port.master(port.context);
+    const auto state = inspectIdleMaster(port);
     if (state.identity != port.line.master || (initial && !state.generation)) return stale;
     if (state.lease || state.reserved) return busy;
     // Validate only the incoming descriptor. A superseded configuration

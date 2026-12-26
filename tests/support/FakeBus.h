@@ -134,6 +134,7 @@ public:
     Wire wires[2]{};
     Trace trace{};
     Injection faults[8]{};
+    std::optional<Assist> nextAssist{}; // Override one observation without changing the timers.
     // Autonomous timers, observable without invoking a backend callback.
     // The logical interlock outlives the timer until positive confirmation.
     bool armed() const;

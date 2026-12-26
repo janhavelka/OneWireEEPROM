@@ -78,6 +78,7 @@ struct Driver {
     /// @param grant Current owner permission for the operation and extent.
     /// @return Preflight only. Queries live authority and master without
     /// wire traffic. No reservation, selection or permission to send bytes.
+    /// Unexpected power on an unreserved master latches quarantine.
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
     /// @param request Ordinary DS2431 span. Read by default or Corroborate for whole rows.

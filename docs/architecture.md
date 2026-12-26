@@ -474,8 +474,9 @@ from the minimum source headroom. It divides the remaining millivolts
 times 1,000,000 by aggregate microamps, rounding down to the allowed
 milliohms. Compare against source, loop and either the ordinary pull-up
 or the bypass in series. Check maximum source plus overshoot against
-the tightest participant ceiling. Reject disjoint circuit and backend
-voltage ranges before rounding. Even with a bypass, the declared
+the tightest participant ceiling. No transient can support the
+guaranteed minimum. Reject disjoint circuit and backend voltage
+ranges before rounding. Even with a bypass, the declared
 ordinary pull-up must lie within the [published range](first-profile-evidence.md)
 of 0.3–2.2 kΩ (DS2431 Rev 16 pp. 2, 12 [source:DS2431] and original
 DS24B33 Rev 6 pp. 2, 14 [source:DS24B33]). The owner separately proves the
@@ -560,6 +561,8 @@ Confirm release and recovery before unlocking. A failed cleanup quarantines
 the shared resource. An unexpected arm, active hold or uncertain state
 during admission, borrowed setup or ordinary traffic also requires
 explicit recovery, even if a later passive snapshot reports off.
+The live preflight, bind and shutdown checks also latch unexplained
+unreserved power without wire traffic. A refused lock cannot clear it.
 Respect another key's reservation. Wire traffic cannot serve as a
 release mechanism. See the [master comparison and cases](master-conformance.md) and
 [separate EPROM rules](prompts/SILICON.md#add-only-programming).

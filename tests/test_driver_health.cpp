@@ -192,6 +192,28 @@ void probesAndAdmission() {
     neutral(d, current);
 }
 
+void unreservedPower() {
+    for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
+        Fixture f;
+        auto& d = f.driver;
+        CHECK(d.begin(f.bus, config, f.job()).status().ok());
+        const auto ready = d.getSettings();
+        const auto before = f.trace.total;
+        f.bridge.nextAssist = assist;
+        CHECK(d.checkAccess({f.source, MemoryOp::Read, data, {0, 1}},
+                            {f.source, MemoryOp::Read, data}).is(Err::PowerUnavailable));
+        CHECK(d.probe(f.job()).status().is(Err::PowerUnavailable));
+        CHECK(f.trace.total == before + 1 && f.trace.events[before].op == Op::Quarantine);
+        neutral(d, ready);
+        CHECK(d.recover(f.job(true)).status().ok() && d.end().ok());
+
+        f.bridge.nextAssist = assist;
+        CHECK(f.bus.end().is(Err::PowerUnavailable));
+        CHECK(f.bus.end().is(Err::PowerUnavailable));
+        CHECK(f.bus.recover(f.job()).status().ok());
+    }
+}
+
 void neutralProbeLostMaster() {
     for (auto fault : {Fault::BridgeReset, Fault::Fail}) {
         Fixture f;
@@ -284,6 +306,7 @@ int main() {
     absentStartup();
     threshold();
     probesAndAdmission();
+    unreservedPower();
     neutralProbeLostMaster();
     staleEvidence();
     isolation();

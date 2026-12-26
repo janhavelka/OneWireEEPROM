@@ -180,7 +180,7 @@ void recovery() {
 
 void conflictingSupply() {
     // 800 uA through 625 ohms gives a lower bound of 3300 mV.
-    // The highest possible voltage including overshoot is 4210 mV.
+    // A transient peak at 4210 mV cannot guarantee a sustained 4201 mV.
     Fixture f(row, false);
     constexpr Range one{0, 1};
     f.circuit.sourceMinMv = 3800;
@@ -192,7 +192,7 @@ void conflictingSupply() {
     f.query(MemoryOp::Edit, one);
     --f.circuit.pullupMilliOhm; // Even a fractional mV gap is a conflict.
     f.query(MemoryOp::Edit, one, Err::PowerUnavailable);
-    supply.minimumMv = supply.maximumMv = 4210;
+    supply.minimumMv = supply.maximumMv = 4200;
     f.query(MemoryOp::Edit, one);
     ++supply.minimumMv;
     ++supply.maximumMv;

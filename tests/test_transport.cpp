@@ -1208,6 +1208,27 @@ void unsafeOpen(bool borrowed, AtOpen point, Err expected = Err::PowerUnavailabl
     }
 }
 
+void refusedRecovery() {
+    // A failed lock attempt cannot demonstrate a safe release. Compare
+    // the same refusal on a healthy master and a quarantined one.
+    for (auto initial : {Assist::Off, Assist::Uncertain}) {
+        Probe p;
+        auto t = p.bridge();
+        p.state.assist = initial;
+        t.acquire = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            x.state.assist = Assist::Off;
+            x.next(d);
+            return Reply{Status::Error(Err::Busy, "Refused"), d.phase};
+        };
+        auto plan = one;
+        plan.recovery = true;
+        TransportCall refused;
+        CHECK(start(refused, t, plan).is(Err::Busy) && refused.finish().primary.is(Err::Busy));
+        CHECK(!p.state.lease && !p.unlocks && !p.recoveries && p.state.assist == initial);
+    }
+}
+
 void unexpectedAssist() {
     Probe foreign;
     auto port = foreign.bridge();
@@ -1711,6 +1732,7 @@ int main() {
     unsafeOpen(false, AtOpen::MissingLoan, Err::Busy);
     unsafeOpen(false, AtOpen::RefusedAcquire, Err::Busy);
     unsafeOpen(false, AtOpen::RecoveryAcquire);
+    refusedRecovery();
     unexpectedAssist();
     lostPowerState();
     electrical();

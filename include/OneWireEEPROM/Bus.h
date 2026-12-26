@@ -116,6 +116,7 @@ struct Bus {
 
     /// @param config Valid descriptor and dedicated storage.
     /// @return Success invalidates prior bindings and claims. Failure preserves them.
+    /// Unexpected unreserved power latches quarantine during bind and end.
     Status bind(BusConfig config) noexcept;
     /// @return Current passive binding token, empty when unbound.
     BusBinding binding() const noexcept;
