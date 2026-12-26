@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | PARTIAL |
-| Revision | 3c2147e370ca91a0cf1e750d473756dd7f335340 |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `reset-slots` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,10 @@ Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 3c2147e is retained below.
 The worksheet understated the required sample margin and the transport
 could accept idle-high time that overlapped a sampled zero.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`worksheet`, `timing`, `reset`, `transfers` and `master_conformance` passed.
+Sample admission now includes the largest receiver margin. A final
+zero limits the possible idle on single slots and exact blocks.
 
 Started 2026-12-26 on clean main at 3b43063, synchronized
 with origin/main. The [stage 8](prompt_8.md) implementation, tests and
@@ -154,8 +157,8 @@ concurrently on 557987c plus the implementation and regression tests.
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stage 14 supplies the exact profiles. Stage 55 owns physical timing.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at 3c2147e
 
@@ -172,9 +175,10 @@ for owner qualification. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"8": "dd59cb37e060604e5be4a330b0b53f05b5244d34"},
-  "reopened": "2026-12-26",
+  "inputs": {"8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"},
     {"reference": "Electrical worksheet and timing checkpoint 557987c", "result": "PASS"},
     {"reference": "Initial reset trace and independent timing and callback counterexamples", "result": "FAIL"},

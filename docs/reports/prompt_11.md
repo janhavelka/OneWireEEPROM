@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 11 |
-| Status | PARTIAL |
-| Revision | d22c847236848ff1cf17c58575ca8e56dfe6884a |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `rom-selection` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at d22c847 is retained below.
 Target checks and selection use the same release path.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`target` and `selection` passed. Targeting kept the same interruption
+cost and first error as inventory. Match and owner checks still apply.
 
 Started on synchronized main at 1e92f89 on 2026-12-26. Inspected
 [stage 10](prompt_10.md) at 7b259db and its search implementation,
@@ -151,8 +153,8 @@ and test_selection.cpp 77cddc4. No outstanding findings.
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stages 14–16 must retain exact-profile and owner admission.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at d22c847
 
@@ -170,9 +172,10 @@ interoperability claim.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"10": "7b259db04b6707dac23bb19b40be30c8de7f2c3b"},
-  "reopened": "2026-12-26",
+  "inputs": {"10": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 10 implementation and tests at 7b259db", "result": "PASS"},
     {"reference": "Low samples, reserved continuation and unlock withdrawal before fixes", "result": "FAIL"},
     {"reference": "Strict Release, 13 host suites and ROM example after fixes", "result": "PASS"},

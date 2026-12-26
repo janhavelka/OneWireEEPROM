@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 6 |
-| Status | PARTIAL |
-| Revision | 93f1d90dbe373046c76d2883e90e2ac59d744fd3 |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `transport-contract` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 93f1d90 is retained below.
 A transient non-Off assist observation could be lost before unlock.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`transport_contract` passed the unexpected assist, matching speed and
+checked read regressions with both independent reviews.
 
 ### 2026-12-26 · Final local verification
 
@@ -380,8 +382,8 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stage 63 maps the same descriptor to pinned master implementations.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at 93f1d90
 
@@ -399,8 +401,9 @@ Git writes and synchronization.
 {
   "alternative": null,
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
-  "reopened": "2026-12-26",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Final working diff over 93f1d90, independent timing, power, triplet and diagnostic retests", "result": "PASS"},
     {"reference": "Strict C++17 Release and GCC analysis Debug, three host suites each, isolated packed_client and three ROM examples", "result": "PASS"},
     {"reference": "PlatformIO 6.1.19 CLI, 18 files, Doxygen 1.13.2 with 259 declarations, repository and 269 prompt regressions", "result": "PASS"},

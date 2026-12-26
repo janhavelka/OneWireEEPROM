@@ -11,14 +11,14 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 3 | [report](prompt_3.md) | 3ee065f52ba94a5d284d421245006d27e76441ef | COMPLETE |
 | 4 | [report](prompt_4.md) | 93f5ec69efdd8e68f61a521148230696f74f2e61 | COMPLETE |
 | 5 | [report](prompt_5.md) | 74d8a24cde59d0a74abea4b8a2983235ae666fb6 | COMPLETE |
-| 6 | [report](prompt_6.md) | 93f1d90dbe373046c76d2883e90e2ac59d744fd3 | PARTIAL |
-| 7 | [report](prompt_7.md) | 9833fb793011951459204f876527a5d7db470a14 | PARTIAL |
-| 8 | [report](prompt_8.md) | dd59cb37e060604e5be4a330b0b53f05b5244d34 | PARTIAL |
-| 9 | [report](prompt_9.md) | 3c2147e370ca91a0cf1e750d473756dd7f335340 | PARTIAL |
-| 10 | [report](prompt_10.md) | 7b259db04b6707dac23bb19b40be30c8de7f2c3b | PARTIAL |
-| 11 | [report](prompt_11.md) | d22c847236848ff1cf17c58575ca8e56dfe6884a | PARTIAL |
-| 12 | [report](prompt_12.md) | 1c53077d939f15dc467076dcf5d06ac5b946d3fe | PARTIAL |
-| 13 | [report](prompt_13.md) | 577b30f6633aca26b03f82fdb131d5f6b1e196f8 | PARTIAL |
+| 6 | [report](prompt_6.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 7 | [report](prompt_7.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 8 | [report](prompt_8.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 9 | [report](prompt_9.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 10 | [report](prompt_10.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 11 | [report](prompt_11.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 12 | [report](prompt_12.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
+| 13 | [report](prompt_13.md) | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c | COMPLETE |
 
 ## Checkpoint format
 

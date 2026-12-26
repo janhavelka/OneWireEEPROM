@@ -3,17 +3,20 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | PARTIAL |
-| Revision | 1c53077d939f15dc467076dcf5d06ac5b946d3fe |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `programming-power` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 1c53077 is retained below.
 Raw copy admission allowed a requested speed different from the supply.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`copy_limits`, `power_timer`, `power` and `transport_contract` passed.
+A speed mismatch now stops even raw calls before acquisition.
+Unexpected power during ordinary traffic requires recovery.
 
 Started on synchronized main at c3253ea on 2026-12-26. Inspected
 [stage 11](prompt_11.md) at d22c847, including selection, guarded
@@ -164,8 +167,8 @@ clock combined with lost release. The final diagnostic retest used
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stages 19 and 24 must verify scratchpad authorization and completion.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at 1c53077
 
@@ -184,9 +187,10 @@ claim. Implementation synchronized with origin/main.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"11": "d22c847236848ff1cf17c58575ca8e56dfe6884a"},
-  "reopened": "2026-12-26",
+  "inputs": {"11": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 11 implementation and tests at d22c847", "result": "PASS"},
     {"reference": "Initial power evidence, raw pulse and combined timing fault regressions", "result": "FAIL"},
     {"reference": "Strict Release and analysis Debug, 16 host suites after fixes", "result": "PASS"},

@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 7 |
-| Status | PARTIAL |
-| Revision | 9833fb793011951459204f876527a5d7db470a14 |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `fake-bus` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 9833fb7 is retained below.
 The simulator supplies the shared assist snapshots to stage 6.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`fake_bus` and `fake_client` passed with the repaired checkpoints.
+The scripted search and power tests agreed without simulator replies.
 
 ### 2026-12-26 · Acceptance over 9833fb7
 
@@ -231,8 +233,8 @@ integrated diff. Two independent concurrent read-only reviewers checked
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stage 25 extends the simulator with cross-profile fault cases.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at 9833fb7
 
@@ -248,9 +250,10 @@ all Git writes and synchronization.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"6": "93f1d90dbe373046c76d2883e90e2ac59d744fd3"},
-  "reopened": "2026-12-26",
+  "inputs": {"6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Phase mismatch and shorted hold probes at 9833fb7", "result": "FAIL"},
     {"reference": "wrongPhase, shortedHold and independent Release retests on the repaired diff", "result": "PASS"},
     {"reference": "Stage 6 final digest and descriptor inputs", "result": "PASS"},

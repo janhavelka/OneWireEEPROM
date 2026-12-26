@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | PARTIAL |
-| Revision | 577b30f6633aca26b03f82fdb131d5f6b1e196f8 |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `audit-bus` |
 | Checks | PASS |
 
@@ -13,7 +13,9 @@
 Started on clean synchronized main at 577b30f on 2026-12-26. Opened
 the stage 5–12 prompts, reports, implementations and tests at the
 original revisions listed here. Reopened stages 6–12 and this review
-for the shared transport repair. No alternative inputs.
+for the shared transport repair. The ledger below applies to ab4c3ab,
+the clean integrated revision used to revalidate all seven handoffs.
+Stage 5 behavior and evidence remain current. No alternative inputs.
 
 | Producer | Original revision | Current path and repeat check |
 | --- | --- | --- |
@@ -114,8 +116,32 @@ clearance of a failed power release.
 ### Checks
 
 Initial 16-suite baseline passed. The integrated diff over 577b30f
-passed 18/18 in fresh strict Release and analysis Debug. MinGW lacks
-libasan and libubsan. Remote CI deferred under D052.
+passed 18/18 in fresh strict Release and analysis Debug. Repeated the
+checks in new directories under `build/p13/accepted` on clean ab4c3ab.
+Used Windows, Python 3.12.10, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0.
+
+- PASS for `cmake -G Ninja -S . -B <dir>` with tests and examples on,
+  C++17 without extensions, [workflow flags](../../.github/workflows/ci.yml)
+  including no exceptions or RTTI and `-fanalyzer` on Debug.
+  `cmake --build <dir> --parallel 3` and
+  `python -B scripts/run_host_tests.py <dir> -C <config>` passed
+  18/18 in each configuration. Both ROM examples reported a valid
+  family 02 CRC.
+- PASS for `python -B scripts/check_package.py <dir>/package` with
+  PlatformIO 6.1.19. Independently compared the 22 extracted paths
+  and every byte with Git at ab4c3ab. The standalone Release client
+  passed 1/1 with `ctest --test-dir <dir>/packed -C Release --output-on-failure --no-tests=error`.
+  The packed example passed.
+- PASS for `python -B scripts/check_doxygen.py` in a fresh input copy.
+  Doxygen 1.13.2 verified seven headers, 387 declarations, both links
+  and nine negative cases. PASS for `python -B scripts/check_repository.py`,
+  `python -B scripts/check_promptset.py --next`, `git diff --check`,
+  `git diff --cached --check` and `python -B scripts/test_check_promptset.py`
+  with registration, package, sources and 269 prompt cases.
+- Local sanitizer configuration BLOCKED. MinGW failed to link libasan
+  and libubsan. Repeat the workflow sanitizer commands on Linux with
+  those runtimes. Remote native, native-debug, sanitizer, package and
+  doxygen jobs NOT RUN under D052.
 
 ## Review
 
@@ -138,28 +164,44 @@ timing cases, including 208740 refusals, 24 search and 24 power cases.
 The consumer review passed 150 cases covering six unexpected assist
 observations, 32 search comparisons, 16 powered cases, 64 idle and
 sample cases, 12 speed variants and 20 margin boundaries. The additional
-review probes are local. No outstanding software finding in this scope.
+review probes ran in disposable local builds. No outstanding software
+finding in this scope.
 
 ## Next action
 
-Verify the repairs and conformance cases together on a clean revision.
+[Stage 14](../prompts/14_exact-profiles.md) supplies the exact device
+limits. Rerun the timing, search and power cases with those profiles.
+Stage 63 owns the SDK source traces and complete mapping. Stages 31–32
+and 36–37 must replay the cases per build. The native audit is complete.
+The product verdict remains partial pending target, physical and
+interoperability evidence. Implementation synchronized with origin/main.
 
 ## Evidence record
 
 ~~~json
 {
   "alternative": null,
-  "inputs": {"5":"74d8a24cde59d0a74abea4b8a2983235ae666fb6","6":"93f1d90dbe373046c76d2883e90e2ac59d744fd3","7":"9833fb793011951459204f876527a5d7db470a14","8":"dd59cb37e060604e5be4a330b0b53f05b5244d34","9":"3c2147e370ca91a0cf1e750d473756dd7f335340","10":"7b259db04b6707dac23bb19b40be30c8de7f2c3b","11":"d22c847236848ff1cf17c58575ca8e56dfe6884a","12":"1c53077d939f15dc467076dcf5d06ac5b946d3fe"},
-  "reopened": "2026-12-26",
+  "inputs": {
+    "5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6",
+    "6": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "7": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "9": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "10": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "11": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
+    "12": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"
+  },
+  "reopened": null,
   "evidence": [
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
     {"reference": "Sample uncertainty and overlapping idle evidence at 577b30f", "result": "FAIL"},
     {"reference": "Two independent native reviews after repairs on Transport.cpp 7953f89", "result": "PASS"},
+    {"reference": "Clean strict native, packed client, documentation and repository checks on ab4c3ab", "result": "PASS"},
     {"reference": "MinGW sanitizer configuration requires libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

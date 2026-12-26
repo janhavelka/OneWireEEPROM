@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 8 |
-| Status | PARTIAL |
-| Revision | dd59cb37e060604e5be4a330b0b53f05b5244d34 |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `session-lifecycle` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at dd59cb3 is retained below.
 Acquired and borrowed sessions depend on safe release.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`session_lifecycle` passed. Both lease types retained unsafe reservations
+until explicit recovery and no foreign reservation was released.
 
 Started at `a71d16d` on clean main. Resumed the interrupted checkpoint
 `23fc8f6` manually. Verified main and origin/main at `dd59cb3` after repairs.
@@ -101,8 +103,8 @@ the integrated changes from `a71d16d`. Two independent reviewers checked
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stage 15 integrates claims and targeted driver recovery.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at dd59cb3
 
@@ -117,9 +119,10 @@ claims and targeted recovery. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"7": "9833fb793011951459204f876527a5d7db470a14"},
-  "reopened": "2026-12-26",
+  "inputs": {"7": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 6 and 7 input fingerprints", "result": "PASS"},
     {"reference": "Initial strict Release, six host suites", "result": "PASS"},
     {"reference": "Stale rebind, nested callbacks and clock reversal before repair", "result": "FAIL"},

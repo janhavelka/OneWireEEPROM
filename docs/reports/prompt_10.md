@@ -3,17 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | PARTIAL |
-| Revision | 7b259db04b6707dac23bb19b40be30c8de7f2c3b |
+| Status | COMPLETE |
+| Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `rom-search` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 7b259db is retained below.
 Inventory uses the shared callback checkpoints during every pass.
-Repeat the affected native and consumer checks before acceptance.
+Revalidated on ab4c3ab in the [clean native and consumer runs](prompt_13.md#checks).
+`search` and `search_conformance` passed. The two-pass trace, lost
+responder and interrupted branch preserved the expected cursor rules.
 
 Started on clean main at 69776ef on 2026-12-26, synchronized with
 origin/main. Checked [stage 9](prompt_9.md) against 3c2147e. Only its
@@ -150,8 +152,8 @@ tests concurrently. Rechecked the original callers through cleanup.
 
 ## Next action
 
-Recheck the shared transport and affected consumers at the
-[stage 13 checkpoint](prompt_13.md#checks) before restoring acceptance.
+Stage 47 owns Conditional Search and the DS28E04-100 exception.
+The [audit](prompt_13.md) closes the host review only.
 
 ### Previous handoff at 7b259db
 
@@ -167,9 +169,10 @@ No target build, physical qualification or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"9": "3c2147e370ca91a0cf1e750d473756dd7f335340"},
-  "reopened": "2026-12-26",
+  "inputs": {"9": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 9 implementation and tests at 3c2147e", "result": "PASS"},
     {"reference": "Initial strict Release, 11 host suites and ROM example", "result": "PASS"},
     {"reference": "PlatformIO, packed client and Doxygen", "result": "PASS"},
