@@ -1,7 +1,9 @@
 # Device profile contract
 
-This is the planned driver contract. It does not declare an implemented memory
-API. See [device scope](device-support.md) for candidates and primary sources.
+[Exact records](../include/OneWireEEPROM/Profile.h) and
+[passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
+Chip I/O remains planned. See [device scope](device-support.md) for
+candidates and primary sources.
 
 ## Exact identity and bounded access
 
@@ -54,6 +56,76 @@ Record these independently:
 
 The profile maps silicon behavior. It does not interpret TEDS, assign sensor
 channels, validate calibration or decide whether a device's lifetime is adequate.
+
+## Passive planning
+
+Call `resolveProfile` with the full ROM and a nonzero owner provenance
+reference. Keep its immutable record by reference. `knownProfile`
+rejects caller-built tables. The [stage 3 tables](first-profile-evidence.md)
+give the per-field source for the [records](../src/Profile.cpp).
+
+| Fields | DS2431 Rev 16 | Original DS24B33 Rev 6 |
+| --- | --- | --- |
+| Identity, family, data and registers | pp. 1, 6–9, notes 19–21. Distinguish package A1, A2+ and original with unknown marking. Exclude automotive DS2431-A1 | pp. 1, 7–10, 24. Exclude A and unresolved variants |
+| Operating window, startup, pulse limits and programming supply | pp. 2–4, 12, 16–18. Unknown marking withholds programming even with a 12.5 ms timer | pp. 2–4, 10, 14, 18–19. No accelerated timing assumption |
+| Address order, scratchpad extent, flags, CRC and completion | pp. 8–12, 19–22. Full aligned rows only under Q018 | pp. 9–13, 20–22. The write CRC depends on ending offset. No Read Scratchpad CRC |
+| Read effect and blank evidence | pp. 7, 11–12, 21. Staging survives. Factory bytes undefined | pp. 8, 10–13, 22. Staging overwritten. No erased value guarantee |
+
+The owner supplies the exact participant entry of an immutable line
+record, identified by `OperatingWindow::envelopeId`. It covers the
+entire allowed population including silent peers. Bind that record to
+the Bus epoch, route, backend and configuration generation. Advance the
+configuration and replace the record on drift. `fitsProfile` additionally
+checks the target's standard timing limits. No search can qualify a
+population. The two operation flags remain false until command producers
+supply usable paths.
+
+[planMemory](../src/Memory.cpp) returns the caller's chip bytes in
+`physical`, the complete primary read extent in `extent` and the mutation
+footprint in `risk`. An absent risk is indeterminate. An empty risk is
+known to expose no programmed bytes. A separate `additional` range
+requires its own authority. Never clip a leading or trailing unit.
+`nextUnit` advances the region-relative offset by `slice.length` while
+returning absolute chip coordinates.
+
+| Operation | Minimum independent acquisitions | Potential copies and other effects |
+| --- | --- | --- |
+| Read | One exact caller span | None. Raw evidence only |
+| Corroborate | Two per whole row or page. Return only caller bytes | None. The partition and grant must cover every acquired byte |
+| ReadControls | Two reads of the full DS2431 register row at 0080h | None |
+| Edit | Two per full unit before staging, two per changed unit after completion. For DS2431 also two control reads before staging | One per touched row or full page, including every neighbor. Equal skips require paired preimages |
+| Prepare | Two control reads and four paired preimages, then paired verification per row | Four data rows, including equal rows |
+| Activate | Two register and two full page reads, then two register readbacks | One register copy, plus the page permission change. Separate preparation history and authority |
+| Recover | Two preimages and two verification reads per attempt | Same original DS24B33 page twice at most, including both fresh staging sequences and the owner gap |
+
+Each acquisition includes two targeted passes and a full Match. Budget a
+fresh pass before Write Scratchpad because closing confirmation consumes
+participation. Use only reselection between staging, inspection and Copy.
+The first eight completion slots must give AAh. Check authorization and
+readback independently. For D027 the ordered four-row record includes
+18 bracketed reads and four new staging searches. At standard speed that
+requires 428 transmitted and 208 received bytes, counting command bytes
+but excluding bit triplets and resets. Check the owner content revision
+and safe release. An FFh snapshot cannot substitute for this history.
+
+Supply constructed record slots at `recordAlignment` and byte scratch at
+`workspaceBytes`. Raw reads use the destination directly. Corroboration
+reuses two unit buffers. A control read uses the destination and an
+eight-byte comparison buffer. Mutations retain the primary and additional
+images once, a comparison buffer for the larger single extent, one
+intended unit and five TA, E/S and CRC bytes. Reuse scratch between
+recovery attempts. Supply immutable original and intended pages separately
+for recovery. Each potential copy needs a distinct result slot.
+
+`checkGrant` compares the physical scope and operation with the live
+owner checks. Pass the count of earlier charged attempts and corroborated
+equal skips immediately before each trigger. Only recovery can revisit
+a unit. The owner retains the counters and supplies current authority.
+This scope check cannot establish safe power at dispatch, chip state or
+participation. `ControlObservation` requires matching provenance, scope,
+generations and a nonzero content revision. A stale snapshot yields
+`Unknown`. Original DS24B33 reports `NoControls`. Always reacquire
+required controls under the operation lease before staging.
 
 ## First two profiles
 

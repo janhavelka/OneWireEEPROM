@@ -30,6 +30,8 @@ stale selections and owner assurance on simulated wires.
 independent timer bounds and power recovery on the host.
 [Stage 13](reports/prompt_13.md) audits those paths against the
 [master comparison and native conformance cases](master-conformance.md).
+[Stage 14](reports/prompt_14.md) tests exact profile records, physical
+slices, authority and operation bounds without memory commands.
 Device access, TEDS,
 embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.

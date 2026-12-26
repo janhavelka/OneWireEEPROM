@@ -30,7 +30,8 @@ def run_suites(build, config):
         for name in ("crc_and_rom", "status_results", "transport_contract", "fake_bus", "fake_client",
                      "session_lifecycle", "worksheet", "timing", "reset", "transfers", "search",
                      "target", "selection", "copy_limits", "power_timer", "power",
-                     "master_conformance", "search_conformance", "profiles", "units"):
+                     "master_conformance", "search_conformance", "profiles", "units",
+                     "memory_bounds", "memory_access"):
             require("HOST_REQUIRED", name in ran, f"{name} did not execute")
         print(f"PASS: {len(ran)} host tests executed")
 

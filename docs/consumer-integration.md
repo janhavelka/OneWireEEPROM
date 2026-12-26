@@ -44,7 +44,10 @@ relative to that region. Validate its physical origin and capacity against
 the chip first. Check offset and remaining length before adding the origin.
 Keep format pages, callback lengths and silicon boundaries independent.
 
-Use the driver's traffic-free queries for both planning and execution.
+Use [planMemory](device-profile-contract.md#passive-planning) for both
+planning and execution. This is the single bounds query for the stage 16
+client and stages 26, 27 and 30. A successful estimate alone gives
+no device capability or permission.
 Return the next physical unit and covered bytes, region kind, page size,
 unit size, alignment, complete risk extent, maximum attempts, power and
 time bounds. Include

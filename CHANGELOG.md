@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add passive memory estimates, source-bound grants, caller storage
+  checks and separate DS2431 preparation history validation.
 - Add exact original DS2431 and DS24B33 silicon records, command
   evidence and partition-aware unit traversal without chip access.
 - Add programming power admission, a single timed authorization slot,

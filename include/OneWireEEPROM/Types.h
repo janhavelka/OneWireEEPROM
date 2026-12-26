@@ -77,7 +77,8 @@ enum class AttemptKind : std::uint8_t {
     Ordinary,    ///< Normal edit.
     Correction,  ///< Authorized corrective programming.
     Recovery,    ///< Separate recovery request.
-    Restoration  ///< Restore a saved image.
+    Restoration, ///< Restore a saved image.
+    Preparation  ///< DS2431 FFh preparation under separate authority.
 };
 
 /// Trigger evidence independent of readback.

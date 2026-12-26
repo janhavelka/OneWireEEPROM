@@ -32,7 +32,7 @@ ENUMS = {
             "Crc ConflictingReads UnsupportedProfile StaleBinding Timeout Cancelled Busy Protected "
             "PowerUnavailable StalePreimage VerifyMismatch Uncertain"),
     "ProtocolPhase": "None Reset Select Read Compare Stage Copy Verify Cleanup",
-    "AttemptKind": "Ordinary Correction Recovery Restoration",
+    "AttemptKind": "Ordinary Correction Recovery Restoration Preparation",
     "CopyState": "Unsent Possible Confirmed",
 }
 TRANSPORT = {
@@ -97,6 +97,18 @@ MEMORY = {
     "Region": "kind physical",
     "Boundary": "Page Scratchpad Programming",
     "Unit": "physical alignment slice",
+    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover",
+    "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
+    "MemorySource": "binding route connection rom identity window content",
+    "Protection": "Unknown NoControls Open Protected Emulated Locked",
+    "ControlObservation": "source region state",
+    "MemoryRequest": "source operation region span borrowed gapUs",
+    "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
+                   "records recordAlignment commandsPerCall copy bounds"),
+    "MemoryGrant": "source operation allowed additional copies",
+    "Trigger": "physical charged skipped",
+    "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",
+    "Preparation": "source page rows transfer verified",
 }
 PRIVATE_BUS = {
     "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
@@ -115,7 +127,8 @@ def expected_declarations():
     headers = {
         "Bus.h": [],
         "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame"],
-        "Memory.h": ["checkRange", "nextUnit"],
+        "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
+                     "checkPreparation"],
         "Crc.h": ["crc8", "crc16"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],

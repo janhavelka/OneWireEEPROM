@@ -56,4 +56,144 @@ Status checkRange(const Profile& profile, Region region, std::size_t offset,
 Status nextUnit(const Profile& profile, Region region, std::size_t offset,
                 std::size_t remainingBytes, Boundary boundary, Unit& unit) noexcept;
 
+/// Intent determines acquisition counts, collateral effects and copy limits.
+enum class MemoryOp : std::uint8_t {
+    Read,          ///< One raw acquisition of exactly the requested bytes.
+    Corroborate,   ///< Two independent acquisitions per full unit, returning only requested bytes.
+    ReadControls,  ///< Two independent DS2431 control-row acquisitions.
+    Edit,          ///< Ordinary data, with whole-unit preservation and verification.
+    Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
+    Activate,      ///< DS2431 change one page permission via its control byte.
+    Recover        ///< Original DS24B33 interrupted page, at most two further copies.
+};
+
+/// Owner record for the target in the reviewed population. The envelope
+/// covers all permitted peers, loads, timing errors and voltage extrema.
+struct OperatingWindow {
+    std::uint64_t envelopeId{}; ///< Same nonzero record as the bound backend.
+    ProfileId participant{};    ///< Exact target admitted by that record.
+    std::uint32_t minimumMv{};  ///< Lowest device supply in millivolts.
+    std::uint32_t maximumMv{};  ///< Highest device supply in millivolts.
+    std::int16_t minimumC{};    ///< Coldest operating temperature in degrees Celsius.
+    std::int16_t maximumC{};    ///< Hottest operating temperature in degrees Celsius.
+};
+
+/// Immutable identity for one request. Keep the Bus alive throughout.
+struct MemorySource {
+    BusBinding binding{};   ///< Stationary Bus and current epoch.
+    Line route{};           ///< Backend, channel and configuration generation.
+    std::uint64_t connection{}; ///< Owner generation for this attachment.
+    RomId rom{};            ///< Complete wire identity.
+    Identity identity{};    ///< Owner-declared exact silicon.
+    OperatingWindow window{}; ///< Reviewed conditions on this route.
+    std::uint64_t content{}; ///< Owner change counter. Zero disallows reusing observations.
+};
+
+/// Protection observations describe an extent. They never authorize a copy.
+enum class Protection : std::uint8_t {
+    Unknown,      ///< No current observation covering the whole extent.
+    NoControls,   ///< The part has no protection controls.
+    Open,         ///< Observed open.
+    Protected,    ///< Write protection observed.
+    Emulated,     ///< EPROM emulation observed.
+    Locked        ///< Final copy lock observed.
+};
+
+/// Result of a corroborated, decoded control read for a specific scope.
+struct ControlObservation {
+    MemorySource source{}; ///< Exact source including nonzero content revision.
+    Region region{};       ///< Physical extent to which the observation applies.
+    Protection state{};    ///< Decoded control state for the whole extent.
+};
+
+/// All offsets are partition-relative until checked by checkRange.
+struct MemoryRequest {
+    MemorySource source{}; ///< Immutable owner binding.
+    MemoryOp operation{};  ///< One explicit operation, never an implicit retry.
+    Region region{};       ///< Physical partition within one address space.
+    Range span{};          ///< Caller byte request relative to that partition.
+    bool borrowed{};       ///< Hold the owner's reserved wire and master across calls.
+    std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
+};
+
+/// Passive worst case. A successful calculation does not enable I/O.
+struct MemoryPlan {
+    const Profile* profile{};     ///< Static record including geometry and implemented paths.
+    Range physical{};             ///< Absolute caller bytes.
+    Range extent{};               ///< Primary physical bytes to read, including preservation or corroboration.
+    Unit first{};                 ///< First programming unit and caller slice, including on reads.
+    std::optional<Range> risk{};  ///< Whole primary mutation extent. Absent if unresolved.
+    std::optional<Region> additional{}; ///< Required control read or page permission change.
+    Protection protection{};      ///< Source-bound observation, unknown or no controls.
+    std::size_t acquisitions{};   ///< Total bracketed Read Memory frames including verification.
+    std::size_t copies{};         ///< Maximum additional attempts, including repeated units.
+    std::size_t workspaceBytes{}; ///< Byte-aligned private scratch, excluding payload and records.
+    std::size_t records{};        ///< Required UnitResult slots, one per potential copy.
+    std::size_t recordAlignment{alignof(UnitResult)}; ///< Byte alignment of the record array.
+    std::uint32_t commandsPerCall{}; ///< Worst ordinary callback count for one synchronous call.
+    std::optional<CopyRequirement> copy{}; ///< Required target power per potential trigger.
+    TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
+};
+
+/// @param request Binding, partition and intent. Serialize with rebinding.
+/// @param plan Replaced on every call. Known exposure survives later refusal.
+/// @param observation Optional descriptive evidence. Never substitutes for fresh checks.
+/// @return Worst-case planning status only. No callbacks, claims or permission.
+Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
+                  const ControlObservation* observation = nullptr) noexcept;
+
+/// Authority supplied by the owner for a specific operation.
+struct MemoryGrant {
+    MemorySource source{}; ///< Same identity, route, generations and operating window.
+    MemoryOp operation{};  ///< Exact requested action.
+    Region allowed{};      ///< Authorized physical bytes, including all exposed neighbors.
+    std::optional<Region> additional{}; ///< Separate authority for the full related extent.
+    std::size_t copies{};   ///< Maximum copies permitted in this request, including repeats.
+};
+
+/// A proposed copy under the same grant and lease.
+struct Trigger {
+    Range physical{};      ///< Complete next physical unit.
+    std::size_t charged{}; ///< Prior attempts charged, excluding this proposed copy.
+    std::size_t skipped{}; ///< Earlier verified equal units in this ordinary edit.
+};
+
+/// @param request Original immutable job.
+/// @param grant Current owner permission, including exposure and wear ceiling.
+/// @param trigger Omit before traffic. Supply before every trigger, including recovery.
+/// @return Scope and live owner check only. No traffic, copy permission or budget debit.
+Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
+                  std::optional<Trigger> trigger = {}) noexcept;
+
+/// Caller-owned disjoint storage kept alive through terminal cleanup.
+struct MemoryStorage {
+    const std::uint8_t* payload{}; ///< Read destination or immutable edit input.
+    std::size_t payloadBytes{};    ///< Available payload capacity.
+    std::uint8_t* workspace{};     ///< Exclusive byte scratch.
+    std::size_t workspaceBytes{};  ///< Available scratch capacity.
+    UnitResult* records{};         ///< Constructed, aligned evidence slots.
+    std::size_t count{};           ///< Available slots.
+    const std::uint8_t* expected{}; ///< Optional immutable whole-unit edit precondition.
+    std::size_t expectedBytes{};   ///< Total expected bytes.
+};
+
+/// @param request Complete job to size again, including repeated units.
+/// @param storage Caller buffers. No bytes are inspected or changed.
+/// @return Storage validity only, before any I/O.
+Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept;
+
+/// Owner-retained D027 preparation history, independent of activation authority.
+struct Preparation {
+    MemorySource source{}; ///< Binding after preparation with nonzero page content revision.
+    Range page{};          ///< Entire physical data page.
+    std::array<UnitResult, 4> rows{}; ///< Ordered successful FFh copies with paired verification.
+    Transfer transfer{};   ///< Total preparation traffic and terminal cleanup.
+    std::array<std::uint8_t, 32> verified{}; ///< Corroborated readbacks in page order.
+};
+
+/// @param activation Separately requested control transition.
+/// @param preparation Verified four-row history for the unchanged page.
+/// @return History consistency only. Fresh control and page reads are still required.
+Status checkPreparation(const MemoryRequest& activation, const Preparation& preparation) noexcept;
+
 } // namespace onewireeeprom

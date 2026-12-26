@@ -36,15 +36,18 @@ a public operation that would start another session or renew the deadline.
 
 ## Memory and profiles
 
-Keep traversal in `src/Memory.cpp` and command details with each part,
-for example `src/profiles/Ds2431.cpp`. The private calls below share the
-same session, exact profile and caller storage. The numbers identify
+[Stage 14](../reports/prompt_14.md) supplies [profile facts](../../src/Profile.cpp)
+and [planMemory](../../src/Memory.cpp). Use that passive calculation,
+`checkStorage` and `checkGrant` before traffic. Repeat the grant check
+with the actual unit before each trigger. Keep wire commands with the
+part. Private execution calls share the same session, exact profile
+and caller storage. The numbers identify
 where each operation first becomes usable. Keep the range and geometry
 calculations pure so an estimate never opens a session.
 
 | Producer | Function and inputs | Reuse boundary |
 | --- | --- | --- |
-| [14](14_exact-profiles.md) | `checkRange(region, offset, length)` and `nextUnit(profile, region, offset, remainingBytes)` | Validate relative bounds before adding the origin. Return the physical unit and caller slice separately. Operation-specific preflight adds collateral effects and repeated units for both estimates and execution. Raw reads need not stop at write boundaries. |
+| [14](14_exact-profiles.md) | `checkRange(profile, region, offset, length, physical)` and `nextUnit(profile, region, offset, remainingBytes, boundary, unit)` | Validate relative bounds before adding the origin. Return the physical unit and caller slice separately. Operation-specific preflight adds collateral effects and repeated units for both estimates and execution. Raw reads need not stop at write boundaries. |
 | [16](16_ds2431-read.md) and [22](22_ds24b33-read.md) | `readRange` traverses the range. For raw data use the part's `readFrame`. For corroborated data call `readEvidence` with the same frame reader. | For each extent and purpose [D034](EVIDENCE.md#read-integrity-and-preservation) determines the acquisition count. Bracket each fresh acquisition with `checkTarget`. Compare the required frames without retries or cached raw data. |
 | [17](17_ds2431-controls.md) and [18](18_ds2431-scratchpad.md) | Decode protection once per fresh observation. Merge the caller slice into the corroborated unit. `stageUnit` checks the intended image and returns short-lived authorization. | Reuse the merge in [23](23_ds24b33-scratchpad.md). Keep address, flags, CRC coverage and staging invalidation with the part. No generic copy permission. |
 | [19](19_ds2431-program.md) and [24](24_ds24b33-program.md) | `writeRange` preflights every affected unit before staging. `writeUnit` performs one ordinary edit under that lease. | Share traversal, expected-byte check, merge, skip and reporting. Dispatch the part's trigger and completion sequence. Never insert an extra read between verified staging and copy. Keep preparation, protection and recovery separate. |

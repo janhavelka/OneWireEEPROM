@@ -3,6 +3,22 @@
 The native suites exercise CRC and ROM helpers and provisional result
 accounting and transport callbacks. They open no hardware and do not simulate memory arrays.
 
+## Passive memory plans
+
+[Stage 3](../docs/first-profile-evidence.md) supplies independent original
+D and B targets. [profiles](test_profiles.cpp) checks marking, CRC
+boundaries, read side effects and standard waveform limits.
+[units](test_units.cpp) enumerates every nonempty span against three
+independently specified unit widths. [memory_access](test_memory_access.cpp)
+keeps ambiguous targets visible in inventory, then checks that planning,
+owner scope, storage and preparation refusals issue no traffic.
+[memory_bounds](test_memory_bounds.cpp) prices the fixed command traces
+using both individual slots and block transfers with triplets. The
+closing search consumes its observation, so each staging sequence
+needs another search before the first scratchpad Match. Only the
+later two commands may reuse the selection under the same reservation.
+The power and bus fixtures provide synthetic conditions only.
+
 ## Reusable host bus
 
 Compile [FakeBus.cpp](support/FakeBus.cpp) with C++17, add `tests/support`

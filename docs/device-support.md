@@ -2,9 +2,10 @@
 
 ## Current status
 
-Every device-I/O profile below is **planned**. The portable core can
-[enumerate ROMs](architecture.md#rom-inventory). Exact identification,
-memory access, programming and protection remain future work.
+The portable core can [enumerate ROMs](architecture.md#rom-inventory)
+and [plan requests](device-profile-contract.md#passive-planning) for
+caller-declared original DS2431 and original DS24B33 parts. No memory
+I/O path is enabled. Exact identification remains an owner responsibility.
 No device has hardware qualification or independent TEDS-reader qualification in
 this repository. These are development targets, not a released compatibility list.
 

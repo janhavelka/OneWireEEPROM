@@ -131,6 +131,48 @@ continues to accumulate.
   can expose all 32 bytes. Each possible or confirmed copy costs one
   wear charge even when verification fails.
 
+## Planning memory access
+
+Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
+provisional. No memory read, edit or permanent operation is enabled.
+
+1. Supply an `Identity` with an exact `ProfileId` and a nonzero owner
+   record for the original part and package marking. Keep the static
+   pointer returned by `resolveProfile`. Missing or ambiguous provenance
+   permits only ROM inventory. A proven original DS2431 of unknown
+   marking has no programming requirement available.
+2. Use `checkRange` and `nextUnit` offline. Offsets are relative to the
+   supplied region. Results use chip coordinates. For a live Bus token,
+   call `planMemory(request, plan)` with the reviewed population entry,
+   channel, generations and operation. It makes no callbacks. On failure
+   discard the estimates. An absent risk means unknown exposure.
+3. For an edit, reserve the entire `plan.extent` even for one changed
+   byte. Check the additional control or page extent separately. Supply
+   `plan.workspaceBytes` of byte scratch and `plan.records` constructed
+   `UnitResult` slots. Keep payload, expected image, scratch and records
+   disjoint through cleanup. `checkStorage` validates those capacities.
+4. Only the owner issues a grant. `checkGrant` checks its scope and
+   live owner state before traffic and again for each proposed trigger.
+   It cannot prove target participation, remaining time or protection
+   state. Keep the owner record current through any reserved interval.
+
+For example, this offline calculation reports the first affected row
+for a two-byte edit. The ROM and owner reference are synthetic.
+
+~~~cpp
+using namespace onewireeeprom;
+const RomId rom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
+const auto* part = resolveProfile({ProfileId::Ds2431A2Plus, 1}, rom);
+const Region data{RegionKind::Ordinary, {0, 128}};
+Unit unit{};
+if (part && nextUnit(*part, data, 7, 2, Boundary::Programming, unit).ok()) {
+    // Row [0,8), slice [7,8). Continue at 8 with one byte left.
+}
+~~~
+
+See the [planning rules and acquisition counts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#passive-planning)
+for the difference between raw and corroborated reads.
+
 ## Using the provisional transport
 
 Supply a `Transport` for one configured line. Keep the descriptor,

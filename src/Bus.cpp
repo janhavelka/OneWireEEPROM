@@ -7,10 +7,6 @@ constexpr auto busy = Status::Error(Err::Busy, "Bus in use");
 constexpr auto stale = Status::Error(Err::StaleBinding, "Stale bus scope");
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid bus configuration");
 
-bool same(BusBinding a, BusBinding b) noexcept {
-    return a.bus && a.bus == b.bus && a.epoch == b.epoch;
-}
-
 Status idle(const Transport& port, bool initial) noexcept {
     const auto state = port.master(port.context);
     if (state.identity != port.line.master || (initial && !state.generation)) return stale;
@@ -28,6 +24,15 @@ Status idle(const Transport& port, bool initial) noexcept {
     return Status::Ok();
 }
 } // namespace
+
+bool same(BusBinding a, BusBinding b) noexcept {
+    return a.bus && a.bus == b.bus && a.epoch == b.epoch;
+}
+
+const Transport* Session::transport(BusBinding binding) noexcept {
+    if (!binding.bus || !same(binding, binding.bus->binding())) return nullptr;
+    return &binding.bus->config_.transport;
+}
 
 BusBinding Bus::binding() const noexcept {
     return config_.transport.master ? BusBinding{this, epoch_} : BusBinding{};

@@ -10,6 +10,8 @@ constexpr auto stale = Status::Error(Err::StaleBinding, "Search route or populat
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid search request");
 constexpr auto busy = Status::Error(Err::Busy, "Session unavailable");
 
+} // namespace
+
 Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
                   TransportPlan& plan) noexcept {
     if (!capacity) return full;
@@ -23,6 +25,7 @@ Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
     return Status::Ok();
 }
 
+namespace {
 bool romBit(const RomId& rom, unsigned index) noexcept {
     return (rom[index / 8] & (1u << (index % 8))) != 0;
 }

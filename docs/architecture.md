@@ -6,7 +6,8 @@ The portable core implements CRC and ROM-ID helpers, provisional
 [Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,
 presence, ordered byte transfers, bounded Search ROM and Match ROM.
 The programming power path accepts synthetic requests in host tests.
-Chip I/O and platform implementations remain planned.
+[Exact profiles and passive planning](device-profile-contract.md#passive-planning)
+now cover the two originals. Chip I/O and platform implementations remain planned.
 
 ## Responsibilities
 
@@ -56,6 +57,26 @@ The [exact-profile contract](device-profile-contract.md) defines device semantic
 Do not force devices with different command state machines into a single table of
 capacity constants. Share proven protocol operations and keep variant behavior
 explicit. Alternative silicon may share a family code without sharing write rules.
+
+### Memory planning
+
+[planMemory](../src/Memory.cpp) reads the bound descriptor through
+`Session::transport` without opening a session. It shares `searchPlan`
+with inventory and directed probes. The private `estimateJob` extends
+the [transport estimate](../src/Transport.cpp) to count every power
+interval in one call. It charges setup and exit once per call, sums
+the independently bounded arms, holds and releases, and retains the
+longest single power interval. A borrowed lease spans any job gap.
+The existing low-level dispatch still permits one powered slot per
+call. The multi-unit execution producer must enforce this complete
+budget when it extends dispatch.
+
+`checkGrant` reuses `checkOwner` from the transport checkpoints.
+Serialize these checks with route and permission changes. The owner
+keeps permission, copy history and its envelope record current. Stage
+15 binds the device. Stage 16 must reuse the query before opening a
+read session. Keep caller claims, owner authority, physical assurance
+and fresh wire evidence distinct through release.
 
 ### Session ownership
 

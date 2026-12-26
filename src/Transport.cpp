@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
-#include "OneWireEEPROM/Transport.h"
+#include "Session.h"
 
 #include <algorithm>
 
 namespace onewireeeprom {
+
+bool matches(const std::optional<Line>& actual, Line line) noexcept {
+    return actual && actual->master == line.master && actual->channel == line.channel &&
+           actual->configuration == line.configuration;
+}
+
 namespace {
 constexpr std::uint32_t horizon = 0x7fffffffu;
 // Arm, final slot, disarm on proven refusal, then autonomous completion
@@ -23,11 +29,6 @@ struct Guard {
     explicit Guard(bool& flag) : active(flag) { active = true; }
     ~Guard() { active = false; }
 };
-
-bool matches(const std::optional<Line>& actual, Line line) noexcept {
-    return actual && actual->master == line.master && actual->channel == line.channel &&
-           actual->configuration == line.configuration;
-}
 
 Status routeTiming(const Transport& port) noexcept {
     const auto* e = port.envelope;
@@ -247,7 +248,15 @@ void MasterState::invalidate() noexcept {
 }
 
 Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds) noexcept {
-    if (!valid(t) || !plan.calls || (plan.recovery && plan.copy)) return invalid;
+    return estimateJob(t, plan, plan.copy ? 1u : 0u, bounds);
+}
+
+// The public callback boundary still accepts a single powered slot.
+// An entire memory job can reserve several independent intervals per call.
+Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPerCall,
+                   TransportBounds& bounds) noexcept {
+    if (!valid(t) || !plan.calls || (plan.recovery && plan.copy) ||
+        plan.copy.has_value() != (copiesPerCall != 0)) return invalid;
     const auto timing = routeTiming(t);
     if (!timing.ok()) return timing;
     std::uint32_t hold = 0;
@@ -263,10 +272,12 @@ Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds)
     // reservation where neither uses the upstream bus.
     const std::uint64_t setup = 2u + (plan.recovery ? 1u : 0u) +
         (t.shared && (!plan.borrowed || plan.recovery) ? 1u : 0u);
-    const auto commands = setup + plan.commands + (plan.waitUs ? 1u : 0u) +
-                          (plan.copy ? powerCallbacks : 0u);
-    const auto call = commands * t.callbackUs + hold + rounded(plan.waitUs, t.tickUs);
-    if (call > horizon) return timeout;
+    const auto ordinary = setup + plan.commands + (plan.waitUs ? 1u : 0u);
+    const auto base = ordinary * t.callbackUs + rounded(plan.waitUs, t.tickUs);
+    const auto intervalUs = plan.copy ? std::uint64_t{powerCallbacks} * t.callbackUs + hold : 0;
+    if (base > horizon || (intervalUs && copiesPerCall > (horizon - base) / intervalUs)) return timeout;
+    const auto call = base + copiesPerCall * intervalUs;
+    const auto commands = ordinary + std::uint64_t{powerCallbacks} * copiesPerCall;
     const auto active = call * plan.calls;
     const auto gaps = std::uint64_t{plan.calls - 1} * plan.gapUs;
     if (active > horizon || gaps > horizon - active) return timeout;
@@ -274,11 +285,11 @@ Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds)
     const auto blocking = static_cast<std::uint32_t>(call);
     const Occupancy cpu{static_cast<std::uint32_t>(active), blocking};
     const auto lease = plan.borrowed ? Occupancy{job, job} : cpu;
-    const auto powerUs = plan.copy ? powerCallbacks * t.callbackUs + hold : 0u;
+    const auto powerUs = static_cast<std::uint32_t>(intervalUs);
     const auto upstream = commands - (plan.borrowed ? 2u : 0u);
     bounds = {job, blocking, lease, lease, cpu,
               {static_cast<std::uint32_t>(upstream * t.upstreamUs * plan.calls), upstream ? t.upstreamUs : 0u},
-              {powerUs * plan.calls, powerUs}};
+              {static_cast<std::uint32_t>(intervalUs * copiesPerCall * plan.calls), powerUs}};
     return Status::Ok();
 }
 
@@ -291,15 +302,19 @@ Status TransportCall::fail(Status status) noexcept {
 }
 
 Status TransportCall::ownerStatus() const noexcept {
-    const auto live = port_->owner(port_->ownerContext);
-    if (live.connection != connection_ || live.configuration != request_.line.configuration) return stale;
+    return checkOwner(port_->owner(port_->ownerContext), request_, connection_, requiredRom_);
+}
+
+Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connection,
+                  std::optional<RomId> requiredRom) noexcept {
+    if (live.connection != connection || live.configuration != request.line.configuration) return stale;
     if (!live.authorized) return Status::Error(Err::Protected, "Authority lost");
     if (live.cancelled) return Status::Error(Err::Cancelled, "Owner cancelled");
-    if (requiredRom_ && live.exclusiveRom != requiredRom_)
+    if (requiredRom && live.exclusiveRom != requiredRom)
         return Status::Error(Err::Protected, "Target uniqueness or isolation unconfirmed");
-    if (request_.circuit && live.envelopeId != request_.circuit->envelopeId) return stale;
-    if (const auto* e = request_.envelope) {
-        if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request_.line)) return stale;
+    if (request.circuit && live.envelopeId != request.circuit->envelopeId) return stale;
+    if (const auto* e = request.envelope) {
+        if (!live.envelopeId || live.envelopeId != e->id || !matches(e->line, request.line)) return stale;
         if (live.poweredUs < e->startupUs) return Status::Error(Err::Busy, "Line starting up");
     }
     return Status::Ok();

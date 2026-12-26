@@ -5,6 +5,16 @@
 
 namespace onewireeeprom {
 
+// Shared passive calculations and identity checks. No transport callbacks.
+bool same(BusBinding a, BusBinding b) noexcept;
+bool matches(const std::optional<Line>& actual, Line line) noexcept;
+Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
+                  TransportPlan& plan) noexcept;
+Status estimateJob(const Transport& port, TransportPlan plan, std::size_t copiesPerCall,
+                   TransportBounds& bounds) noexcept;
+Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connection,
+                  std::optional<RomId> requiredRom) noexcept;
+
 // Private driver token. No authority or assurance of physical uniqueness.
 struct Claim {
     Bus* bus{};
@@ -42,6 +52,7 @@ struct PoweredSlot {
 // Only the outer operation owns this single-use session. Pass it by
 // reference to inner helpers. Finish even on open failure.
 struct Session {
+    static const Transport* transport(BusBinding binding) noexcept;
     static Status claim(Bus& bus, const void* owner, const RomId& rom, Claim& token) noexcept;
     static bool owns(const Claim& token, const void* owner) noexcept;
     static Status release(const Claim& token, const void* owner) noexcept;
