@@ -21,7 +21,7 @@ stable even where a later addition appears earlier in the sequence.
 | [12](12_programming-power.md) | Protect the programming interval through cancellation | COMPLETE [report](../reports/prompt_12.md) |
 | [13](13_audit-bus.md) | Audit transport, discovery and power handling | COMPLETE [report](../reports/prompt_13.md) |
 | [14](14_exact-profiles.md) | Encode exact DS2431 and original DS24B33 profiles | COMPLETE [report](../reports/prompt_14.md) |
-| [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | PARTIAL [report](../reports/prompt_15.md) |
+| [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | COMPLETE [report](../reports/prompt_15.md) |
 | [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | NOT_STARTED |
 | [17](17_ds2431-controls.md) | Read DS2431 controls and evaluate protection | NOT_STARTED |
 | [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | NOT_STARTED |

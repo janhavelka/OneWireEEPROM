@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | PARTIAL |
-| Revision | 63c0a8b9f1f11b3f278bbd50aa9e6b874fc0d824 |
+| Status | COMPLETE |
+| Revision | be277f1bb29551f5de119dab74f3499ad97894d6 |
 | Outputs | `driver-lifecycle` |
 | Checks | PASS |
 
@@ -84,6 +84,9 @@ was added. CLI and integration policy remain with stages 30 and 35.
 
 Tested the stage 15 diff over 63c0a8b on Windows x64, Python 3.12.10,
 GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1 under `build/p15`.
+Repeated both native builds, the isolated client, documentation and
+repository checks in fresh directories at clean synchronized be277f1.
+Compared all 29 packed files byte for byte with that Git tree.
 No SDK, hardware or independent interoperability evidence.
 
 - PASS in Release and Debug with
@@ -134,8 +137,12 @@ same cases after fixes. No open software finding in this scope.
 
 ## Next action
 
-Repeat native, package, documentation and repository checks at the
-pushed implementation revision. Confirm packed bytes against Git.
+[Stage 16](../prompts/16_ds2431-read.md) owns DS2431 ordinary reads.
+Use checkAccess before opening, recheck the same source under the
+reservation and bracket each acquisition with full-ROM evidence. Call
+Session::track once after cleanup. Rerun the three driver suites,
+including the unchanged-generation authority refusal. Leave programming,
+target and hardware claims open.
 
 ## Evidence record
 
@@ -148,7 +155,7 @@ pushed implementation revision. Confirm packed bytes against Git.
     {"reference": "Input verification at 63c0a8b", "result": "PASS"},
     {"reference": "Initial backend fault, stale evidence, deadline and quarantine regressions", "result": "FAIL"},
     {"reference": "Independent caller and active path retests after fixes", "result": "PASS"},
-    {"reference": "Integrated native, package, API and repository checks", "result": "PASS"},
+    {"reference": "Native, package, Git byte comparison, API and repository checks at be277f1", "result": "PASS"},
     {"reference": "Missing MinGW libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
