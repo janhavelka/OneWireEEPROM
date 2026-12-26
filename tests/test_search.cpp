@@ -128,6 +128,12 @@ void corruptFirst(bool fast) {
         if (capacity == 1) {
             CHECK(f.cursor.rom == bad && !f.cursor.lastDevice);
             CHECK(f.cursor.lastDiscrepancy == 64 && !f.cursor.lastFamilyDiscrepancy);
+            auto damaged = f.cursor;
+            damaged.rejected = false;
+            const auto before = f.bridge.trace.total;
+            const auto retry = f.bus.search(f.request(), damaged, f.out, 1);
+            CHECK(retry.transfer.status().is(Err::InvalidArgument) && !retry.complete);
+            CHECK(f.bridge.trace.total == before);
             const auto last = f.scan(1);
             CHECK(last.transfer.status().ok() && last.stored == 1 && last.valid == 1 && !last.complete);
         }
@@ -246,7 +252,7 @@ void cursorScope() {
     Fixture f{true};
     firstPage(f);
     const auto saved = f.cursor;
-    for (unsigned i = 0; i < 8; ++i) {
+    for (unsigned i = 0; i < 9; ++i) {
         f.cursor = saved;
         if (i == 0) f.cursor.command = 0xec;
         if (i == 1) f.cursor.filter = 0x6a;
@@ -256,6 +262,7 @@ void cursorScope() {
         if (i == 5) f.cursor.lastDevice = true;
         if (i == 6) f.cursor.discrepancies = 0;
         if (i == 7) f.cursor.binding = {};
+        if (i == 8) f.cursor.lastFamilyDiscrepancy = 1;
         const auto before = f.cursor;
         const auto result = f.scan(1);
         CHECK(result.transfer.status().is(Err::InvalidArgument) && !result.complete && !result.stored);
@@ -277,6 +284,17 @@ void cursorScope() {
     CHECK(f.bus.bind({f.port}).ok());
     CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
     CHECK(f.bridge.trace.total == 3 && unchanged(f.cursor, saved));
+
+    // Both 1 and 8 are real forks. Taking 1 too soon skips the EA family.
+    Fixture forks{true};
+    forks.wire.devices[2] = {ordered[5], true};
+    firstPage(forks);
+    CHECK(forks.cursor.discrepancies == 0x81);
+    forks.cursor.lastDiscrepancy = forks.cursor.lastFamilyDiscrepancy = 1;
+    const auto damaged = forks.cursor;
+    const auto result = forks.scan(2);
+    CHECK(result.transfer.status().is(Err::InvalidArgument) && !result.complete && !result.stored);
+    CHECK(unchanged(forks.cursor, damaged) && !forks.bridge.trace.total);
 }
 
 void topology(bool fast) {
@@ -319,13 +337,25 @@ void topology(bool fast) {
 }
 
 void lowSamples(bool fast) {
-    Fixture f{fast};
-    f.wire.devices[0] = {ordered[0], true};
-    f.wire.samplesLow = true;
-    const auto result = f.scan(2);
-    CHECK(result.transfer.status().is(Err::LineFault) && !result.complete && result.transfer.txBytes == 1);
-    CHECK(result.stored == 1 && result.valid == 0 && f.out[0].rom == RomId{});
-    CHECK(f.out[0].status.is(Err::LineFault) && unchanged(f.cursor, {}));
+    for (bool resume : {false, true}) {
+        Fixture f{fast};
+        f.wire.devices[0] = {ordered[0], true};
+        f.wire.devices[1] = {ordered[5], true};
+        const auto request = f.request(3);
+        if (resume) {
+            const auto first = f.bus.search(request, f.cursor, f.out, 1);
+            CHECK(first.valid == 1 && first.canResume && f.cursor.lastDiscrepancy == 1);
+        }
+        // Every pair is 00, so the pending one at bit 1 is echoed on resume.
+        const auto before = f.cursor;
+        const RomId echoed{static_cast<std::uint8_t>(resume)};
+        f.wire.samplesLow = true;
+        const auto result = f.bus.search(request, f.cursor, f.out, 2);
+        CHECK(result.transfer.status().is(Err::LineFault) && !result.complete && !result.canResume);
+        CHECK(result.transfer.txBytes == 1 && result.stored == 1 && !result.valid);
+        CHECK(f.out[0].rom == echoed && f.out[0].status.is(Err::LineFault));
+        CHECK(unchanged(f.cursor, before));
+    }
 }
 
 void interrupted(bool fast) {

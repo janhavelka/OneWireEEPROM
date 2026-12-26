@@ -74,7 +74,7 @@ struct BusRequest {
 /// One full Search ROM path. No profile, uniqueness or access authority.
 struct RomObservation {
     RomId rom{};   ///< Raw wire bytes retained even on an integrity error.
-    Status status{Status::Error(Err::NoDevice, "No observation")}; ///< Ordinary ROM integrity only.
+    Status status{Status::Error(Err::NoDevice, "No observation")}; ///< Sample and ordinary ROM integrity.
 };
 
 /// Caller-owned depth-first traversal. Start with {}. Between calls keep
@@ -99,7 +99,7 @@ struct SearchCursor {
 struct SearchResult {
     Transfer transfer{};  ///< Wire and cleanup evidence, independent of each ROM's CRC.
     std::size_t stored{}; ///< Number of initialized observations in this page.
-    std::size_t valid{};  ///< Nonzero families in this page with a valid ordinary ROM CRC.
+    std::size_t valid{};  ///< Paths with a high sample, nonzero family and valid ordinary ROM CRC.
     bool complete{};      ///< All paths exhausted with no rejection or transfer failure.
     bool canResume{};     ///< Only a full, successfully closed page with a pending branch.
 };

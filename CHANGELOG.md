@@ -51,6 +51,10 @@ Programming, embedded transports and hardware qualification remain planned.
 
 ### Changed
 
+- Stop ROM inventory on all-low samples even after a page boundary.
+  Reject inconsistent pending branches before resuming a search.
+- Check the host worksheet's pull-up, input low voltage and temperature
+  against every participant's limits, including uncertainty.
 - Require matching copy speeds and explicit recovery after unexpected
   programming power. Reject idle-high reports that overlap a sampled
   zero. Reserve the full sampling uncertainty in the host worksheet.

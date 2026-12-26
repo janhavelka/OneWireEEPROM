@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 15 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | be277f1bb29551f5de119dab74f3499ad97894d6 |
 | Outputs | `driver-lifecycle` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at be277f1 is retained below.
+Driver health and recovery depend on targeted search and route admission.
+Repeat the affected checks on the integrated revision.
 
 Started on synchronized main at 63c0a8b. Inspected the [producer prompt](../prompts/14_exact-profiles.md),
 [stage 14 report](prompt_14.md), Profile.cpp, Memory.cpp, test_profiles.cpp and
@@ -150,7 +155,7 @@ target and hardware claims open.
 {
   "alternative": null,
   "inputs": {"14": "1e25bf0cc777cce32a343c51a87f377cd58f7e0a"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Input verification at 63c0a8b", "result": "PASS"},
     {"reference": "Initial backend fault, stale evidence, deadline and quarantine regressions", "result": "FAIL"},

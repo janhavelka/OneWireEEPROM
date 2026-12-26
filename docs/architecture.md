@@ -258,9 +258,12 @@ command. Only the F0h byte contributes to the byte counters.
 
 Use a fresh cursor for a fresh scan. Only unfiltered, standard-speed
 F0h inventory can resume. Retain the same Bus, epoch, connection and
-master generation. The cursor also records which sample pairs were
-discrepancies. A changed pair along the common prefix, including a
-vanished fork even when the remaining bit agrees, invalidates the scan.
+master generation. Before resuming, check both pending positions
+against the previous ROM and its discrepancy mask. A previous bad
+CRC requires the rejection flag. Keep the whole cursor intact since
+earlier pages cannot be reconstructed. A changed pair along the common
+prefix invalidates the scan, including a vanished fork even when the
+remaining bit agrees.
 This keeps a duplicate path from appearing as progress. Changes in
 unvisited subtrees and indistinguishable replacements can escape
 detection. The owner must advance generations on observed changes.
@@ -269,7 +272,10 @@ detection. The owner must advance generations on observed changes.
   responder on a pending path or an 11 pair ends an incomplete scan.
   Stale, busy or failed callbacks cannot commit the affected pass.
 - `stored` counts raw paths and `valid` counts accepted ordinary ROMs
-  in this page. A bad CRC consumes space, advances the path and keeps
+  in this page. If all 64 pairs read 00, even a nonzero ROM with a
+  matching CRC can be an echo of the master's choices. Retain the raw
+  observation, report a line fault and stop without committing that pass.
+  Otherwise a bad CRC consumes space, advances the path and keeps
   `complete` false through later pages. The [DS28E04-100 exception](prompts/47_ds28e04-100.md)
   needs separate profile evidence. With a good CRC a zero family stops
   the search as a line fault, including the all-zero pattern.

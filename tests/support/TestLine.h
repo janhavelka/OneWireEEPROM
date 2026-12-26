@@ -6,18 +6,20 @@
 namespace onewireeeprom::test {
 
 // Standard-speed test vectors only. DS2431 Rev 16 pp. 2–3, DS24B33
-// Rev 6 pp. 2–4 and DS28E04-100 Dec 2011 p. 3. Use full-range rows.
+// Rev 6 pp. 2–4 and DS28E04-100 Dec 2011 pp. 2–3. Use full-range rows.
+// The pull-up still needs separate approval for the entire load.
+constexpr ElectricalLimits originals{2800, 5250, 500, 300, 2200, 233150, 358150};
 constexpr ParticipantTiming ds2431{
-    1, 2800, 5250, 5000, 2000, 0, true,
+    1, originals, 5000, 2000, 0, true,
     {15000, 60000}, {60000, 240000}, {52100, 120000}, {1000, 15000}, {5000, 15000},
     15000, 65000, {{{2800, 5250, 5000, UINT32_MAX, {480000, 640000}, {60000, 75000}}}}, 1};
 constexpr ParticipantTiming ds24b33{
-    2, 2800, 5250, 5000, 2000, 0, true,
+    2, originals, 5000, 2000, 0, true,
     {15000, 60000}, {60000, 240000}, {60000, 120000}, {5000, 15000}, {5000, 15000},
     15000, 65000, {{{2800, 5250, 5000, 9999, {480000, 640000}, {60000, 75000}},
                     {2800, 5250, 10000, UINT32_MAX, {480000, 960000}, {60000, 75000}}}}, 2};
 constexpr ParticipantTiming ds28e04{
-    3, 2800, 5250, 5000, 0, 0, false,
+    3, {2800, 5250, 300, 300, 2200, 233150, 358150}, 5000, 0, 0, false,
     {15000, 60000}, {60000, 240000}, {60000, 120000}, {5000, 15000}, {5000, 15000},
     15000, 65000, {{{2800, 4500, 5000, UINT32_MAX, {504000, 640000}, {67000, 75000}},
                     {4501, 5250, 5000, UINT32_MAX, {480000, 640000}, {64000, 75000}}}}, 2};
@@ -58,7 +60,10 @@ inline LineEnvelope copyLine(const CopyCircuit& c, bool page, std::uint32_t rise
     sheet.voltageMv = {2800, 5250, 0, 0, 2800, 5250, 4, 5};
     sheet.currentLimitUa = fixed(c.sourceUa);
     sheet.loopMilliOhm = fixed(c.loopMilliOhm);
-    sheet.resistorOhm.range = fixed(c.pullupMilliOhm / 1000);
+    // Round outwards so conversion cannot hide a limit violation.
+    const auto low = c.pullupMilliOhm / 1000;
+    const auto high = low + (c.pullupMilliOhm % 1000 ? 1u : 0u);
+    sheet.resistorOhm.range = {low, high, 0, 0, low, high, 4, 5};
     sheet.otherUa = fixed(c.peerUa + c.boardUa);
     sheet.resistorOhm.otherUa = sheet.recoveryNs.otherUa = sheet.otherUa.high();
     sheet.masterRiseNs = fixed(rise);

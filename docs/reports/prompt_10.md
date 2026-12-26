@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 10 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `rom-search` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at ab4c3ab is retained below.
+A resumed scan with all samples low could credit a phantom ROM.
+Inconsistent cursor fields could also skip a pending branch.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 7b259db is retained below.
@@ -170,7 +176,7 @@ No target build, physical qualification or interoperability result.
 {
   "alternative": null,
   "inputs": {"9": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 9 implementation and tests at 3c2147e", "result": "PASS"},

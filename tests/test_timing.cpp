@@ -18,6 +18,51 @@ bool admitted(const LineWorksheet& sheet, Waveform w) {
     return line && deriveEnvelope(*line, w, {ds2431, ds24b33, ds28e04}).has_value();
 }
 
+void electricalLimits() {
+    // The owner accepts every substitution. The participant limits still
+    // apply to both ends of each range, including the last unit of error.
+    auto w = nominal;
+    w.resetHighNs = 480000;
+    for (unsigned part : {1u, 2u, 3u}) {
+        const auto limit = part == 3 ? 300u : 500u;
+        auto sheet = syntheticWorksheet(route, part);
+        const auto check = [&](Quantity& field, unsigned low, unsigned high) {
+            const auto saved = field;
+            field = {low + 1, high - 1, 0, 1, 0, UINT32_MAX, 4, 5};
+            CHECK(admitted(sheet, w));
+            --field.minimum;
+            CHECK(validateWorksheet(sheet) && !admitted(sheet, w));
+            ++field.minimum;
+            ++field.maximum;
+            CHECK(validateWorksheet(sheet) && !admitted(sheet, w));
+            field = saved;
+        };
+        check(sheet.resistorOhm.range, 300, 2200);
+        check(sheet.temperatureMilliKelvin, 233150, 358150);
+        sheet.sinkMv = {200, limit - 1, 0, 1, 0, 600, 4, 5};
+        CHECK(admitted(sheet, w));
+        ++sheet.sinkMv.uncertainty;
+        CHECK(validateWorksheet(sheet) && !admitted(sheet, w));
+    }
+    auto mixed = syntheticWorksheet(route, 1, 3);
+    mixed.sinkMv = {300, 300, 0, 0, 0, 500, 4, 5};
+    CHECK(admitted(mixed, w));
+    ++mixed.sinkMv.maximum;
+    CHECK(!admitted(mixed, w)); // Silent peer has the stricter VIL.
+
+    // The circuit fixture uses milliohms. Preserve fractional endpoints
+    // when passing the pull-up to the whole-ohm worksheet.
+    CopyCircuit circuit{};
+    circuit.line = route;
+    circuit.sourceMinMv = circuit.sourceMaxMv = 3300;
+    const auto fits = [&](std::uint32_t milliOhm) {
+        circuit.pullupMilliOhm = milliOhm;
+        return copyLine(circuit, false).valid();
+    };
+    CHECK(!fits(299999) && fits(300000) && fits(300001));
+    CHECK(fits(2199999) && fits(2200000) && !fits(2200001));
+}
+
 void resetLimits() {
     auto w = nominal;
     w.resetHighNs = 480000;
@@ -96,6 +141,14 @@ void slotsAndStartup() {
     w = nominal;
     w.mode = Waveform::Mode::Legacy;
     CHECK(!admitted(b, w));
+    // Q022 also excludes the accelerated rows under a standard mode label.
+    auto legacy = b;
+    legacy.recoveryNs.range = {1000, 1000, 0, 0, 1000, 1000, 4, 5};
+    CHECK(validateWorksheet(legacy) && !admitted(legacy, nominal));
+    w = nominal;
+    w.slotNs = 61000;
+    CHECK(!admitted(b, w));
+    w = nominal;
     w.mode = Waveform::Mode::HardReset;
     w.resetLowNs = 5001000;
     CHECK(!admitted(b, w));
@@ -129,6 +182,7 @@ void slotsAndStartup() {
 } // namespace
 
 int main() {
+    electricalLimits();
     resetLimits();
     slotsAndStartup();
     return failures ? 1 : 0;

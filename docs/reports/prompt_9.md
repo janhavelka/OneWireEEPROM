@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 9 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `reset-slots` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at ab4c3ab is retained below.
+Owner approval could conceal a participant limit violation. The
+host worksheet now checks the expanded electrical ranges.
+Repeat the affected checks on the integrated revision.
 
 Reopened 2026-12-26 during [stage 13](prompt_13.md) at 577b30f.
 Previous acceptance at 3c2147e is retained below.
@@ -176,7 +182,7 @@ for owner qualification. No target, hardware or interoperability result.
 {
   "alternative": null,
   "inputs": {"8": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "2026-12-26 stage 13 clean retest and independent checks at ab4c3ab", "result": "PASS"},
     {"reference": "Stage 8 implementation compared to dd59cb3", "result": "PASS"},

@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 13 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | ab4c3ab3bbcd4c41275c2daa13b334b6183a016c |
 | Outputs | `audit-bus` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at ab4c3ab is retained below.
+The audit covers both the worksheet and the shared search path.
+Repeat the affected checks on the integrated revision.
 
 Started on clean synchronized main at 577b30f on 2026-12-26. Opened
 the stage 5–12 prompts, reports, implementations and tests at the
@@ -191,7 +196,7 @@ interoperability evidence. Implementation synchronized with origin/main.
     "11": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c",
     "12": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"
   },
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Speed mismatch and transient unexpected assist at 577b30f", "result": "FAIL"},
     {"reference": "Sample uncertainty and overlapping idle evidence at 577b30f", "result": "FAIL"},
@@ -202,6 +207,6 @@ interoperability evidence. Implementation synchronized with origin/main.
   "scope": {},
   "archive": null,
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

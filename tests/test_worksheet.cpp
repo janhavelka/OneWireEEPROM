@@ -82,7 +82,7 @@ void timing() {
     auto sheet = syntheticWorksheet(route, 2, 0, 3300, 1000, 10000);
     sheet.voltageMv = {3290, 3310, 5, 2, 3283, 3317, 4, 5};
     const auto checked = validateWorksheet(sheet);
-    CHECK(checked && checked->minimumMv == 3283 && checked->maximumMv == 3317 &&
+    CHECK(checked && checked->electrical.minimumMv == 3283 && checked->electrical.maximumMv == 3317 &&
           checked->riseNs == 1000 && checked->errorNs == 1000 &&
           checked->recoveryNs == 5000 && checked->beforeResetNs == 10000 &&
           checked->startupUs == 2000 && checked->tickUs == 1);

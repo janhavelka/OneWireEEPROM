@@ -24,7 +24,9 @@ struct Constraint {
 };
 
 struct ParticipantTiming {
-    std::uint32_t id{}, minimumMv{}, maximumMv{}, recoveryNs{};
+    std::uint32_t id{};
+    ElectricalLimits electrical{};
+    std::uint32_t recoveryNs{};
     std::uint32_t powerUpPulseUs{}, oscillatorUs{};
     bool shortHighAllowed{};
     TimingWindow presenceDelay{}, presenceWidth{}, writeZero{}, writeOne{}, readLow{};
@@ -41,25 +43,25 @@ inline bool fitsWindow(TimingWindow actual, TimingWindow permitted) {
 // when another row for this participant happens to fit the waveform.
 inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const LineEnvelope& e) {
     const auto margin = std::uint64_t{line.sampleMarginNs} + line.propagationNs;
-    if (!p.count || p.count > p.conditions.size() || !p.minimumMv ||
-        line.minimumMv < p.minimumMv || line.maximumMv > p.maximumMv ||
+    const auto& actual = line.electrical;
+    if (!p.count || p.count > p.conditions.size() || !p.electrical.covers(actual) ||
         !p.recoveryNs || e.recoveryNs < p.recoveryNs ||
         e.startupUs < std::max(p.powerUpPulseUs, p.oscillatorUs) ||
         !fitsWindow(e.writeZero, p.writeZero) || !fitsWindow(e.writeOne, p.writeOne) ||
         !fitsWindow(e.readLow, p.readLow) || !p.minimumSlotNs || e.slot.minNs < p.minimumSlotNs ||
         e.readSample.maxNs + margin > p.latestReadNs) return false;
-    std::uint64_t next = line.minimumMv;
+    std::uint64_t next = actual.minimumMv;
     for (std::size_t i = 0; i < p.count; ++i) {
         const auto& c = p.conditions[i]; // Sorted by lower supply bound.
         if (c.minimumMv > c.maximumMv || c.recoveryFromNs > c.recoveryThroughNs) return false;
         if (line.beforeResetNs < c.recoveryFromNs || line.beforeResetNs > c.recoveryThroughNs ||
-            line.maximumMv < c.minimumMv || line.minimumMv > c.maximumMv) continue;
+            actual.maximumMv < c.minimumMv || actual.minimumMv > c.maximumMv) continue;
         if (next < c.minimumMv || !fitsWindow(e.resetLow, c.resetLow) ||
             !c.presenceSample.minNs || e.presenceSample.minNs < margin + e.riseNs + c.presenceSample.minNs ||
             e.presenceSample.maxNs + margin > c.presenceSample.maxNs) return false;
         next = std::max(next, std::uint64_t{c.maximumMv} + 1);
     }
-    return next > line.maximumMv;
+    return next > actual.maximumMv;
 }
 
 inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, const Waveform& w,

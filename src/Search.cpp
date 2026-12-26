@@ -30,22 +30,22 @@ bool romBit(const RomId& rom, unsigned index) noexcept {
     return (rom[index / 8] & (1u << (index % 8))) != 0;
 }
 
-Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept {
-    if (path.command != 0xf0 || path.filter || path.speed != WireSpeed::Standard ||
-        path.lastDevice || path.lastDiscrepancy > 64 || path.lastFamilyDiscrepancy > 8)
-        return invalid;
-    if (!path.binding.bus) {
-        if (path.binding.epoch || path.connection || path.generation || path.lastDiscrepancy ||
-            path.lastFamilyDiscrepancy || path.discrepancies || path.rejected || path.rom != RomId{})
-            return invalid;
-    } else {
-        if (path.binding.bus != request.binding.bus || path.binding.epoch != request.binding.epoch ||
-            path.connection != request.connection) return stale;
-        if (!path.generation || !path.lastDiscrepancy) return invalid;
-        const auto pivot = path.lastDiscrepancy - 1u;
-        if (!(path.discrepancies & (std::uint64_t{1} << pivot)) || romBit(path.rom, pivot))
-            return invalid;
+// AN187 leaves a branch pending only where a discrepancy took zero.
+std::uint8_t lastZero(const SearchCursor& path, std::uint8_t position) noexcept {
+    while (position && path.discrepancies) {
+        const auto i = position - 1u;
+        if ((path.discrepancies & (std::uint64_t{1} << i)) && !romBit(path.rom, i))
+            return position;
+        --position;
     }
+    return 0;
+}
+
+Status checkSamples(const SearchCursor& path) noexcept {
+    // With 64 low pairs the master hears only its own choices. On NEXT
+    // or a targeted pass even a nonzero, CRC-valid ROM can be echoed.
+    if (path.discrepancies == UINT64_MAX)
+        return Status::Error(Err::LineFault, "No high search sample");
     return Status::Ok();
 }
 
@@ -54,6 +54,30 @@ Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept
 Status romIntegrity(const RomId& rom) noexcept {
     if (!romCrcValid(rom)) return Status::Error(Err::Crc, "ROM CRC");
     if (!familyCode(rom)) return Status::Error(Err::LineFault, "Zero ROM family");
+    return Status::Ok();
+}
+
+Status inventoryIntegrity(const SearchCursor& path) noexcept {
+    const auto samples = checkSamples(path);
+    return samples.ok() ? romIntegrity(path.rom) : samples;
+}
+
+Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept {
+    if (path.command != 0xf0 || path.filter || path.speed != WireSpeed::Standard || path.lastDevice)
+        return invalid;
+    if (!path.binding.bus) {
+        if (path.binding.epoch || path.connection || path.generation || path.lastDiscrepancy ||
+            path.lastFamilyDiscrepancy || path.discrepancies || path.rejected || path.rom != RomId{})
+            return invalid;
+        return Status::Ok();
+    }
+    if (!same(path.binding, request.binding) || path.connection != request.connection) return stale;
+    if (!path.generation || !path.lastDiscrepancy ||
+        path.lastDiscrepancy != lastZero(path, 64) ||
+        path.lastFamilyDiscrepancy != lastZero(path, 8))
+        return invalid;
+    const auto integrity = inventoryIntegrity(path);
+    if (!integrity.ok() && !(path.rejected && integrity.is(Err::Crc))) return invalid;
     return Status::Ok();
 }
 } // namespace
@@ -99,17 +123,16 @@ Status Session::searchPass(SearchCursor& path, bool& present, const RomId* targe
         if (bits.direction) next.rom[i / 8] |= static_cast<std::uint8_t>(1u << (i % 8));
         const bool split = !bits.first && !bits.complement;
         if (split) next.discrepancies |= mask;
-        if (target) continue;
         // A changed pair in the shared prefix could skip a subtree or
         // revisit a previously returned ROM, even with a valid CRC.
-        if (position <= path.lastDiscrepancy &&
+        if (!target && position <= path.lastDiscrepancy &&
             (bits.direction != preferred || split != bool(path.discrepancies & mask))) return stale;
-        if (split && !bits.direction) {
-            next.lastDiscrepancy = position;
-            if (position <= 8) next.lastFamilyDiscrepancy = position;
-        }
     }
-    next.lastDevice = !next.lastDiscrepancy;
+    if (!target) {
+        next.lastDiscrepancy = lastZero(next, 64);
+        next.lastFamilyDiscrepancy = lastZero(next, 8);
+        next.lastDevice = !next.lastDiscrepancy;
+    }
     path = next;
     return Status::Ok();
 }
@@ -122,10 +145,8 @@ Status Session::checkTarget(RomId rom) noexcept {
     SearchCursor observed{};
     bool present{};
     status = searchPass(observed, present, &rom);
+    if (status.ok()) status = checkSamples(observed);
     if (!status.ok()) return call.fail(status);
-    // All 00 pairs would echo any requested ROM, including its CRC.
-    if (observed.discrepancies == UINT64_MAX)
-        return call.fail(Status::Error(Err::LineFault, "No high search sample"));
     participant_ = observed.rom;
     return status;
 }
@@ -236,7 +257,7 @@ SearchResult Bus::search(BusRequest request, SearchCursor& cursor, RomObservatio
         bool present{};
         status = session.searchPass(path, present);
         if (!status.ok() || !present) break;
-        const auto integrity = romIntegrity(path.rom);
+        const auto integrity = inventoryIntegrity(path);
         observations[result.stored++] = {path.rom, integrity};
         if (integrity.ok()) ++result.valid;
         else path.rejected = true;

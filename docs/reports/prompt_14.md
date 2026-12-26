@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 14 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 1e25bf0cc777cce32a343c51a87f377cd58f7e0a |
 | Outputs | `exact-profiles` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at 1e25bf0 is retained below.
+Profile and planning tests depend on the audited route and search costs.
+Repeat the affected checks on the integrated revision.
 
 Started on clean synchronized main at d8edb5b on 2026-12-26. Opened
 [stage 13](prompt_13.md), its prompt, [master comparison](../master-conformance.md),
@@ -147,7 +152,7 @@ protection changes and interrupted-page recovery remain unavailable.
 {
   "alternative": null,
   "inputs": {"13": "ab4c3ab3bbcd4c41275c2daa13b334b6183a016c"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Stage 13 at ab4c3ab and geometry checkpoint 299c73f", "result": "PASS"},
     {"reference": "Initial corroboration, staging, preparation and trigger regressions", "result": "FAIL"},

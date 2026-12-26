@@ -77,11 +77,27 @@ struct Participant {
     std::uint32_t id{}, count{};
 };
 
+struct ElectricalLimits {
+    std::uint32_t minimumMv{}, maximumMv{}, maximumLowMv{};
+    std::uint32_t minimumOhm{}, maximumOhm{};
+    std::uint32_t minimumMilliKelvin{}, maximumMilliKelvin{};
+
+    bool covers(const ElectricalLimits& actual) const {
+        return minimumMv && maximumLowMv && minimumOhm && minimumMilliKelvin &&
+               actual.minimumMv >= minimumMv && actual.maximumMv <= maximumMv &&
+               actual.maximumLowMv <= maximumLowMv &&
+               actual.minimumOhm >= minimumOhm && actual.maximumOhm <= maximumOhm &&
+               actual.minimumMilliKelvin >= minimumMilliKelvin &&
+               actual.maximumMilliKelvin <= maximumMilliKelvin;
+    }
+};
+
 struct ReviewedLine {
     Line line{};
     std::uint64_t id{};
     bool apu{};
-    std::uint32_t tickUs{}, minimumMv{}, maximumMv{}, riseNs{}, recoveryNs{};
+    ElectricalLimits electrical{};
+    std::uint32_t tickUs{}, riseNs{}, recoveryNs{};
     std::uint32_t startupUs{}, population{}, errorNs{}, beforeResetNs{};
     std::uint32_t sampleMarginNs{}, propagationNs{};
     std::array<Participant, 8> participants{};
@@ -117,8 +133,11 @@ inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w) {
         !w.sampleMarginNs.low() || w.approvedBranches > w.branches.size() ||
         w.approvedGroups > w.groups.size()) return {};
 
-    ReviewedLine out{w.line, w.id, w.apu, w.tickUs.high(), w.voltageMv.low(),
-                     w.voltageMv.high(), w.masterRiseNs.high(), w.recoveryNs.range.high(),
+    ReviewedLine out{w.line, w.id, w.apu,
+                     {w.voltageMv.low(), w.voltageMv.high(), w.sinkMv.high(),
+                      w.resistorOhm.range.low(), w.resistorOhm.range.high(),
+                      w.temperatureMilliKelvin.low(), w.temperatureMilliKelvin.high()},
+                     w.tickUs.high(), w.masterRiseNs.high(), w.recoveryNs.range.high(),
                      w.startupUs.high(), 0, w.errorNs.high()};
     // Reserve the largest required receiver margin on both sides of
     // a sample. Additional uncertainty must never widen its window.

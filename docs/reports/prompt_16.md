@@ -3,12 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 16 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 7b7a0503290c008d72df70ef24553f4aa5c910ec |
 | Outputs | `ds2431-read` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+Reopened 2026-12-26 during the review of stages 9 and 10 at 7935aca.
+Prior acceptance at 7b7a050 is retained below.
+Each read uses the shared target check before and after the frame.
+Repeat the affected checks on the integrated revision.
 
 Started on clean synchronized main at 52ece8d. Opened the
 [stage 15 prompt](../prompts/15_driver-lifecycle.md), [report](prompt_15.md),
@@ -161,7 +166,7 @@ and closing-search failures across 31/32 for the original DS24B33.
 {
   "alternative": null,
   "inputs": {"15": "be277f1bb29551f5de119dab74f3499ad97894d6"},
-  "reopened": null,
+  "reopened": "2026-12-26",
   "evidence": [
     {"reference": "Input verification at 52ece8d", "result": "PASS"},
     {"reference": "Initial split estimate, stale image and late loss regressions", "result": "FAIL"},

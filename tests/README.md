@@ -245,7 +245,9 @@ None supplies a blank decision or initialization authority.
 
 `topology` removes the last fork, adds an earlier one and replaces a
 device without owner notification. `lowSamples` pins both samples low
-despite apparently good release. `interrupted` cancels at each callback.
+on first and resumed pages. The latter echoes a one at the first fork.
+`cursorScope` and `corruptFirst` reject inconsistent pending positions
+and lost CRC rejection before traffic. `interrupted` cancels at each callback.
 `bridgeFailures` checks the on-wire choice even when the reported DIR
 is inverted, stale or still busy. `failedPage` keeps a successful prefix
 across a failed second pass and separates a final release failure.
@@ -309,7 +311,11 @@ with the current configuration. Zero withdraws approval.
 
 [test_timing.cpp](test_timing.cpp) uses [literal test rows](support/TestLine.h)
 from the [first two timing tables](../docs/first-profile-evidence.md#electrical-boundaries)
-and [DS28E04-100 December 2011 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=3).
+and [DS28E04-100 December 2011 pp. 2–3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=2).
+`electricalLimits` expands resistance, temperature and master low voltage
+through their uncertainties. Every participant must accept those corners,
+even when the owner approves a wider range. The independent load review
+still applies to the pull-up and recovery on multidrop lines.
 The conditional reset limits, startup, recovery, sample margins and
 legacy timing refusals establish host behavior only. The table entries
 are test vectors. Stage 14 owns the first device profiles.
