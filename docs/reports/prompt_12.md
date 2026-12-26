@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 12 |
-| Status | PARTIAL |
-| Revision | c3253eaa99923e083b3c84f658b2649a88d897aa |
+| Status | COMPLETE |
+| Revision | 1c53077d939f15dc467076dcf5d06ac5b946d3fe |
 | Outputs | `programming-power` |
 | Checks | PASS |
 
@@ -30,7 +30,7 @@ the additional [D033 and D051 gates](../prompts/SILICON.md#copy-admission).
 
 ### programming-power handoff
 
-The working diff on c3253ea covers the stage 12 portions of R006,
+Implementation 1c53077 covers the stage 12 portions of R006,
 R007 and R012. All values in the fixtures are synthetic. D023 names
 an ESP32-S3 open-drain master and a separately switched board PFET at
 nominal 3.3 V. No build or qualification of that setup is claimed.
@@ -94,11 +94,32 @@ Only guidance and documentation differed.
 
 ### Checks
 
-The integrated working diff passed strict Release and analysis Debug
-16/16 with the ROM example. Local MinGW sanitizer configuration BLOCKED
-by missing libasan and libubsan. Repeat the workflow sanitizer commands
-on Linux with those runtimes. Remote native, native-debug, sanitizer,
-package and doxygen jobs NOT RUN under D052.
+Ran the integrated diff under `build/p12/review` and repeated in fresh
+directories under `build/p12/accepted` on clean 1c53077. Used Python
+3.12.10, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0 on Windows.
+
+- PASS for Release and Debug with C++17, extensions off, the
+  [workflow](../../.github/workflows/ci.yml) warning flags, exceptions
+  and RTTI disabled and `-fanalyzer` on Debug. Used
+  `cmake -G Ninja -S . -B <dir>` with tests and examples enabled,
+  `cmake --build <dir> --parallel 3` and
+  `python -B scripts/run_host_tests.py <dir> -C <config>`.
+  Each ran 16/16 suites. Both ROM examples reported a valid family 02 CRC.
+- PASS for `python -B scripts/check_package.py <dir>/package` with
+  PlatformIO 6.1.19. Independently compared all 22 extracted paths and
+  bytes against 1c53077. Built the isolated client in Release and ran
+  `ctest --test-dir <dir>/packed -C Release --output-on-failure --no-tests=error`
+  with 1/1 passing. The packed ROM example passed.
+- PASS for `python -B scripts/check_doxygen.py` in a fresh input copy.
+  Doxygen 1.13.2 verified seven headers, 387 declarations, both links
+  and nine negative cases. PASS for `python -B scripts/check_repository.py`,
+  `python -B scripts/check_promptset.py --next`, `git diff --check`,
+  `git diff --cached --check` and `python -B scripts/test_check_promptset.py`
+  covering test registration, package, sources and 269 prompt cases.
+- Local sanitizer configuration BLOCKED by missing MinGW libasan and
+  libubsan. Repeat the workflow sanitizer commands on Linux with those
+  runtimes. Remote native, native-debug, sanitizer, package and doxygen
+  jobs NOT RUN under D052.
 
 ## Review
 
@@ -127,11 +148,26 @@ c3253ea. Reproduced the following findings before applying corrections.
   timeout. The independent power reviewer rechecked all 64 combined
   fault cases on the corrected code. No open review findings.
 
+Follow-up review of the timing and lease fixes on `Transport.cpp`
+9182537 included 93,600 budget calculations, 512 timer expiry trials,
+1,120 short admissions and 11,520 callback combinations. A separate
+288-case consumer matrix checked exact and one-tick-short budgets on
+both channels under both leases and supply modes. It included a frozen
+clock combined with lost release. The final diagnostic retest used
+`Transport.cpp` 4e76946 and `test_power.cpp` 3abab17 as shipped in
+1c53077. All passed. These extra probes were local to the reviews.
+
 ## Next action
 
-Repeat clean host, documentation and packed client verification on
-the committed revision. Overdrive and
-zero-offset handoffs have only synthetic evidence. No hardware access.
+[Stage 13](../prompts/13_audit-bus.md) independently audits stages 5–12.
+Recheck the shared master, dispatch, recovery and unit accounting.
+[Stage 14](../prompts/14_exact-profiles.md) supplies exact profile
+limits. [Stage 19](../prompts/19_ds2431-program.md) and
+[stage 24](../prompts/24_ds24b33-program.md) must bind the powered
+slot to a validated scratchpad and check completion and readback.
+Overdrive and switched zero-offset handoffs have only synthetic
+evidence. No chip I/O, target build, hardware or interoperability
+claim. Implementation synchronized with origin/main.
 
 ## Evidence record
 
@@ -144,6 +180,8 @@ zero-offset handoffs have only synthetic evidence. No hardware access.
     {"reference": "Stage 11 implementation and tests at d22c847", "result": "PASS"},
     {"reference": "Initial power evidence, raw pulse and combined timing fault regressions", "result": "FAIL"},
     {"reference": "Strict Release and analysis Debug, 16 host suites after fixes", "result": "PASS"},
+    {"reference": "Independent power, lease and combined fault retests including 4e76946", "result": "PASS"},
+    {"reference": "Clean host, package, documentation and repository checks at 1c53077", "result": "PASS"},
     {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
