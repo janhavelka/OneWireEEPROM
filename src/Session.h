@@ -5,6 +5,12 @@
 
 namespace onewireeeprom {
 
+struct Identity;
+struct MemorySource;
+struct Profile;
+struct OperatingWindow;
+struct SettingsSnapshot;
+
 // Shared passive calculations and identity checks. No transport callbacks.
 bool same(BusBinding a, BusBinding b) noexcept;
 bool matches(const std::optional<Line>& actual, Line line) noexcept;
@@ -14,12 +20,15 @@ Status estimateJob(const Transport& port, TransportPlan plan, std::size_t copies
                    TransportBounds& bounds) noexcept;
 Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connection,
                   std::optional<RomId> requiredRom) noexcept;
+bool sameDeclaration(Identity a, const OperatingWindow& x, Identity b, const OperatingWindow& y) noexcept;
+bool sameSource(const MemorySource& a, const MemorySource& b) noexcept;
+Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept;
 
-// Private driver token. No authority or assurance of physical uniqueness.
-struct Claim {
-    Bus* bus{};
-    std::uint64_t epoch{}, serial{};
-    std::size_t index{};
+// The serialized owner must also exclude nested calls from its callbacks.
+struct Guard {
+    bool& active;
+    explicit Guard(bool& flag) : active(flag) { active = true; }
+    ~Guard() { active = false; }
 };
 
 // A search cursor can span resets. A selection is valid only within
@@ -28,6 +37,9 @@ struct WireStamp {
     BusBinding binding{};
     std::uint64_t connection{}, generation{}, selection{};
 };
+
+void recordHealth(SettingsSnapshot& settings, Status status, std::uint32_t timeUs,
+                  WireStamp entry, bool unsafe) noexcept;
 
 enum class RomCommand : std::uint8_t { Match = 0x55, Read = 0x33, Skip = 0xcc, Resume = 0xa5 };
 
@@ -60,6 +72,8 @@ struct Session {
     Status openSession(Bus& bus, BusRequest request, TransportPlan plan) noexcept;
     Transfer finishSession(Status primary = Status::Ok()) noexcept;
     WireStamp stamp() const noexcept;
+    // Account once after finishSession, using its last bounded clock sample.
+    void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
     // On success false means clean absence. No slots without a present reset.
     Status resetLine(bool& present, WireSpeed speed = WireSpeed::Standard) noexcept;

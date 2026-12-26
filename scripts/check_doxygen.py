@@ -65,6 +65,7 @@ TRANSPORT = {
                       "writeBlock triplet setSpeed setApu wait poweredBit effect finish"),
 }
 BUS = {
+    "Claim": "bus epoch serial index",
     "ClaimSlot": "ClaimSlot ClaimSlot operator=",
     "BusConfig": "transport slots capacity apu",
     "BusBinding": "bus epoch",
@@ -110,6 +111,15 @@ MEMORY = {
     "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",
     "Preparation": "source page rows transfer verified",
 }
+CONFIG = {"Config": "rom identity window unique offlineThreshold"}
+DRIVER = {
+    "DriverState": "Uninit Ready Degraded Offline",
+    "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
+                         "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
+                         "lastOkUs lastErrorUs"),
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess end "
+               "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
+}
 PRIVATE_BUS = {
     "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
     "Bus": "Session BusTest config_ epoch_ serial_ selection_ active_ key_ replace",
@@ -118,14 +128,15 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 # Doxygen 1.13.2 includes private sections in XML even with EXTRACT_PRIVATE=NO.
 # Check their visibility separately so moving a member cannot enlarge the API.
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
-                "acquired_ unsafe_ finished_ busy_ opened_ lastUs_ intervalUs_ releaseUs_ powerUs_ effect_ sent_ fail "
+                "acquired_ unsafe_ finished_ busy_ opened_ dispatched_ lastUs_ intervalUs_ releaseUs_ powerUs_ "
+                "effect_ sent_ fail "
                 "ownerStatus checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
                 "searchBit cleanup quarantine")
 
 
 def expected_declarations():
     headers = {
-        "Bus.h": [],
+        "Bus.h": [], "Config.h": [], "Driver.h": [],
         "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
                      "checkPreparation"],
@@ -144,7 +155,8 @@ def expected_declarations():
         if name in ENUMS:
             symbols.append(f"toString({name})")
     for header, declarations in (("Bus.h", BUS), ("Transport.h", TRANSPORT | TRANSPORT_ENUMS),
-                                 ("Profile.h", PROFILE), ("Memory.h", MEMORY)):
+                                 ("Profile.h", PROFILE), ("Memory.h", MEMORY),
+                                 ("Config.h", CONFIG), ("Driver.h", DRIVER)):
         for name, fields in declarations.items():
             headers[header].append(name)
             headers[header].extend(f"{name}::{field}" for field in fields.split())
@@ -161,13 +173,14 @@ def check_public_pages(output):
     members = []
     private = []
     linked = set()
+    structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | CONFIG | DRIVER
     for entry in ET.parse(xml / "index.xml").findall("compound"):
         kind = entry.get("kind")
         if kind == "dir":
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
-                (kind == "struct" and name in {"onewireeeprom::" + s for s in STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY}) or
+                (kind == "struct" and name in {"onewireeeprom::" + s for s in structs}) or
                 (kind == "namespace" and name == "onewireeeprom"),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]
@@ -205,6 +218,8 @@ def check_public_pages(output):
                             for name in ("BusTest", "handoffUs_"))
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
+    expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
+                            for name in ("claim_", "settings_", "busy_", "check"))
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md"):

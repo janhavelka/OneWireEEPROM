@@ -10,6 +10,10 @@ int main() {
     static_assert(Status::Ok().ok() && Status::Error(Err::Busy, "busy").detail == 0);
     static_assert(Status::Error(Err::Transport, "bridge", -42).detail == -42);
     static_assert(!std::is_copy_constructible_v<Bus> && !std::is_move_constructible_v<Bus>);
+    static_assert(std::is_same_v<decltype(&Driver::getSettings), SettingsSnapshot (Driver::*)() const>);
+    const Driver driver;
+    if (driver.getSettings().available || driver.isBound() || driver.state() != DriverState::Uninit)
+        return 1;
     Bus bus;
     if (!bus.bind({}).is(Err::InvalidArgument) || bus.binding().bus ||
         !bus.recover({}).status().is(Err::StaleBinding) || !bus.end().ok()) return 1;

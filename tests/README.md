@@ -19,6 +19,16 @@ needs another search before the first scratchpad Match. Only the
 later two commands may reuse the selection under the same reservation.
 The power and bus fixtures provide synthetic conditions only.
 
+[driver_claims](test_driver_claims.cpp) checks both profiles, failed
+claim moves, reset scope and passive copies across replacement and end.
+[driver_health](test_driver_health.cpp) checks admission without traffic,
+targeted probe neutrality, threshold edges and counter saturation. It
+feeds semantic mismatches to the internal accounting function directly.
+[driver_recovery](test_driver_recovery.cpp) expects one reset, F0h and
+64 directed triplets through cleanup. A synthetic final slot loses release
+confirmation. A second failure retains the reservation without reset.
+Successful recovery leaves the earlier possible copy chargeable.
+
 ## Reusable host bus
 
 Compile [FakeBus.cpp](support/FakeBus.cpp) with C++17, add `tests/support`

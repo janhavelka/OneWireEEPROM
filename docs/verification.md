@@ -32,8 +32,9 @@ independent timer bounds and power recovery on the host.
 [master comparison and native conformance cases](master-conformance.md).
 [Stage 14](reports/prompt_14.md) tests exact profile records, physical
 slices, authority and operation bounds without memory commands.
-Device access, TEDS,
-embedded target builds and physical interoperability remain unverified. CI results
+[Stage 15](reports/prompt_15.md) exercises Driver claims, passive snapshots,
+targeted checks, owner refusals and recovery with three lease arrangements.
+Memory I/O, TEDS, embedded target builds and physical interoperability remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 
 ## Bench authorization

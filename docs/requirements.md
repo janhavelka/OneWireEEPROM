@@ -4,7 +4,8 @@ These requirements govern future chip I/O. The core implements CRC and ROM helpe
 and provisional result accounting, transport callbacks, bus sessions,
 reset, ordered transfers, ROM inventory, targeted selection and
 programming power control with synthetic timing requests. Exact silicon
-records and passive operation bounds are available for the two originals.
+records, passive operation bounds and synchronous driver lifecycle checks
+are available for the two originals.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 

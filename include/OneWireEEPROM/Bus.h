@@ -11,6 +11,14 @@ namespace onewireeeprom {
 
 struct Bus;
 
+/// Internal driver claim receipt. Grants no physical or memory authority.
+struct Claim {
+    Bus* bus{};             ///< Stationary owner, kept alive through driver end.
+    std::uint64_t epoch{};  ///< Bus incarnation.
+    std::uint64_t serial{}; ///< Unique within this epoch.
+    std::size_t index{};    ///< Caller slot number.
+};
+
 /// Opaque storage for one driver on one route. Dedicate the array to the
 /// Bus until successful replacement or end. Never edit or relocate live slots.
 struct ClaimSlot {

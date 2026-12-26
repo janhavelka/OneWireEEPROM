@@ -15,3 +15,5 @@
 #include "OneWireEEPROM/Bus.h"
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
+#include "OneWireEEPROM/Config.h"
+#include "OneWireEEPROM/Driver.h"

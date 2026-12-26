@@ -31,7 +31,8 @@ def run_suites(build, config):
                      "session_lifecycle", "worksheet", "timing", "reset", "transfers", "search",
                      "target", "selection", "copy_limits", "power_timer", "power",
                      "master_conformance", "search_conformance", "profiles", "units",
-                     "memory_bounds", "memory_access"):
+                     "memory_bounds", "memory_access",
+                     "driver_health", "driver_claims", "driver_recovery"):
             require("HOST_REQUIRED", name in ran, f"{name} did not execute")
         print(f"PASS: {len(ran)} host tests executed")
 

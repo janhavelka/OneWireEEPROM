@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+/// @file
+/// Synchronous targeted checks and passive diagnostics.
+
+#include "OneWireEEPROM/Config.h"
+
+namespace onewireeeprom {
+
+/// Per-binding health, independent of the current protocol phase.
+enum class DriverState : std::uint8_t {
+    Uninit,   ///< No successful check or fault yet.
+    Ready,    ///< Successful targeted check including cleanup.
+    Degraded, ///< Transport fault below threshold. Check again before access.
+    Offline   ///< Absence or lockout. Requires explicit recovery.
+};
+
+/// Value copy for one claim. Generations are observations, never grants.
+/// Counters count tracked calls for one target and saturate at UINT32_MAX.
+struct SettingsSnapshot {
+    bool available{}; ///< Current claim. False gives an empty snapshot.
+    Config config{}; ///< Owner declaration, retained through absence.
+    std::uint64_t epoch{}; ///< Bus binding at bind.
+    std::uint64_t configuration{}; ///< Route configuration at bind.
+    std::uint64_t connection{}; ///< Last tracked connection, zero if unknown.
+    std::uint64_t generation{}; ///< Master generation at session entry, zero if unknown.
+    bool initialized{}; ///< Target validated for this binding and generations.
+    std::optional<bool> present{}; ///< Last tracked target observation, empty on fault.
+    DriverState state{}; ///< Cached transport health.
+    Status lastStatus{}; ///< Latest tracked result, initially Ok.
+    Status lastError{}; ///< Latest tracked error, retained across success.
+    std::uint32_t consecutiveFailures{}; ///< Consecutive transport faults.
+    std::uint32_t totalFailures{}; ///< Transport faults.
+    std::uint32_t totalSuccess{}; ///< Successful transport, including valid mismatches.
+    std::uint32_t totalAbsences{}; ///< Confirmed absence with clean completion.
+    std::optional<std::uint32_t> lastOkUs{}; ///< Last good transport sample, wrapping microseconds.
+    std::optional<std::uint32_t> lastErrorUs{}; ///< Last error sample, wrapping microseconds.
+};
+
+/// One stationary driver per claimed ROM on a route. Externally serialize
+/// all use. Supply a nonzero connection generation for each BusRequest.
+/// No callback may re-enter. End before destroying the Bus.
+struct Driver {
+    /// Start unbound.
+    Driver() = default;
+    /// Claims cannot be duplicated.
+    Driver(const Driver&) = delete;
+    /// A binding cannot be reassigned.
+    Driver& operator=(const Driver&) = delete;
+
+    /// @param bus Borrowed stationary Bus.
+    /// @param config Valid owner declaration and threshold.
+    /// @return No callbacks. Failure preserves the previous binding.
+    /// A repeated bind to the same target keeps history and any lockout.
+    Status bind(Bus& bus, Config config) noexcept;
+    /// @param recovery Include safe release and route restoration.
+    /// @param borrowed Caller holds a valid reservation.
+    /// @param bounds Replaced on success with one targeted check's worst case.
+    /// @return Passive estimate for the current binding.
+    Status estimateCheck(bool recovery, bool borrowed, TransportBounds& bounds) const noexcept;
+    /// @param request Owner admission for one targeted check.
+    /// @return One tracked Search ROM result. Offline requires recover.
+    Transfer initialize(BusRequest request) noexcept;
+    /// @param bus Borrowed stationary Bus.
+    /// @param config Copied as for bind.
+    /// @param request Owner admission for initialize.
+    /// @return Bind then initialize. A failed check leaves the claim in place.
+    Transfer begin(Bus& bus, Config config, BusRequest request) noexcept;
+    /// @param request Owner admission for one targeted check.
+    /// @return Observation only. Firmware must withhold access on doubt.
+    Transfer probe(BusRequest request) noexcept;
+    /// @param request Admission including recovery, under one lease.
+    /// @return Safe release, targeted reset and search, then cleanup.
+    /// Never retries or resolves an earlier write.
+    Transfer recover(BusRequest request) noexcept;
+    /// @param request Proposed memory job for this initialized target.
+    /// @param grant Current owner permission for the operation and extent.
+    /// @return Preflight only. Queries live authority and master without
+    /// wire traffic. No reservation, selection or permission to send bytes.
+    Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
+    /// @return Drop this claim and cache. Retry after an active session ends.
+    Status end() noexcept;
+
+    /// @return True while this driver holds its claim on the current Bus epoch.
+    bool isBound() const noexcept;
+    /// @param source Expected attachment, route, ROM, profile and window. Content is independent.
+    /// @param generation Expected master generation.
+    /// @return Passive comparison with the last tracked session, independent of health.
+    bool isCurrent(const MemorySource& source, std::uint64_t generation) const noexcept;
+    /// @return Successful initialization on this binding, subject to live checks.
+    bool isInitialized() const noexcept;
+    /// @return Cached positive observation with Ready health.
+    bool isOnline() const noexcept;
+    /// @return Cached health or Uninit without a current claim.
+    DriverState state() const noexcept;
+    /// @return Latest tracked result, initially Ok.
+    Status lastStatus() const noexcept;
+    /// @return Latest tracked error, initially Ok.
+    Status lastError() const noexcept;
+    /// @return Independent passive copy. No queries, traffic or health update.
+    SettingsSnapshot getSettings() const;
+
+private:
+    Claim claim_{};
+    SettingsSnapshot settings_{};
+    mutable bool busy_{};
+
+    Transfer check(BusRequest request, bool recovery) noexcept;
+};
+
+} // namespace onewireeeprom

@@ -374,7 +374,7 @@ private:
     std::uint64_t connection_{}, generation_{};
     std::optional<RomId> requiredRom_{};
     WireSpeed speed_{};
-    bool apu_{}, acquired_{}, unsafe_{}, finished_{}, busy_{}, opened_{};
+    bool apu_{}, acquired_{}, unsafe_{}, finished_{}, busy_{}, opened_{}, dispatched_{};
     std::uint32_t lastUs_{}, intervalUs_{}, releaseUs_{}, powerUs_{};
     CopyState effect_{};
     bool sent_{};

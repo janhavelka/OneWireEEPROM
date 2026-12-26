@@ -2,8 +2,8 @@
 
 Stage 1 • [OWE-R014](requirements.md) • [D019, D042 and D047](decisions.md) • [minimum inventory](prompts/PARITY.md)
 
-The portable foundation implements CRC and ROM helpers. Everything below
-about future driver calls, tools and qualification is an acceptance target.
+These rows describe acceptance targets. See the [stage reports](reports/index.md)
+for current evidence, including [binding, settings and health](reports/prompt_15.md).
 A peer's result describes its own protocol. In particular, accepted bytes
 alone cannot tell a caller which EEPROM bytes survived a failed copy.
 

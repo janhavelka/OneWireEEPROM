@@ -23,13 +23,6 @@ constexpr auto stale = Status::Error(Err::StaleBinding, "Stale transport");
 constexpr auto power = Status::Error(Err::PowerUnavailable, "Unsafe copy supply or release");
 constexpr auto lineFault = Status::Error(Err::LineFault, "Line timing or idle recovery");
 
-// The serialized owner must also exclude nested calls from its callbacks.
-struct Guard {
-    bool& active;
-    explicit Guard(bool& flag) : active(flag) { active = true; }
-    ~Guard() { active = false; }
-};
-
 Status routeTiming(const Transport& port) noexcept {
     const auto* e = port.envelope;
     if (!e) return Status::Ok(); // Raw callback conformance tests have no Bus.
@@ -423,6 +416,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     // Sample on both sides of the passive checks. A later owner query
     // cannot make a backwards callback clock look monotonic.
     const auto setup = [&](Control callback, Assist expected) {
+        dispatched_ = true;
         fail(checked(callback(t.context, request_), request_.phase));
         fail(clockStatus());
         checkpoint(expected, &state);
@@ -483,6 +477,7 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
 
 Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool search,
                               std::optional<bool> lastWrite, const std::uint8_t* received) noexcept {
+    dispatched_ = true;
     const auto kind = sampled ? Report::Sample : search ? Report::Search : Report::Plain;
     const auto report = checked(reply, request_.phase, count, kind, 0, &result_.index);
     fail(report);

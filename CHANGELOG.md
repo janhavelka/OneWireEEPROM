@@ -10,6 +10,8 @@ Chip I/O, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add synchronous Driver binding, targeted initialization, neutral probes,
+  recovery under one lease and passive health snapshots for both originals.
 - Add passive memory estimates, source-bound grants, caller storage
   checks and separate DS2431 preparation history validation.
 - Add exact original DS2431 and DS24B33 silicon records, command

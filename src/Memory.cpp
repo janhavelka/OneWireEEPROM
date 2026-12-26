@@ -9,6 +9,9 @@ namespace {
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid memory request");
 constexpr auto outside = Status::Error(Err::OutOfRange, "Outside memory region");
 constexpr auto unsupported = Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation");
+constexpr auto stale = Status::Error(Err::StaleBinding, "Stale memory source");
+constexpr auto denied = Status::Error(Err::Protected, "Insufficient physical authority");
+constexpr auto power = Status::Error(Err::PowerUnavailable, "Unproved programming conditions");
 constexpr Range registers{0x80, 8};
 
 bool contains(Range outer, Range inner) noexcept {
@@ -51,22 +54,29 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
     return Status::Ok();
 }
 
-namespace {
-constexpr auto stale = Status::Error(Err::StaleBinding, "Stale memory source");
-constexpr auto denied = Status::Error(Err::Protected, "Insufficient physical authority");
-constexpr auto power = Status::Error(Err::PowerUnavailable, "Unproved programming conditions");
+Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept {
+    if (!port.envelope || w.envelopeId != port.envelope->id) return stale;
+    if (w.participant != profile.id || !fitsProfile(profile, *port.envelope) ||
+        w.minimumC > w.maximumC || w.minimumC < profile.minimumC || w.maximumC > profile.maximumC ||
+        w.minimumMv > w.maximumMv || w.minimumMv < profile.minimumMv || w.maximumMv > profile.maximumMv)
+        return unsupported;
+    return Status::Ok();
+}
 
-bool sameSource(const MemorySource& a, const MemorySource& b) noexcept {
-    const auto& x = a.window;
-    const auto& y = b.window;
-    return same(a.binding, b.binding) && matches(a.route, b.route) &&
-           a.connection == b.connection && a.rom == b.rom && a.content == b.content &&
-           a.identity.profile == b.identity.profile && a.identity.provenance == b.identity.provenance &&
+bool sameDeclaration(Identity a, const OperatingWindow& x, Identity b, const OperatingWindow& y) noexcept {
+    return a.profile == b.profile && a.provenance == b.provenance &&
            x.envelopeId == y.envelopeId && x.participant == y.participant &&
            x.minimumMv == y.minimumMv && x.maximumMv == y.maximumMv &&
            x.minimumC == y.minimumC && x.maximumC == y.maximumC;
 }
 
+bool sameSource(const MemorySource& a, const MemorySource& b) noexcept {
+    return same(a.binding, b.binding) && matches(a.route, b.route) &&
+           a.connection == b.connection && a.rom == b.rom && a.content == b.content &&
+           sameDeclaration(a.identity, a.window, b.identity, b.window);
+}
+
+namespace {
 bool covers(const Profile& profile, Region allowed, Region needed) noexcept {
     Range checked{};
     return allowed.kind == needed.kind && checkRange(profile, allowed, 0, allowed.physical.length, checked).ok()
@@ -202,12 +212,9 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (request.operation == MemoryOp::Recover ? !request.borrowed : request.gapUs != 0) return invalid;
     const auto* port = Session::transport(source.binding);
     const auto& w = source.window;
-    if (!port || !source.connection || !matches(source.route, port->line) ||
-        !port->envelope || w.envelopeId != port->envelope->id) return stale;
-    if (w.participant != profile.id || !fitsProfile(profile, *port->envelope) ||
-        w.minimumC > w.maximumC || w.minimumC < profile.minimumC || w.maximumC > profile.maximumC ||
-        w.minimumMv > w.maximumMv || w.minimumMv < profile.minimumMv || w.maximumMv > profile.maximumMv)
-        return unsupported;
+    if (!port || !source.connection || !matches(source.route, port->line)) return stale;
+    const auto window = checkWindow(*port, profile, w);
+    if (!window.ok()) return window;
     if (!request.span.length) return Status::Ok();
     if (profile.controls && observation && source.content && sameSource(source, observation->source) &&
         observation->state >= Protection::Open && observation->state <= Protection::Locked &&

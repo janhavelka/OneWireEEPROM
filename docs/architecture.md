@@ -7,7 +7,8 @@ The portable core implements CRC and ROM-ID helpers, provisional
 presence, ordered byte transfers, bounded Search ROM and Match ROM.
 The programming power path accepts synthetic requests in host tests.
 [Exact profiles and passive planning](device-profile-contract.md#passive-planning)
-now cover the two originals. Chip I/O and platform implementations remain planned.
+and [driver checks](#driver-health) cover the two originals.
+Chip I/O and platform implementations remain planned.
 
 ## Responsibilities
 
@@ -115,8 +116,69 @@ replay a write or change a generation back to regain access.
 Shut down drivers, then end each Bus and finally stop the backend.
 Release borrowed reservations before shutdown. Keep contexts, slots
 and keys alive through successful teardown. Destruction does no I/O.
-Standalone recovery uses one checked reset. Driver recovery will keep
+Standalone recovery uses one checked reset. Driver recovery keeps
 the session open for the targeted search to supply that reset.
+
+### Driver health
+
+The [Driver](../include/OneWireEEPROM/Driver.h) borrows one Bus. Its
+[Config](../include/OneWireEEPROM/Config.h) includes a full ROM, a proven
+part and marking class, a reviewed operating window, owner assurance and
+a nonzero fault threshold (default three). Bind checks the profile and
+window before moving the claim. It makes no transport queries. Connectors,
+debouncing, reconnection, backoff and admission belong to firmware.
+Calls are synchronous. Never re-enter a callback or run another operation
+on a shared resource during a call.
+
+| Tracked outcome | Health and eligibility | Accounting |
+| --- | --- | --- |
+| New binding or end | Uninit, no target evidence | Clear counters and times |
+| Target verified through cleanup | Ready, initialized, present | Increment success and clear streak |
+| Confirmed absence, including a lost branch | Offline, uninitialized, absent | Increment absence and clear streak |
+| Dispatched transport failure | Degraded below threshold, otherwise Offline. Clear initialization and presence evidence | Increment faults and streak |
+| Failed cleanup or unavailable power during dispatch | Offline, no reusable evidence | Charge one failure even with another primary error |
+| Trustworthy read with different data | Keep health and report semantic failure | Good transport, reset streak, retain error |
+
+Repeated bind to the same route and ROM retains history and cannot
+lift Offline. Changing the evidence, window or assurance clears the
+observation and requires another check. Changing the threshold applies
+to the existing streak. Only explicit successful
+`recover` restores an Offline binding. `initialize` and `recover` update
+health once after session cleanup. `begin` calls bind then initialize.
+Probe, caller validation, pre-dispatch refusals, cancellation, denied
+authority and contention stay neutral unless cleanup fails or a borrowed
+recovery leaves the master quarantined.
+`recordHealth` counts calls, including a dispatched bridge failure during
+acquisition. Every counter saturates at UINT32_MAX. Status retains the
+latest tracked result and last error separately. Optional times are
+the last bounded transport samples in microseconds modulo 2³². A zero
+sample is valid. Mismatch handling has native accounting coverage only.
+
+`getSettings()` copies cached state. With no valid claim, including a
+retired Bus epoch, it returns an empty unavailable value. A live claim
+reports configuration and epoch from bind. Connection and master generation
+describe entry to the last tracked session or zero when unknown. Supply a
+nonzero owner connection for each active Driver check.
+`isCurrent` passively compares that source and generation, excluding
+the independently managed content revision. No getter polls the backend.
+A positive observation can become stale as soon as the lease ends.
+
+`checkAccess` rejects uninitialized or Offline drivers before querying
+the owner. It binds the request to this claim and exact declaration,
+requires configured uniqueness or isolation plus live assurance under
+`checkGrant`, and compares the master generation and power state.
+A successful preflight supplies no reservation or command permission.
+Stage 16 must check the same source inside the session and bracket each
+read with fresh participation checks. A bus-wide presence pulse alone
+cannot identify a target.
+
+After an inconclusive probe, withhold ordinary authority even if all
+generations match. On absence or replacement, advance connection and
+retire old permissions. Admit a fresh check separately. Recovery confirms
+safe release, restores the route and uses one standard reset for Search
+ROM. It keeps the lease through generation checks. Borrowed leases stay
+with their owner. Save earlier write evidence outside the driver across
+recovery, end and rebind. A possible copy remains chargeable.
 
 ### Qualified wire operations
 

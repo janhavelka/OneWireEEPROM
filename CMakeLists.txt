@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp src/Bus.cpp src/Search.cpp
-    src/Profile.cpp src/Memory.cpp)
+    src/Profile.cpp src/Memory.cpp src/Driver.cpp)
 
 if(COMMAND idf_component_register)
     idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)
@@ -60,6 +60,9 @@ else()
         add_bus_test(power test_power)
         add_bus_test(memory_bounds test_memory_bounds)
         add_bus_test(memory_access test_memory_access)
+        add_bus_test(driver_health test_driver_health)
+        add_bus_test(driver_claims test_driver_claims)
+        add_bus_test(driver_recovery test_driver_recovery)
     endif()
     if(ONEWIRE_EEPROM_BUILD_EXAMPLES)
         add_executable(rom_crc_example examples/host/rom_crc.cpp)

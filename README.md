@@ -8,7 +8,8 @@ EPROM profiles are part of the extension plan.
 CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
 Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
-DS24B33 records describe command evidence and physical units. Host tests exercise
+DS24B33 records describe command evidence and physical units. A synchronous
+`Driver` claims one ROM and tracks targeted checks. Host tests exercise
 the programming timer with synthetic authorizations. Chip reads/writes and platform
 transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
@@ -287,11 +288,43 @@ callback contexts alive until shutdown succeeds. Resolve a failed shutdown
 explicitly. Never use destruction, rebind or elapsed time to clear a hold.
 See [session ownership](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#session-ownership).
 
+## Checking one device
+
+1. Start the backend and bind a Bus with a reviewed envelope and a
+   free claim slot. Keep both objects stationary. Set `Config::rom`, the
+   owner's exact `identity` (including DS2431 marking), operating `window`,
+   physical uniqueness or isolation assurance and a nonzero failure threshold.
+   Call `driver.bind(bus, config)`. This copies the declaration and claims
+   the target without callbacks. A failed bind preserves the previous claim.
+2. Size a check with `driver.estimateCheck(false, borrowed, bounds)`.
+   Supply a nonzero connection generation and check the owner's blocking
+   and resource limits. Call
+   `driver.initialize(request)` and inspect the returned transfer's
+   `status()`. For `driver.begin(bus, config, request)` size the request
+   beforehand with `bus.estimateSearch(1, borrowed, bounds)`.
+3. Schedule `driver.probe(request)` explicitly. A successful targeted
+   search never proves uniqueness. On absence or replacement, advance
+   the connection generation and retire old permissions. On any doubt,
+   withhold ordinary I/O through the owner callback, even if all counters
+   and generations are unchanged. Probes leave cached health untouched.
+4. For recovery use `estimateCheck(true, borrowed, bounds)`, authorize
+   the check and call `driver.recover(request)` directly. It confirms safe
+   release and checks the target under one reservation. Keep earlier write
+   results. Recovery cannot resolve or replay a possible copy.
+5. Inspect `driver.getSettings()` for an independent cached value.
+   Call `driver.end()` before ending the Bus. Serialize all access,
+   including diagnostics and teardown. No callback may re-enter.
+
+Only a successful check through cleanup establishes Ready. Offline blocks
+ordinary access until explicit recovery. `checkAccess` checks proposed
+scope and live authority without sending commands. Memory I/O remains
+planned. See [driver health](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#driver-health).
+
 ## Full repository layout
 
 | Path | Role |
 | --- | --- |
-| `include/OneWireEEPROM/` | CRC and ROM helpers, provisional results and transport |
+| `include/OneWireEEPROM/` | Portable public headers including Bus, Driver and exact profiles |
 | `src/` | Portable implementation |
 | `tests/` | Native executable tests and test-source notes |
 | `examples/host/` | Executable offline example |
