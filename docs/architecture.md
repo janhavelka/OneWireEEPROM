@@ -107,7 +107,10 @@ while an earlier observation could still be accepted.
 | Disarm, complete, unlock | Cleanup phase, zero count. Only complete reports the guaranteed powered interval |
 
 Report the actual count on error. Omit samples on failure and use Unsent
-outside the final callback. `Transfer` counts whole block bytes. The
+outside the final callback. Report clean absence through samples. The
+core reserves `NoDevice` for validated absence and rejects it in a callback.
+An `Uncertain` outcome cannot prove a final slot was unsent.
+`Transfer` counts whole block bytes. The
 caller composing bytes from slots accounts for those bytes once.
 Unsupported block acceleration can be handled by the later Bus before
 dispatch. A dispatched prefix or triplet is never retried. The
@@ -125,7 +128,9 @@ original job deadline also covers subsequent calls. Pass the remaining
 call count on each admission. Budget contiguous work in one call.
 The [passive calculation](consumer-integration.md#bounded-operations)
 charges the whole call to CPU, wire and master, including cleanup. A
-borrowed lease also spans the gaps. Upstream use must end between callbacks.
+borrowed lease also spans the gaps. Its opening and closing checks each
+reserve one callback bound without upstream traffic. Upstream use must
+end between callbacks.
 
 The backend stores the live `MasterState`. Reserve the exact line and
 lease before selecting a shared channel. `invalidate` preserves this
@@ -134,9 +139,12 @@ without forcing power off or resetting the wire. Use the same key and
 borrowed flag for retained ownership. If configuration was lost while
 idle, acquire in recovery mode before confirming release. Restore and
 verify configuration before traffic. An acquirer retains its key
-through failed cleanup. A caller changing speed must budget the approved
-return to standard mode before finishing. On failure, use explicit
-recovery to restore and verify standard timing before new traffic.
+through failed cleanup. A conflicting snapshot blocks unlock even if a
+later one shows the original key again. Never change a foreign reservation.
+Overdrive reserves a command and time for the approved return to standard
+mode. Perform that transition explicitly before finishing. If it is
+missing, retain the lease and use explicit recovery to restore and
+verify standard timing before new traffic.
 
 For a copy, supply already derived loaded voltage and current guarantees.
 The descriptor has no voltage-setting command. The backend reserves a
@@ -144,8 +152,16 @@ single bit and the rounded interval from its trailing edge. Only an
 unused arm may be disarmed. After possible dispatch the independent timer
 must hold through the entire interval, shut off autonomously and allow
 safe recovery within the declared bound. `complete` waits for evidence
-even with zero host budget. It can never cut power. Keep release and
-dispatch evidence separate. Only a later profile can confirm a copy.
+even with zero host budget. It can never cut power. Report the guaranteed
+hold from the device edge. As a conservative cross-check, allow at least
+that much elapsed time between trigger return and completion return.
+This extra wait for evidence does not extend the hardware timer.
+
+The estimate includes arm, final slot, disarm and completion. Ordinarily
+only one of the last two runs. If disarm contradicts a refusal, treat
+the copy as possible, await autonomous release and keep the failed
+cleanup for recovery. Keep release and dispatch evidence separate.
+Only a later profile can confirm a copy.
 The [stage 3 limits](first-profile-evidence.md#final-slot-and-power)
 illustrate the different timing origins. Switched zero-offset copies
 remain withheld under D051.

@@ -9,7 +9,10 @@ callback observations. Its literal triplets follow the
 Power cases use the [first-profile windows](../docs/first-profile-evidence.md#final-slot-and-power)
 for a standard DS2431 A2 row and an original DS24B33 page. Other
 durations, including four microseconds per callback, are artificial
-accounting inputs. The tests exercise capability combinations and
+accounting inputs. `powerTiming` measures from the synthetic trailing
+edge, including a one-tick shortfall across clock wrap. `lostReservation`
+checks conflicting lease observations during recovery and release.
+The tests exercise capability combinations and
 failures, without establishing electrical or backend conformance.
 
 The [status_results client](test_status_results.cpp) uses synthetic

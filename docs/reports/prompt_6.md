@@ -4,13 +4,70 @@
 | --- | --- |
 | Stage | 6 |
 | Status | COMPLETE |
-| Revision | cd2e04897172f4ea371e3e53b2ede64673444ebb |
+| Revision | e062ff809b636397150f91ba3a7c0f2c4b6acd81 |
 | Outputs | `transport-contract` |
 | Checks | PASS |
 
 ## Evidence
 
-2026-12-26. AgentCore working diff over the revision above. The initial
+### 2026-12-26 · Checkpoint review
+
+Reopened stage 6 on e062ff8 after reproducing a clock reversal during
+acquisition and arming that a later owner query masked. The final slot
+could run. No downstream stage had started.
+
+The clean checkpoint on main was one commit ahead of local origin/main
+with no later changes or untracked inputs. Verified the initial 21-file
+digest below, the saved native logs, the packed archive against the
+checkout and both fingerprints. The public Doxygen inputs and XML
+matched. The saved copy of src/Transport.cpp predated the last changes
+and lies outside Doxygen INPUT. Rechecked the stage 5 handoff at 74d8a24,
+including `Transfer::status`, `ReadResult::recordChunk`, `recordAttempt`
+and their clients. Only the additive byte accounting and integration
+edits described below affect those inputs. The stage 3 timing source and
+the sibling pins still match. No alternative input.
+
+The repaired working diff over e062ff8 changes Transport.h, Transport.cpp,
+test_transport.cpp, tests/README.md, architecture and tooling notes plus
+this report and the index. The **full stage** over cd2e048 has SHA-256
+`0edfdcae7747d58ea37b90980c1faf436375a8865674d39d72456515a22d19da`
+using the same 21 paths and procedure below.
+
+#### Repeated checks on the repaired diff
+
+Used the Windows tool versions and commands under [local checks](#local-checks)
+with a new build-p6-resume directory. Python 3.11.5 ran the temporary
+directory checks from a fresh venv without pip. Python 3.12.10 ran the
+repository and prompt validators.
+
+- PASS for strict C++17 Release and Debug with GCC analysis in separate
+  Release-2 and Debug-2 directories. `run_host_tests.py` verified all
+  three suites in each build and both ROM examples returned family 02.
+- PASS for Doxygen 1.13.2 on the byte-checked docs-2 copy of the
+  18 consumer files, Doxyfile and six scripts. Six headers, 258 public
+  declarations, private inventory, both links and nine negative cases.
+- PASS for the full PlatformIO 6.1.19 CLI in cli-2 with fresh pio-2
+  state. All 18 files matched. Member fingerprint unchanged, contents
+  SHA-256 `76c0523a97fee49b854f64e19a5924cab1c8af8e7c2fb511f4ee444a5fc9bb57`.
+  Built cli-2/client in cli-2-client. CTest passed packed_client 1/1
+  and the packed ROM example returned family 02.
+- PASS for `python scripts/test_check_promptset.py` including the host,
+  checkout, archive, production and source checks and 269 prompt cases.
+  The repository and prompt validators and working, cached and whole-stage
+  whitespace checks passed. The queue returned to 6 on reopening and
+  advanced to 7 on closure.
+- Local sanitizer link probe still BLOCKED by missing libasan and
+  libubsan. Remote native, native-debug, sanitizer, package and doxygen
+  remain NOT RUN and unverified under D052. Merge and release gates stand.
+
+Automatic approval failed for cleanup of the completed builds and
+disposable probes. The ignored build-p6-resume, build-p6-master-review
+and build-p6-consumer-review directories remain local and outside the
+consumer package.
+
+### 2026-12-26 · Initial delivery
+
+AgentCore working diff over cd2e04897172f4ea371e3e53b2ede64673444ebb. The initial
 tree was clean on main at the local origin/main. No previous stage 6
 report or alternative input. Before this change the [stage 5](prompt_5.md)
 code, tests and packed client matched the accepted revision. The
@@ -137,9 +194,39 @@ handoff or the consumer export.
 
 ## Review
 
+### 2026-12-26 · Checkpoint and repair review
+
+Reread the [original prompt](../prompts/6_transport-contract.md).
+Two independent read-only reviewers checked e062ff8 against cd2e048.
+Reproduced their findings with focused host cases, then repeated the
+affected reviews on the working diff, including the final recovery and
+borrowed timing changes. Both reviewers passed. No open stage 6 findings.
+
+- The master and power review found that a slot could count toward its
+  own hold. `powerTiming` checks 10,005 µs after callback return across
+  wrap. One tick less blocks reset and unlock. `contradictoryPower`
+  and `powerFailures` retain Possible and await independent completion
+  after a disputed disarm or contradictory Uncertain refusal. `estimate`
+  now reserves four callbacks for the worst case, 10,021 µs with the
+  synthetic row. The overdrive case admits 10,037 µs and uses 10,033 µs
+  on success. A one-tick admission shortfall prevents arming.
+- `lostReservation` verifies that a conflicting lease during failed
+  recovery or release cannot permit a later unlock. `shared` now requires
+  standard speed before release even when recovery only confirmed idle.
+  `searches` rejects a callback's unsupported absence claim.
+- The consumer review found stale failure phases, hidden clock reversals
+  and an uncharged owner check during power. `blocks` preserves the
+  attempted phase on refusal. `deadlines` and `powerTiming` bracket
+  checks with clock samples. `exitTime` reserves speed restoration and
+  final checks for both ownership modes. The borrowed slot case now
+  reserves 12 µs, with no upstream charge for passive checks. Exact and
+  one-tick-short tests covered slots, waits and power in both modes.
+
+### 2026-12-26 · Initial delivery review
+
 Reread the [full prompt](../prompts/6_transport-contract.md) and reviewed
 the integrated changes. Two independent concurrent read-only reviewers
-checked the working diff on the base above. Reproduced the reported
+checked the working diff over cd2e048. Reproduced the reported
 failures, added regression cases and repeated the affected reviews.
 
 - **Master, triplet and power**. Contradictory arm evidence could skip
@@ -180,6 +267,7 @@ AgentCore owns all Git writes and synchronization.
   "inputs": {"5": "74d8a24cde59d0a74abea4b8a2983235ae666fb6"},
   "reopened": null,
   "evidence": [
+    {"reference": "Repaired callback timing, disputed power, speed restoration and reservation regressions over e062ff8", "result": "PASS"},
     {"reference": "Stage 5 inputs, stage 3 windows and pinned parity sources", "result": "PASS"},
     {"reference": "Strict Release and GCC analysis Debug, three native suites and ROM example", "result": "PASS"},
     {"reference": "PlatformIO 6.1.19 CLI, 18 members, isolated client and packed example", "result": "PASS"},

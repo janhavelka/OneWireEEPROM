@@ -322,6 +322,9 @@ void bounds() {
     plan.borrowed = true;
     CHECK(estimate(t, plan, cost).ok() && cost.master.totalUs == cost.jobUs &&
           cost.master.longestUs == cost.jobUs && cost.cpu.longestUs < cost.jobUs);
+    CHECK(cost.blockingUs == 28 && cost.upstream.totalUs == 18 && cost.upstream.longestUs == 2);
+    CHECK(estimate(t, {1, 0, 0, 0, {}, true}, cost).ok() && cost.blockingUs == 8 &&
+          !cost.upstream.totalUs && !cost.upstream.longestUs);
     CHECK(!estimate(t, {maximum, 1, 1}, cost).ok());
     CHECK(!estimate(t, {3, maximum, 1}, cost).ok());
     CHECK(!estimate(t, {1, 0, maximum}, cost).ok());
@@ -390,6 +393,57 @@ void deadlines() {
         reversal.step = 1;
         CHECK(timed.finish().status().is(Err::Timeout));
     }
+
+    // Neither acquisition, selection nor retained recovery may hide a
+    // backwards tick behind a successful owner check.
+    for (unsigned phase = 0; phase < 3; ++phase) {
+        Probe q;
+        auto t2 = q.bridge();
+        q.ownerUs = 1;
+        q.now = 100;
+        auto plan = one;
+        if (phase == 0) q.step = maximum;
+        if (phase == 1) t2.select = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            --x.now;
+            return Reply{Status::Ok(), d.phase};
+        };
+        if (phase == 2) {
+            plan.recovery = true;
+            q.state.lease = &key;
+            q.state.reserved = q.line;
+            q.step = maximum;
+        }
+        TransportCall run;
+        CHECK(start(run, t2, plan).is(Err::Timeout));
+        q.step = 1;
+        CHECK(!run.writeBit(false).ok() && !q.slots && run.finish().status().is(Err::Timeout));
+    }
+
+    Probe borrowed;
+    auto port = borrowed.basic();
+    borrowed.state.lease = &key;
+    borrowed.state.reserved = borrowed.line;
+    borrowed.ownerUs = 1;
+    TransportCall held;
+    CHECK(start(held, port, {1, 0, 1, 0, {}, true}).ok() && held.writeBit(true).ok());
+    --borrowed.now;
+    CHECK(held.finish().status().is(Err::Timeout) && !borrowed.unlocks);
+
+    for (unsigned shortfall : {0u, 1u}) {
+        Probe q;
+        auto backend = q.basic();
+        q.state.lease = &key;
+        q.state.reserved = q.line;
+        q.ownerUs = 1;
+        q.step = 2;
+        TransportCall run;
+        CHECK(start(run, backend, {1, 0, 1, 0, {}, true}).ok());
+        q.now += 3 + shortfall; // Slot and final passive check each reserve four ticks.
+        CHECK(run.writeBit(true).ok() == !shortfall);
+        CHECK(q.slots == (shortfall ? 0u : 1u));
+        CHECK(run.finish().status().ok() == !shortfall && !q.unlocks);
+    }
 }
 
 void ordinary() {
@@ -437,7 +491,8 @@ void blocks() {
         Probe p;
         auto t = p.blocks();
         TransportCall c;
-        CHECK(start(c, t, {1, 0, 2}).ok());
+        bool present{};
+        CHECK(start(c, t, {1, 0, 3}).ok() && c.reset(present).ok());
         if (!fault) {
             CHECK(c.writeBlock(tx, 2).ok() && c.readBlock(rx, 3).ok() && rx[0] == 0x69);
             const auto result = c.finish();
@@ -446,7 +501,9 @@ void blocks() {
         }
         const Status status = fault < 4 ? c.writeBlock(fault == 1 ? nullptr : tx, fault == 2 ? 0 : 3)
                                         : c.readBlock(fault == 4 ? nullptr : rx, fault == 5 ? 0 : 4);
-        CHECK(status.is(Err::InvalidArgument) && p.calls == 1 && !c.finish().status().ok());
+        const auto result = c.finish();
+        CHECK(status.is(Err::InvalidArgument) && p.calls == 3 && !result.status().ok());
+        CHECK(result.phase == (fault < 4 ? ProtocolPhase::Stage : ProtocolPhase::Read));
     }
     const auto phase = ProtocolPhase::Read;
     for (const auto& reply : {Reply{Status::Ok(), phase, 2}, Reply{Status::Ok(), phase, 4},
@@ -511,6 +568,7 @@ void searches() {
         }
     }
     for (const auto& r : {Reply{late, ProtocolPhase::Select, 2},
+                          Reply{Status::Error(Err::NoDevice, "no samples"), ProtocolPhase::Select},
                           Reply{Status::Ok(), ProtocolPhase::Select, 3},
                           Reply{Status::Ok(), ProtocolPhase::Select, 2, {}, {}, Triplet{}},
                           Reply{error, ProtocolPhase::Select, 0}}) {
@@ -521,7 +579,9 @@ void searches() {
         CHECK(start(c, t, {1, 0, 4}).ok());
         p.inject = r;
         CHECK(!c.triplet(true, bits).ok() && !c.triplet(true, bits).ok());
-        CHECK(!c.finish().status().ok() && p.searches == 1 && !p.slots);
+        const auto status = c.finish().status();
+        CHECK(!status.ok() && p.searches == 1 && !p.slots);
+        if (r.status.is(Err::NoDevice)) CHECK(status.is(Err::Protocol));
     }
 }
 
@@ -531,7 +591,7 @@ void shared() {
     auto second = first;
     second.line.channel = 1;
     TransportCall a, b;
-    CHECK(start(a, first, {1, 0, 4}).ok());
+    CHECK(start(a, first, {1, 0, 5}).ok());
     CHECK(start(b, second, one, &other).is(Err::Busy) && !b.finish().status().ok());
     CHECK(p.selects == 1 && p.locks == 1 && p.state.route->channel == 0);
     CHECK(a.setSpeed(WireSpeed::Overdrive).ok() && a.setApu(true).ok());
@@ -589,6 +649,44 @@ void shared() {
     CHECK(!abandoned.finish().status().ok() && !moved.selects && !moved.unlocks);
     CHECK(moved.state.lease == &other && moved.state.assist == Assist::Off);
 
+    Probe shortWindow;
+    auto port = shortWindow.bridge(false);
+    TransportCall limited;
+    CHECK(start(limited, port, {1, 0, 2}).ok());
+    shortWindow.now += 4; // Eleven ticks left for switch, restore and release.
+    CHECK(limited.setSpeed(WireSpeed::Overdrive).is(Err::Timeout) && shortWindow.calls == 1);
+    CHECK(limited.finish().status().is(Err::Timeout) && shortWindow.unlocks == 1);
+
+    for (unsigned commands : {1u, 2u}) {
+        Probe q;
+        auto t = q.bridge(false);
+        TransportCall run;
+        CHECK(start(run, t, {1, 0, commands}).ok());
+        const auto speed = run.setSpeed(WireSpeed::Overdrive);
+        if (commands == 1) {
+            CHECK(speed.is(Err::InvalidArgument) && q.state.speed == WireSpeed::Standard);
+            CHECK(!run.finish().status().ok() && q.unlocks == 1);
+        } else {
+            CHECK(speed.ok() && run.finish().status().is(Err::StaleBinding));
+            CHECK(!q.unlocks && q.state.lease == &key && q.state.assist == Assist::Uncertain);
+
+            // Confirming idle alone leaves this dedicated master in overdrive.
+            TransportCall incomplete, restored;
+            CHECK(start(incomplete, t, plan).is(Err::StaleBinding));
+            const auto failedRelease = incomplete.finish();
+            CHECK(failedRelease.cleanup && failedRelease.cleanup->is(Err::StaleBinding));
+            CHECK(!q.unlocks && q.state.lease == &key && q.state.assist == Assist::Uncertain);
+            t.recover = [](void* context, const Dispatch& d) {
+                auto& x = Probe::get(context);
+                x.state.assist = Assist::Off;
+                x.state.speed = WireSpeed::Standard;
+                return x.next(d);
+            };
+            CHECK(start(restored, t, plan).ok() && restored.finish().status().ok());
+            CHECK(q.unlocks == 1 && !q.state.lease);
+        }
+    }
+
     for (auto assist : {Assist::Armed, Assist::Active, Assist::Uncertain}) {
         Probe q;
         auto t = q.basic();
@@ -601,12 +699,46 @@ void shared() {
     }
 }
 
+void lostReservation() {
+    // A conflicting snapshot can bar unlock without granting authority
+    // to quarantine another owner. Restoring the old key cannot mask it.
+    for (bool recovery : {false, true}) {
+        Probe p;
+        auto t = p.powered();
+        t.master = [](void* context) {
+            auto& x = Probe::get(context);
+            auto state = x.state;
+            if ((x.drains || x.recoveries) && !x.selects++) state.lease = &other;
+            return state;
+        };
+        auto plan = copy;
+        if (recovery) {
+            plan = one;
+            plan.recovery = true;
+            p.state.assist = Assist::Uncertain;
+            p.state.lease = &key;
+            p.state.reserved = p.line;
+            p.inject = Reply{error, ProtocolPhase::Select};
+        }
+        p.releaseStatus = error;
+        TransportCall run;
+        if (recovery) CHECK(start(run, t, plan).is(Err::Transport));
+        else CHECK(start(run, t, plan).ok() && run.poweredBit(false).is(Err::Transport));
+        CHECK(p.state.assist == Assist::Off);
+        const auto result = run.finish();
+        CHECK(result.cleanup && !result.cleanup->ok() && !p.unlocks);
+        CHECK(p.state.assist == Assist::Uncertain && p.state.lease == &key);
+    }
+}
+
 void electrical() {
     Probe p;
     TransportBounds bounds{};
     auto good = p.powered();
     CHECK(estimate(good, copy, bounds).ok());
-    CHECK(bounds.blockingUs == 10025 && bounds.power.longestUs == 10017 && bounds.power.totalUs == 10017);
+    // Reserve all four callbacks even when ordinary success needs only
+    // three. A refused slot can be followed by a disputed disarm.
+    CHECK(bounds.blockingUs == 10029 && bounds.power.longestUs == 10021 && bounds.power.totalUs == 10021);
     for (auto bad : {CopySupply{799, 2800, 5250, 5, 10005}, CopySupply{800, 2799, 5250, 5, 10005},
                      CopySupply{800, 2800, 5251, 5, 10005}, CopySupply{800, 2800, 5250, {}, 10005},
                      CopySupply{800, 2800, 5250, 6, 10005}, CopySupply{800, 2800, 5250, 5, 10004}}) {
@@ -649,20 +781,20 @@ void electrical() {
     continuous.supply = CopySupply{2000, 2800, 5250, 0, 5000};
     CHECK(!estimate(continuous, plan, bounds).ok()); // No zero-offset switched handoff.
     continuous.switched = false;
-    CHECK(estimate(continuous, plan, bounds).ok() && bounds.jobUs == 5020);
+    CHECK(estimate(continuous, plan, bounds).ok() && bounds.jobUs == 5024);
     continuous.supply->capacityUs = 4999;
     CHECK(!estimate(continuous, plan, bounds).ok());
     good.tickUs = 4;
     CHECK(!estimate(good, copy, bounds).ok());
     good.supply->capacityUs = 10008;
-    CHECK(estimate(good, copy, bounds).ok() && bounds.jobUs == 10028);
+    CHECK(estimate(good, copy, bounds).ok() && bounds.jobUs == 10032);
     TransportCall shortJob, shortPower, exact;
-    CHECK(shortJob.open(good, copy, bounds, {0, 10027}, 4, &key).is(Err::Timeout) && !p.calls);
+    CHECK(shortJob.open(good, copy, bounds, {0, 10031}, 4, &key).is(Err::Timeout) && !p.calls);
     --bounds.power.longestUs;
-    CHECK(shortPower.open(good, copy, bounds, {0, 10028}, 4, &key).is(Err::Timeout) && !p.calls);
+    CHECK(shortPower.open(good, copy, bounds, {0, 10032}, 4, &key).is(Err::Timeout) && !p.calls);
     ++bounds.power.longestUs;
     p.step = 4;
-    CHECK(exact.open(good, copy, bounds, {0, 10028}, 4, &key).ok());
+    CHECK(exact.open(good, copy, bounds, {0, 10032}, 4, &key).ok());
     CHECK(exact.poweredBit(false).ok() && exact.effect() == CopyState::Possible);
     CHECK(exact.finish().status().ok() && p.now == 10028 && p.duration == 10008 && !p.lastBit);
 }
@@ -672,13 +804,14 @@ void powerFailures() {
                               Reply{Status::Ok(), ProtocolPhase::Copy, 0, CopyState::Unsent},
                               Reply{Status::Ok(), ProtocolPhase::Copy, 2, CopyState::Possible},
                               Reply{Status::Ok(), ProtocolPhase::Copy, 1, CopyState::Confirmed},
+                              Reply{Status::Error(Err::Uncertain, "unknown"), ProtocolPhase::Copy},
                               Reply{late, ProtocolPhase::Copy, 0, CopyState::Possible}}) {
         Probe p;
         auto t = p.powered();
         TransportCall c;
         CHECK(start(c, t, {1, 0, 1, 0, row}).ok());
         p.final = reply;
-        CHECK(c.poweredBit(false).is(reply.status.ok() ? Err::Protocol : Err::Timeout));
+        CHECK(c.poweredBit(false).is(reply.status.is(Err::Timeout) ? Err::Timeout : Err::Protocol));
         CHECK(c.effect() == CopyState::Possible && p.sent == 1 && p.drains == 1 && !p.disarms);
         CHECK(p.independent == 10005 && p.now - p.edge >= 10005 && !c.writeBit(true).ok());
         const auto result = c.finish();
@@ -747,6 +880,16 @@ void contradictoryPower() {
     CHECK(c.effect() == CopyState::Possible && p.drains == 1 && p.independent >= 10005 && !p.disarms);
     CHECK(!c.finish().status().ok());
 
+    Probe unexpected;
+    auto off = unexpected.powered();
+    off.arm = [](void* context, const Dispatch& d, bool, std::uint32_t) {
+        return Probe::get(context).next(d);
+    };
+    TransportCall unconfirmed;
+    CHECK(start(unconfirmed, off, copy).ok() && !unconfirmed.poweredBit(true).ok());
+    CHECK(!unconfirmed.finish().status().ok() && !unexpected.sent && !unexpected.unlocks);
+    CHECK(unexpected.state.assist == Assist::Uncertain);
+
     Probe refused;
     auto port = refused.powered();
     refused.final = {Status::Error(Err::Protocol, "refusal", -55), ProtocolPhase::Copy};
@@ -755,6 +898,31 @@ void contradictoryPower() {
     CHECK(unsent.effect() == CopyState::Unsent && refused.disarms == 1 && !refused.drains);
     const auto rejected = unsent.finish();
     CHECK(rejected.cleanup && rejected.cleanup->ok() && refused.unlocks == 1);
+
+    for (bool cancelled : {false, true}) {
+        Probe q;
+        auto transport = q.powered();
+        q.step = 4;
+        q.cancelOnArm = cancelled;
+        q.final = {late, ProtocolPhase::Copy};
+        transport.disarm = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            ++x.disarms;
+            x.state.assist = Assist::Active;
+            auto r = x.next(d, 1);
+            r.copy = CopyState::Possible;
+            x.edge = x.now;
+            return r;
+        };
+        TransportCall run;
+        CHECK(start(run, transport, copy).ok());
+        CHECK(run.poweredBit(true).is(cancelled ? Err::Cancelled : Err::Timeout));
+        CHECK(q.disarms == 1 && q.drains == 1 && q.now - q.edge >= 10005);
+        CHECK(run.effect() == CopyState::Possible && q.sent == (cancelled ? 0u : 1u));
+        const auto result = run.finish();
+        CHECK(result.cleanup && result.cleanup->is(Err::Protocol) && !q.unlocks);
+        CHECK(q.state.assist == Assist::Uncertain && q.now == (cancelled ? 10021u : 10025u));
+    }
 
     Probe lost;
     auto replaced = lost.powered();
@@ -793,6 +961,57 @@ void contradictoryPower() {
         CHECK(!q.unlocks && q.state.assist == Assist::Uncertain);
     }
 }
+
+void powerTiming() {
+    Probe backwards;
+    auto t = backwards.powered();
+    backwards.ownerUs = 1;
+    backwards.armDelay = maximum;
+    TransportCall arm;
+    CHECK(start(arm, t, copy).ok() && arm.poweredBit(false).is(Err::Timeout));
+    CHECK(!backwards.sent && backwards.disarms == 1 && arm.effect() == CopyState::Unsent);
+    CHECK(arm.finish().status().is(Err::Timeout));
+
+    Probe slow;
+    auto delayed = slow.powered();
+    delayed.owner = [](void* context) {
+        auto& x = Probe::get(context);
+        if (x.state.assist == Assist::Active && !x.holds++) x.now += 2;
+        return x.live;
+    };
+    TransportCall overrun;
+    CHECK(start(overrun, delayed, copy).ok());
+    slow.step = 4;
+    CHECK(overrun.poweredBit(false).is(Err::Timeout) && slow.drains == 1);
+    CHECK(overrun.effect() == CopyState::Possible && slow.independent == 10005);
+    slow.step = 1;
+    CHECK(overrun.finish().status().is(Err::Timeout) && slow.unlocks == 1);
+
+    for (unsigned shortfall : {0u, 1u}) {
+        Probe p;
+        auto port = p.powered();
+        p.now = maximum - 3;
+        p.shortHold = shortfall != 0;
+        port.complete = [](void* context, const Dispatch& d) {
+            auto& x = Probe::get(context);
+            ++x.drains;
+            x.now += x.duration - x.step - (x.shortHold ? 1u : 0u);
+            auto r = x.next(d);
+            r.heldUs = x.duration;
+            x.state.assist = Assist::Off;
+            return r;
+        };
+        TransportCall run;
+        CHECK(start(run, port, {1, 0, 1, 0, row}).ok());
+        CHECK(run.poweredBit(true).is(shortfall ? Err::Protocol : Err::Ok));
+        CHECK(p.now - p.edge == 10005 - shortfall && run.effect() == CopyState::Possible);
+        bool present{};
+        CHECK(run.reset(present).ok() == !shortfall);
+        CHECK(run.finish().status().ok() == !shortfall);
+        CHECK(p.drains == 1 && p.unlocks == (shortfall ? 0u : 1u));
+        if (shortfall) CHECK(p.calls == 4 && p.state.assist == Assist::Uncertain);
+    }
+}
 } // namespace
 
 int main() {
@@ -803,8 +1022,10 @@ int main() {
     blocks();
     searches();
     shared();
+    lostReservation();
     electrical();
     powerFailures();
     contradictoryPower();
+    powerTiming();
     return failures ? 1 : 0;
 }

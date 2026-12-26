@@ -73,7 +73,7 @@ struct Triplet {
 
 /// One terminal callback report. Slots and bytes never mix in count.
 struct Reply {
-    Status status{Status::Error(Err::Transport, "Missing result")}; ///< Terminal outcome.
+    Status status{Status::Error(Err::Transport, "Missing result")}; ///< Terminal outcome. Report absence via samples.
     ProtocolPhase phase{};          ///< Must match the dispatched phase.
     std::size_t count{};            ///< Completed slots, block bytes or zero for control.
     CopyState copy{};               ///< Only the final slot can report Possible.
@@ -174,7 +174,7 @@ struct Transport {
     ArmCopy arm{};                  ///< Reserve bit and rounded interval.
     Control disarm{};               ///< Confirm unused arm cancelled without sending a slot.
     Control finalSlot{};            ///< Emit only the reserved bit and start independent timing atomically.
-    Control complete{};             ///< Await autonomous return and report heldUs. Never force power off.
+    Control complete{};             ///< Await autonomous release and heldUs since trigger return. Never cut power.
 };
 
 /// Conservative maximum usage of a resource in one job.
@@ -191,7 +191,7 @@ struct TransportBounds {
     Occupancy master{};          ///< Master lease, even between upstream transfers.
     Occupancy cpu{};             ///< Conservative exclusion for the entire call.
     Occupancy upstream{};        ///< Must release between callbacks.
-    Occupancy power{};           ///< Arm through confirmed release.
+    Occupancy power{};           ///< Arm through confirmed release, including a disputed disarm.
 };
 
 /// Synthetic profile for repeated equal calls. Counts are maxima per call.
@@ -253,7 +253,7 @@ struct TransportCall {
     /// @return NoDevice on 11. Never retry a dispatched command.
     Status triplet(bool preferred, Triplet& bits) noexcept;
     /// @param speed Participant-approved mode.
-    /// @return Verified speed change status.
+    /// @return Verified speed change status. Reserve a command to restore standard before finish.
     Status setSpeed(WireSpeed speed) noexcept;
     /// @param enabled Desired APU setting.
     /// @return Verified APU change status.
@@ -282,17 +282,17 @@ private:
 
     Status fail(Status status) noexcept;
     Status ownerStatus() const noexcept;
-    Status checkpoint(Assist required, MasterState* setup = nullptr) noexcept;
+    Status checkpoint(Assist required, MasterState* snapshot = nullptr) noexcept;
     Status budget(std::uint32_t limitUs, std::uint32_t reserveUs = 0,
                   std::optional<std::uint32_t> start = {}) noexcept;
-    bool prepare(ProtocolPhase phase) noexcept;
+    bool prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSpeed = {}) noexcept;
     Status clockStatus(std::uint32_t minimumUs = 0) noexcept;
     Status command(Reply reply, std::size_t count, bool sampled = false, bool search = false) noexcept;
-    Status block(const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
+    Status block(ProtocolPhase phase, const std::uint8_t* tx, std::uint8_t* rx, std::size_t length) noexcept;
     Status slot(bool read, bool& bit) noexcept;
     Status cleanup(Control callback, std::optional<std::uint32_t> trigger = {},
                    std::optional<std::uint32_t> unlockStart = {}) noexcept;
-    void quarantine() noexcept;
+    void quarantine(const MasterState& state) noexcept;
 };
 
 } // namespace onewireeeprom
