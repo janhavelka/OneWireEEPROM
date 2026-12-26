@@ -17,7 +17,7 @@ int main() {
     SearchCursor cursor{};
     const auto empty = bus.search({}, cursor, nullptr, 0);
     if (bus.estimateSearch(1, false, bounds).ok() || !empty.transfer.status().is(Err::BufferTooSmall) ||
-        empty.complete || empty.stored || empty.valid || cursor.lastDevice) return 1;
+        empty.complete || empty.canResume || empty.stored || empty.valid || cursor.lastDevice) return 1;
     if (remaining({0xfffffffeu, 5}, 1) != 2 || estimate({}, {}, bounds).ok()) return 1;
     static_assert(!std::is_copy_constructible_v<TransportCall>);
     ReadResult read{1};

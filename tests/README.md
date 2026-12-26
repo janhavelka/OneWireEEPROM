@@ -129,8 +129,28 @@ complemented CRC and ROM byte order. Assertions use explicit failure reporting s
 Release/NDEBUG builds still run every check.
 
 The all-zero ROM test deliberately demonstrates that mathematical CRC validity
-does not establish device presence. Future discovery must also validate the
-transport observation and supported identity rules.
+does not establish device presence.
+
+## Search ROM
+
+[test_search.cpp](test_search.cpp) uses the [eight-position test line](support/TestLine.h)
+and both triplet paths. The six synthetic leaves use literal CRCs and
+expected branches at positions 1, 8, 55 and 56. Flipping bit 64 of the
+published AN27 ROM yields a two-leaf tree with one bad CRC. Both
+observations consume space and the rejection survives a page boundary.
+
+The [transport tests](test_transport.cpp) check all four sample pairs
+and both preferences. `indistinguishable` checks the entire trace for
+one and two identical ROMs with distinct storage sentinels. An empty
+reset, lost responder and valid ROM all stop before a memory command.
+None supplies a blank decision or initialization authority.
+
+`topology` removes the last fork, adds an earlier one and replaces a
+device without owner notification. `lowSamples` pins both samples low
+despite apparently good release. `interrupted` cancels at each callback.
+`bridgeFailures` checks the on-wire choice even when the reported DIR
+is inverted, stale or still busy. `failedPage` keeps a successful prefix
+across a failed second pass and separates a final release failure.
 
 ## Bus sessions
 

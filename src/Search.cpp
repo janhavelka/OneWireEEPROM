@@ -13,7 +13,8 @@ Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
     if (!port.envelope) return invalid;
     // Reset, one F0 byte and 64 read/read/write decisions per pass.
     const auto commands = 1u + (port.maxTxBytes ? 1u : 8u) + 64u * (port.triplet ? 1u : 3u);
-    if (capacity > UINT32_MAX / commands) return Status::Error(Err::OutOfRange, "Search too large");
+    if (capacity > UINT32_MAX / commands || capacity > SIZE_MAX / sizeof(RomObservation))
+        return Status::Error(Err::OutOfRange, "Search too large");
     plan.commands = static_cast<std::uint32_t>(capacity) * commands;
     plan.borrowed = borrowed;
     return Status::Ok();
@@ -45,8 +46,8 @@ Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept
 // Keep ordinary inventory separate from any later profile-specific check
 // of the raw bytes (in particular the DS28E04-100 address inputs).
 Status romIntegrity(const RomId& rom) noexcept {
-    if (!familyCode(rom)) return Status::Error(Err::LineFault, "Zero ROM family");
     if (!romCrcValid(rom)) return Status::Error(Err::Crc, "ROM CRC");
+    if (!familyCode(rom)) return Status::Error(Err::LineFault, "Zero ROM family");
     return Status::Ok();
 }
 } // namespace
@@ -139,8 +140,9 @@ SearchResult Bus::search(BusRequest request, SearchCursor& cursor, RomObservatio
     result.transfer = session.finishSession(status);
     if (result.transfer.status().ok()) {
         cursor = path;
-        if (!path.lastDevice) result.transfer.primary = full;
-        else result.complete = !path.rejected;
+        result.canResume = !path.lastDevice;
+        result.complete = path.lastDevice && !path.rejected;
+        if (result.canResume) result.transfer.primary = full;
     }
     return result;
 }

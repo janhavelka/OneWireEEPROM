@@ -4,7 +4,7 @@ The portable core implements CRC and ROM-ID helpers, provisional
 [synchronous results](../include/OneWireEEPROM/Types.h), a
 [transport contract](../include/OneWireEEPROM/Transport.h) and
 [Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,
-presence and ordered byte transfers. Chip I/O
+presence, ordered byte transfers and bounded Search ROM. Chip I/O
 and platform implementations remain planned.
 
 ## Responsibilities
@@ -148,6 +148,50 @@ from them. The elapsed clock check is an additional lower bound.
    Preserve physical whole-byte counts, including the eighth slot if
    cancellation arrives at its return. A failed transfer stops the
    session. Discard the whole destination on error. No prefix is replayed.
+
+### ROM inventory
+
+`Bus::estimateSearch` and `Bus::search` use the same plan. One page holds
+one acquired or borrowed session. Capacity bounds both output and passes.
+Reserve one reset, one block or eight slots for F0h, and 64 triplets or
+192 slots per pass. The deadline covers the whole page including release.
+The owner accounts for gaps and remaining pages within the original job.
+No retry or extra pass is needed to distinguish exact fit from overflow.
+
+[Session::searchPass](../src/Search.cpp) implements
+[AN187 v1.1 Tables 1–3](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+[source:ADI-AN187]. Both paths go through `TransportCall::triplet`.
+At a discrepancy, try zero first. On the next pass follow the
+previous path up to the last zero choice, take one at that position,
+then prefer zero again. Positions are one-based. Zero in the cursor
+means no pending choice. The last pending choice within bits 1–8 is
+the family discrepancy. Search stops after bit 64, before any memory
+command. Only the F0h byte contributes to the byte counters.
+
+Use a fresh cursor for a fresh scan. Only unfiltered, standard-speed
+F0h inventory can resume. Retain the same Bus, epoch, connection and
+master generation. The cursor also records which sample pairs were
+discrepancies. A changed pair along the common prefix, including a
+vanished fork even when the remaining bit agrees, invalidates the scan.
+This keeps a duplicate path from appearing as progress. Changes in
+unvisited subtrees and indistinguishable replacements can escape
+detection. The owner must advance generations on observed changes.
+
+- A clean first reset without presence ends an empty scan. A missing
+  responder on a pending path or an 11 pair ends an incomplete scan.
+  Stale, busy or failed callbacks cannot commit the affected pass.
+- `stored` counts raw paths and `valid` counts accepted ordinary ROMs
+  in this page. A bad CRC consumes space, advances the path and keeps
+  `complete` false through later pages. The [DS28E04-100 exception](prompts/47_ds28e04-100.md)
+  needs separate profile evidence. With a good CRC a zero family stops
+  the search as a line fault, including the all-zero pattern.
+- Only `canResume` signals a full page with a pending branch and
+  successful exit. A borrowed lease has no unlock result. Continue
+  with the unchanged cursor and fresh space. A backend can report
+  `BufferTooSmall` even after sending a branch. On any transfer failure,
+  keep returned bytes for diagnostics only and discard the cursor.
+  Even a complete scan cannot establish uniqueness, authorize a target,
+  or supply erased-value, blank-state or initialization evidence.
 
 ## Proposed transport boundary
 

@@ -69,7 +69,7 @@ BUS = {
     "RomObservation": "rom status",
     "SearchCursor": ("binding connection generation speed command filter rom discrepancies lastDiscrepancy "
                      "lastFamilyDiscrepancy lastDevice rejected"),
-    "SearchResult": "transfer stored valid complete",
+    "SearchResult": "transfer stored valid complete canResume",
     "Bus": "Bus Bus operator= bind binding estimateSearch search recover end",
 }
 PRIVATE_BUS = {

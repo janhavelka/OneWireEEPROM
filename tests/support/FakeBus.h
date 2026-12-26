@@ -36,6 +36,7 @@ struct Wire {
     TimingWindow delay{60000, 60000}, width{240000, 240000};
     Responder devices[8]{};
     bool shorted{};
+    bool samplesLow{}; // Input fault after F0, despite apparently normal idle.
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
     enum class Mode { Idle, Command, ReadRom, Search, Selected };
     Mode mode{};
@@ -54,7 +55,7 @@ enum class Op {
 enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
-    Interrupted, ShortRecovery
+    Interrupted, ShortRecovery, WrongDirection, BackendFull
 };
 
 struct Injection {

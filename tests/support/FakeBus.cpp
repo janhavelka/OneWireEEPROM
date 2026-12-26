@@ -93,7 +93,10 @@ bool Wire::slot(bool released) {
             high &= mode == Mode::Search && slots == 1 ? !bit : bit;
             if (mode == Mode::ReadRom) ++device.position;
         }
-        if (mode == Mode::Search) ++slots;
+        if (mode == Mode::Search) {
+            ++slots;
+            if (samplesLow) return false;
+        }
         return high;
     }
     if (mode == Mode::Command) {
@@ -270,6 +273,16 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     case Fault::Configure: ++wire.owner.configuration; break;
     case Fault::Revoke: wire.owner.authorized = false; break;
     case Fault::BridgeReset: bus.invalidate(); break;
+    case Fault::WrongChannel:
+        if (op != Op::Select && state.route) state.route->channel = 1u - e.channel;
+        break;
+    case Fault::WrongDirection:
+        if (e.reply.bits) e.reply.bits->direction = !e.reply.bits->direction;
+        break;
+    case Fault::BackendFull:
+        e.reply.status = Status::Error(Err::BufferTooSmall, "Bridge buffer full", -17);
+        e.reply.bits.reset();
+        break;
     default: break;
     }
     e.end = bus.time_.us;

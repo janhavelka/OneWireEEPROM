@@ -168,9 +168,10 @@ size the page before checking it against the owner's budget. Then call
 limits and deadline. Keep the cursor and output disjoint.
 
 Inspect `stored`, `valid` and each observation's `status`. Raw ROMs
-remain useful for diagnostics even when their CRC fails. Continue on
-`Err::BufferTooSmall` with successful cleanup by providing a new page
-and the unchanged cursor. Preserve the job deadline. Otherwise stop
+remain useful for diagnostics even when their CRC fails. Only
+`canResume` permits another page. Supply fresh space, the unchanged
+cursor and the original job deadline. A backend failure can also
+report `Err::BufferTooSmall`. When `canResume` is false, stop
 and check `transfer.status()` and `complete`. Clean absence completes
 an empty scan. A bad CRC keeps the whole scan incomplete.
 

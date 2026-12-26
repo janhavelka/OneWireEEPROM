@@ -2,8 +2,9 @@
 
 ## Current status
 
-Every device-I/O profile below is **planned**. The initial portable CRC and ROM-ID
-helpers do not implement device discovery, memory access, programming or protection.
+Every device-I/O profile below is **planned**. The portable core can
+[enumerate ROMs](architecture.md#rom-inventory). Exact identification,
+memory access, programming and protection remain future work.
 No device has hardware qualification or independent TEDS-reader qualification in
 this repository. These are development targets, not a released compatibility list.
 

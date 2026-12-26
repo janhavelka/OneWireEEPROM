@@ -70,7 +70,7 @@ struct RomObservation {
 };
 
 /// Caller-owned depth-first traversal. Start with {}. Between calls keep
-/// all fields intact. Discard on topology change, error or end of scan.
+/// all fields intact. Resume only when SearchResult::canResume is true.
 struct SearchCursor {
     BusBinding binding{};       ///< Bus and route epoch of the first pass.
     std::uint64_t connection{}; ///< Owner generation.
@@ -93,6 +93,7 @@ struct SearchResult {
     std::size_t stored{}; ///< Number of initialized observations in this page.
     std::size_t valid{};  ///< Nonzero families in this page with a valid ordinary ROM CRC.
     bool complete{};      ///< All paths exhausted with no rejection or transfer failure.
+    bool canResume{};     ///< Only a full, successfully closed page with a pending branch.
 };
 
 /// One stationary Bus per physical route. Serialize externally, including
@@ -119,9 +120,9 @@ struct Bus {
     /// @param cursor Fresh or unchanged from a previous page on this route.
     /// @param observations Exclusive caller array, may be null for zero capacity.
     /// @param capacity Number of constructed array elements and maximum passes.
-    /// @return Inspect stored entries even on failure. BufferTooSmall with
-    /// successful cleanup allows another page. Otherwise restart with a fresh
-    /// cursor. Clean initial absence completes an empty traversal.
+    /// @return Inspect stored entries even on failure. Only canResume permits
+    /// another page. A backend can also report BufferTooSmall on failure.
+    /// Clean initial absence completes an empty traversal.
     SearchResult search(BusRequest request, SearchCursor& cursor, RomObservation* observations,
                         std::size_t capacity) noexcept;
     /// @param request Owner admission for safe release, route restoration and one reset.

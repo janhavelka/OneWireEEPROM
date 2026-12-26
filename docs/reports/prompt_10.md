@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 10 |
 | Status | PARTIAL |
-| Revision | 69776efe9a2b7f7f5922ab3952318eb56868653a |
+| Revision | 853e2eaa25e3e02b2c49d8c6224e44053aa2a2e6 |
 | Outputs | `rom-search` |
 | Checks | PASS |
 
@@ -22,7 +22,7 @@ The [bridge contract](../prompts/ENGINEERING.md#master-conformance)
 agrees with DS2482-100 Rev 11 pp. 8, 14 and 21 on the second sample,
 the direction slot after 11 and completion polling.
 
-The working diff adds [Bus::search and estimateSearch](../../include/OneWireEEPROM/Bus.h)
+The first checkpoint at 853e2ea adds [Bus::search and estimateSearch](../../include/OneWireEEPROM/Bus.h)
 and [Session::searchPass](../../src/Search.cpp). Reused `resetLine`,
 `transferBlock` and `TransportCall::triplet`. The [search vectors](../../tests/test_search.cpp)
 cover the wire order, capacity, duplicate responders, CRC failures and
@@ -38,15 +38,112 @@ headers and 350 declarations. Repository, promptset and 269 regression
 cases passed. MinGW lacks libasan and libubsan. Remote CI deferred
 under D052.
 
+### Integrated rom-search handoff
+
+The changes over 853e2ea complete the stage 10 portions of R002, R008,
+R009 and R012. See [ROM inventory](../architecture.md#rom-inventory).
+
+- `searchPlan` bounds one page by caller capacity, command count and
+  the stage 6 estimate. [Session](../../src/Session.h) opens once.
+  `searchPass` sends only reset, F0h and bit choices. It uses
+  [TransportCall::triplet](../../src/Transport.cpp) for the single
+  decision on the pair, checked on the original
+  [four pairs and both preferences](../../tests/test_transport.cpp).
+  Software stops at 11. The bridge's third slot earns no progress.
+- `SearchCursor` retains one path, its split positions and pending
+  discrepancies. `checkCursor` and the session reject stale bindings,
+  generations, speed, ECh and filters. Comparing the prefix through
+  the pending branch catches vanished and unexpected forks. A change
+  that preserves all observed pairs can go undetected.
+- `RomObservation` keeps raw wire bytes and the `romIntegrity` result.
+  `SearchResult` exposes page counts, transfer and cleanup status,
+  `complete` across the traversal and explicit `canResume`.
+  A rejected CRC persists across pages. Identical responders with
+  different storage produce a single path. Under D029 an idle line,
+  a missing participant and a valid ROM supply no erased-value,
+  blank-state or initialization evidence.
+- [FakeBus](../../tests/support/FakeBus.cpp) now models a stuck sample
+  input, changed channel after dispatch, wrong DIR and backend storage
+  failure. `searchLine` in [TestLine.h](../../tests/support/TestLine.h)
+  accounts for eight synthetic positions. The `search` suite runs
+  through [CMake](../../CMakeLists.txt) and the existing
+  [host runner](../../scripts/run_host_tests.py). The manifest and
+  independent archive list include src/Search.cpp. The
+  [packed client](../../tests/package_client/main.cpp) calls both new APIs.
+
+### Peer checks
+
+The six [stage 10 rows](../peer-api.md#lifecycle-transport-and-identity)
+retain their dispositions. Relevant source blobs at AT21CS11 7c94004,
+MB85RC af1aba7 and 24Cxx 104dd7e match clean local 5ba8ab7, 3c8cad6
+and d298f17. Checked AT21CS Transport.h ResetDiscoverFn, Config.h
+expectedPart and AT21CS.cpp serial and CRC checks. The local CRC helper
+always receives a real ROM. MB85RC DeviceIdRaw and variant selection
+keep observation separate from configured identity. The 24Cxx CLI's
+configured and observed summaries inform the distinct absence, partial
+and fault cases. Host vectors passed. Targeting, profile admission
+and configured comparisons remain with 11, 14–15 and 30/33.
+
+### Local verification
+
+Used the versions above under ignored `build/p10` with C++17,
+`-DCMAKE_CXX_EXTENSIONS=OFF` and the [workflow](../../.github/workflows/ci.yml)
+warning and runtime flags. Both host configurations disable exceptions
+and RTTI.
+
+- PASS for Ninja Release and Debug with tests and examples enabled
+  and `-fanalyzer` on Debug. Ran `cmake --build <dir> --parallel 3`,
+  `python -B scripts/run_host_tests.py <dir> -C <config>` and the
+  ROM example. Each passed 11/11 and reported a valid family 02 CRC.
+- PASS for `python -B scripts/check_package.py <fresh-dir>/package`.
+  All 22 paths and bytes matched. Built its isolated client in Release
+  with examples. CTest with `--output-on-failure --no-tests=error`
+  passed 1/1 and the packed ROM example passed.
+- PASS for `python -B scripts/check_doxygen.py` in a fresh input copy.
+  Seven headers, 351 declarations, both links and nine negative cases.
+  PASS for `python -B scripts/check_repository.py`,
+  `python -B scripts/check_promptset.py --next`, working and staged
+  Git whitespace checks and `python -B scripts/test_check_promptset.py`
+  including host registration, package, source and 269 prompt cases.
+- Local sanitizer configuration BLOCKED by missing MinGW libasan and
+  libubsan. Repeat the workflow sanitizer commands on Linux with both
+  runtimes. Remote native, native-debug, sanitizer, package and doxygen
+  jobs NOT RUN under D052. Host evidence only.
+
 ## Review
 
-Compared the input implementation, original reset and transfer tests,
-and new caller. Independent integrated reviews pending.
+Reread the [full prompt](../prompts/10_rom-search.md). Two independent
+read-only reviewers checked 853e2ea and the additional fake and fault
+tests concurrently. Rechecked the original callers through cleanup.
+
+- Both reviews found a backend `BufferTooSmall` after a physical
+  triplet could be mistaken for an ordinary page boundary. Reproduced
+  the repeated pass on 853e2ea. Added `backendFull` and `canResume`.
+  Only a successfully finished full page with a pending branch permits
+  continuation. Preserved the original backend detail and phase.
+- Protocol retest on Search.cpp blob 15f6342 matched an independent
+  traversal and polynomial check over 12,260 runs, all split positions,
+  39,880 observations and 256 pre-pair removals. Consumer retest on
+  the packed code passed 512 backend capacity faults, 13,884 other
+  second-pass injections, 16 topology changes, 24 closing faults and
+  64 limit, deadline, wrap and pagination cases. Covered acquired and
+  borrowed leases and all four block and triplet combinations.
+- Self-review exposed a corrupted family byte becoming zero. Reproduced
+  the lost CRC reason and premature stop in `zeroFamily` on both paths.
+  Check CRC first. A CRC-valid zero family still stops as a line fault.
+  Also bounded output storage in bytes and exercised borrowed pages
+  across clock wrap with one deadline.
+- Both independent retests passed on Search.cpp blob 0df1ffd and
+  test_search.cpp blob 12d80a4. Protocol checks repeated the population
+  runs and covered 2,040 corrupt family bytes, 2,048 CRC-valid zero
+  families, 1,536 topology changes and 512 unchanged resumes. The
+  packed consumer review reran 14,552 cases including nested calls,
+  unsafe release and recovery, restored masters and borrowed pagination.
+  No outstanding findings.
 
 ## Next action
 
-Finish fault injection, topology and ownership tests. Review the
-integrated changes and repeat verification at the candidate revision.
+Verify the committed candidate and finish the stage checkpoint.
 
 ## Evidence record
 
@@ -58,7 +155,10 @@ integrated changes and repeat verification at the candidate revision.
   "evidence": [
     {"reference": "Stage 9 implementation and tests at 3c2147e", "result": "PASS"},
     {"reference": "Initial strict Release, 11 host suites and ROM example", "result": "PASS"},
-    {"reference": "PlatformIO, packed client and Doxygen", "result": "PASS"}
+    {"reference": "PlatformIO, packed client and Doxygen", "result": "PASS"},
+    {"reference": "Backend page ambiguity and corrupted family byte before fixes", "result": "FAIL"},
+    {"reference": "Explicit continuation, raw CRC diagnostics and host regressions", "result": "PASS"},
+    {"reference": "MinGW sanitizer link requires libasan and libubsan", "result": "BLOCKED"}
   ],
   "scope": {},
   "archive": null,

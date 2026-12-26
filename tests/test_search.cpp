@@ -36,6 +36,7 @@ struct Fixture {
     Bus bus;
     SearchCursor cursor{};
     RomObservation out[7]{};
+    bool retained{};
 
     explicit Fixture(bool fast) {
         port.callbackUs = 50000;
@@ -50,24 +51,29 @@ struct Fixture {
         CHECK(bus.bind({port}).ok());
     }
 
-    SearchResult scan(std::uint32_t capacity) {
+    BusRequest request(std::uint32_t capacity = 1, bool borrowed = false) {
         // Keep a valid deadline even in the zero-capacity refusal test.
         const auto passes = std::max(capacity, 1u);
         TransportBounds bounds{};
-        CHECK(bus.estimateSearch(passes, false, bounds).ok());
+        CHECK(bus.estimateSearch(passes, borrowed, bounds).ok());
         // Reset, one block or eight slots for F0, then 64 choices.
         const auto commands = passes * (port.triplet ? 66u : 201u);
         TransportBounds expected{};
-        CHECK(estimate(port, {1, 0, commands}, expected).ok());
+        TransportPlan plan{1, 0, commands};
+        plan.borrowed = borrowed;
+        CHECK(estimate(port, plan, expected).ok());
         CHECK(bounds.jobUs == expected.jobUs);
-        const BusRequest request{bus.binding(), 1, {time.caller, bounds.jobUs}, bounds};
-        const auto result = bus.search(request, cursor, capacity ? out : nullptr, capacity);
-        CHECK(!upstream.lease && !port.master(port.context).lease);
+        return {bus.binding(), wire.owner.connection, {time.caller, bounds.jobUs}, bounds};
+    }
+
+    SearchResult scan(std::uint32_t capacity) {
+        const auto result = bus.search(request(capacity), cursor, capacity ? out : nullptr, capacity);
+        CHECK(!upstream.lease && bool(port.master(port.context).lease) == retained);
         CHECK(result.transfer.rxBytes == 0);
         return result;
     }
 
-    ~Fixture() { CHECK(bus.end().ok()); }
+    ~Fixture() { CHECK(bus.end().is(retained ? Err::Busy : Err::Ok)); }
 };
 
 void enumeration(bool fast) {
@@ -98,6 +104,7 @@ void enumeration(bool fast) {
             CHECK(f.cursor.lastFamilyDiscrepancy == family[offset - 1]);
             CHECK(f.cursor.lastDevice == (offset == 6));
             CHECK(result.complete == (offset == 6));
+            CHECK(result.canResume == (offset < 6));
             CHECK(result.transfer.status().is(offset == 6 ? Err::Ok : Err::BufferTooSmall));
         }
     }
@@ -113,6 +120,7 @@ void corruptFirst(bool fast) {
         f.wire.devices[1] = {bad, true};
         const auto first = f.scan(capacity);
         CHECK(!first.complete && first.stored == capacity && first.valid == capacity - 1);
+        CHECK(first.canResume == (capacity == 1));
         CHECK(first.transfer.status().is(capacity == 1 ? Err::BufferTooSmall : Err::Ok));
         CHECK(f.cursor.rejected);
         CHECK(f.cursor.discrepancies == (1ULL << 63));
@@ -139,13 +147,24 @@ void zeroFamily(bool fast) {
         CHECK(result.transfer.status().is(Err::LineFault));
         CHECK(f.out[0].rom == rom && f.out[0].status.is(Err::LineFault));
     }
+    // A corrupted family byte may itself become zero. Preserve the CRC
+    // failure and continue to the remaining branch on a complete pass.
+    Fixture f{fast};
+    auto corrupt = ordered[0];
+    corrupt[0] = 0;
+    f.wire.devices[0] = {corrupt, true};
+    f.wire.devices[1] = {ordered[0], true};
+    const auto result = f.scan(2);
+    CHECK(!result.complete && result.stored == 2 && result.valid == 1);
+    CHECK(f.out[0].rom == corrupt && f.out[0].status.is(Err::Crc));
+    CHECK(f.out[1].rom == ordered[0] && f.cursor.lastDevice && f.cursor.rejected);
 }
 
 void noResponders(bool fast) {
     Fixture f{fast};
     const auto zero = f.scan(0);
     CHECK(zero.transfer.status().is(Err::BufferTooSmall) && !zero.complete);
-    CHECK(!zero.stored && !zero.valid && !f.bridge.trace.total);
+    CHECK(!zero.stored && !zero.valid && !zero.canResume && !f.bridge.trace.total);
     f.out[0].rom = ordered[1];
     const auto empty = f.scan(1);
     CHECK(empty.transfer.status().ok() && empty.complete && !empty.stored && !empty.valid);
@@ -204,6 +223,229 @@ void indistinguishable(bool fast, bool twin) {
     CHECK(t.events[next - 1].mode == Wire::Mode::Selected);
     CHECK(t.events[next].op == Op::Unlock && next + 1 == t.total);
 }
+
+bool unchanged(const SearchCursor& a, const SearchCursor& b) {
+    return a.binding.bus == b.binding.bus && a.binding.epoch == b.binding.epoch &&
+           a.connection == b.connection && a.generation == b.generation &&
+           a.speed == b.speed && a.command == b.command && a.filter == b.filter &&
+           a.rom == b.rom && a.discrepancies == b.discrepancies &&
+           a.lastDiscrepancy == b.lastDiscrepancy && a.lastFamilyDiscrepancy == b.lastFamilyDiscrepancy &&
+           a.lastDevice == b.lastDevice && a.rejected == b.rejected;
+}
+
+void firstPage(Fixture& f) {
+    f.wire.devices[0] = {ordered[0], true};
+    f.wire.devices[1] = {ordered[1], true};
+    const auto result = f.scan(1);
+    CHECK(result.transfer.status().is(Err::BufferTooSmall) && !result.complete && result.valid == 1);
+    CHECK(f.cursor.rom == ordered[0] && f.cursor.lastDiscrepancy == 8);
+    f.bridge.trace.size = f.bridge.trace.total = 0;
+}
+
+void cursorScope() {
+    Fixture f{true};
+    firstPage(f);
+    const auto saved = f.cursor;
+    for (unsigned i = 0; i < 8; ++i) {
+        f.cursor = saved;
+        if (i == 0) f.cursor.command = 0xec;
+        if (i == 1) f.cursor.filter = 0x6a;
+        if (i == 2) f.cursor.speed = WireSpeed::Overdrive;
+        if (i == 3) f.cursor.lastDiscrepancy = 65;
+        if (i == 4) f.cursor.lastDiscrepancy = 0;
+        if (i == 5) f.cursor.lastDevice = true;
+        if (i == 6) f.cursor.discrepancies = 0;
+        if (i == 7) f.cursor.binding = {};
+        const auto before = f.cursor;
+        const auto result = f.scan(1);
+        CHECK(result.transfer.status().is(Err::InvalidArgument) && !result.complete && !result.stored);
+        CHECK(unchanged(f.cursor, before) && !f.bridge.trace.total);
+    }
+
+    Fixture other{true};
+    other.cursor = saved;
+    CHECK(other.scan(1).transfer.status().is(Err::StaleBinding));
+    CHECK(!other.bridge.trace.total && unchanged(other.cursor, saved));
+    f.cursor = saved;
+    ++f.cursor.generation;
+    CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
+    CHECK(f.bridge.trace.compare({Op::Acquire, Op::Select, Op::Unlock}) == Difference::Match);
+    f.cursor = saved;
+    ++f.wire.owner.connection;
+    CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
+    --f.wire.owner.connection;
+    CHECK(f.bus.bind({f.port}).ok());
+    CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
+    CHECK(f.bridge.trace.total == 3 && unchanged(f.cursor, saved));
+}
+
+void topology(bool fast) {
+    for (unsigned i = 0; i < 5; ++i) {
+        Fixture f{fast};
+        firstPage(f);
+        const auto before = f.cursor;
+        auto& devices = f.wire.devices;
+        if (!i) devices[0].present = devices[1].present = false;
+        if (i == 1) devices[1].present = false; // Would return the first ROM twice.
+        if (i == 2) devices[0].present = false; // Correct direction, missing split.
+        if (i == 3) devices[1].rom = ordered[5]; // Different family split at bit 1.
+        if (i == 4) devices[2] = {ordered[5], true}; // Newly visible earlier split.
+        const auto result = f.scan(1);
+        CHECK(result.transfer.status().is(i ? Err::StaleBinding : Err::NoDevice));
+        CHECK(!result.complete && !result.stored && !result.valid && unchanged(f.cursor, before));
+        const auto& t = f.bridge.trace;
+        const auto choices = i >= 3 ? 1u : 8u;
+        CHECK(t.total == (i ? (fast ? 5 + choices : 12 + 3 * choices) : 4u));
+        CHECK(t.events[t.size - 1].op == Op::Unlock);
+    }
+
+    Fixture f{fast};
+    f.wire.devices[0] = {ordered[0], true};
+    auto& t = f.bridge.trace;
+    const auto first = fast ? 4u : 11u;
+    f.bridge.faults[0] = {first, Fault::Remove, 0};
+    const auto vanished = f.scan(2);
+    CHECK(vanished.transfer.status().is(Err::NoDevice) && !vanished.complete);
+    CHECK(!vanished.valid && !vanished.stored && unchanged(f.cursor, {}));
+    CHECK(vanished.transfer.txBytes == 1 && t.events[t.size - 1].op == Op::Unlock);
+    if (fast) {
+        const auto& triplet = t.events[first];
+        CHECK(triplet.transferred == 3 && triplet.data[0] && triplet.data[1] && triplet.data[2]);
+        CHECK(t.total == first + 2);
+    } else {
+        CHECK(t.events[first].reply.sample == true && t.events[first + 1].reply.sample == true);
+        CHECK(t.total == first + 3); // No direction write after 11.
+    }
+}
+
+void lowSamples(bool fast) {
+    Fixture f{fast};
+    f.wire.devices[0] = {ordered[0], true};
+    f.wire.samplesLow = true;
+    const auto result = f.scan(2);
+    CHECK(result.transfer.status().is(Err::LineFault) && !result.complete && result.transfer.txBytes == 1);
+    CHECK(result.stored == 1 && result.valid == 0 && f.out[0].rom == RomId{});
+    CHECK(f.out[0].status.is(Err::LineFault) && unchanged(f.cursor, {}));
+}
+
+void interrupted(bool fast) {
+    const auto first = fast ? 4u : 11u;
+    // Cancel at every callback boundary including the last direction.
+    const auto last = first + (fast ? 64u : 192u) - 1;
+    for (unsigned stop = 2; stop <= last; ++stop) {
+        Fixture f{fast};
+        f.wire.devices[0] = {ordered[0], true};
+        f.bridge.faults[0] = {stop, Fault::Cancel};
+        const auto result = f.scan(2);
+        CHECK(result.transfer.status().is(Err::Cancelled) && !result.complete);
+        CHECK(!result.stored && !result.valid && unchanged(f.cursor, {}));
+        CHECK(f.bridge.trace.total == stop + 2 && f.bridge.trace.events[stop + 1].op == Op::Unlock);
+    }
+}
+
+void bridgeFailures() {
+    for (const auto fault : {Fault::StaleTriplet, Fault::WrongDirection, Fault::WrongChannel,
+                             Fault::Replace, Fault::StuckBusy, Fault::Interrupted}) {
+        Fixture f{true};
+        firstPage(f);
+        const auto saved = f.cursor;
+        f.retained = fault == Fault::StuckBusy;
+        f.bridge.faults[0] = {5, fault};
+        const auto result = f.scan(2);
+        const auto expected = f.retained ? Err::Timeout : fault == Fault::Interrupted ? Err::Transport :
+            fault == Fault::WrongChannel || fault == Fault::Replace ? Err::StaleBinding : Err::Protocol;
+        CHECK(result.transfer.status().is(expected) && !result.complete && !result.stored);
+        CHECK(unchanged(f.cursor, saved) && result.transfer.txBytes == 1);
+        const auto& t = f.bridge.trace;
+        const auto& e = t.events[5];
+        CHECK(e.op == Op::Triplet && e.transferred == 3 && e.data[2] == 1);
+        if (f.retained) {
+            CHECK(t.total == 6 && e.pollCount == 4 && e.polls[3].busy && e.polls[3].dir);
+            CHECK(e.polls[3].secondUpdated && !e.reply.bits && result.transfer.cleanup &&
+                  !result.transfer.cleanup->ok());
+        } else {
+            CHECK(t.total == 7 && t.events[6].op == Op::Unlock);
+        }
+    }
+}
+
+void boundsAndOwnership(bool fast) {
+    Fixture f{fast};
+    f.wire.devices[0] = {ordered[0], true};
+    f.wire.devices[1] = {ordered[1], true};
+    TransportBounds bounds{};
+    CHECK(f.bus.estimateSearch(0, false, bounds).is(Err::BufferTooSmall));
+    CHECK(f.bus.estimateSearch(SIZE_MAX, false, bounds).is(Err::OutOfRange));
+    CHECK(f.bus.estimateSearch(1000, false, bounds).is(Err::Timeout) && !bounds.jobUs);
+    auto req = f.request(2);
+    CHECK(f.bus.search(req, f.cursor, nullptr, 2).transfer.status().is(Err::InvalidArgument));
+    CHECK(f.bus.search(req, f.cursor, f.out, SIZE_MAX).transfer.status().is(Err::OutOfRange));
+    --req.deadline.budgetUs;
+    CHECK(f.bus.search(req, f.cursor, f.out, 2).transfer.status().is(Err::Timeout));
+    req = f.request(2);
+    --req.limits.wire.totalUs;
+    CHECK(f.bus.search(req, f.cursor, f.out, 2).transfer.status().is(Err::Timeout));
+    CHECK(!f.bridge.trace.total && unchanged(f.cursor, {}));
+
+    // Two passes over clock wrap with no nested acquire or release.
+    const char key{};
+    auto& port = f.port;
+    const Dispatch d{port.line, &key, ProtocolPhase::Select, 50, 10};
+    CHECK(port.acquire(port.context, d).status.ok());
+    CHECK(port.select(port.context, d).status.ok());
+    f.time.caller = UINT32_MAX - 100;
+    req = f.request(2, true);
+    req.lease = BorrowedLease{&key, req.binding, 1, 1, req.deadline};
+    const auto first = f.bus.search(req, f.cursor, f.out, 1);
+    CHECK(first.canResume && !first.complete && first.valid == 1 && !first.transfer.cleanup);
+    CHECK(first.transfer.status().is(Err::BufferTooSmall) && f.time.caller < req.deadline.startUs);
+    const auto second = f.bus.search(req, f.cursor, f.out + 1, 1);
+    CHECK(second.complete && !second.canResume && second.valid == 1 && second.transfer.status().ok());
+    CHECK(!second.transfer.cleanup && f.out[0].rom == ordered[0] && f.out[1].rom == ordered[1]);
+    CHECK(f.bridge.trace.total == 2 + (fast ? 132u : 402u));
+    CHECK(port.master(port.context).lease == &key && !f.upstream.lease);
+    const Dispatch release{port.line, &key, ProtocolPhase::Cleanup, 5, 5};
+    CHECK(port.unlock(port.context, release).status.ok());
+    const auto total = f.bridge.trace.total;
+    CHECK(f.scan(1).transfer.status().is(Err::InvalidArgument));
+    CHECK(f.bridge.trace.total == total);
+}
+
+void failedPage() {
+    for (auto fault : {Fault::Replace, Fault::StaleTriplet, Fault::Fail}) {
+        Fixture f{true};
+        f.wire.devices[0] = {ordered[0], true};
+        f.wire.devices[1] = {ordered[1], true};
+        // Reset of pass two, its last choice, or the final unlock.
+        const auto stop = fault == Fault::Replace ? 68u : fault == Fault::StaleTriplet ? 133u : 134u;
+        f.bridge.faults[0] = {stop, fault};
+        f.retained = fault == Fault::Fail;
+        const auto page = f.scan(2);
+        CHECK(!page.transfer.status().ok() && !page.complete && !page.canResume);
+        CHECK(page.stored == (f.retained ? 2u : 1u) && page.valid == page.stored);
+        CHECK(page.transfer.txBytes == (fault == Fault::Replace ? 1u : 2u));
+        CHECK(f.out[0].rom == ordered[0] && f.cursor.rom == ordered[0] && f.cursor.lastDiscrepancy == 8);
+        CHECK(f.bridge.trace.total == stop + 2 && page.transfer.cleanup);
+        CHECK(page.transfer.primary.ok() == f.retained && page.transfer.cleanup &&
+              page.transfer.cleanup->ok() != f.retained);
+    }
+}
+
+void backendFull() {
+    // Same Err as a full observation page. The second branch was emitted.
+    for (auto event : {70u, 77u}) {
+        Fixture f{true};
+        f.wire.devices[0] = {ordered[0], true};
+        f.wire.devices[1] = {ordered[1], true};
+        f.bridge.faults[0] = {event, Fault::BackendFull};
+        const auto page = f.scan(2);
+        CHECK(page.transfer.status().is(Err::BufferTooSmall) && page.transfer.primary.detail == -17);
+        CHECK(page.transfer.phase == ProtocolPhase::Select && page.transfer.cleanup && page.transfer.cleanup->ok());
+        CHECK(page.stored == 1 && page.valid == 1 && !page.complete && !page.canResume);
+        CHECK(f.cursor.rom == ordered[0] && f.cursor.lastDiscrepancy == 8);
+        CHECK(f.bridge.trace.events[event].transferred == 3 && f.bridge.trace.total == event + 2);
+    }
+}
 } // namespace
 
 int main() {
@@ -214,6 +456,14 @@ int main() {
         enumeration(fast);
         corruptFirst(fast);
         zeroFamily(fast);
+        topology(fast);
+        lowSamples(fast);
+        interrupted(fast);
+        boundsAndOwnership(fast);
     }
+    cursorScope();
+    bridgeFailures();
+    failedPage();
+    backendFull();
     return failures ? 1 : 0;
 }
