@@ -12,8 +12,9 @@ DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
 ordinary and control-row DS2431 reads, verified writes and separate
 protection operations on simulated original DS2431 A1 and A2+ parts.
-The same driver reads all 512 ordinary bytes of a simulated original
-DS24B33. DS24B33 programming and platform transports are planned.
+The same driver reads and writes all 512 ordinary bytes of a simulated
+original DS24B33 and supports a separate, bounded interrupted-page
+recovery operation. Platform transports are planned.
 TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -379,6 +380,58 @@ It reads each 32-byte page twice, receives 128 bytes and returns two.
 The last ordinary byte is 511. A read can replace the chip's target
 address and scratchpad even when the call fails. Discard prior staging.
 There is no payload CRC, erased-value guarantee or DS2431 control region.
+
+## Writing original DS24B33 pages
+
+Use the four-argument `driver.write(job, request, grant, storage)` with
+`MemoryOp::Edit` at standard speed. Plan the full request first. A change
+at offset 31 spanning two bytes needs permission for bytes 0–63, two
+potential copies, two records and 133 scratch bytes. Pass the two input
+bytes as payload. If the edit depends on an earlier observation, supply
+all 64 original bytes in `storage.expected`. Keep both buffers immutable.
+An expected neighbor that changed stops the entire request before staging.
+
+The driver reads each affected page twice before the first edit. It skips
+equal pages. Each changed page needs verified full-page staging, uninterrupted
+power, AAh before reset and two fresh matching full-page reads. The power
+path must maintain the programming voltage continuously. Switched assist
+is unavailable for this profile. See the
+[power limits](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/SILICON.md#copy-admission).
+Inspect `status()`, `verified`, `skipped`, `wear()`, `uncertain` and the
+unit records. A second-page failure can leave one caller byte verified
+and all of bytes 32–63 uncertain. Never automatically repeat the edit.
+
+### Interrupted programming
+
+Keep the original outcome and debit. Missing completion alone cannot
+establish interruption during programming. For a documented interruption,
+the owner must preserve a durable `InterruptedPage` with the original
+ordinary unit record, verified backup, edit range, exact intended page,
+identity and uninterrupted history. Re-establish safe release and
+exclusive ownership first. Bus recovery never repeats the edit.
+
+1. Construct one stationary `PageRecovery` before the first reservation.
+   Plan `MemoryOp::Recover` on that entire page with a borrowed lease,
+   an owner gap bound and budget for two additional copies. Retain the
+   same lease, deadline, continuity counter and two record slots. Supply
+   a separate immutable intended payload and expected current page.
+2. Durably reserve the attempt, advance `reserved` and supply a fresh
+   `RecoveryPermit` with the interruption ID, request ID and matching
+   reservation acknowledgement. Call
+   `driver.recoverPage(job, request, permit, sequence, storage)` once.
+   It stages even equal data. Persist the separate result after return.
+3. Stop unless `sequence.mismatch()` returns a page. Only the first
+   confirmed, corroborated mismatch can qualify. Preserve all 32 returned
+   bytes in a separate immutable expected buffer for the next call.
+   Require fresh authority, acknowledgement of the first request in
+   `resultAck`, and a second durable reservation with a new request ID.
+   Stop after that call. Missing evidence, changed ownership, restart
+   or uncertainty ends the sequence. Keep every debit until durable
+   evidence rules out dispatch.
+
+The owner supplies persistence and truthful interruption and continuity
+evidence. The library cannot detect an omitted or rolled-back owner
+record. See the [recovery contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#interrupted-copy-recovery).
 
 ## Inspecting DS2431 controls
 

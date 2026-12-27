@@ -29,6 +29,24 @@ constexpr std::size_t secondPreimage = 2 + acquisition + search + match + 1;
 constexpr std::size_t writeHeader = 2 + 2 * acquisition + search + match;
 constexpr std::size_t readFields = writeHeader + 3 + match + 1;
 
+// Source-derived literal fixture, independent of the driver's CRC and range helpers.
+inline void send(Wire& wire, std::uint8_t byte) {
+    for (unsigned bit = 0; bit < 8; ++bit) wire.slot((byte & (1u << bit)) != 0);
+}
+
+inline std::uint8_t receive(Wire& wire) {
+    unsigned byte = 0;
+    for (unsigned bit = 0; bit < 8; ++bit)
+        if (wire.slot(true)) byte |= 1u << bit;
+    return static_cast<std::uint8_t>(byte);
+}
+
+inline void matchTarget(Wire& wire) {
+    CHECK(wire.reset());
+    send(wire, 0x55);
+    for (const auto byte : target) send(wire, byte);
+}
+
 // Distinct pages expose a preimage taken at the wrong address. Page 1
 // retains the literal 00..1F vector from stage 3.
 std::uint8_t original(std::size_t address) {
@@ -52,12 +70,13 @@ struct PageLine {
     std::array<std::uint8_t, 512> input{};
 
     explicit PageLine(Range span = {0x27, 1}, bool receiveSlots = false,
-                      std::uint32_t capacity = 5000) {
+                      std::uint32_t capacity = 5001) {
         circuit.switched = false;
         circuit.sourceUa = 2500;
         circuit.peerUa = 400;
         circuit.sourceMinMv = 3600;
         circuit.sourceMaxMv = 5250;
+        circuit.edge = {500, 1000};
         circuit.releaseUs = 5006;
         line = copyLine(circuit, true);
         port.envelope = &line;
@@ -82,7 +101,6 @@ struct PageLine {
         request = {source, MemoryOp::Edit, memory, span};
         grant = {source, MemoryOp::Edit, memory, {}, 16};
     }
-
 };
 
 // Indices relative to the fresh search for Write Scratchpad. Each
@@ -105,7 +123,7 @@ struct Writer : PageLine {
     char key{};
 
     explicit Writer(Range span = {39, 1}, bool loan = false, bool slots = false,
-                    std::uint32_t capacity = 5000) : PageLine(span, slots, capacity) {
+                    std::uint32_t capacity = 5001) : PageLine(span, slots, capacity) {
         const auto& s = request.source;
         const Config config{target, s.identity, s.window, true};
         TransportBounds init{};

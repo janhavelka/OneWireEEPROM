@@ -4,8 +4,8 @@
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
 Host tests cover DS2431 data and control reads, ordinary data writes
 and [separately authorized changes](irreversible-operations.md).
-Original DS24B33 ordinary reads and internal scratchpad staging have
-host tests. Programming remains planned for that part. See
+Original DS24B33 ordinary reads, full-page writes and separate
+interrupted copy recovery have host tests. See
 [device scope](device-support.md) for candidates and primary sources.
 
 ## Exact identity and bounded access
@@ -81,9 +81,10 @@ the Bus epoch, route, backend and configuration generation. Advance the
 configuration and replace the record on drift. `fitsProfile` additionally
 checks the target's standard timing limits. No search can qualify a
 population. Both original parts enable `readImplemented` for ordinary
-bytes. Only DS2431 has separate control inspection. Only the original
-DS2431 A1 and A2+ records enable `writeImplemented` for standard-speed
-[ordinary edits](architecture.md#ordinary-ds2431-writes).
+bytes. Only DS2431 has separate control inspection. The original
+[DS2431 A1 and A2+](architecture.md#ordinary-ds2431-writes) and
+[DS24B33](architecture.md#original-ds24b33-writes) records enable
+`writeImplemented` for standard-speed ordinary edits.
 
 [planMemory](../src/Memory.cpp) returns the caller's chip bytes in
 `physical`, the complete primary read extent in `extent` and the mutation
@@ -129,6 +130,10 @@ images once, a comparison buffer for the larger single extent, one
 intended unit and five TA, E/S and CRC bytes. Reuse scratch between
 recovery attempts. Supply immutable original and intended pages separately
 for recovery. Each potential copy needs a distinct result slot.
+`recoveryBytes` counts the additional typed objects for D036, including
+the retained mismatch in `PageRecovery` and the live continuity counter.
+Allow separately for alignment and the two 32-byte payload and expected
+buffers. Each call uses the same 101-byte workspace and record array.
 
 `checkGrant` compares the physical scope and operation with the live
 owner checks. Pass the count of earlier charged attempts and corroborated

@@ -170,7 +170,8 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     plan.copies = op == MemoryOp::Recover ? 2 : units;
     plan.records = plan.copies;
     if (op == MemoryOp::Recover)
-        plan.recoveryBytes = sizeof(InterruptedPage) + sizeof(PageRecovery) + sizeof(RecoveryPermit);
+        plan.recoveryBytes = sizeof(InterruptedPage) + sizeof(PageRecovery) + sizeof(RecoveryPermit) +
+                             sizeof(std::uint64_t); // Live owner continuity counter.
     plan.copy = profile.copy;
     // Keep collateral permission changes distinct from bytes programmed.
     if (pageControl) {
@@ -483,9 +484,11 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
                           {expected, expected ? extent.length : 0}};
     auto status = checkBuffers(images);
     if (!status.ok()) return call.fail(status);
-    // Never seed the first image from cached or uninitialized bytes.
-    // The backend must still write every byte it reports as complete.
-    std::fill_n(first, extent.length, std::uint8_t{0xa5});
+    // An untouched first byte must not satisfy a known precondition
+    // or verify the intended image by coinciding with a fixed fill.
+    // Without a reference only the second frame has a comparison seed.
+    if (expected) primeComparison(first, expected, extent.length);
+    else std::fill_n(first, extent.length, std::uint8_t{0xa5});
     status = acquireRead(profile, read, extent, first);
     if (!status.ok()) return status;
     // A reused comparison buffer cannot stand in for another response.
@@ -1140,18 +1143,38 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
 }
 
 namespace {
+bool stagedPage(const UnitResult& unit, Range page) noexcept {
+    return unit.physical.offset == page.offset && unit.physical.length == page.length &&
+           unit.compare && unit.compare->msg && unit.compare->ok() && !unit.skipped &&
+           unit.stagedBytes == page.length && unit.write && unit.write->msg && !unit.mismatch;
+}
+
+bool firstMismatch(const UnitResult& unit, Range page) noexcept {
+    return stagedPage(unit, page) && unit.attempt == AttemptKind::Recovery &&
+           unit.copy == CopyState::Confirmed && unit.write->ok() &&
+           unit.verify && unit.verify->msg && unit.verify->is(Err::VerifyMismatch);
+}
+
 // Rev 6 p. 10 applies to interruption during an actual programming
 // cycle. Missing status alone cannot supply that history. Reject a
 // recovery of a recovery and preserve every unedited neighbor.
-Status checkInterrupted(const InterruptedPage& prior, Range page, MemoryStorage storage) noexcept {
-    const auto& unit = prior.original;
-    if (!prior.id || prior.reserved || !prior.interrupted || !prior.backupVerified ||
-        unit.physical.offset != page.offset || unit.physical.length != page.length ||
-        !prior.edit.length || !contains(page, prior.edit) ||
-        unit.attempt != AttemptKind::Ordinary || unit.copy != CopyState::Possible ||
-        !unit.compare || !unit.compare->msg || !unit.compare->ok() || unit.skipped ||
-        unit.stagedBytes != page.length || !unit.write || !unit.write->msg || unit.write->ok() ||
-        unit.verify || unit.mismatch || prior.backup == prior.intended) return denied;
+Status checkInterrupted(const InterruptedPage& prior, const InterruptedPage& live,
+                        Range page, MemoryStorage storage) noexcept {
+    const auto valid = [page](const InterruptedPage& entry) {
+        const auto& unit = entry.original;
+        return entry.interrupted && entry.backupVerified && stagedPage(unit, page) &&
+               unit.attempt == AttemptKind::Ordinary && unit.copy == CopyState::Possible &&
+               !unit.write->ok() && !unit.write->is(Err::VerifyMismatch) && !unit.verify;
+    };
+    // The durable reservation may advance. It must still describe the
+    // exact interruption captured before the first reservation.
+    if (!prior.id || prior.reserved || !valid(prior) || !valid(live) ||
+        live.id != prior.id || !sameSource(live.source, prior.source) || live.generation != prior.generation ||
+        live.original.write->code != prior.original.write->code ||
+        live.original.write->detail != prior.original.write->detail ||
+        live.edit.offset != prior.edit.offset || live.edit.length != prior.edit.length ||
+        live.backup != prior.backup || live.intended != prior.intended ||
+        !prior.edit.length || !contains(page, prior.edit) || prior.backup == prior.intended) return denied;
     for (std::size_t i = 0; i < page.length; ++i) {
         if (storage.payload[i] != prior.intended[i] ||
             (!contains(prior.edit, {page.offset + i, 1}) && prior.backup[i] != prior.intended[i]))
@@ -1247,11 +1270,11 @@ WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, co
                                {&recovery.live_, sizeof recovery.live_}, {permit.continuity, sizeof(std::uint64_t)}};
         status = checkBuffers(buffers);
     }
-    if (status.ok()) status = checkInterrupted(prior, plan.extent, storage);
+    if (status.ok()) status = checkInterrupted(prior, recovery.live_, plan.extent, storage);
     if (status.ok() && (!permit.authorized || permit.interruption != prior.id ||
                         !permit.requestId || permit.requestId == recovery.firstId_ ||
                         permit.requestId == prior.id || permit.reservationAck != permit.requestId ||
-                        permit.resultAck != recovery.firstId_ || recovery.live_.id != prior.id ||
+                        permit.resultAck != recovery.firstId_ ||
                         recovery.live_.reserved != index + 1 || grant.copies != 2 ||
                         grant.allowed.physical.length != 32 || *permit.continuity != source.content))
         status = denied;
@@ -1260,7 +1283,7 @@ WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, co
         if (job.lease->key != lease.key || job.lease->generation != lease.generation ||
             job.deadline.startUs != lease.deadline.startUs || job.deadline.budgetUs != lease.deadline.budgetUs ||
             request.gapUs != recovery.gapUs_ || permit.continuity != recovery.continuity_ ||
-            storage.records != recovery.records_ ||
+            storage.records != recovery.records_ || !firstMismatch(storage.records[0], plan.extent) ||
             !std::equal(recovery.mismatch_.begin(), recovery.mismatch_.end(), storage.expected))
             status = stale;
     }

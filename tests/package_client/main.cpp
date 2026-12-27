@@ -31,6 +31,12 @@ int main() {
         unit.physical.offset != 480 || unit.physical.length != 32 || unit.slice.offset != 511) return 1;
     const auto refused = device.write({}, {}, {}, {}, {});
     if (refused.status().ok() || refused.risk || refused.wear()) return 1;
+    static_assert(!std::is_copy_constructible_v<PageRecovery> && !std::is_move_constructible_v<PageRecovery>);
+    static_assert(!std::is_constructible_v<PageRecovery, InterruptedPage&&>);
+    InterruptedPage interrupted{};
+    PageRecovery recovery(interrupted);
+    if (device.write({}, {}, {}, {}).status().ok() ||
+        device.recoverPage({}, {}, {}, recovery, {}).status().ok() || recovery.mismatch()) return 1;
     ProtectionPermit permit;
     const auto protection = device.permanentlyProtectPage({}, {}, permit, {});
     if (protection.write.status().ok() || protection.write.wear() ||

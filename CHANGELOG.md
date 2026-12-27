@@ -10,9 +10,13 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Enable verified original DS24B33 edits at standard speed. Preserve
+  full pages, check optional expected images and distinguish equal skips,
+  completed copies and uncertain pages. Add separate owner-authorized
+  recovery for interrupted programming, one attempt per call.
 - Add internal original DS24B33 full-page staging with paired preimage
   reads, write CRC and exact scratchpad echo checks. Covered by host
-  simulation. Public DS24B33 programming remains disabled.
+  simulation.
 - Enable raw and corroborated reads of original DS24B33 memory through
   byte 511. Host tests cover full-page comparisons and scratchpad reloads.
 - Add separate DS2431 page protection, FFh preparation, emulation,
@@ -65,6 +69,9 @@ Embedded transports and hardware qualification remain planned.
 
 ### Changed
 
+- Initialize the first verification or conditional read buffer to the
+  complement of its reference so an unwritten byte cannot match by
+  coincidence. Exercise both original profiles with incomplete replies.
 - Include the requested region kind in passive memory plans. Reject
   contradictory transfer and preparation records.
 - Require recovery after unexpected power during session setup and

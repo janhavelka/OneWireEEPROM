@@ -11,6 +11,8 @@ and [driver checks](#driver-health) cover the two originals.
 The host suites exercise raw and corroborated DS2431 data reads,
 paired control reads, [ordinary writes](#ordinary-ds2431-writes)
 and [separate protection operations](irreversible-operations.md).
+They also exercise original DS24B33 reads, [page writes](#original-ds24b33-writes)
+and interrupted programming recovery on the simulator.
 Platform implementations remain planned.
 
 ## Responsibilities
@@ -380,7 +382,11 @@ read cannot revive that evidence. The driver never caches chip staging.
 Under [D026 and D034](prompts/EVIDENCE.md#read-integrity-and-preservation)
 corroborate every full 32-byte page independently, then return its
 requested slice. The shared preimage and verification helpers each
-require a fresh pair. Programming remains disabled for this profile.
+require a fresh pair. For both parts, `readEvidence` primes the first
+destination with the complement of any expected image, then the second
+with the complement of the first acquisition. An omitted byte cannot
+match a known reference by default. Keep the backend obligation to
+store every byte, including on reads with no expected image.
 
 The [migration note](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html)
 [source:ADI-B33-MIGRATION] explains the changed read-low and recovery
@@ -407,7 +413,36 @@ an output byte untouched even if it reports the full count. The backend
 still has to acquire fresh data and store every reported byte.
 `takeStagedPage` consumes the private authorization once under the
 live reservation. A read, reset, intervening transfer or lost
-reservation invalidates it. Public programming remains disabled.
+reservation invalidates it.
+
+### Original DS24B33 writes
+
+The four-argument [Driver::write](../src/Memory.cpp) shares `runWrite`,
+`writeRange` and `writeUnit` with DS2431. It takes no control history.
+Under one lease, `readPreimages` checks two independent reads per
+32-byte page and compares every supplied expected byte before merging
+or skipping. A changed page uses `stageAndCopy` with the page overload
+of `stageUnit`. Consume the private token and issue reset, Match ROM,
+55h and the three verified fields without intervening probes or reads.
+
+`finishPoweredSlot` sends E/S 1Fh once. Allow the full 5 ms after
+the trailing rise of the final zero slot at 2 mA maximum load
+([Rev 6 pp. 2–4, notes 18–19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4)
+[source:DS24B33]). Require the [continuous path](#programming-admission)
+under [D051](decisions.md#dispatch-and-evidence-rules). After safe
+release require AAh before reset. Only then does `verifyUnit` compare
+two new page acquisitions with the entire intended image. On failure
+stop with the caller progress and page effects observed so far.
+
+[D036 recovery](device-profile-contract.md#interrupted-copy-recovery)
+has a dedicated `Driver::recoverPage` entry. It reuses `readPreimage`,
+`stageAndCopy` and `verifyUnit`, always with the original intended page.
+Only `finishPage` can expose the first paired mismatch after closing
+checks. The owner persists it and the next reservation between calls.
+Continuation checks the original evidence, prior result, lease, selection
+generation, deadline, owner counter and all 32 newly corroborated bytes.
+An owner must invalidate continuity on outside traffic or lost ownership
+even if the bus cannot observe it.
 
 ### Ordinary DS2431 writes
 
@@ -416,7 +451,7 @@ reservation invalidates it. Public programming remains disabled.
 retain all affected eight-byte rows in caller storage. Every pair must
 agree and match any owner precondition before `writeUnit` merges a slice.
 An equal row needs no staging or wear. For a changed row, `stageUnit`
-checks both scratchpad CRCs, TA, E/S and all eight bytes. `copyRow`
+checks both scratchpad CRCs, TA, E/S and all eight bytes. `stageAndCopy`
 consumes that evidence once. Between commands use reset and full
 Match ROM on the same reservation, with no intervening search or read.
 

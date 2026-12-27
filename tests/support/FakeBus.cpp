@@ -291,9 +291,11 @@ bool Wire::slot(bool released) {
             if (mode != Mode::Completion) mode = Mode::Idle;
         }
     } else if (mode == Mode::Completion) {
+        bool repeating = false;
         for (auto& device : devices) {
             if (!device.present || !device.participating) continue;
             if (device.ds24b33) {
+                repeating = true; // Rev 6 pp. 10, 22. AA continues until reset.
                 auto& image = *device.ds24b33;
                 high &= (image.completion & (1u << slots)) != 0;
                 if (slots == 7) ++image.completions;
@@ -305,7 +307,10 @@ bool Wire::slot(bool released) {
             high &= (response & (1u << slots)) != 0;
             if (slots == 7) ++script.completions;
         }
-        if (++slots == 8) mode = Mode::Idle;
+        if (++slots == 8) {
+            if (repeating) slots = 0;
+            else mode = Mode::Idle;
+        }
     } else if (mode == Mode::WriteScratchpad) {
         bool more = false;
         for (auto& device : devices) {
@@ -607,7 +612,12 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
         if (op == Op::Final && e.transferred) e.reply = {};
         break;
     case Fault::ShortFinalClock: bus.time_.caller = callerStart + 1; break;
-    case Fault::UnexpectedFloor: e.reply.floorUs = 0; break;
+    case Fault::UnexpectedFloor:
+        // Zero is required on a continuous supply. Omit that evidence
+        // there, report zero on a switch or invent a floor on disarm.
+        if (op == Op::Complete && bus.power_ == Power::Continuous) e.reply.floorUs.reset();
+        else e.reply.floorUs = 0;
+        break;
     case Fault::LateReturn:
         if (op == Op::Final && e.reply.status.ok()) {
             // The slot and autonomous timers are already committed.

@@ -9,8 +9,8 @@ are available for the two originals. Host tests exercise ordinary
 DS2431 reads, control inspection, verified ordinary writes and
 [separately authorized protection changes](irreversible-operations.md)
 on simulated original DS2431 A1 and A2+ parts. Original DS24B33
-ordinary reads and internal full-page staging have host coverage
-through byte 511. Public DS24B33 programming remains disabled.
+ordinary reads and verified full-page edits have host coverage through
+byte 511. Separate interrupted-page recovery also has simulator coverage.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 

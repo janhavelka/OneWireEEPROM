@@ -106,6 +106,20 @@ void scratchpadBits() {
 }
 
 void literal() {
+    {
+        // The same edit fits one DS24B33 page but needs both DS2431 rows.
+        Fixture f;
+        f.request.span = {7, 2};
+        f.input[0] = 0x34;
+        f.input[1] = 0x12;
+        f.script.modelProtection = true;
+        CHECK(f.driver.write(f.job(), f.request, f.grant, f.storage).status().is(Err::UnsupportedProfile));
+        CHECK(!f.trace.total);
+        const auto w = f.run();
+        CHECK(w.status().ok() && w.verified == 2 && w.confirmedCopies == 2);
+        CHECK(f.image.bytes[7] == 0x34 && f.image.bytes[8] == 0x12);
+        CHECK(f.records[0].physical.offset == 0 && f.records[1].physical.offset == 8);
+    }
     for (auto id : {a1, a2}) for (bool loan : {false, true}) {
         Fixture f(id, loan);
         f.expected = f.image.bytes;
@@ -370,6 +384,13 @@ void progress() {
 }
 
 void verification() {
+    for (auto pos : {first, second}) {
+        Fixture f;
+        f.fault(pos, Fault::OmitRx, 7);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::ConflictingReads) && w.uncertain && !w.verified);
+        CHECK(w.confirmedCopies == 1 && f.image.frames == 6);
+    }
     for (auto fault : {Fault::Flip, Fault::Partial, Fault::Excess, Fault::ShortSuccess, Fault::Replace,
                        Fault::Remove, Fault::Fail}) {
         Fixture f;

@@ -55,24 +55,6 @@ struct Fixture : PageLine {
     }
 };
 
-// Source-derived literal fixture, independent of the driver's CRC and range helpers.
-void send(Wire& wire, std::uint8_t byte) {
-    for (unsigned bit = 0; bit < 8; ++bit) wire.slot((byte & (1u << bit)) != 0);
-}
-
-std::uint8_t receive(Wire& wire) {
-    unsigned byte = 0;
-    for (unsigned bit = 0; bit < 8; ++bit)
-        if (wire.slot(true)) byte |= 1u << bit;
-    return static_cast<std::uint8_t>(byte);
-}
-
-void matchTarget(Wire& wire) {
-    CHECK(wire.reset());
-    send(wire, 0x55);
-    for (const auto byte : target) send(wire, byte);
-}
-
 void protocolLengths() {
     // Rev 6 pp. 9–11, 20, 22 and stage 3 vectors. The previous tail
     // remains visible even when E=30, and only E=31 clocks a CRC.

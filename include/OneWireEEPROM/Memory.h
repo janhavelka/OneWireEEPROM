@@ -215,7 +215,7 @@ struct MemoryPlan {
     std::optional<CopyRequirement> copy{}; ///< Required target power per potential trigger.
     TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
     RegionKind regionKind{};      ///< Requested address space of physical, extent and risk.
-    std::size_t recoveryBytes{};  ///< Additional typed D036 storage, including the mismatch page.
+    std::size_t recoveryBytes{};  ///< D036 record, sequence (including mismatch), permit and continuity counter.
 };
 
 /// @param request Binding, partition and intent. Serialize with rebinding.
@@ -299,7 +299,7 @@ struct RecoveryPermit {
 struct PageRecovery {
     /// @param record Current durable evidence. Retain the same object and
     /// advance its reserved count on each durable reservation.
-    explicit PageRecovery(const InterruptedPage& record) noexcept : original_(record), live_(record) {}
+    explicit PageRecovery(InterruptedPage& record) noexcept : original_(record), live_(record) {}
     /// The right to continue is unique.
     PageRecovery(const PageRecovery&) = delete;
     /// A stopped sequence cannot be reset.

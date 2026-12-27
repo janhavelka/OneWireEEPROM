@@ -50,7 +50,10 @@ fields, caller storage and uncertain copies on the host.
 reloads and paired evidence on the simulator.
 [Stage 23](reports/prompt_23.md) verifies full-page staging, CRC
 coverage, the exact echo length and loss of authorization on faults.
-These tests issue no DS24B33 copy command.
+The staging suite issues no Copy commands.
+[Stage 24](reports/prompt_24.md) adds simulator traces for ordinary
+DS24B33 edits, E/S 1Fh, completion before reset, full-page verification
+and separately authorized recovery. See the [host cases](../tests/README.md#original-ds24b33-writes).
 Physical reads and programming, TEDS, embedded target builds and
 external interoperability remain unverified. Check CI results for
 the exact remote commit.

@@ -157,6 +157,32 @@ control, the stage 3 bit recurrence gives wire CRC `00 00` over
 `0F 20 00`, bytes `00` through `1D`, then `A4 4C`. Every fixture
 checks for zero Copy commands and an unchanged EEPROM image.
 
+## Original DS24B33 writes
+
+[ds24b33_program](test_ds24b33_program.cpp) uses the [0027h trace](../docs/first-profile-evidence.md#ordinary-edit-at-0027)
+and [shared responder](support/Ds24b33Fixture.h). `responder` checks TA
+and E/S rejection, F0 reload, spent staging and repeating AAh. `edits`
+moves the trace window across the sixteen page copies. Each changed page
+has four F0 acquisitions of 14 TX and 32 RX bytes each. Staging,
+inspection, Copy and completion add 68 TX and 38 RX, including another
+search and three full Matches. At offset 7 the two bytes 34h and 12h
+need one page copy versus two [DS2431 rows](test_ds2431_program.cpp).
+
+`authorization` checks the five ones, two zeros and final powered zero.
+With a continuous supply, 1 µs latest rise, 5 ms hold and 5 µs recovery,
+safe idle is 5,006 µs after release of that final low. `dispatch` and
+`completionEvidence` check the lease, debit and first eight read slots.
+Failed or reversed alternation leaves the pair unread. `verification`
+injects count, status, target and adjacent-byte faults. Both profiles
+reject an omitted A5h edit byte despite a full reported count.
+
+[ds24b33_recovery](test_ds24b33_recovery.cpp) starts with a simulated
+interrupted ordinary copy. The [D036 vectors](../docs/first-profile-evidence.md#b-interrupted-programming)
+require fresh staging even on equality. Only a first confirmed mismatch
+with a complete, stable page can continue. Check the effect of lost
+acknowledgements, a changed record, outside traffic, expiry, cancellation,
+second-stage faults and restarts. Owner persistence is simulated.
+
 ## Passive memory plans
 
 [Stage 3](../docs/first-profile-evidence.md) supplies independent original

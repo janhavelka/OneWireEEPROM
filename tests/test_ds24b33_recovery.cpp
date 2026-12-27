@@ -8,7 +8,7 @@ struct Recovery : Writer {
     InterruptedPage prior{};
     WriteResult interrupted{};
     Page expected{};
-    std::uint64_t revision{};
+    std::uint64_t& revision{wire.pageRevision};
     RecoveryPermit permit{};
     BusRequest reservation{};
     std::size_t firstArm{};
@@ -93,6 +93,8 @@ void equalPreimage() {
     Recovery f;
     PageRecovery sequence(f.prior);
     CHECK(f.expected == f.prior.intended);
+    const auto ordinary = f.driver.write(f.reservation, f.request, f.grant, f.storage);
+    CHECK(ordinary.status().is(Err::UnsupportedProfile) && !ordinary.wear() && !f.trace.total);
     f.prior.reserved = 1;
     const auto result = f.attempt(sequence);
     CHECK(result.status().ok() && result.confirmedCopies == 1 && !result.skipped);
@@ -114,6 +116,10 @@ void admission() {
     };
     reject([](Recovery& f) { f.permit.authorized = false; });
     reject([](Recovery& f) { f.permit.grant.copies = 1; });
+    reject([](Recovery& f) { f.permit.grant.operation = MemoryOp::Edit; });
+    reject([](Recovery& f) { f.permit.grant.allowed.physical = {0, 512}; });
+    reject([](Recovery& f) { f.permit.continuity = nullptr; });
+    reject([](Recovery& f) { f.reservation.lease.reset(); });
     reject([](Recovery& f) { f.prior.interrupted = false; });
     reject([](Recovery& f) { f.prior.backupVerified = false; });
     reject([](Recovery& f) { f.input[7] ^= 1; });
@@ -123,6 +129,7 @@ void admission() {
     reject([](Recovery& f) { f.storage.count = 1; });
     reject([](Recovery& f) { f.storage.workspaceBytes = 100; });
     reject([](Recovery& f) { f.storage.expectedBytes = 31; });
+    reject([](Recovery& f) { f.storage.expected = f.prior.intended.data(); });
 }
 
 void freshSecondCopy() {
@@ -164,6 +171,19 @@ void brokenContinuity() {
     reject([](Recovery& f) { f.permit.requestId = f.permit.reservationAck = 71; });
     reject([](Recovery& f) { ++f.revision; });
     reject([](Recovery& f) { f.expected[31] ^= 1; });
+    reject([](Recovery& f) { f.permit.authorized = false; });
+    reject([](Recovery& f) { ++f.permit.interruption; });
+    reject([](Recovery& f) { ++f.reservation.deadline.startUs; f.reservation.lease->deadline = f.reservation.deadline; });
+    reject([](Recovery& f) { f.reservation.lease->key = &f; });
+    reject([](Recovery& f) { f.prior.backupVerified = false; });
+    reject([](Recovery& f) { f.prior.backup[7] ^= 1; });
+    reject([](Recovery& f) { f.prior.intended[7] ^= 1; });
+    reject([](Recovery& f) { ++f.prior.generation; });
+    reject([](Recovery& f) { ++f.prior.source.content; });
+    reject([](Recovery& f) { f.prior.original.attempt = AttemptKind::Recovery; });
+    reject([](Recovery& f) { f.records[0].verify.reset(); });
+    reject([](Recovery& f) { f.records[0].physical.offset = 64; });
+    reject([](Recovery& f) { f.restoreBus(); });
 
     for (bool late : {false, true}) {
         Recovery f;
@@ -176,6 +196,45 @@ void brokenContinuity() {
         CHECK(f.image.frames == (late ? 6u : 8u) && f.image.stages == 2 && f.image.copies == 2);
         CHECK(!result.wear() && !sequence.mismatch() && f.prior.reserved == 2);
     }
+}
+
+void reservations() {
+    for (bool shortTime : {false, true}) {
+        Recovery f;
+        PageRecovery sequence(f.prior);
+        f.prior.reserved = 1;
+        if (shortTime) {
+            --f.reservation.deadline.budgetUs;
+            f.reservation.lease->deadline = f.reservation.deadline;
+        } else {
+            f.prior.interrupted = false;
+        }
+        f.refused(sequence);
+        CHECK(f.prior.reserved == 1 && f.image.stages == 1);
+    }
+    // A fresh object and request ID cannot renew the same interruption.
+    Recovery f;
+    PageRecovery sequence(f.prior);
+    f.prior.reserved = 1;
+    f.permit.reservationAck = 0;
+    f.refused(sequence);
+    PageRecovery reopened(f.prior);
+    f.permit.requestId = f.permit.reservationAck = 99;
+    f.refused(reopened);
+    CHECK(f.prior.reserved == 1);
+}
+
+void cancelledMismatch() {
+    Recovery f;
+    PageRecovery sequence(f.prior);
+    f.prior.reserved = 1;
+    f.image.nextStored = f.prior.backup;
+    f.fault(release, Fault::CancelAtCutoff);
+    const auto w = f.attempt(sequence);
+    CHECK(w.status().is(Err::Cancelled) && w.confirmedCopies == 1 && !w.verified);
+    CHECK(f.image.frames == 6 && f.image.copies == 2 && !sequence.mismatch());
+    f.wire.owner.cancelled = false;
+    f.refused(sequence);
 }
 
 void interruptedRecovery() {
@@ -216,6 +275,31 @@ void reusedArm() {
     CHECK(f.trace.size > arm + 1 && f.trace.events[arm + 1].op == Op::Disarm);
 }
 
+void liveEvidence() {
+    for (bool last : {false, true}) for (auto pos : {arm, finalBit, second}) {
+        Recovery f;
+        PageRecovery sequence(f.prior);
+        f.prior.reserved = 1;
+        if (last) f.mismatch(sequence);
+        f.fault(pos, Fault::RevisePage);
+        const auto result = f.attempt(sequence);
+        CHECK(result.status().is(Err::StaleBinding) && !result.verified && !sequence.mismatch());
+        CHECK(result.wear() == unsigned(pos != arm) && result.uncertain.has_value() == (pos != arm));
+        CHECK(f.image.copies == (last ? 2u : 1u) + result.wear());
+        CHECK(f.prior.reserved == (last ? 2u : 1u));
+        f.refused(sequence);
+    }
+    // A corrupted second scratchpad echo must fail even though the
+    // first attempt had a fully checked echo for these same bytes.
+    Recovery f;
+    PageRecovery sequence(f.prior);
+    f.mismatch(sequence);
+    f.fault(header + 7, Fault::Flip, 255);
+    const auto w = f.attempt(sequence);
+    CHECK(!w.status().ok() && !w.wear() && !sequence.mismatch());
+    CHECK(f.image.stages == 3 && f.image.copyCommands == 2 && f.image.copies == 2);
+}
+
 void lostEvidence() {
     for (bool last : {false, true}) {
         Recovery f;
@@ -229,17 +313,20 @@ void lostEvidence() {
         CHECK(f.image.frames == (last ? 10u : 6u) && f.prior.reserved == (last ? 2u : 1u));
         f.refused(sequence);
     }
-    for (bool last : {false, true}) for (bool wrong : {false, true}) {
+    for (bool last : {false, true}) for (bool wrong : {false, true}) for (bool lost : {false, true}) {
         Recovery f;
         PageRecovery sequence(f.prior);
         f.prior.reserved = 1;
         if (last) f.mismatch(sequence);
-        f.image.completion = 0x55;
+        if (lost) f.fault(completion, Fault::Fail);
+        else f.image.completion = 0x55;
         if (wrong) f.image.nextStored = f.prior.backup;
         const auto result = f.attempt(sequence);
-        CHECK(result.status().is(Err::Protocol) && result.possibleCopies == 1);
+        CHECK(result.status().is(lost ? Err::Transport : Err::Protocol) && result.possibleCopies == 1);
         CHECK(result.uncertain && result.uncertain->length == 32 && !result.verified);
         CHECK(f.image.frames == (last ? 8u : 4u) && f.image.copies == (last ? 3u : 2u));
+        CHECK(f.trace.total == f.trace.skip + completion + 1);
+        CHECK(f.prior.reserved == (last ? 2u : 1u));
         CHECK(!sequence.mismatch());
         f.refused(sequence);
     }
@@ -251,8 +338,11 @@ int main() {
     equalPreimage();
     freshSecondCopy();
     brokenContinuity();
+    reservations();
+    cancelledMismatch();
     interruptedRecovery();
     reusedArm();
+    liveEvidence();
     lostEvidence();
     return failures ? 1 : 0;
 }

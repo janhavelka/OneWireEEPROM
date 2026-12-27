@@ -164,6 +164,8 @@ void recovery() {
         const auto plan = f.query(MemoryOp::Recover, span, Err::Ok, true, gap);
         CHECK(plan.commandsPerCall == 4063 && plan.acquisitions == 8);
         CHECK(plan.copies == 2 && plan.records == 2);
+        CHECK(plan.recoveryBytes == sizeof(InterruptedPage) + sizeof(PageRecovery) +
+                                    sizeof(RecoveryPermit) + sizeof(std::uint64_t));
         CHECK(plan.risk && plan.risk->offset == 32 && plan.risk->length == 32);
         const auto& limits = plan.bounds;
         const auto job = 2 * attempt + gap;
