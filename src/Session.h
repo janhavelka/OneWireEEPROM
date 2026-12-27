@@ -127,8 +127,10 @@ struct Session {
     bool sourceLost() const noexcept { return call.sourceLost_; }
     Status acquireRead(const Profile& profile, MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
     // Supply two disjoint, preflighted images of extent.length bytes.
+    // Keep an optional expected image intact for the caller's comparison.
     Status readEvidence(const Profile& profile, MemoryRead& read, Range extent,
-                        std::uint8_t* first, std::uint8_t* second) noexcept;
+                        std::uint8_t* first, std::uint8_t* second,
+                        const std::uint8_t* expected = nullptr) noexcept;
     // Validate and retain every intended row before staging. Keep the
     // storage and the source declaration live within this reservation.
     Status prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,

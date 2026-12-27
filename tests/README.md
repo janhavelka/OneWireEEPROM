@@ -129,11 +129,13 @@ the masked TA, page reload on the last byte and idle ones after 01FFh.
 `interrupted` tests the underlying selection and simulated staging flag.
 `literal`, `slotOrder` and `allHigh` check both address bytes, all pages,
 short transfers, target loss and each of 32 independently framed reads.
-`paired`, `disagreement` and `incompletePair` cover changed neighbors,
-missing Match, stale buffers and connection, configuration or master loss.
+`paired`, `disagreement`, `incompletePair` and `staleEvidence` cover changed
+neighbors, missing Match, stale buffers and loss of the source at cleanup.
+`independentImages` checks the internal profile and address gates, one
+byte of overlap between pages and aliases with the expected image.
 `unitEvidence` uses synthetic completion records for readback comparisons.
 It issues no staging or copy command. [read_blocks](test_read_blocks.cpp)
-repeats the 7/8 case at 31/32, including failed cleanup.
+repeats the 7/8 case at 31/32, including preflight, lost lease and failed cleanup.
 
 ## Passive memory plans
 

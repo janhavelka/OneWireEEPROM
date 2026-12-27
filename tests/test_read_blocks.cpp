@@ -42,7 +42,7 @@ struct Fixture {
     unsigned finalQueries{};
     bool changeOnFinish{}, loseLease{};
 
-    explicit Fixture(bool borrowed, bool usePage = false) {
+    Fixture(bool borrowed, bool usePage) {
         const auto& config = usePage ? page : row;
         const Region data{RegionKind::Ordinary, {0, usePage ? 512u : 128u}};
         const auto start = usePage ? 31u : 7u;
@@ -177,8 +177,8 @@ void cleanup(bool usePage, Err cause, Fault fault) {
     CHECK(f.frames() == 1 && !read.status().ok());
 }
 
-void lostReservation() {
-    Fixture f(true);
+void lostReservation(bool usePage) {
+    Fixture f(true, usePage);
     f.loseLease = true;
     const auto read = f.run();
     CHECK(read.status().is(Err::PowerUnavailable) && read.result.transfer.rxBytes == 2);
@@ -189,8 +189,8 @@ void lostReservation() {
     CHECK(f.driver.recover({f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds}).status().ok());
 }
 
-void preflight() {
-    Fixture f(false);
+void preflight(bool usePage) {
+    Fixture f(false, usePage);
     --f.job.limits.wire.totalUs;
     CHECK(f.run().status().is(Err::Timeout));
     ++f.job.limits.wire.totalUs;
@@ -210,12 +210,12 @@ int main() {
     for (bool usePage : {false, true}) {
         borrowed(usePage);
         failure(usePage);
+        lostReservation(usePage);
+        preflight(usePage);
         for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) {
             cleanup(usePage, cause, Fault::Fail);
             cleanup(usePage, cause, Fault::Excess);
         }
     }
-    lostReservation();
-    preflight();
     return failures ? 1 : 0;
 }

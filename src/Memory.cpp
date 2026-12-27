@@ -316,6 +316,26 @@ Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
 }
 
 namespace {
+// Compare byte intervals without dereferencing, indexing across
+// unrelated objects or forming an unchecked end pointer.
+struct Buffer { const void* data; std::size_t length; };
+
+template<std::size_t N>
+Status checkBuffers(const Buffer (&buffers)[N]) noexcept {
+    for (const auto& current : buffers) {
+        if (!current.length) continue;
+        const auto start = reinterpret_cast<std::uintptr_t>(current.data);
+        if (!current.data || current.length > UINTPTR_MAX - start) return invalid;
+        for (const auto& previous : buffers) {
+            if (&previous == &current) break;
+            const auto prior = reinterpret_cast<std::uintptr_t>(previous.data);
+            if (previous.length && prior < start + current.length && start < prior + previous.length)
+                return invalid;
+        }
+    }
+    return Status::Ok();
+}
+
 Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage,
                     const MemoryGrant* grant = nullptr, const ControlCheck* history = nullptr,
                     const Provision* provision = nullptr) noexcept {
@@ -332,9 +352,6 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
     if (storage.count > SIZE_MAX / sizeof(UnitResult) ||
         reinterpret_cast<std::uintptr_t>(storage.records) % plan.recordAlignment) return invalid;
 
-    // Compare byte intervals without dereferencing, indexing across
-    // unrelated objects or forming an unchecked end pointer.
-    struct Buffer { const void* data; std::size_t length; };
     const Buffer buffers[]{{storage.payload, storage.payloadBytes},
                            {storage.workspace, storage.workspaceBytes},
                            {storage.records, storage.count * sizeof(UnitResult)},
@@ -346,18 +363,7 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
                            {provision ? provision->prior : nullptr, provision && provision->prior ? sizeof(Preparation) : 0},
                            {provision ? provision->permit.pageRevision : nullptr,
                             provision && provision->permit.pageRevision ? sizeof(std::uint64_t) : 0}};
-    for (const auto& current : buffers) {
-        if (!current.length) continue;
-        const auto start = reinterpret_cast<std::uintptr_t>(current.data);
-        if (!current.data || current.length > UINTPTR_MAX - start) return invalid;
-        for (const auto& previous : buffers) {
-            if (&previous == &current) break;
-            const auto prior = reinterpret_cast<std::uintptr_t>(previous.data);
-            if (previous.length && prior < start + current.length && start < prior + previous.length)
-                return invalid;
-        }
-    }
-    return Status::Ok();
+    return checkBuffers(buffers);
 }
 
 } // namespace
@@ -436,6 +442,14 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
 Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range extent,
                             std::uint8_t* bytes) noexcept {
     read.origin = ReadOrigin::Unknown;
+    if (resolveProfile(read.source.identity, read.source.rom) != &profile || !profile.readImplemented)
+        return call.fail(unsupported);
+    if (!bytes || !extent.length) return call.fail(invalid);
+    // Internal callers also supply physical extents. Only the complete
+    // DS2431 control row can fall outside the ordinary address space.
+    const bool controls = profile.controls && extent.offset == registers.offset &&
+                          extent.length == registers.length;
+    if (!controls && !contains({0, profile.capacity}, extent)) return call.fail(outside);
     Selection selection{};
     auto status = checkTarget(read.source.rom);
     if (status.ok()) status = selectRom(read.source.rom, selection);
@@ -449,15 +463,23 @@ Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range exte
 }
 
 Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range extent,
-                             std::uint8_t* first, std::uint8_t* second) noexcept {
+                             std::uint8_t* first, std::uint8_t* second,
+                             const std::uint8_t* expected) noexcept {
     // D034 requires independently addressed whole units. A DS2431
     // activation may additionally require its complete 32-byte page.
+    if (!knownProfile(profile)) return call.fail(unsupported);
     if (!extent.length || (extent.length != profile.unitBytes && extent.length != profile.pageBytes) ||
-        extent.offset % extent.length || first == second) return call.fail(invalid);
+        extent.offset % extent.length) return call.fail(invalid);
+    // These are slices of preflighted storage. Neither acquisition may
+    // overwrite the other image or the preimage/verification reference.
+    const Buffer images[]{{first, extent.length}, {second, extent.length},
+                          {expected, expected ? extent.length : 0}};
+    auto status = checkBuffers(images);
+    if (!status.ok()) return call.fail(status);
     // Never seed the first image from cached or uninitialized bytes.
     // The backend must still write every byte it reports as complete.
     std::fill_n(first, extent.length, std::uint8_t{0xa5});
-    auto status = acquireRead(profile, read, extent, first);
+    status = acquireRead(profile, read, extent, first);
     if (!status.ok()) return status;
     // A reused comparison buffer cannot stand in for another response.
     for (std::size_t i = 0; i < extent.length; ++i)
@@ -649,7 +671,7 @@ Status Session::readPreimage(const Profile& profile, const MemorySource& source,
                              const std::uint8_t* expected) noexcept {
     MemoryRead evidence{};
     evidence.source = source;
-    const auto status = readEvidence(profile, evidence, unit, image, comparison);
+    const auto status = readEvidence(profile, evidence, unit, image, comparison, expected);
     if (!status.ok() || !expected || std::equal(image, image + unit.length, expected)) return status;
     call.request_.phase = ProtocolPhase::Compare;
     return call.fail(Status::Error(Err::StalePreimage, "Expected unit changed"));
@@ -925,7 +947,7 @@ Status Session::verifyUnit(const Profile& profile, const MemorySource& source, U
                            std::uint8_t* comparison) noexcept {
     MemoryRead evidence{};
     evidence.source = source;
-    const auto status = readEvidence(profile, evidence, record.physical, actual, comparison);
+    const auto status = readEvidence(profile, evidence, record.physical, actual, comparison, intended);
     if (!status.ok()) {
         if (call.result_.phase == ProtocolPhase::Read || call.result_.phase == ProtocolPhase::Compare)
             call.result_.phase = ProtocolPhase::Verify;

@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 22 |
 | Status | COMPLETE |
-| Revision | 8838910d73eed007944d94ee924e9090ab263b35 |
+| Revision | 736bd912f3af620c95f2acd5699c01b262d590e7 |
 | Outputs | `ds24b33-read` |
 | Checks | PASS |
 
@@ -12,9 +12,10 @@
 
 2026-12-27. The [assignment](../prompts/22_ds24b33-read.md), sequence,
 progress and initial `--next` agreed on stage 22. Clean main and local
-origin/main matched the base above. AgentCore owns Git writes and
-synchronization. Tested scope is the working diff over that base.
-No alternative inputs.
+origin/main matched the implementation base
+`8838910d73eed007944d94ee924e9090ab263b35`. No alternative inputs.
+The [independent review](#independent-review-of-736bd91) covers the
+checkpoint above and the working diff.
 
 The [stage 21 audit](prompt_21.md) at c69fa75 differs from this base
 only in its report and index. Rechecked its five integrated hashes
@@ -117,7 +118,7 @@ software stage. No delegation or independent verdict claimed.
    cases. The new suite is in CMake, repository inventory and
    `run_host_tests.py`, with a missing-suite regression.
 
-### Local checks
+### Implementation checks
 
 Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest
 4.0.1. Logs in ignored `build/p22` for fresh review. SHA-256 prefixes
@@ -152,9 +153,69 @@ The new test and split-block suite match `8e3c73c672f2` and `b88b1a94cef9`.
   `python -B scripts/check_promptset.py` with and without `--next`,
   `git diff --check` and `git diff --cached --check`.
 
+### Independent review of 736bd91
+
+2026-12-27. The checkpoint has the same tree as `1b3386a`. Reviewed all
+28 paths since `8838910`. No later edits, untracked work, unrelated
+changes or sensitive additions found at entry. Main was two commits
+ahead of local origin/main. The ledger already marked 22 complete.
+Stayed on the assigned software review. Rechecked the stage 21 report,
+five prerequisite hashes and six implementation hashes above. Repeated
+both builds, 33/33 each, and examples before repairs. Four cached
+Rev 6 copies and the migration note matched the digests above. Rechecked
+the original timing columns, note 15, Figs. 5, 7b and 9a, Read Memory
+on p. 13, revision history and the migration guidance offline.
+
+**Finding and repair.** Direct calls to the private helpers exposed
+five invalid inputs. With an FF page and a first-frame flip at bit 255,
+one byte of overlap let RX two erase the disagreement. Reusing the
+comparison buffer for expected or intended data also produced false
+agreement. A page at 0200h read page zero twice. An unresolved identity
+paired with the original profile could also read. The public driver
+already preflighted its inputs. These cases used the internal test
+fixture and required no change to valid calls or public API.
+
+[independentImages](../../tests/test_ds24b33_read.cpp) failed on the
+checkpoint. [Memory.cpp](../../src/Memory.cpp) now shares `checkBuffers`
+between storage admission and `readEvidence`. Both images must be
+disjoint from each other and the expected bytes supplied by
+`readPreimage` or `verifyUnit`. `acquireRead` checks the resolved
+profile and physical range before search, allowing the separate complete
+DS2431 control row. All five cases now stop with zero TX, RX and memory
+frames. The disjoint control detects the conflict at byte 31 after 64 RX.
+
+**Retest.** Repeated the implementation commands under ignored
+`build/p22-audit` using the same tools and flags. The working SHA-256
+prefixes for Memory.cpp, Session.h, test_ds24b33_read.cpp and
+test_read_blocks.cpp are `0f036b6bac56`, `88b380dd0119`, `6cc9429a7ee5`
+and `b83b096a97ba`.
+
+- Release and Debug with GCC analysis passed 33/33 each and both
+  examples ran. Focused Release CTest passed 12/12. Extended `allHigh`,
+  `incompletePair`, `staleEvidence` and `read_blocks` for loss before
+  Match, a missing final triplet, dropped first RX over cached data,
+  source loss during cleanup after a failed fourth frame, preflight
+  and lost borrowed ownership on both parts.
+- Built `probe.cpp` and `episodes.cpp` with the sweep flags and
+  `-Iinclude -Isrc -Itests -Itests/support -Lbuild/p22-audit/Release -lfake_bus_support -lOneWireEEPROM`.
+  Injected failure and connection change separately at every wire
+  callback of a two-byte read at 255. Block and slot paths cost
+  136 and 259 callbacks raw, 544 and 1996 corroborated. The first
+  probe expectation used the entire remaining request for a transport
+  failure. [ReadResult](../../include/OneWireEEPROM/Types.h) specifies
+  the first failed slice. With this correction all 5,870 cases passed
+  for counts, frames, staging, prefix, failed range and cleanup.
+- Both the checkpoint and fresh offline archive matched all 30 members
+  and both client files against their respective inputs. The fresh
+  isolated client passed 1/1, the packed example ran and the 5,130-call
+  sweep reproduced the totals above. Doxygen 1.13.2 passed again on
+  37 byte-checked inputs. Repeated repository, prompt regressions,
+  ledger with and without `--next`, working, staged and base whitespace
+  checks. The progress and handoff rows already describe this scope.
+
 ## Next action
 
-Leave the working diff for AgentCore's fresh review. Recheck the read
+AgentCore owns Git writes and synchronization. Recheck the read
 helpers and selection lifetime when integrating actual staging and
 programming. MinGW could not link the workflow sanitizer configuration
 without libasan and libubsan. Repeat with those runtimes. Online
@@ -177,6 +238,10 @@ interoperability gaps. No hardware access, release or publication.
     {"reference": "Initial handoff wording mismatch and unresolved Doxygen README fragment", "result": "FAIL"},
     {"reference": "Corrected ledger, repository, prompt regressions, whitespace and Doxygen 1.13.2", "result": "PASS"},
     {"reference": "Offline pack 30 members, isolated client 1/1, example and 5130 simulator sweep calls", "result": "PASS"},
+    {"reference": "736bd91 internal paired reads accepted overlapping images, aliased references, 0200h and unresolved identity", "result": "FAIL"},
+    {"reference": "Independent retest of five refusals, disjoint control, both 33-test builds, 12 focused tests and examples", "result": "PASS"},
+    {"reference": "Initial standalone fault probe expected the full remainder for a failed slice", "result": "FAIL"},
+    {"reference": "Corrected 5870 callback cases, fresh offline pack, client, sweep, Doxygen, prompt and repository checks", "result": "PASS"},
     {"reference": "MinGW lacks libasan and libubsan", "result": "BLOCKED"},
     {"reference": "D052 remote jobs, online CLI, SDK, physical and independent interoperability", "result": "NOT RUN"}
   ],

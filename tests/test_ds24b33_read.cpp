@@ -308,6 +308,19 @@ void controls() {
 
 void allHigh() {
     // All FF at the pins can mean a complete image or only an idle line.
+    for (auto when : {2u, 68u}) { // Opening search or reset before Match.
+        Fixture f;
+        f.bridge.faults[0] = {when, Fault::Remove, 0};
+        const auto read = f.read({0, 512});
+        CHECK(read.status().is(Err::NoDevice) && read.origin == ReadOrigin::Unknown);
+        CHECK(!read.acquisitions && !read.result.validPrefix && !read.erasedByte);
+        CHECK(read.integrity == ReadIntegrity::None && !f.image.frames && f.image.staged);
+        CHECK(f.trace.events[when].reply.sample == true && f.wire.devices[1].present);
+        CHECK(read.result.transfer.rxBytes == (when == 2 ? 0u : 512u));
+        if (when == 68)
+            CHECK(std::all_of(f.out.begin() + 1, f.out.end() - 1, [](auto b) { return b == 0xff; }));
+    }
+
     for (auto fault : {Fault::None, Fault::Partial, Fault::Remove, Fault::ShortSuccess}) {
         Fixture f;
         f.image.bytes.fill(0xff);
@@ -409,17 +422,19 @@ void incompletePair() {
         CHECK(r.result.transfer.rxBytes == 32 + count && r.acquisitions == (count == 32 ? 2u : 1u));
         CHECK(!r.result.validPrefix && r.integrity == ReadIntegrity::None && f.image.frames == 2);
     }
-    // Fail Match two, cancel RX two, then change generations in the
-    // closing search or at unlock, after all bytes arrived.
+    // Lose the second Match, RX or final search triplet. Separately
+    // change generations after the response or during cleanup.
     for (const Injection fault : {Injection{secondData - 2, Fault::Fail}, Injection{secondData, Fault::Cancel},
+                                  Injection{2 + 2 * acquisition - 1, Fault::Fail},
                                   Injection{secondData + 1, Fault::Replace}, Injection{secondData + 1, Fault::BridgeReset},
                                   Injection{2 + 2 * acquisition, Fault::Configure}}) {
         Fixture f;
         f.bridge.faults[0] = fault;
         const auto r = f.read({34, 2}, MemoryOp::Corroborate);
-        const bool missing = fault.fault == Fault::Fail;
-        CHECK(r.status().is(missing ? Err::Transport : fault.fault == Fault::Cancel ? Err::Cancelled :
-                            Err::StaleBinding));
+        const bool missing = fault.event == secondData - 2;
+        const auto cause = fault.fault == Fault::Fail ? Err::Transport :
+                           fault.fault == Fault::Cancel ? Err::Cancelled : Err::StaleBinding;
+        CHECK(r.status().is(cause));
         CHECK(r.result.transfer.rxBytes == (missing ? 32u : 64u) && f.image.frames == (missing ? 1u : 2u));
         CHECK(r.acquisitions == (fault.fault == Fault::Configure ? 2u : 1u));
         CHECK(!r.result.validPrefix && r.integrity == ReadIntegrity::None && r.origin == ReadOrigin::Unknown);
@@ -431,6 +446,36 @@ void incompletePair() {
             CHECK(f.driver.recover({f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds}).status().ok());
             CHECK(!f.driver.isCurrent(r.source, r.generation));
         }
+    }
+}
+
+void staleEvidence() {
+    // Seed workspace with a matching raw page. Frame two (the first
+    // acquisition of the pair) clocks different data but drops its RX.
+    Fixture warm(Fixture::Backend::DropSecond);
+    CHECK(warm.read({32, 32}).status().ok());
+    std::copy_n(warm.out.data() + 1, 32, warm.work.data());
+    warm.trace.total = warm.trace.size = 0;
+    warm.bridge.faults[0] = {firstData, Fault::Flip, 255};
+    const auto stale = warm.read({34, 2}, MemoryOp::Corroborate);
+    CHECK(stale.status().is(Err::ConflictingReads) && !stale.result.validPrefix);
+    CHECK(stale.acquisitions == 2 && stale.result.transfer.rxBytes == 64 && warm.image.frames == 3);
+    CHECK(warm.trace.events[firstData].data[31] != warm.trace.events[secondData].data[31]);
+
+    // Losing the source at unlock withdraws the first page's credit
+    // even when an earlier primary error already stopped page two.
+    for (auto fault : {Fault::Partial, Fault::Flip}) {
+        Fixture f;
+        constexpr auto response = secondData + 2 * acquisition;
+        const bool conflict = fault == Fault::Flip;
+        f.bridge.faults[0] = {response, fault, conflict ? 255u : 31u};
+        f.bridge.faults[1] = {conflict ? 2 + 4 * acquisition : response + 1, Fault::Replace};
+        const auto r = f.read({255, 2}, MemoryOp::Corroborate);
+        CHECK(r.status().is(conflict ? Err::ConflictingReads : Err::Transport));
+        CHECK(r.acquisitions == (conflict ? 4u : 3u) && r.result.transfer.rxBytes == (conflict ? 128u : 127u));
+        CHECK(r.source.connection == 1 && f.wire.owner.connection == 2);
+        CHECK(!r.result.validPrefix && r.result.failed && !r.result.failed->offset && r.result.failed->length == 2);
+        CHECK(r.origin == ReadOrigin::Unknown && r.integrity == ReadIntegrity::None);
     }
 }
 
@@ -492,6 +537,53 @@ void invalidPair() {
         CHECK(session.readEvidence(*profile, read, extent, f.work.data(), second).is(Err::InvalidArgument));
         CHECK(!read.acquisitions && !f.image.frames && f.trace.total == 2);
         CHECK(session.finishSession().status().is(Err::InvalidArgument));
+    }
+}
+
+// Exercise the internal callers independently of public range and storage
+// preflight. Even one shared byte can erase the sole differing neighbor.
+void independentImages() {
+    const auto* profile = resolveProfile(config.identity, config.rom);
+    CHECK(profile);
+    if (!profile) return;
+    enum Case { Disjoint, Overlap, PastEnd, Ambiguous, Expected, Intended };
+    for (auto test : {Disjoint, Overlap, PastEnd, Ambiguous, Expected, Intended}) {
+        Fixture f;
+        BusTest session;
+        f.open(session, 2);
+        f.image.bytes.fill(0xff);
+        auto* first = f.work.data();
+        auto* second = first + (test == Overlap ? 31 : 32);
+        const Range page{test == PastEnd ? 512u : 0u, 32};
+        MemoryRead read{};
+        read.source = f.source;
+        if (test == Ambiguous) read.source.identity.profile = ProfileId::Ds24b33Unresolved;
+        if (test == Disjoint || test == Overlap) f.bridge.faults[0] = {firstData, Fault::Flip, 255};
+        Status status{};
+        if (test == Expected) {
+            status = session.readPreimage(*profile, f.source, page, first, second, second);
+        } else if (test == Intended) {
+            UnitResult record{page};
+            record.compare = Status::Ok();
+            record.stagedBytes = 32;
+            record.write = Status::Ok();
+            CHECK(record.recordAttempt(AttemptKind::Ordinary, CopyState::Confirmed).ok());
+            status = session.verifyUnit(*profile, f.source, record, second, first, second);
+            CHECK(record.verify && record.verify->is(Err::InvalidArgument));
+        } else {
+            status = session.readEvidence(*profile, read, page, first, second);
+        }
+        const auto result = session.finishSession(status);
+        if (test == Disjoint) {
+            CHECK(result.status().is(Err::ConflictingReads) && result.index == 31);
+            CHECK(f.image.frames == 2 && result.rxBytes == 64);
+        } else {
+            const auto cause = test == PastEnd ? Err::OutOfRange :
+                               test == Ambiguous ? Err::UnsupportedProfile : Err::InvalidArgument;
+            CHECK(status.is(cause) && result.status().is(cause));
+            CHECK(!result.txBytes && !result.rxBytes && !f.image.frames && f.image.staged);
+            CHECK(f.trace.total == 3 && f.trace.events[2].op == Op::Unlock);
+        }
     }
 }
 
@@ -567,8 +659,10 @@ int main() {
     paired();
     disagreement();
     incompletePair();
+    staleEvidence();
     interrupted();
     invalidPair();
+    independentImages();
     unitEvidence();
     return failures ? 1 : 0;
 }
