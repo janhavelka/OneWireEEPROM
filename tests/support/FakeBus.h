@@ -30,6 +30,17 @@ struct ReadImage {
     std::size_t frames{}; // Complete F0, TA1 and TA2 requests received.
 };
 
+// Original DS24B33 only. TA is the supplied address after masking,
+// distinct from the stream counter. No assumed page after 01FFh.
+struct Ds24b33Image {
+    std::array<std::uint8_t, 512> bytes{};
+    std::array<std::uint8_t, 32> scratchpad{};
+    unsigned target{};
+    std::optional<unsigned> loadedPage{};
+    bool staged{}; // Fixture supplied valid staging before Read Memory.
+    std::size_t frames{};
+};
+
 // Literal scratchpad responses for one staging case. Independent of bytes
 // sent by the driver.
 struct ScratchpadReply {
@@ -60,6 +71,7 @@ struct Responder {
     ReadImage* image{}; // Borrowed for the lifetime of the fixture.
     const ScratchpadReply* scratchpad{}; // Borrowed for the lifetime of the fixture.
     CopyScript* script{};
+    Ds24b33Image* ds24b33{}; // Borrowed instead of the DS2431 image.
 };
 
 struct Wire {

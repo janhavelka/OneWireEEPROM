@@ -363,6 +363,31 @@ It acquires exactly 0080h through 0087h into the result and comparison
 buffer. Only a successful paired read through cleanup can supply decoded
 fields. A failed unlock may leave a checked raw prefix for diagnostics.
 
+### Ordinary DS24B33 reads
+
+The original part shares the [DS2431 acquisition](#ordinary-ds2431-reads)
+and one-session cleanup. [Rev 6 Fig. 5, Fig. 7b and p. 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=12)
+[source:DS24B33] specify 0000h–01FFh and a nine-bit start address.
+`checkRange` rejects 0200h before transmission. The chip would silently
+address zero. Reading the last byte of a page loads the next page into
+the scratchpad. No later page is documented after 01FFh. Keep the
+original target address separate from the advancing stream counter.
+
+Before attempting F0h, `Session::readFrame` invalidates the selection
+held by any earlier staging or address evidence. Only the current read
+continues under the same Match, even across a block split. A failed
+read cannot revive that evidence. The driver never caches chip staging.
+Under [D026 and D034](prompts/EVIDENCE.md#read-integrity-and-preservation)
+corroborate every full 32-byte page independently, then return its
+requested slice. The shared preimage and verification helpers each
+require a fresh pair. Programming remains disabled for this profile.
+
+The [migration note](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html)
+[source:ADI-B33-MIGRATION] explains the changed read-low and recovery
+limits. Use the original Rev 6 pp. 2–4 full-range standard rows, including
+the 2 ms power-up presence allowance, under [Q022](open-questions.md#silicon-questions).
+Reject both DS2433 and DS24B33A declarations.
+
 ### Ordinary DS2431 writes
 
 [Driver::write](../src/Memory.cpp) opens one session for the entire edit.

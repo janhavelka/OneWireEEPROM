@@ -4,7 +4,8 @@
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
 Host tests cover DS2431 data and control reads, ordinary data writes
 and [separately authorized changes](irreversible-operations.md).
-DS24B33 memory commands remain planned. See [device scope](device-support.md) for
+Original DS24B33 ordinary reads have host tests. Programming remains
+planned for that part. See [device scope](device-support.md) for
 candidates and primary sources.
 
 ## Exact identity and bounded access
@@ -79,8 +80,8 @@ entire allowed population including silent peers. Bind that record to
 the Bus epoch, route, backend and configuration generation. Advance the
 configuration and replace the record on drift. `fitsProfile` additionally
 checks the target's standard timing limits. No search can qualify a
-population. Only the original DS2431 records enable `readImplemented`
-for ordinary bytes and separate control inspection. Only the original
+population. Both original parts enable `readImplemented` for ordinary
+bytes. Only DS2431 has separate control inspection. Only the original
 DS2431 A1 and A2+ records enable `writeImplemented` for standard-speed
 [ordinary edits](architecture.md#ordinary-ds2431-writes).
 

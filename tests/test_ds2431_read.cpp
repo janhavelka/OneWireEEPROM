@@ -296,6 +296,7 @@ void interrupted() {
 }
 
 void otherProfile() {
+    Ds24b33Image image{};
     Fixture f;
     const Config config{peer, {ProfileId::Ds24b33, 23},
                         {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
@@ -305,7 +306,16 @@ void otherProfile() {
     CHECK(f.driver.begin(f.bus, config, {f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds}).status().ok());
     f.source = {f.bus.binding(), f.port.line, 1, peer, config.identity, config.window};
     const auto before = f.trace.total;
-    CHECK(f.read({31, 2}).status().is(Err::UnsupportedProfile) && f.trace.total == before);
+    // The DS2431 control region is unavailable on the replacement.
+    const MemoryRequest controls{f.source, MemoryOp::ReadControls, {RegionKind::Control, {128, 8}}, {0, 8}};
+    std::array<std::uint8_t, 8> work{};
+    CHECK(f.driver.readControls({}, controls, {f.source, controls.operation, controls.region}, work)
+              .status().is(Err::UnsupportedProfile) && f.trace.total == before);
+    f.wire.devices[1].ds24b33 = &image;
+    image.bytes[31] = 0xab;
+    image.bytes[32] = 0x34;
+    CHECK(f.read({31, 2}, {RegionKind::Ordinary, {0, 512}}).status().ok());
+    CHECK(f.output[1] == 0xab && f.output[2] == 0x34 && image.frames == 1 && !f.image.frames);
 }
 
 void rawBitFlip() {

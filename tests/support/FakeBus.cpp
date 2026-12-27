@@ -38,6 +38,18 @@ bool frozen(std::uint8_t control) {
     return control == 0x55 || control == 0xaa;
 }
 
+// Original DS24B33 Rev 6 pp. 8, 12-13. Loading a page changes only
+// volatile storage. There is no documented successor to page 15.
+void loadPage(Ds24b33Image& image, unsigned page) {
+    image.staged = false;
+    if (page >= 16) {
+        image.loadedPage.reset();
+        return;
+    }
+    image.loadedPage = page;
+    std::copy_n(image.bytes.data() + page * 32, 32, image.scratchpad.data());
+}
+
 // Independent bit-serial responder for Rev 16 pp. 7–12 and 19–21.
 // The write CRC sees input bits. Read Scratchpad sees the loaded image.
 void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address) {
@@ -160,7 +172,8 @@ bool Wire::slot(bool released) {
     // Both Search and Match reach memory functions (DS2431 Fig. 9a).
     if (mode == Mode::Selected) {
         for (const auto& device : devices) {
-            if (device.present && device.participating && (device.image || device.scratchpad)) {
+            if (device.present && device.participating &&
+                (device.image || device.scratchpad || device.ds24b33)) {
                 mode = Mode::ReadHeader;
                 command = 0;
                 break;
@@ -197,9 +210,16 @@ bool Wire::slot(bool released) {
                 mode = Mode::Idle;
                 return high;
             }
-            for (auto& device : devices)
-                if (device.present && device.participating && device.image) ++device.image->frames;
-            slots = (command >> 8) * 8;
+            for (auto& device : devices) {
+                if (!device.present || !device.participating) continue;
+                if (device.ds24b33) {
+                    auto& image = *device.ds24b33;
+                    ++image.frames;
+                    image.target = (command >> 8) & 0x1ffu;
+                    loadPage(image, image.target / 32);
+                } else if (device.image) ++device.image->frames;
+            }
+            slots = 0;
             mode = Mode::ReadMemory;
         }
     } else if (mode == Mode::Authorization) {
@@ -254,14 +274,28 @@ bool Wire::slot(bool released) {
         }
         if (++slots == (mode == Mode::WriteCrc ? 16u : 104u)) mode = Mode::Idle;
     } else if (mode == Mode::ReadMemory) {
-        const auto address = slots / 8;
+        const auto bit = slots % 8;
+        bool more = false;
         for (const auto& device : devices) {
-            if (!device.present || !device.participating || !device.image || address >= 136) continue;
-            const auto& image = *device.image;
-            const auto value = address < 128 ? image.bytes[address] : image.controls[address - 128];
-            high &= (value & (1u << (slots % 8))) != 0;
+            if (!device.present || !device.participating) continue;
+            if (device.ds24b33) {
+                auto& image = *device.ds24b33;
+                const auto address = image.target + slots / 8;
+                if (address >= 512) continue;
+                high &= (image.scratchpad[address % 32] & (1u << bit)) != 0;
+                if (bit == 7 && address % 32 == 31) loadPage(image, address / 32 + 1);
+                more |= address < 511;
+            } else if (device.image) {
+                const auto address = (command >> 8) + slots / 8;
+                if (address >= 136) continue;
+                const auto& image = *device.image;
+                const auto value = address < 128 ? image.bytes[address] : image.controls[address - 128];
+                high &= (value & (1u << bit)) != 0;
+                more |= address < 135;
+            }
         }
-        if (++slots >= 136 * 8) mode = Mode::Idle;
+        ++slots;
+        if (bit == 7 && !more) mode = Mode::Idle;
     } else if (mode == Mode::Command) {
         if (released) command |= 1u << slots;
         if (++slots == 8) {

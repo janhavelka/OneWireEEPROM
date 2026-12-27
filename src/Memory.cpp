@@ -396,9 +396,19 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
     return Status::Ok();
 }
 
-// DS2431 Rev 16 Fig. 7b and pp. 12, 21. One continuous stream,
-// low address first. Only the closing Search resets the frame. No CRC.
-Status Session::readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept {
+// DS2431 Rev 16 Fig. 7b and original DS24B33 Rev 6 Fig. 7b, pp. 12-13.
+// One continuous stream, TA1 first, no payload CRC. Never mask a caller address.
+Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
+                          std::uint8_t* bytes) noexcept {
+    if (profile.commands.readEffect == ReadEffect::OverwriteTargetAndScratchpad) {
+        // F0 replaces TA and loads the addressed page, then the next page
+        // on its last byte. Retire every prior staging token before dispatch,
+        // even if the transfer fails. Only this read keeps the live Match.
+        const auto live = requireSelection(selection);
+        if (!live.ok()) return live;
+        invalidateSelection();
+        selection.wire_ = stamp();
+    }
     const std::uint8_t header[]{0xf0, static_cast<std::uint8_t>(extent.offset),
                                static_cast<std::uint8_t>(extent.offset >> 8)};
     auto status = transferSelected(selection, header, nullptr, sizeof header);
@@ -423,12 +433,13 @@ Status Session::readFrame(Selection selection, Range extent, std::uint8_t* bytes
 
 // Each call starts and consumes its own participation evidence. Every
 // callback checks the same lease, generations and live ROM assurance.
-Status Session::acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept {
+Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range extent,
+                            std::uint8_t* bytes) noexcept {
     read.origin = ReadOrigin::Unknown;
     Selection selection{};
     auto status = checkTarget(read.source.rom);
     if (status.ok()) status = selectRom(read.source.rom, selection);
-    if (status.ok()) status = readFrame(selection, extent, bytes);
+    if (status.ok()) status = readFrame(profile, selection, extent, bytes);
     if (status.ok()) status = confirmTarget(selection);
     if (status.ok()) {
         read.origin = ReadOrigin::Targeted;
@@ -437,17 +448,21 @@ Status Session::acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes)
     return status;
 }
 
-Status Session::readEvidence(MemoryRead& read, Range extent,
+Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range extent,
                              std::uint8_t* first, std::uint8_t* second) noexcept {
+    // D034 requires independently addressed whole units. A DS2431
+    // activation may additionally require its complete 32-byte page.
+    if (!extent.length || (extent.length != profile.unitBytes && extent.length != profile.pageBytes) ||
+        extent.offset % extent.length || first == second) return call.fail(invalid);
     // Never seed the first image from cached or uninitialized bytes.
     // The backend must still write every byte it reports as complete.
     std::fill_n(first, extent.length, std::uint8_t{0xa5});
-    auto status = acquireRead(read, extent, first);
+    auto status = acquireRead(profile, read, extent, first);
     if (!status.ok()) return status;
     // A reused comparison buffer cannot stand in for another response.
     for (std::size_t i = 0; i < extent.length; ++i)
         second[i] = static_cast<std::uint8_t>(~first[i]);
-    status = acquireRead(read, extent, second);
+    status = acquireRead(profile, read, extent, second);
     if (!status.ok()) return status;
     for (std::size_t i = 0; i < extent.length; ++i) {
         if (first[i] != second[i]) {
@@ -473,8 +488,9 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         // instead hide corroborated neighbors outside the caller slice.
         auto* first = controls ? buffer.data : buffer.workspace;
         const auto status = paired
-            ? session.readEvidence(read, extent, first, controls ? buffer.workspace : first + extent.length)
-            : session.acquireRead(read, extent, buffer.data);
+            ? session.readEvidence(*plan.profile, read, extent, first,
+                                   controls ? buffer.workspace : first + extent.length)
+            : session.acquireRead(*plan.profile, read, extent, buffer.data);
 
         // recordChunk expects just this slice's traffic. The session keeps
         // cumulative counts through the one terminal cleanup.
@@ -581,17 +597,18 @@ Status checkTransition(const ControlRead& row, const MemoryPlan& plan,
     }
 }
 
-void mergeRow(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
-              std::uint8_t* intended) noexcept {
-    std::copy_n(preimage, unit.physical.length, intended);
-    std::copy_n(input, unit.slice.length, intended + (unit.slice.offset - unit.physical.offset));
-}
-
 bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
     const auto inverted = static_cast<std::uint16_t>(~raw);
     return wire[0] == static_cast<std::uint8_t>(inverted) && wire[1] == (inverted >> 8);
 }
 } // namespace
+
+bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
+               std::uint8_t* intended) noexcept {
+    std::copy_n(preimage, unit.physical.length, intended);
+    std::copy_n(input, unit.slice.length, intended + (unit.slice.offset - unit.physical.offset));
+    return std::equal(preimage, preimage + unit.physical.length, intended);
+}
 
 Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
                                 const ControlCheck& history, const std::uint8_t* input,
@@ -614,7 +631,7 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
                           request.span.length - done, Boundary::Programming, unit);
         if (!status.ok()) return call.fail(status);
         auto* row = storage.workspace + (unit.physical.offset - plan.extent.offset);
-        mergeRow(row, unit, input + done, intended.data());
+        mergeUnit(row, unit, input + done, intended.data());
         std::copy(intended.begin(), intended.end(), row);
         done += unit.slice.length;
     }
@@ -625,6 +642,17 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
     prepared.rom_ = request.source.rom;
     prepared.extent_ = plan.extent;
     return Status::Ok();
+}
+
+Status Session::readPreimage(const Profile& profile, const MemorySource& source, Range unit,
+                             std::uint8_t* image, std::uint8_t* comparison,
+                             const std::uint8_t* expected) noexcept {
+    MemoryRead evidence{};
+    evidence.source = source;
+    const auto status = readEvidence(profile, evidence, unit, image, comparison);
+    if (!status.ok() || !expected || std::equal(image, image + unit.length, expected)) return status;
+    call.request_.phase = ProtocolPhase::Compare;
+    return call.fail(Status::Error(Err::StalePreimage, "Expected unit changed"));
 }
 
 Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& plan,
@@ -662,7 +690,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     const bool control = plan.regionKind == RegionKind::Control;
     auto* savedControls = storage.workspace + (control ? 0 : plan.extent.length);
     auto* comparison = savedControls + registers.length;
-    status = readEvidence(controls.read, registers, savedControls, controls.raw.data());
+    status = readEvidence(*plan.profile, controls.read, registers, savedControls, controls.raw.data());
     if (!status.ok()) return status;
     decodeControls(controls);
     // Reuse the owner's expected bytes and source, but derive the range
@@ -679,7 +707,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         if (request.operation == MemoryOp::Activate &&
             controls.raw[plan.physical.offset - registers.offset] != 0xaa) {
             const auto page = plan.additional->physical;
-            status = readEvidence(controls.read, page, comparison, comparison + page.length);
+            status = readEvidence(*plan.profile, controls.read, page, comparison, comparison + page.length);
             if (!status.ok()) return status;
             call.request_.phase = ProtocolPhase::Compare;
             if (!std::all_of(comparison, comparison + page.length, [](std::uint8_t b) { return b == 0xff; }))
@@ -695,16 +723,10 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         status = nextUnit(*plan.profile, request.region, request.span.offset + done,
                           request.span.length - done, Boundary::Programming, unit);
         if (!status.ok()) return call.fail(status);
-        MemoryRead evidence{};
-        evidence.source = source;
         const auto offset = unit.physical.offset - plan.extent.offset;
         auto* preimage = storage.workspace + offset;
-        status = readEvidence(evidence, unit.physical, preimage, comparison);
-        if (status.ok() && storage.expected &&
-            !std::equal(preimage, preimage + unit.physical.length, storage.expected + offset)) {
-            call.request_.phase = ProtocolPhase::Compare;
-            status = call.fail(Status::Error(Err::StalePreimage, "Expected row changed"));
-        }
+        status = readPreimage(*plan.profile, source, unit.physical, preimage, comparison,
+                              storage.expected ? storage.expected + offset : nullptr);
         if (status.ok() && request.operation == MemoryOp::EditEmulated) {
             // Reject an impossible requested image across the entire edit
             // before staging even the first row. The device loads old AND input.
@@ -877,8 +899,7 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
         record.write = status;
         return status;
     }
-    mergeRow(preimage, unit, input, intended);
-    if (request.operation != MemoryOp::Prepare && std::equal(preimage, preimage + row.length, intended)) {
+    if (mergeUnit(preimage, unit, input, intended) && request.operation != MemoryOp::Prepare) {
         record.skipped = true;
         return Status::Ok();
     }
@@ -892,10 +913,19 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
 
     // Reuse spent preimage and comparison space for two fresh images.
     // Keep the intended row disjoint through comparison.
+    auto* actual = scratch - row.length;
+    status = verifyUnit(*plan.profile, request.source, record, intended, actual, scratch);
+    if (status.ok() && provision && provision->output)
+        std::copy_n(actual, row.length, provision->output->verified.data() + (row.offset - plan.extent.offset));
+    return status;
+}
+
+Status Session::verifyUnit(const Profile& profile, const MemorySource& source, UnitResult& record,
+                           const std::uint8_t* intended, std::uint8_t* actual,
+                           std::uint8_t* comparison) noexcept {
     MemoryRead evidence{};
-    evidence.source = request.source;
-    auto* actual = scratch - registers.length;
-    status = readEvidence(evidence, row, actual, scratch);
+    evidence.source = source;
+    const auto status = readEvidence(profile, evidence, record.physical, actual, comparison);
     if (!status.ok()) {
         if (call.result_.phase == ProtocolPhase::Read || call.result_.phase == ProtocolPhase::Compare)
             call.result_.phase = ProtocolPhase::Verify;
@@ -903,10 +933,7 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
         return status;
     }
     call.request_.phase = ProtocolPhase::Verify;
-    status = record.recordReadback(intended, actual, row.length);
-    if (status.ok() && provision && provision->output)
-        std::copy_n(actual, row.length, provision->output->verified.data() + (row.offset - plan.extent.offset));
-    return status;
+    return record.recordReadback(intended, actual, record.physical.length);
 }
 
 Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,

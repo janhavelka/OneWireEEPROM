@@ -11,8 +11,10 @@ and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
 ordinary and control-row DS2431 reads, verified writes and separate
-protection operations on simulated original DS2431 A1 and A2+ parts. DS24B33
-memory I/O and platform transports are planned. TEDS codecs belong to the separate
+protection operations on simulated original DS2431 A1 and A2+ parts.
+The same driver reads all 512 ordinary bytes of a simulated original
+DS24B33. DS24B33 programming and platform transports are planned.
+TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
 ## Implementation plan
@@ -362,6 +364,21 @@ failed range and cleanup separately. Never publish a failed snapshot.
 prefix. Even matching FF data leaves `erasedByte` unknown and grants no
 initialization or programming rights. Raw data cannot justify skipping
 a write or preserving neighbors.
+
+## Reading original DS24B33 bytes
+
+Use `Driver::read` as shown above with a proven
+`ProfileId::Ds24b33`, an ordinary region of `{0, 512}` and the matching
+grant. Family 23h alone cannot distinguish the original from DS24B33A
+or DS2433. Both alternatives are excluded. Allow at least 2 ms after
+power-up and any longer startup required by the approved line envelope.
+
+A raw read of `{255, 2}` crosses into the upper half in one frame.
+Corroboration needs 64 scratch bytes and authority over bytes 224–287.
+It reads each 32-byte page twice, receives 128 bytes and returns two.
+The last ordinary byte is 511. A read can replace the chip's target
+address and scratchpad even when the call fails. Discard prior staging.
+There is no payload CRC, erased-value guarantee or DS2431 control region.
 
 ## Inspecting DS2431 controls
 

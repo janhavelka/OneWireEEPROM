@@ -35,7 +35,7 @@ void identity() {
         bad.back() ^= 1;
         CHECK(!resolveProfile({id, 1}, bad));
         if (!p) continue;
-        CHECK(p->readImplemented == (id != ProfileId::Ds24b33));
+        CHECK(p->readImplemented);
         CHECK(p->writeImplemented == (id == ProfileId::Ds2431A1 || id == ProfileId::Ds2431A2Plus));
         CHECK(!p->erasedByte);
         CHECK(p->minimumC == -40 && p->maximumC == 85);

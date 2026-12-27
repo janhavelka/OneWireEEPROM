@@ -14,11 +14,12 @@ int failures{};
     std::fprintf(stderr, "%d: %s\n", __LINE__, #test); ++failures; \
 } } while (false)
 
-constexpr Config config{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
-                        {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true};
-constexpr Region data{RegionKind::Ordinary, {0, 128}};
+constexpr Config row{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
+                     {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true};
+constexpr Config page{{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {ProfileId::Ds24b33, 23},
+                      {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
 
-// Stage 3 multidrop D. One F0 frame across two one-byte blocks.
+// Stage 3 D and B. One F0 frame across two one-byte blocks.
 // Compare the independently counted callbacks with the estimate.
 struct Fixture {
     Time time;
@@ -29,6 +30,7 @@ struct Fixture {
     Transport port{bridge.port(0)};
     LineEnvelope line{searchLine(port)};
     ReadImage image{};
+    Ds24b33Image pages{};
     ClaimSlot slot;
     Bus bus;
     Driver driver;
@@ -40,11 +42,16 @@ struct Fixture {
     unsigned finalQueries{};
     bool changeOnFinish{}, loseLease{};
 
-    explicit Fixture(bool borrowed) {
-        image.bytes[7] = 0x75;
-        image.bytes[8] = 0xac;
+    explicit Fixture(bool borrowed, bool usePage = false) {
+        const auto& config = usePage ? page : row;
+        const Region data{RegionKind::Ordinary, {0, usePage ? 512u : 128u}};
+        const auto start = usePage ? 31u : 7u;
         wire.devices[0] = {config.rom, true};
-        wire.devices[0].image = &image;
+        if (usePage) wire.devices[0].ds24b33 = &pages;
+        else wire.devices[0].image = &image;
+        auto* memory = usePage ? pages.bytes.data() : image.bytes.data();
+        memory[start] = 0x75;
+        memory[start + 1] = 0xac;
         wire.owner.exclusiveRom = config.rom;
         port.envelope = &line;
         port.callbackUs = 50000;
@@ -67,7 +74,7 @@ struct Fixture {
         CHECK(driver.begin(bus, config, {bus.binding(), 1, {time.caller, init.jobUs}, init}).status().ok());
         trace.total = trace.size = 0;
         const MemorySource source{bus.binding(), port.line, 1, config.rom, config.identity, config.window};
-        request = {source, MemoryOp::Read, data, {7, 2}, borrowed};
+        request = {source, MemoryOp::Read, data, {start, 2}, borrowed};
         grant = {source, MemoryOp::Read, data};
         MemoryPlan plan{};
         CHECK(planMemory(request, plan).ok());
@@ -88,6 +95,8 @@ struct Fixture {
         return driver.read(job, request, grant, {bytes, sizeof bytes});
     }
 
+    std::size_t frames() const { return pages.frames + image.frames; }
+
     void release() {
         const auto count = trace.total;
         CHECK(port.master(port.context).lease == &key);
@@ -102,14 +111,14 @@ struct Fixture {
     }
 };
 
-void borrowed() {
-    Fixture f(true);
+void borrowed(bool usePage) {
+    Fixture f(true, usePage);
     const auto owners = f.trace.owners;
     const auto read = f.run();
     CHECK(read.status().ok() && !read.result.transfer.cleanup && read.acquisitions == 1);
     CHECK(read.result.validPrefix == 2 && read.result.transfer.rxBytes == 2);
     CHECK(read.result.transfer.txBytes == 14 && f.bytes[0] == 0x75 && f.bytes[1] == 0xac);
-    CHECK(f.trace.total == 139 && f.image.frames == 1);
+    CHECK(f.trace.total == 139 && f.frames() == 1);
     CHECK(f.trace.owners == owners + 2 * 137 + 2);
     const auto& events = f.trace.events;
     for (std::size_t i = 2; i < 139; ++i) {
@@ -123,14 +132,14 @@ void borrowed() {
         CHECK(events[index].transferred == 1 && events[index].data[0] == 0xf0);
     CHECK(events[69].transferred == 9 && events[69].data[0] == 0x55);
     CHECK(events[70].transferred == 3 && events[70].data[0] == 0xf0 &&
-          events[70].data[1] == 7 && !events[70].data[2]);
+          events[70].data[1] == (usePage ? 31 : 7) && !events[70].data[2]);
     CHECK(events[71].transferred == 1 && events[72].transferred == 1);
     f.release();
 }
 
-void failure() {
+void failure(bool usePage) {
     for (auto when : {72u, 73u, 138u, 139u}) {
-        Fixture f(true);
+        Fixture f(true, usePage);
         if (when == 139) f.changeOnFinish = true;
         else f.bridge.faults[0] = {when, when == 72 ? Fault::Partial : Fault::Fail};
         const auto read = f.run();
@@ -138,15 +147,16 @@ void failure() {
         CHECK(read.status().is(when == 139 ? Err::StaleBinding : Err::Transport));
         CHECK(r.transfer.rxBytes == (when == 72 ? 1u : 2u));
         CHECK(!r.validPrefix && r.failed && !r.failed->offset && r.failed->length == 2);
-        CHECK(read.origin == ReadOrigin::Unknown && f.image.frames == 1);
+        CHECK(read.origin == ReadOrigin::Unknown && f.frames() == 1);
+        if (usePage) CHECK(f.pages.loadedPage == 1 && f.pages.scratchpad[0] == 0xac);
         CHECK(f.trace.total == (when == 139 ? 139u : when + 1) && !r.transfer.cleanup);
         if (when == 72) CHECK(r.transfer.index == 1 && r.transfer.phase == ProtocolPhase::Read);
         f.release();
     }
 }
 
-void cleanup(Err cause, Fault fault) {
-    Fixture f(false);
+void cleanup(bool usePage, Err cause, Fault fault) {
+    Fixture f(false, usePage);
     f.bridge.faults[0] = {139, fault, 0, cause};
     const auto read = f.run();
     const auto& r = read.result;
@@ -160,11 +170,11 @@ void cleanup(Err cause, Fault fault) {
         CHECK(read.origin == ReadOrigin::Unknown && read.integrity == ReadIntegrity::None);
     }
     CHECK(f.trace.events[139].op == Op::Unlock && f.trace.events[140].op == Op::Quarantine);
-    CHECK(f.image.frames == 1 && f.driver.state() == DriverState::Offline);
+    CHECK(f.frames() == 1 && f.driver.state() == DriverState::Offline);
     TransportBounds bounds{};
     CHECK(f.driver.estimateCheck(true, false, bounds).ok());
     CHECK(f.driver.recover({f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds}).status().ok());
-    CHECK(f.image.frames == 1 && !read.status().ok());
+    CHECK(f.frames() == 1 && !read.status().ok());
 }
 
 void lostReservation() {
@@ -197,11 +207,13 @@ void preflight() {
 } // namespace
 
 int main() {
-    borrowed();
-    failure();
-    for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) {
-        cleanup(cause, Fault::Fail);
-        cleanup(cause, Fault::Excess);
+    for (bool usePage : {false, true}) {
+        borrowed(usePage);
+        failure(usePage);
+        for (auto cause : {Err::Transport, Err::StaleBinding, Err::Protected}) {
+            cleanup(usePage, cause, Fault::Fail);
+            cleanup(usePage, cause, Fault::Excess);
+        }
     }
     lostReservation();
     preflight();

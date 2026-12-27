@@ -81,7 +81,9 @@ struct Driver {
     /// Unexpected power on an unreserved master latches quarantine.
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
-    /// @param request Ordinary DS2431 span. Read by default or Corroborate for whole rows.
+    /// @param request Ordinary original DS2431 or DS24B33 span. Read by default.
+    /// Corroborate acquires each full row (8 bytes) or page (32 bytes) twice.
+    /// A DS24B33 read can replace target address and scratchpad even on interruption.
     /// @param grant Current permission covering the complete physical extent.
     /// @param buffer Exclusive caller storage until synchronous return.
     /// @return One tracked result. Empty spans require no traffic. On failure

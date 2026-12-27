@@ -8,7 +8,8 @@ records, passive operation bounds and synchronous driver lifecycle checks
 are available for the two originals. Host tests exercise ordinary
 DS2431 reads, control inspection, verified ordinary writes and
 [separately authorized protection changes](irreversible-operations.md)
-on simulated original DS2431 A1 and A2+ parts.
+on simulated original DS2431 A1 and A2+ parts. Original DS24B33
+ordinary reads have host coverage through byte 511.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).
 

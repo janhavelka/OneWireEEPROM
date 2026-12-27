@@ -46,6 +46,9 @@ preparation history, emulated edits and no-replay rules in simulation.
 [Stage 21](reports/prompt_21.md) audits those paths against Rev 16,
 sweeps ordinary spans through the public driver and checks scratchpad
 fields, caller storage and uncertain copies on the host.
+[Stage 22](reports/prompt_22.md) tests original DS24B33 reads, page
+reloads and paired evidence on the simulator. No DS24B33 programming
+or physical read qualification is claimed.
 Physical programming, TEDS, embedded target builds and external interoperability
 remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.

@@ -120,6 +120,21 @@ model of staging, protection or persistence.
   credit on a later failure and source loss at cleanup. Two matching
   FF images give no factory or preparation evidence.
 
+## Original DS24B33 ordinary reads
+
+[ds24b33_read](test_ds24b33_read.cpp) uses the [stage 3](../docs/first-profile-evidence.md)
+B target, D peer and the original [Rev 6 Figs. 5, 7b and 9a](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=12)
+[source:DS24B33]. `silicon` drives the responder directly to distinguish
+the masked TA, page reload on the last byte and idle ones after 01FFh.
+`interrupted` tests the underlying selection and simulated staging flag.
+`literal`, `slotOrder` and `allHigh` check both address bytes, all pages,
+short transfers, target loss and each of 32 independently framed reads.
+`paired`, `disagreement` and `incompletePair` cover changed neighbors,
+missing Match, stale buffers and connection, configuration or master loss.
+`unitEvidence` uses synthetic completion records for readback comparisons.
+It issues no staging or copy command. [read_blocks](test_read_blocks.cpp)
+repeats the 7/8 case at 31/32, including failed cleanup.
+
 ## Passive memory plans
 
 [Stage 3](../docs/first-profile-evidence.md) supplies independent original

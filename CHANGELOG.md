@@ -10,6 +10,8 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Enable raw and corroborated reads of original DS24B33 memory through
+  byte 511. Host tests cover full-page comparisons and scratchpad reloads.
 - Add separate DS2431 page protection, FFh preparation, emulation,
   user-byte edits and final copy lock. Host tests use simulated devices.
   The irreversible operations guide ships with the library.

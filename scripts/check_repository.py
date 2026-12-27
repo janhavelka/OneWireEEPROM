@@ -66,6 +66,7 @@ REQUIRED = (
     "tests/test_memory_bounds.cpp", "tests/test_memory_access.cpp",
     "tests/test_driver_health.cpp", "tests/test_driver_claims.cpp", "tests/test_driver_recovery.cpp",
     "tests/test_ds2431_read.cpp", "tests/test_ds2431_evidence.cpp", "tests/test_read_blocks.cpp",
+    "tests/test_ds24b33_read.cpp",
     "tests/test_ds2431_controls.cpp",
     "tests/test_ds2431_scratchpad.cpp", "tests/test_ds2431_program.cpp",
     "tests/test_ds2431_protection.cpp", "tests/support/Ds2431Fixture.h", "docs/irreversible-operations.md",

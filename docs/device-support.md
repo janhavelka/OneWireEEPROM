@@ -9,8 +9,10 @@ caller-declared original DS2431 and original DS24B33 parts. The
 and [control inspection](device-profile-contract.md#ds2431-control-inspection)
 have native tests, as do [ordinary writes](architecture.md#ordinary-ds2431-writes)
 and [dedicated protection operations](irreversible-operations.md)
-for original DS2431 A1 and A2+ at standard speed. DS24B33 memory I/O
-remains disabled. Exact identification remains an owner responsibility.
+for original DS2431 A1 and A2+ at standard speed. The
+[original DS24B33 reader](architecture.md#ordinary-ds24b33-reads)
+has native tests at standard speed. Programming remains disabled for this
+profile. Exact identification remains an owner responsibility.
 No device has hardware qualification or independent TEDS-reader qualification in
 this repository. These are development targets, not a released compatibility list.
 

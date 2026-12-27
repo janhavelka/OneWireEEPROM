@@ -33,6 +33,10 @@ Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connec
 bool sameDeclaration(Identity a, const OperatingWindow& x, Identity b, const OperatingWindow& y) noexcept;
 bool sameSource(const MemorySource& a, const MemorySource& b) noexcept;
 Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept;
+// Merge into disjoint storage after a successful whole-unit preimage.
+// True means unchanged. Preparation still forbids an equal skip.
+bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
+               std::uint8_t* intended) noexcept;
 
 // Query outside a session. Latch unclaimed power without touching the wire.
 MasterState inspectIdleMaster(const Transport& port) noexcept;
@@ -45,7 +49,7 @@ struct Guard {
 };
 
 // A search cursor can span resets. A selection is valid only within
-// the current call and until the next reset attempt.
+// the current call until reset or a command retires its staging evidence.
 struct WireStamp {
     BusBinding binding{};
     std::uint64_t connection{}, generation{}, selection{};
@@ -121,9 +125,10 @@ struct Session {
     WireStamp stamp() const noexcept;
     Transfer progress() const noexcept { return call.result_; }
     bool sourceLost() const noexcept { return call.sourceLost_; }
-    Status acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
+    Status acquireRead(const Profile& profile, MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
     // Supply two disjoint, preflighted images of extent.length bytes.
-    Status readEvidence(MemoryRead& read, Range extent, std::uint8_t* first, std::uint8_t* second) noexcept;
+    Status readEvidence(const Profile& profile, MemoryRead& read, Range extent,
+                        std::uint8_t* first, std::uint8_t* second) noexcept;
     // Validate and retain every intended row before staging. Keep the
     // storage and the source declaration live within this reservation.
     Status prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
@@ -179,7 +184,11 @@ private:
     Status sendRomFrame(const std::uint8_t* bytes, std::size_t length) noexcept;
     Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
     Status requireSelection(const Selection& selection) noexcept;
-    Status readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
+    Status readFrame(const Profile& profile, Selection& selection, Range extent, std::uint8_t* bytes) noexcept;
+    Status readPreimage(const Profile& profile, const MemorySource& source, Range unit,
+                        std::uint8_t* image, std::uint8_t* comparison, const std::uint8_t* expected) noexcept;
+    Status verifyUnit(const Profile& profile, const MemorySource& source, UnitResult& record,
+                      const std::uint8_t* intended, std::uint8_t* actual, std::uint8_t* comparison) noexcept;
     Status readPreimages(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                          const ControlCheck& history, MemoryStorage storage, Provision* provision = nullptr) noexcept;
     Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,

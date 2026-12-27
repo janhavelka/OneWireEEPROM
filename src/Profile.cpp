@@ -16,16 +16,22 @@ constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noex
     return profile;
 }
 
+constexpr Profile ds24b33() noexcept {
+    // Original DS24B33 Rev 6 pp. 2-4 (notes 15, 18-19), 7-13, 20-22.
+    // Silicon can copy one byte. D026 still requires the whole page.
+    Profile profile{ProfileId::Ds24b33, Manufacturer::AnalogDevices, 6, 0x23,
+            512, 32, 32, 1, 32, false,
+            {ReadEffect::OverwriteTargetAndScratchpad, CopyOrigin::LastEsRise, FrameCrc::None, 0x1f, 0x40},
+            CopyRequirement{2000, 2800, 5250, 0, 5000}};
+    profile.readImplemented = true;
+    return profile;
+}
+
 constexpr Profile profiles[]{
     ds2431(ProfileId::Ds2431A1, CopyRequirement{800, 2800, 5250, 5, 12500}),
     ds2431(ProfileId::Ds2431A2Plus, CopyRequirement{800, 2800, 5250, 5, 10000}),
     ds2431(ProfileId::Ds2431Unmarked, std::nullopt),
-    // Original DS24B33 Rev 6 pp. 2-4 (notes 15, 18-19), 7-13, 20-22.
-    // Silicon can copy one byte. D026 still requires the whole page.
-    {ProfileId::Ds24b33, Manufacturer::AnalogDevices, 6, 0x23,
-     512, 32, 32, 1, 32, false,
-     {ReadEffect::OverwriteTargetAndScratchpad, CopyOrigin::LastEsRise, FrameCrc::None, 0x1f, 0x40},
-     CopyRequirement{2000, 2800, 5250, 0, 5000}}
+    ds24b33()
 };
 } // namespace
 
