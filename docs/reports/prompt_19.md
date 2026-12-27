@@ -3,20 +3,40 @@
 | Field | Value |
 | --- | --- |
 | Stage | 19 |
-| Status | PARTIAL |
-| Revision | 9acbb304e6367690aa13ee06db7324fe46b01883 |
+| Status | COMPLETE |
+| Revision | 894abf46d7b08bec05cbd0dff19ee3ea64010bf4 |
 | Outputs | `ds2431-program` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
 ### Independent checkpoint review
 
-Reopened 2026-12-27 at 9acbb30. Control history, scratchpad
-and power release failures could report the wrong phase. No completed
-downstream consumer depends on this result. Retest after repair.
+Reopened 2026-12-27 at 9acbb30 for incorrect control comparison,
+scratchpad and power release failure phases. The same revision accepted
+a reused arm ID on a later row. No completed consumer depended on it.
 
-### Resumed implementation
+Resumed at 894abf4 on main on 2026-12-27. The checkout had three local
+commits since 88b00b6, no later changes and no untracked work.
+`--next` selected 19. Reviewed all 31 changed paths and the preceding
+14-path [stage 18](prompt_18.md) diff from 8de5e9d, including the
+737453e review fixes in 88b00b6. Recomputed the recorded hashes of
+the stage 17 correction, stage 18 handoff and 9acbb30 implementation.
+The stage 3 traces, stage 12 timing tests and stage 16 read tests
+matched the reviewed inputs at entry. Rechecked the [source](#original-inputs)
+offline against two digest-matched copies, including Figs. 7a–b,
+notes 19–21, the AAh example on p. 22 and revision history.
+
+Tested 894abf4 plus the working diff. The core is unchanged from
+that commit. SHA-256 prefixes for Memory.cpp and Transport.cpp are
+`a93e96cb28ee` and `2c67e84da96c`. The diff expands
+[ds2431_program](../../tests/test_ds2431_program.cpp) (`ac9344bc0003`),
+clarifies the synthetic timer fixture in test_power.cpp, updates
+[test coverage](../../tests/README.md#ds2431-ordinary-writes) and
+documents result coordinates in Driver.h, Types.h and the README.
+No new package members or prerequisite changes.
+
+### Earlier implementation at 9acbb30
 
 On 2026-12-27 `--next` selected 19. Resumed on main at c8d3962,
 one commit ahead of local origin/main (88b00b6). The checkpoint had
@@ -29,7 +49,7 @@ paired read tests match their producer revisions. Both cached PDFs
 matched the digest below. Rechecked Fig. 7b, the timing table, notes,
 successful copy sequence and Rev 16 history offline.
 
-Tested c8d3962 plus the working diff. Final SHA-256 prefixes for
+Tested c8d3962 plus the working diff. At 9acbb30 the SHA-256 prefixes for
 [Memory.cpp](../../src/Memory.cpp) and [test_ds2431_program.cpp](../../tests/test_ds2431_program.cpp)
 are `cb7e1cf08a0b` and `00d0616d4067`. The diff also updates caller
 guidance, test documentation, check workspaces and the ledger.
@@ -101,7 +121,9 @@ must give AAh before reset. Use full Match and fresh targeted reads.
 ### Local checks
 
 Windows x64, MinGW GCC 15.1.0, CMake and CTest 4.0.1, console
-Python 3.12.10. Outputs retained under `build/resume19` for review.
+Python 3.12.10. The independent review repeated the commands below
+under `build/a19`, with the final pack, client and byte-checked Doxygen
+copy under `build/a19/final`. The original run used `build/resume19`.
 
 - PASS for Release and Debug, each 31/31 including `ds2431_program`,
   `ds2431_scratchpad`, `ds2431_controls`, paired reads, `power`,
@@ -137,12 +159,52 @@ Python 3.12.10. Outputs retained under `build/resume19` for review.
 
 ## Review
 
+### Independent review at 894abf4 and working diff
+
+Reread the [full assignment](../prompts/19_ds2431-program.md) and
+checked selection, budgets, authorization, readback and result accounting
+through cleanup. This is a software stage. The following checks are one
+independent review, including reruns of earlier local probes.
+
+- Compiled the 9acbb30 core and headers with the 894abf4 simulator and
+  programming suite. Reproduced the wrong phases and an extra dispatch
+  with a previously consumed arm ID. The checkpoint maps failures to
+  Compare, Stage and Cleanup while preserving a prior Copy failure.
+  `TransportCall::poweredBit` checks earlier IDs in spent preimage
+  storage and disarms a repeat. The phase cases and 1,080 arm trials
+  passed, including nonadjacent repeats, all 16 rows, guarded unaligned
+  scratch, both supply modes, markings and leases.
+- Extended `dispatch` with a zero-count successful final callback.
+  `failedRelease` now combines trigger and release failures with the
+  actual verified authorization. The trace shows safe timer expiry,
+  separate primary and cleanup causes, one uncertain eight-byte row
+  and no completion read. After a lost release the simulated master
+  blocks a probe. Explicit recovery retains the key and never replays
+  or credits the row. `refusals` distinguishes known chip coordinates
+  from an unresolved partition-relative request without traffic.
+- Rebuilt the probes below, `build/review19/{arms,phases}.cpp` and
+  the stage 18 source and consumer probes against the fresh libraries
+  with `g++ -std=c++17 -O2 -Iinclude -Isrc -Itests -Itests/support <probe.cpp> -Lbuild/a19/Release -lfake_bus_support -lOneWireEEPROM -o <probe.exe>`.
+  Stage 18 rejected all 335 malformed frames with valid CRCs.
+  Its 8,256 spans, 5,820 callback interruptions, 256 transport variants,
+  nine boundary cases and eight token checks passed. Stage 19 passed
+  both span sweeps, 512 completion probes, 512 transport combinations, 15,420 and
+  9,270 overlapping fault trials, deadline and unlock checks.
+  The pinned peer paths and matrix below still apply.
+- Focused Release CTest passed 3/3 for power, staging and programming.
+  Final Release and Debug each passed 31/31. Both examples, offline
+  pack, isolated client and example, README fragment, Doxygen and
+  checker regressions passed. MinGW still lacks both sanitizer
+  runtimes. No open finding in the assigned host scope.
+
+### Earlier implementation review
+
 Reread the [full assignment](../prompts/19_ds2431-program.md) and
 checked the integrated changes in two self-review passes. This is
 a software stage. No independent verdict was available from the
 interrupted session. Rebuilt its local probes against the repaired
 Release libraries with `g++ -std=c++17 -O2`. These are local reruns,
-with overlapping coverage. AgentCore's fresh review remains separate.
+with overlapping coverage.
 
 - **Protocol and evidence.** `build/prog19-source/probe.cpp` reproduced
   four CRC pairs and checked all 256 completion bytes on both leases.
@@ -184,12 +246,16 @@ with overlapping coverage. AgentCore's fresh review remains separate.
 
 ## Next action
 
-AgentCore owns Git writes and the fresh review of 88b00b6 through
-the final checkout. The checkpoint and working diff are unsynced.
+AgentCore owns Git writes and synchronization. The three commits
+ahead of local origin/main and this working diff are unsynced.
 The protection integration owner must keep explicit preparation
 separate and rerun staging, programming and control tests. No SDK
 target, bench, physical programming or external interoperability
 evidence. Q018 and Q023 remain open.
+
+CMake clean targets succeeded. Automatic approval review rejected
+removal of the disposable builds with “approval request failed”.
+The remaining review outputs under `build/a19` are ignored.
 
 ## Evidence record
 
@@ -197,9 +263,11 @@ evidence. Q018 and Q023 remain open.
 {
   "alternative": null,
   "inputs": {"18": "737453e06609e3fe42655ca8bf8692ef008db8ce"},
-  "reopened": "2026-12-27",
+  "reopened": null,
   "evidence": [
-    {"reference": "9acbb30 control, scratchpad and power release failure phases", "result": "FAIL"},
+    {"reference": "9acbb30 control, scratchpad and power release failure phases and repeated arm ID", "result": "FAIL"},
+    {"reference": "894abf4 plus reviewed diff, phase regressions, 1080 arm trials, failedRelease and partition refusals", "result": "PASS"},
+    {"reference": "Fresh stage 18 and 19 sweeps, Release and Debug 31/31 each, offline pack and client, Doxygen and local checks", "result": "PASS"},
     {"reference": "Reviewed stage 18 handoff through 88b00b6 and Release 30/30", "result": "PASS"},
     {"reference": "Checkpoint control-history admission and partial copy header phase regressions", "result": "FAIL"},
     {"reference": "Repaired refusals, dispatch, verification, liveBudget and lostAtClose, both host configurations 31/31", "result": "PASS"},

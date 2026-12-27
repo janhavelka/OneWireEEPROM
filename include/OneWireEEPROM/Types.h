@@ -106,7 +106,7 @@ struct Mismatch {
 /// One caller-owned slot per physical unit per call. Leave unobserved
 /// outcomes absent. A new attempt, even on the same unit, needs a fresh slot.
 struct UnitResult {
-    Range physical{};                ///< Whole unit in region coordinates.
+    Range physical{};                ///< Whole unit in the same coordinates as the planned risk.
     std::optional<Status> compare{};  ///< Preimage outcome before staging or skipping.
     bool skipped{};                  ///< Corroborated equal ordinary data.
     std::size_t stagedBytes{};       ///< Accepted physical prefix from unit start.
@@ -135,7 +135,7 @@ struct UnitResult {
 /// Value snapshot of one synchronous mutation. The caller retains the
 /// individual unit records. Separate operations never revise this snapshot.
 struct WriteResult {
-    Range request{};                  ///< Caller span in region coordinates.
+    Range request{};                  ///< Caller span. Driver writes use chip coordinates when risk is known.
     std::optional<Range> risk{};       ///< Planned whole units, absent if indeterminate.
     Transfer transfer{};              ///< Primary and cleanup outcomes plus physical counts.
     std::size_t accepted{};            ///< Caller bytes accepted during staging, excluding skips.

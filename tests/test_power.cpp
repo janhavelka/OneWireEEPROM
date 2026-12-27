@@ -15,7 +15,7 @@ int failures{};
 } } while (false)
 
 // Synthetic last bytes and physical extents from the stage 3 vectors.
-// The fake does not implement any scratchpad or copy commands.
+// This timer fixture leaves the fake's scratchpad and copy scripts disabled.
 struct Vector {
     RomId rom;
     CopyRequirement need;

@@ -95,7 +95,8 @@ struct Driver {
     /// @param storage Disjoint payload, scratch and constructed records sized by planMemory.
     /// Optional expected bytes cover the entire risk range in address order. Keep all
     /// inputs immutable and outputs exclusive through return.
-    /// @return Verified progress and wear in chip coordinates. Empty edits send nothing.
+    /// @return Progress, wear and absolute chip ranges. When risk is unknown,
+    /// the request retains its original partition-relative span. Empty edits send nothing.
     /// After admission inspect the first plan.records slots even on failure. No replay.
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;

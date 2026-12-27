@@ -281,9 +281,18 @@ void refusals() {
     }
     {
         Fixture f;
+        // A known risk uses chip coordinates even on refusal. Without
+        // a resolved profile retain the caller's original partition offset.
+        f.request.region.physical = {16, 32};
+        f.request.span = {7, 2};
+        f.grant.allowed.physical = {16, 15};
+        const auto denied = f.run();
+        CHECK(denied.status().is(Err::Protected) && denied.request.offset == 23);
+        CHECK(denied.risk && denied.risk->offset == 16 && denied.risk->length == 16);
         f.request.source.identity.profile = ProfileId::Unknown;
         const auto w = f.driver.write({}, f.request, f.grant, f.history, f.storage);
-        CHECK(w.status().is(Err::UnsupportedProfile) && !w.risk && w.request.length == 1 && !f.trace.total);
+        CHECK(w.status().is(Err::UnsupportedProfile) && !w.risk && w.request.offset == 7);
+        CHECK(w.request.length == 2 && !w.wear() && !denied.wear() && !f.trace.total);
     }
     {
         Fixture f;
@@ -524,6 +533,48 @@ void lostAtClose() {
     CHECK(w.transfer.primary.is(Err::VerifyMismatch) && w.uncertain && !w.verified && w.wear() == 1);
 }
 
+// Repeat the combined trigger and release failures with a verified 07h.
+// The retained lease permits explicit recovery, never a second copy.
+void failedRelease(ProfileId id, bool loan) {
+    for (auto fault : {Fault::LostTrigger, Fault::ShortFinalClock, Fault::Stall, Fault::LateReturn}) {
+        Fixture f(id, loan);
+        f.fault(finalBit, fault);
+        f.bridge.faults[1] = {f.trace.skip + release, Fault::LostRelease};
+        const auto w = f.run();
+        const bool lost = fault == Fault::LostTrigger;
+        CHECK(w.transfer.primary.is(lost ? Err::Transport : Err::Timeout));
+        CHECK(!lost || w.transfer.primary.detail == -7);
+        CHECK(w.transfer.phase == ProtocolPhase::Copy && w.transfer.txBytes == 4 * 14 + (lost ? 43u : 44u));
+        CHECK(w.transfer.cleanup && w.transfer.cleanup->is(Err::Transport) && w.transfer.cleanup->detail == -7);
+        CHECK(w.possibleCopies == 1 && w.uncertain && w.uncertain->offset == 32 && w.uncertain->length == 8);
+        CHECK(!w.verified && !f.script.completions && f.driver.state() == DriverState::Offline);
+        const auto& end = f.trace.events[release];
+        CHECK(end.op == Op::Complete && end.end >= f.bridge.safeAt() && end.leaseAfter);
+        CHECK(f.trace.size == release + 1 && !f.bridge.powered());
+
+        TransportBounds limits{};
+        CHECK(f.driver.estimateCheck(true, loan, limits).ok());
+        BusRequest check{f.bus.binding(), 1, {f.time.caller, limits.jobUs}, limits};
+        if (loan) check.lease = BorrowedLease{&f.key, check.binding, 1, 1, check.deadline};
+        CHECK(!f.driver.probe(check).status().ok() && f.trace.size == release + 1);
+        CHECK(f.driver.recover(check).status().ok() && f.driver.isOnline());
+        const auto& resume = f.trace.events[release + 1];
+        CHECK(resume.op == Op::Recover && resume.leaseBefore == end.leaseAfter);
+        CHECK(f.script.stages == 1 && f.script.copies == 1 && f.image.frames == 4);
+        CHECK(f.records[0].copy == CopyState::Possible && !f.records[0].verify);
+    }
+    for (auto fault : {Fault::StaleCompletion, Fault::LateActivation, Fault::LateRelease, Fault::UnexpectedFloor}) {
+        Fixture f(id, loan);
+        f.fault(finalBit, Fault::ShortFinalClock);
+        f.bridge.faults[1] = {f.trace.skip + release, fault};
+        const auto w = f.run();
+        const auto reason = fault == Fault::StaleCompletion ? Err::Protocol : Err::PowerUnavailable;
+        CHECK(w.transfer.primary.is(Err::Timeout) && w.transfer.phase == ProtocolPhase::Copy);
+        CHECK(w.transfer.cleanup && w.transfer.cleanup->is(reason));
+        CHECK(w.possibleCopies == 1 && w.uncertain && !w.verified && !f.script.completions);
+    }
+}
+
 void dispatch(bool loan) {
     // A matching final and release echo cannot make a reused arm fresh.
     // Try adjacent copies and a repeat across equal rows and another copy.
@@ -589,7 +640,7 @@ void dispatch(bool loan) {
     for (auto fault : {Fault::Fail, Fault::ExpiredArm, Fault::ExpiryRace, Fault::LostTrigger,
                        Fault::Replace, Fault::WithdrawAssurance, Fault::Stall, Fault::BridgeReset,
                        Fault::LateReturn, Fault::BackendFull, Fault::ShortFinalClock, Fault::MissingFinal,
-                       Fault::WrongChannel, Fault::Excess}) {
+                       Fault::WrongChannel, Fault::ShortSuccess, Fault::Excess}) {
         Fixture f(a2, loan);
         f.fault(finalBit, fault);
         const auto w = f.run();
@@ -598,7 +649,8 @@ void dispatch(bool loan) {
         CHECK(w.uncertain.has_value() == triggered && !w.verified && f.image.frames == 4);
         CHECK(f.trace.events[release].op == (triggered ? Op::Complete : Op::Disarm));
         CHECK(!triggered || f.trace.events[release].end >= f.bridge.safeAt());
-        if (fault == Fault::LostTrigger) CHECK(w.transfer.txBytes == 4 * 14 + 43);
+        if (fault == Fault::LostTrigger || fault == Fault::ShortSuccess)
+            CHECK(w.transfer.txBytes == 4 * 14 + 43);
     }
     for (auto fault : {Fault::LateActivation, Fault::Interrupted, Fault::EarlyRelease, Fault::LateRelease,
                        Fault::StaleCompletion, Fault::LostRelease, Fault::Stall, Fault::UnexpectedFloor,
@@ -628,15 +680,6 @@ void dispatch(bool loan) {
     }
     {
         Fixture f(a2, loan);
-        f.fault(finalBit, Fault::LostTrigger);
-        f.bridge.faults[1] = {f.trace.skip + release, Fault::LostRelease};
-        const auto w = f.run();
-        CHECK(w.transfer.primary.is(Err::Transport) && w.transfer.primary.detail == -7);
-        CHECK(w.transfer.phase == ProtocolPhase::Copy);
-        CHECK(w.transfer.cleanup && !w.transfer.cleanup->ok() && w.possibleCopies == 1 && w.uncertain);
-    }
-    {
-        Fixture f(a2, loan);
         f.crossing();
         f.fault(finalBit, Fault::Replace);
         const auto w = f.run();
@@ -655,6 +698,7 @@ int main() {
     verification();
     completionEvidence();
     lostAtClose();
+    for (auto id : {a1, a2}) for (bool loan : {false, true}) failedRelease(id, loan);
     dispatch(false);
     dispatch(true);
     return failures ? 1 : 0;

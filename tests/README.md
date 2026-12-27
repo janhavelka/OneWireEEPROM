@@ -32,6 +32,10 @@ predict physical persistence after a power fault.
 - Check the reported phase for protection and history comparisons,
   scratchpad replies and power release. A failed release after a lost
   trigger must preserve the original Copy failure.
+- `failedRelease` pairs final-slot faults with failed or contradictory
+  release reports for both markings and both lease modes. After a lost
+  release, a probe must send no traffic. Explicit simulated recovery
+  must use the retained lease and leave the earlier copy uncertain.
 
 ## DS2431 scratchpad staging
 

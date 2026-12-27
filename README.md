@@ -428,6 +428,11 @@ even when the requested bytes already match.
 Check `result.status()` and retain the result and row records. For this
 edit, if row 0 is equal and row 8 loses completion, `verified` and
 `skipped` are both one, `wear()` is one and `uncertain` covers bytes 8–15.
+For a partition starting at byte 16, the same relative edit starts at
+chip byte 23. The result uses chip addresses whenever `risk` is present.
+If the driver cannot determine the exposure, `risk` is absent and
+`result.request` retains the original relative span.
+
 A completed copy with conflicting reads is also uncertain. Two matching
 reads of the wrong row contents give `Err::VerifyMismatch`, including
 when only a preserved neighbor differs. A failed cleanup can prevent
