@@ -16,6 +16,8 @@ struct Unit;
 struct Trigger;
 struct ControlCheck;
 struct Provision;
+struct RecoveryPermit;
+struct PageRecovery;
 struct Profile;
 struct OperatingWindow;
 struct SettingsSnapshot;
