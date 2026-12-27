@@ -378,6 +378,14 @@ void lifetime() {
         Fixture f;
         f.begin();
         CHECK(f.stage().ok());
+        const auto before = f.trace.total;
+        CHECK(f.session.checkTarget(target).ok() && f.trace.total == before + 66);
+        CHECK(f.take(0).is(Err::StaleBinding) && f.fields == Fields{});
+    }
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
         f.time.advance(f.callUs - f.time.caller);
         CHECK(f.take(0).is(Err::Timeout) && f.fields == Fields{});
         CHECK(f.trace.total == readFields + 3);

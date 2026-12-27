@@ -245,6 +245,7 @@ def check_host_runner(base):
     ds24b33_read = f'add_test(ds24b33_read "{command}" -E true)\n'
     ds24b33_program = f'add_test(ds24b33_program "{command}" -E true)\n'
     ds24b33_recovery = f'add_test(ds24b33_recovery "{command}" -E true)\n'
+    cross_profile = f'add_test(cross_profile "{command}" -E true)\n'
     ds24b33_scratchpad = f'add_test(ds24b33_scratchpad "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
@@ -252,9 +253,9 @@ def check_host_runner(base):
                 + driver_health + driver_claims + driver_recovery
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
-                + ds24b33_program + ds24b33_recovery)
+                + ds24b33_program + ds24b33_recovery + cross_profile)
     for tests, expected in (
-        (complete, "PASS: 36 host tests executed"),
+        (complete, "PASS: 37 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -292,6 +293,7 @@ def check_host_runner(base):
         (complete.replace(ds24b33_read, ""), "[HOST_REQUIRED] ds24b33_read"),
         (complete.replace(ds24b33_program, ""), "[HOST_REQUIRED] ds24b33_program"),
         (complete.replace(ds24b33_recovery, ""), "[HOST_REQUIRED] ds24b33_recovery"),
+        (complete.replace(cross_profile, ""), "[HOST_REQUIRED] cross_profile"),
         (complete.replace(ds24b33_scratchpad, ""), "[HOST_REQUIRED] ds24b33_scratchpad"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),

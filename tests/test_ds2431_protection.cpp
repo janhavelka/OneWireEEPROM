@@ -168,7 +168,7 @@ void continuity() {
     reject([](auto& h) { ++h.controls[7]; });
     reject([](auto& h) { h.verified.back() = 0xfe; });
     CHECK(!f.activate(page, 0).write.status().ok() && !f.trace.total);
-    for (unsigned test = 0; test < 7; ++test) {
+    for (unsigned test = 0; test < 9; ++test) {
         ProtectionPermit permit;
         f.select(permit, MemoryOp::Activate, {1, 1});
         EmulationActivation op{f.request, &page, true};
@@ -180,9 +180,13 @@ void continuity() {
         case 4: permit.grant.additional->physical.offset = 0; break;
         case 5: --permit.grant.allowed.physical.length; break;
         case 6: --permit.grant.additional->physical.length; break;
+        case 7: permit.grant.operation = MemoryOp::Prepare; break;
+        case 8: permit.authorized = false; break;
         }
         const auto result = f.driver.permanentlyActivateEmulation(f.job(), op, permit, f.storage);
         CHECK(!result.write.status().ok() && !f.trace.total && !result.write.wear());
+        CHECK(result.write.risk && result.write.risk->offset == 128 && result.write.risk->length == 8);
+        CHECK(f.image.controls == open && f.script.copies == 4);
     }
     // Another writer may even restore all bytes. Shared revision must advance.
     ++f.revision;

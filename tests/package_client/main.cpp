@@ -4,6 +4,37 @@
 
 int main() {
     using namespace onewireeeprom;
+    constexpr ProfileId defaults[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
+                                   ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
+    if (!matchesSelection(defaults, 4, WireSpeed::Standard) ||
+        matchesSelection(defaults, 3, WireSpeed::Standard) ||
+        matchesSelection(wrong, 4, WireSpeed::Standard) ||
+        matchesSelection(defaults, 4, WireSpeed::Overdrive) ||
+        matchesSelection(nullptr, 4, WireSpeed::Standard) || compiledPart(2) || compiledPart(SIZE_MAX))
+        return 1;
+    const RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
+    const RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+    for (std::size_t n = 0; n < 4; ++n) {
+        const bool b = n == 3;
+        const auto* part = compiledPart(b ? 1 : 0);
+        const auto* p = resolveProfile({defaults[n], 1}, b ? pageRom : rowRom);
+        if (!p || !part || !part->variants || part->count != (b ? 1u : 3u) ||
+            part->mode != WireSpeed::Standard || p != part->variants + (b ? 0 : n) ||
+            static_cast<unsigned>(p->id) != n + 1 ||
+            !supportsOperation(*p, MemoryOp::Read) || !supportsOperation(*p, MemoryOp::Corroborate) ||
+            supportsOperation(*p, MemoryOp::ReadControls) != !b ||
+            supportsOperation(*p, MemoryOp::Edit) != (n != 2) ||
+            supportsOperation(*p, MemoryOp::Recover) != b ||
+            supportsOperation(*p, static_cast<MemoryOp>(255))) return 1;
+        for (auto op : {MemoryOp::Prepare, MemoryOp::Activate, MemoryOp::ProtectPage,
+                        MemoryOp::LockCopies, MemoryOp::EditUser, MemoryOp::EditEmulated})
+            if (supportsOperation(*p, op) != (n < 2)) return 1;
+        const auto copy = *p;
+        if (supportsOperation(copy, MemoryOp::Read)) return 1;
+    }
+    if (resolveProfile({ProfileId::Ds24b33A, 1}, pageRom) ||
+        resolveProfile({ProfileId::Ds28e07, 1}, rowRom)) return 1;
     static_assert(std::is_same_v<decltype(&Status::Ok), Status (*)()>);
     static_assert(std::is_same_v<decltype(&Status::Error),
                                  Status (*)(Err, const char*, std::int32_t)>);

@@ -109,7 +109,8 @@ enum class Fault {
     Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance, ShortSuccess,
     ExpiredArm, ExpiryRace, ReusedArm, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
     LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip, RevisePage,
-    OmitRx // Clock a full block but leave the indexed byte of the destination untouched.
+    OmitRx, // Clock a full block but leave the indexed byte of the destination untouched.
+    Disconnect, LongSelect
 };
 
 struct Injection {
@@ -160,6 +161,9 @@ struct Trace {
     std::size_t capacity{events.size()};
     std::size_t skip{}; // Optional prefix omitted from the stored trace.
     std::size_t owners{}, snapshots{}, clocks{}; // Passive queries, outside dispatch order.
+    // Stream even events outside the retained window to a test owner.
+    void* observer{};
+    void (*observe)(void*, const Event&){};
     void append(Event event);
     Difference compare(std::initializer_list<Op> calls) const;
     Difference bit(std::size_t event, bool expected) const;
@@ -187,6 +191,9 @@ public:
         unsigned samples{};
     };
     std::optional<Pause> pause{};
+    // Simulate other owner work while the autonomous timer is active.
+    void* executor{};
+    void (*duringHold)(void*){};
     std::optional<Assist> nextAssist{}; // Override one observation without changing the timers.
     // Autonomous timers, observable without invoking a backend callback.
     // The logical interlock outlives the timer until positive confirmation.

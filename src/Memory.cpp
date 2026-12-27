@@ -51,6 +51,24 @@ bool contains(Range outer, Range inner) noexcept {
 }
 } // namespace
 
+bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
+    if (!knownProfile(profile)) return false;
+    switch (operation) {
+    case MemoryOp::Read:
+    case MemoryOp::Corroborate: return profile.readImplemented;
+    case MemoryOp::ReadControls: return profile.readImplemented && profile.controls;
+    case MemoryOp::Edit: return profile.writeImplemented;
+    case MemoryOp::Recover: return profile.writeImplemented && profile.id == ProfileId::Ds24b33;
+    case MemoryOp::Prepare:
+    case MemoryOp::Activate:
+    case MemoryOp::ProtectPage:
+    case MemoryOp::LockCopies:
+    case MemoryOp::EditUser:
+    case MemoryOp::EditEmulated: return profile.writeImplemented && profile.controls;
+    }
+    return false;
+}
+
 Status checkRange(const Profile& profile, Region region, std::size_t offset,
                   std::size_t length, Range& physical) noexcept {
     if (!knownProfile(profile)) return unsupported;
@@ -1266,7 +1284,7 @@ WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, co
     if (recovery.stopped_ || recovery.live_.spent_ != second) status = denied;
     else if (!second && recovery.live_.reserved == 1) recovery.live_.spent_ = true;
     recovery.stopped_ = true;
-    if (status.ok() && (request.operation != MemoryOp::Recover || !plan.profile->writeImplemented))
+    if (status.ok() && (request.operation != MemoryOp::Recover || !supportsOperation(*plan.profile, request.operation)))
         status = unsupported;
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!job.lease || !same(job.binding, source.binding) ||
@@ -1415,7 +1433,7 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
         result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
-    if (status.ok() && (request.operation != operation || !plan.profile->writeImplemented ||
+    if (status.ok() && (request.operation != operation || !supportsOperation(*plan.profile, operation) ||
                         plan.profile->controls != (history != nullptr)))
         status = unsupported;
     if (status.ok()) status = checkBinding(source);
@@ -1543,7 +1561,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     if (plan.profile) read.erasedByte = plan.profile->erasedByte;
     const bool appropriate = controls ? request.operation == MemoryOp::ReadControls :
         request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate;
-    if (status.ok() && (!plan.profile->readImplemented || !appropriate)) status = unsupported;
+    if (status.ok() && (!appropriate || !supportsOperation(*plan.profile, request.operation))) status = unsupported;
     if (status.ok()) status = checkBinding(read.source);
     if (status.ok() && (!same(job.binding, read.source.binding) || job.connection != read.source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;

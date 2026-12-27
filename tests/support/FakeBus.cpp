@@ -425,6 +425,7 @@ bool Wire::slot(bool released) {
 void Trace::append(Event e) {
     e.sequence = total++;
     if (e.sequence >= skip && size < capacity && size < events.size()) events[size++] = e;
+    if (observe) observe(observer, e);
 }
 
 Difference Trace::compare(std::initializer_list<Op> calls) const {
@@ -632,6 +633,18 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
             e.reply.status = failed;
         }
         break;
+    case Fault::LongSelect:
+        if (op == Op::Select && e.reply.status.ok())
+            bus.time_.advance(d.limitUs - static_cast<std::uint32_t>(bus.time_.us - e.start));
+        break;
+    case Fault::Disconnect:
+        if (e.faultIndex < std::size(wire.devices)) {
+            auto& device = wire.devices[e.faultIndex];
+            device.present = device.participating = false;
+            idleIfUnmatched(wire);
+            ++wire.owner.connection;
+        }
+        break;
     case Fault::Cancel: wire.owner.cancelled = true; break;
     case Fault::Replace: ++wire.owner.connection; break;
     case Fault::RevisePage: ++wire.pageRevision; break;
@@ -702,6 +715,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (state_.lease != d.lease || !matches(state_.reserved, d.line)) return busy;
     if (op == Op::Complete) {
         if (!triggered_) return unsafe;
+        if (duringHold && powered()) duringHold(executor);
         // Never hold the upstream lease while waiting. The external cutoff
         // has already taken effect if another master advanced past it.
         if (e.fault == Fault::CancelAtCutoff && powered()) {

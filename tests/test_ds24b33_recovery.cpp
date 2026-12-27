@@ -333,6 +333,31 @@ void liveEvidence() {
     CHECK(f.image.stages == 3 && f.image.copyCommands == 2 && f.image.copies == 2);
 }
 
+void secondPowerLoss() {
+    Recovery f;
+    PageRecovery sequence(f.prior);
+    f.mismatch(sequence);
+    f.fault(release, Fault::Interrupted);
+    const auto lost = f.attempt(sequence);
+    CHECK(lost.status().is(Err::Transport) && lost.status().detail == -7);
+    CHECK(lost.possibleCopies == 1 && !lost.confirmedCopies && !lost.verified);
+    CHECK(lost.risk && lost.risk->offset == 32 && lost.risk->length == 32);
+    CHECK(lost.uncertain && lost.uncertain->offset == 32 && lost.uncertain->length == 32);
+    CHECK(f.interrupted.possibleCopies == 1 && f.interrupted.uncertain && !f.interrupted.verified);
+    CHECK(f.records[0].copy == CopyState::Confirmed && f.records[0].verify &&
+          f.records[0].verify->is(Err::VerifyMismatch));
+    CHECK(f.records[1].attempt == AttemptKind::Recovery && f.records[1].copy == CopyState::Possible);
+    CHECK(f.prior.reserved == 2 && f.image.frames == 8 && f.image.stages == 3);
+    CHECK(f.image.copies == 3 && f.image.completions == 1 && !sequence.mismatch());
+    CHECK(f.trace.size > release && f.trace.events[release].op == Op::Complete);
+    CHECK(f.time.us >= f.bridge.safeAt() && !f.bridge.powered());
+    f.refused(sequence);
+    f.restoreBus();
+    PageRecovery restart(f.prior);
+    f.refused(restart);
+    CHECK(f.image.copies == 3 && f.image.stages == 3);
+}
+
 void lostEvidence() {
     for (bool last : {false, true}) {
         Recovery f;
@@ -390,5 +415,6 @@ int main() {
     reusedArm();
     liveEvidence();
     lostEvidence();
+    secondPowerLoss();
     return failures ? 1 : 0;
 }

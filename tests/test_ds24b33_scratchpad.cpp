@@ -337,7 +337,7 @@ void lifetime() {
         f.opened = false;
         CHECK(result.primary.is(Err::Timeout) && result.cleanup && result.cleanup->ok());
     }
-    for (unsigned situation = 0; situation < 9; ++situation) {
+    for (unsigned situation = 0; situation < 10; ++situation) {
         Fixture f;
         f.begin();
         CHECK(f.prepare().ok() && f.stage(page).ok());
@@ -366,6 +366,10 @@ void lifetime() {
             CHECK(extra[0] == 0xff && extra[1] == 0xff);
         } else if (situation == 7) {
             f.wire.owner.cancelled = true;
+        } else if (situation == 8) {
+            const auto before = f.trace.total;
+            CHECK(f.session.checkTarget(target).ok());
+            CHECK(f.trace.total == before + search && !f.image.copyCommands);
         } else {
             bool present{};
             CHECK(f.session.resetLine(present).ok() && present);

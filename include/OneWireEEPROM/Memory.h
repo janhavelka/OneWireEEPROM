@@ -71,6 +71,12 @@ enum class MemoryOp : std::uint8_t {
     EditEmulated   ///< One emulated DS2431 page, clearing bits only.
 };
 
+/// @param profile Immutable exact record from the compiled registry.
+/// @param operation Requested public memory operation.
+/// @return Whether the implementation is compiled for this record.
+/// Still requires live admission, authority and operation-specific evidence.
+bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept;
+
 /// Owner record for the target in the reviewed population. The envelope
 /// covers all permitted peers, loads, timing errors and voltage extrema.
 struct OperatingWindow {

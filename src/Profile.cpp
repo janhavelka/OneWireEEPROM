@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
+#include <iterator>
 
 namespace onewireeeprom {
 namespace {
@@ -28,25 +29,57 @@ constexpr Profile ds24b33() noexcept {
     return profile;
 }
 
-constexpr Profile profiles[]{
+constexpr Profile rows[]{
     ds2431(ProfileId::Ds2431A1, CopyRequirement{800, 2800, 5250, 5, 12500}),
     ds2431(ProfileId::Ds2431A2Plus, CopyRequirement{800, 2800, 5250, 5, 10000}),
-    ds2431(ProfileId::Ds2431Unmarked, std::nullopt),
-    ds24b33()
+    ds2431(ProfileId::Ds2431Unmarked, std::nullopt)
 };
-} // namespace
+constexpr Profile pages[]{ds24b33()};
+constexpr CompiledPart parts[]{
+    {rows, std::size(rows), WireSpeed::Standard},
+    {pages, std::size(pages), WireSpeed::Standard}
+};
 
-const Profile* resolveProfile(Identity identity, const RomId& rom) noexcept {
-    if (!identity.provenance || !romCrcValid(rom)) return nullptr;
-    for (const auto& p : profiles)
-        if (p.id == identity.profile && p.family == familyCode(rom)) return &p;
+constexpr const Profile* lookup(ProfileId id) noexcept {
+    for (const auto& part : parts)
+        for (std::size_t i = 0; i < part.count; ++i)
+            if (part.variants[i].id == id) return &part.variants[i];
     return nullptr;
 }
 
+constexpr bool uniqueIds() noexcept {
+    for (const auto& part : parts)
+        for (std::size_t i = 0; i < part.count; ++i) {
+            const auto& p = part.variants[i];
+            if (p.id == ProfileId::Unknown || lookup(p.id) != &p) return false;
+        }
+    return true;
+}
+static_assert(uniqueIds(), "Missing or duplicate exact profile ID");
+} // namespace
+
+const CompiledPart* compiledPart(std::size_t index) noexcept {
+    return index < std::size(parts) ? &parts[index] : nullptr;
+}
+
+bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept {
+    std::size_t pos{};
+    for (const auto& part : parts) {
+        if (!ids || mode != part.mode || part.count > count - pos) return false;
+        for (std::size_t i = 0; i < part.count; ++i)
+            if (ids[pos++] != part.variants[i].id) return false;
+    }
+    return pos == count;
+}
+
+const Profile* resolveProfile(Identity identity, const RomId& rom) noexcept {
+    if (!identity.provenance || !romCrcValid(rom)) return nullptr;
+    const auto* p = lookup(identity.profile);
+    return p && p->family == familyCode(rom) ? p : nullptr;
+}
+
 bool knownProfile(const Profile& profile) noexcept {
-    for (const auto& p : profiles)
-        if (&profile == &p) return true;
-    return false;
+    return lookup(profile.id) == &profile;
 }
 
 bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {

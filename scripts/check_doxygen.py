@@ -90,6 +90,7 @@ PROFILE = {
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
                 "maximumMv erasedByte readImplemented writeImplemented"),
+    "CompiledPart": "variants count mode",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
 }
 MEMORY = {
@@ -155,9 +156,10 @@ PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ gen
 def expected_declarations():
     headers = {
         "Bus.h": [], "Config.h": [], "Driver.h": [],
-        "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame"],
+        "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame",
+                      "compiledPart", "matchesSelection"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
-                     "checkPreparation"],
+                     "checkPreparation", "supportsOperation"],
         "Crc.h": ["crc8", "crc16"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],

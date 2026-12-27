@@ -70,7 +70,7 @@ struct MemoryCommands {
     std::uint8_t completion{0xaa}; ///< First eight alternating bits before reset, still require readback.
 };
 
-/// Immutable records returned by resolveProfile. Geometry and copy
+/// Immutable records returned by resolveProfile and compiledPart. Geometry and copy
 /// requirements describe the part independently of compiled operations.
 struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
@@ -95,6 +95,25 @@ struct Profile {
     bool readImplemented{};      ///< Compiled memory read path.
     bool writeImplemented{};     ///< Compiled memory programming path.
 };
+
+/// One compiled part. The marking classes reference the same records
+/// used by resolveProfile. Inclusion confers no authority on a line.
+struct CompiledPart {
+    const Profile* variants{}; ///< Static array in selection order.
+    std::size_t count{};       ///< Number of exact declarations.
+    WireSpeed mode{};         ///< Compiled wire mode for this part.
+};
+
+/// @param index Zero-based part number in the linked library.
+/// @return Immutable entry, or null at and beyond the end.
+const CompiledPart* compiledPart(std::size_t index) noexcept;
+
+/// Compare the complete selection before binding any hardware.
+/// @param ids Expected exact IDs in part and then variant order.
+/// @param count Number of entries in ids.
+/// @param mode Expected wire mode.
+/// @return False for a missing, extra, reordered or incompatible selection.
+bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept;
 
 /// @param identity Declaration backed by the caller's provenance record.
 /// @param rom Full ROM in wire order.
