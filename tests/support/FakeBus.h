@@ -31,10 +31,23 @@ struct ReadImage {
 };
 
 // Literal scratchpad responses for one staging case. Independent of bytes
-// sent by the driver. Copy Scratchpad has no responder.
+// sent by the driver.
 struct ScratchpadReply {
     std::array<std::uint8_t, 2> writeCrc{};
     std::array<std::uint8_t, 13> readFrame{};
+};
+
+// Optional, independently scripted DS2431 outcomes. Queue the image
+// visible to subsequent F0 reads separately from the completion byte.
+struct CopyReply {
+    ScratchpadReply scratchpad{};
+    std::array<std::uint8_t, 8> stored{};
+    std::uint8_t completion{0xaa};
+};
+
+struct CopyScript {
+    std::array<CopyReply, 16> replies{};
+    std::size_t stages{}, copies{}, completions{};
 };
 
 struct Responder {
@@ -44,6 +57,7 @@ struct Responder {
     std::uint8_t storage{}; // Independent sentinel, never exposed by ROM traffic.
     ReadImage* image{}; // Borrowed for the lifetime of the fixture.
     const ScratchpadReply* scratchpad{}; // Borrowed for the lifetime of the fixture.
+    CopyScript* script{};
 };
 
 struct Wire {
@@ -56,7 +70,7 @@ struct Wire {
     bool samplesLow{}; // Input fault after F0, despite apparently normal idle.
     std::uint32_t unit{}; // Synthetic physical unit tag, captured at arm.
     enum class Mode { Idle, Command, ReadRom, Search, Match, Selected, ReadHeader, ReadMemory,
-                      WriteScratchpad, WriteCrc, ReadScratchpad };
+                      WriteScratchpad, WriteCrc, ReadScratchpad, Authorization, Completion };
     Mode mode{};
     unsigned command{}, slots{};
 
@@ -73,7 +87,7 @@ enum class Op {
 enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
-    Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance,
+    Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance, ShortSuccess,
     ExpiredArm, ExpiryRace, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
     LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip
 };
@@ -145,6 +159,14 @@ public:
     Wire wires[2]{};
     Trace trace{};
     Injection faults[8]{};
+    // Let a callback and its two closing clock samples finish, then
+    // simulate a caller stall before the next dispatch.
+    struct Pause {
+        std::size_t afterEvents{};
+        std::uint32_t resumeUs{};
+        unsigned samples{};
+    };
+    std::optional<Pause> pause{};
     std::optional<Assist> nextAssist{}; // Override one observation without changing the timers.
     // Autonomous timers, observable without invoking a backend callback.
     // The logical interlock outlives the timer until positive confirmation.

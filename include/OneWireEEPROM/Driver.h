@@ -88,6 +88,17 @@ struct Driver {
     /// inspect the valid prefix separately and discard any proposed snapshot.
     MemoryRead read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                     ReadBuffer buffer) noexcept;
+    /// @param job Original deadline and limits for the whole plan, including all possible copies.
+    /// @param request Ordinary Edit on an original DS2431 with known marking.
+    /// @param grant Current permission for every exposed row, controls and copy budget.
+    /// @param history Expected control row and binding covering the edit.
+    /// @param storage Disjoint payload, scratch and constructed records sized by planMemory.
+    /// Optional expected bytes cover the entire risk range in address order. Keep all
+    /// inputs immutable and outputs exclusive through return.
+    /// @return Verified progress and wear in chip coordinates. Empty edits send nothing.
+    /// After admission inspect the first plan.records slots even on failure. No replay.
+    WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                      const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Original deadline and limits for one paired control read.
     /// @param request ReadControls covering DS2431 0080h through 0087h.
     /// @param grant Current read permission for the entire register row.

@@ -12,6 +12,7 @@ constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noex
             {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x07, 0x58},
             copy};
     profile.readImplemented = true;
+    profile.writeImplemented = copy.has_value();
     return profile;
 }
 

@@ -25,7 +25,7 @@ stable even where a later addition appears earlier in the sequence.
 | [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | COMPLETE [report](../reports/prompt_16.md) |
 | [17](17_ds2431-controls.md) | Read DS2431 controls and evaluate protection | COMPLETE [report](../reports/prompt_17.md) |
 | [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | COMPLETE [report](../reports/prompt_18.md) |
-| [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | NOT_STARTED |
+| [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | PARTIAL [report](../reports/prompt_19.md) |
 | [20](20_ds2431-protection.md) | Isolate DS2431 permanent protection operations | NOT_STARTED |
 | [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | NOT_STARTED |
 | [22](22_ds24b33-read.md) | Read original DS24B33 memory independently | NOT_STARTED |

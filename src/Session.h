@@ -10,6 +10,10 @@ struct MemorySource;
 struct MemoryRead;
 struct MemoryRequest;
 struct MemoryGrant;
+struct MemoryPlan;
+struct MemoryStorage;
+struct Unit;
+struct Trigger;
 struct ControlCheck;
 struct Profile;
 struct OperatingWindow;
@@ -88,7 +92,8 @@ private:
     WireStamp wire_{};
     RomId rom_{};
     Range extent_{};
-    std::array<std::array<std::uint8_t, 8>, 16> rows_{};
+    // Maximum ordinary preimage plus the shared edit scratch.
+    std::array<std::uint8_t, 128 + 3 * 8 + 5> workspace_{};
 };
 
 // A sent slot still needs profile-specific completion evidence before
@@ -109,7 +114,8 @@ struct Session {
     static Status release(const Claim& token, const void* owner) noexcept;
 
     Status openSession(Bus& bus, BusRequest request, TransportPlan plan,
-                       std::optional<RomId> target = {}, std::uint64_t generation = 0) noexcept;
+                       std::optional<RomId> target = {}, std::uint64_t generation = 0,
+                       std::size_t copies = 1) noexcept;
     Transfer finishSession(Status primary = Status::Ok()) noexcept;
     WireStamp stamp() const noexcept;
     Transfer progress() const noexcept { return call.result_; }
@@ -125,6 +131,8 @@ struct Session {
     Status stageOrdinary(const PreparedRows& prepared, Range row, StagedRow& staged) noexcept;
     Status takeStagedRow(StagedRow& staged, Range row, Selection& selection,
                          std::array<std::uint8_t, 3>& fields) noexcept;
+    Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
+                      const ControlCheck& history, MemoryStorage storage) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
@@ -171,8 +179,15 @@ private:
     Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
     Status requireSelection(const Selection& selection) noexcept;
     Status readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
-    Status stageUnit(RomId rom, Range row, const std::array<std::uint8_t, 8>& intended,
-                     StagedRow& staged) noexcept;
+    Status readPreimages(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
+                         const ControlCheck& history, MemoryStorage storage) noexcept;
+    Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
+                     std::size_t& accepted) noexcept;
+    Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
+                     const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
+                     const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record) noexcept;
+    Status copyRow(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
+                   Trigger trigger, StagedRow& staged, UnitResult& record) noexcept;
 };
 
 } // namespace onewireeeprom

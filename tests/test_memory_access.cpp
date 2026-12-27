@@ -170,7 +170,8 @@ void limits(bool page) {
     MemoryRequest edit{s, MemoryOp::Edit, ordinary(0, page ? 512u : 128u), {7, 1}};
     MemoryPlan plan{};
     CHECK(planMemory(edit, plan).ok() && plan.risk && plan.risk->offset == 0 &&
-          plan.risk->length == (page ? 32u : 8u) && plan.copies == 1 && !plan.profile->writeImplemented);
+          plan.risk->length == (page ? 32u : 8u) && plan.copies == 1 &&
+          plan.profile->writeImplemented == !page);
     const auto reject = [&](auto change) {
         auto wrong = edit;
         change(wrong.source);

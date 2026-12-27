@@ -280,7 +280,8 @@ Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
 }
 
 namespace {
-Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage) noexcept {
+Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage,
+                    const MemoryGrant* grant = nullptr, const ControlCheck* history = nullptr) noexcept {
     const auto op = request.operation;
     const auto payload = op == MemoryOp::Prepare || op == MemoryOp::Activate ? 0 : request.span.length;
     const bool expected = storage.expected || storage.expectedBytes || op == MemoryOp::Recover;
@@ -297,7 +298,10 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
     const Buffer buffers[]{{storage.payload, storage.payloadBytes},
                            {storage.workspace, storage.workspaceBytes},
                            {storage.records, storage.count * sizeof(UnitResult)},
-                           {storage.expected, storage.expectedBytes}};
+                           {storage.expected, storage.expectedBytes},
+                           {&request, grant ? sizeof request : 0},
+                           {grant, grant ? sizeof *grant : 0},
+                           {history, history ? sizeof *history : 0}};
     for (const auto& current : buffers) {
         if (!current.length) continue;
         const auto start = reinterpret_cast<std::uintptr_t>(current.data);
@@ -485,9 +489,10 @@ Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept
 
 using Row = std::array<std::uint8_t, 8>;
 
-Row mergeRow(Row preimage, const Unit& unit, const std::uint8_t* input) noexcept {
-    std::copy_n(input, unit.slice.length, preimage.data() + (unit.slice.offset - unit.physical.offset));
-    return preimage;
+void mergeRow(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
+              std::uint8_t* intended) noexcept {
+    std::copy_n(preimage, unit.physical.length, intended);
+    std::copy_n(input, unit.slice.length, intended + (unit.slice.offset - unit.physical.offset));
 }
 
 bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
@@ -501,17 +506,46 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
                                 std::size_t inputBytes, PreparedRows& prepared) noexcept {
     prepared.session_ = nullptr;
     preparedSelection_ = 0;
-    const auto& source = request.source;
-    if (request.operation != MemoryOp::Edit ||
-        (source.identity.profile != ProfileId::Ds2431A1 &&
-         source.identity.profile != ProfileId::Ds2431A2Plus)) return call.fail(unsupported);
-
     MemoryPlan plan{};
     auto status = planMemory(request, plan);
-    if (status.ok()) status = checkScope(request, plan, grant, {});
+    if (status.ok() && plan.workspaceBytes > prepared.workspace_.size()) return call.fail(invalid);
+    MemoryStorage storage{input, inputBytes, prepared.workspace_.data(), prepared.workspace_.size()};
+    if (status.ok()) status = readPreimages(request, plan, grant, history, storage);
+    if (!status.ok()) return call.fail(status);
+
+    // The staging-only caller retains intended rows for later inspection.
+    // A verified edit instead merges just the current row in writeUnit.
+    Row intended{};
+    for (std::size_t done = 0; done < request.span.length;) {
+        Unit unit{};
+        status = nextUnit(*plan.profile, request.region, request.span.offset + done,
+                          request.span.length - done, Boundary::Programming, unit);
+        if (!status.ok()) return call.fail(status);
+        auto* row = storage.workspace + (unit.physical.offset - plan.extent.offset);
+        mergeRow(row, unit, input + done, intended.data());
+        std::copy(intended.begin(), intended.end(), row);
+        done += unit.slice.length;
+    }
+    prepared.wire_ = stamp();
+    if (!prepared.wire_.selection) return call.fail(stale);
+    preparedSelection_ = prepared.wire_.selection;
+    prepared.session_ = this;
+    prepared.rom_ = request.source.rom;
+    prepared.extent_ = plan.extent;
+    return Status::Ok();
+}
+
+Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& plan,
+                              const MemoryGrant& grant, const ControlCheck& history,
+                              MemoryStorage storage) noexcept {
+    const auto& source = request.source;
+    if (request.operation != MemoryOp::Edit || !plan.profile->writeImplemented)
+        return call.fail(unsupported);
+    auto status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
     // Empty plans have no control-row grant or staging sequence.
-    if (!request.span.length || !input || inputBytes < request.span.length) return call.fail(invalid);
+    if (!request.span.length || !storage.payload || storage.payloadBytes < request.span.length)
+        return call.fail(invalid);
     if (!contains({0, plan.profile->capacity}, history.ordinary)) return call.fail(outside);
     if (!contains(history.ordinary, plan.physical)) return call.fail(denied);
 
@@ -526,15 +560,17 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
     // edit and closing cleanup, even if the first row alone would fit.
     status = call.checkSession();
     if (!status.ok()) return status;
-    if (call.plan_.commands < plan.commandsPerCall ||
-        call.request_.remainingUs / call.port_->callbackUs <= plan.commandsPerCall)
+    const auto powerUs = call.plan_.copy ? plan.bounds.power.totalUs : 0u;
+    if (call.plan_.commands < plan.commandsPerCall || call.request_.remainingUs < powerUs ||
+        (call.request_.remainingUs - powerUs) / call.port_->callbackUs <= plan.commandsPerCall)
         return call.fail(timeout);
 
     ControlRead controls{};
     controls.read.source = source;
     controls.read.generation = entry.generation;
-    Row comparison{};
-    status = readEvidence(controls.read, registers, controls.raw.data(), comparison.data());
+    auto* savedControls = storage.workspace + plan.extent.length;
+    auto* comparison = savedControls + registers.length;
+    status = readEvidence(controls.read, registers, savedControls, controls.raw.data());
     if (!status.ok()) return status;
     decodeControls(controls);
     // Reuse the owner's expected bytes and source, but derive the range
@@ -552,18 +588,18 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
         if (!status.ok()) return call.fail(status);
         MemoryRead evidence{};
         evidence.source = source;
-        Row preimage{};
-        status = readEvidence(evidence, unit.physical, preimage.data(), comparison.data());
+        const auto offset = unit.physical.offset - plan.extent.offset;
+        auto* preimage = storage.workspace + offset;
+        status = readEvidence(evidence, unit.physical, preimage, comparison);
+        if (status.ok() && storage.expected &&
+            !std::equal(preimage, preimage + unit.physical.length, storage.expected + offset)) {
+            call.request_.phase = ProtocolPhase::Compare;
+            status = call.fail(Status::Error(Err::StalePreimage, "Expected row changed"));
+        }
+        if (storage.records) storage.records[index].compare = status;
         if (!status.ok()) return status;
-        prepared.rows_[index] = mergeRow(preimage, unit, input + done);
         done += unit.slice.length;
     }
-    prepared.wire_ = stamp();
-    if (!prepared.wire_.selection) return call.fail(stale);
-    preparedSelection_ = prepared.wire_.selection;
-    prepared.session_ = this;
-    prepared.rom_ = source.rom;
-    prepared.extent_ = plan.extent;
     return Status::Ok();
 }
 
@@ -574,12 +610,14 @@ Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow
         call.requiredRom_ != prepared.rom_) return call.fail(stale);
     if (row.length != Row{}.size() || row.offset % row.length ||
         !contains(prepared.extent_, row)) return call.fail(invalid);
-    const auto index = (row.offset - prepared.extent_.offset) / row.length;
-    return stageUnit(prepared.rom_, row, prepared.rows_[index], staged);
+    const auto offset = row.offset - prepared.extent_.offset;
+    std::size_t accepted{};
+    return stageUnit(prepared.rom_, row, prepared.workspace_.data() + offset, staged, accepted);
 }
 
-Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& staged) noexcept {
-    if (row.length != intended.size() || row.offset % intended.size() ||
+Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
+                          std::size_t& accepted) noexcept {
+    if (row.length != Row{}.size() || row.offset % row.length ||
         !contains({0, registers.offset}, row)) return call.fail(invalid);
 
     // DS2431 Rev 16 Fig. 7a and pp. 19–21. ROM framing is excluded.
@@ -590,10 +628,15 @@ Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& 
     auto status = checkTarget(rom);
     if (status.ok()) status = selectRom(rom, selection);
     if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
-    if (status.ok()) status = transferSelected(selection, intended.data(), nullptr, intended.size());
+    if (status.ok()) {
+        const auto before = call.result_.txBytes;
+        status = transferSelected(selection, intended, nullptr, row.length);
+        const auto count = call.result_.txBytes - before;
+        if (!call.result_.txOverflow && count <= row.length) accepted = count;
+    }
     if (status.ok()) status = transferSelected(selection, nullptr, crc, sizeof crc);
     if (!status.ok()) return status;
-    const auto sent = crc16(intended.data(), intended.size(), crc16(write, sizeof write));
+    const auto sent = crc16(intended, row.length, crc16(write, sizeof write));
     if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
 
     constexpr std::uint8_t read = 0xaa;
@@ -613,7 +656,7 @@ Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& 
     const auto header = crc16(fields.data(), fields.size(), crc16(&read, 1));
     if (!matchesCrc(crc16(echoed.data(), echoed.size(), header), crc))
         return call.fail(Status::Error(Err::Crc, "Read Scratchpad CRC"));
-    if (echoed != intended)
+    if (!std::equal(echoed.begin(), echoed.end(), intended))
         return call.fail(Status::Error(Err::Protocol, "Scratchpad row differs from intended bytes"));
 
     staged.session_ = this;
@@ -639,6 +682,175 @@ Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection
     selection = staged.selection_;
     fields = staged.fields_;
     return Status::Ok();
+}
+
+// DS2431 Rev 16 Fig. 7b, pp. 11-12, 21-22. No search, memory
+// acquisition or other wire operation may intervene before Copy.
+Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
+                        const MemoryGrant& grant, Trigger trigger, StagedRow& staged,
+                        UnitResult& record) noexcept {
+    Selection selection{};
+    std::array<std::uint8_t, 3> fields{};
+    auto status = takeStagedRow(staged, trigger.physical, selection, fields);
+    if (status.ok()) status = reselectRom(selection);
+    const std::uint8_t header[]{0x55, fields[0], fields[1]};
+    if (status.ok()) status = transferSelected(selection, header, nullptr, sizeof header);
+    if (!status.ok()) return status;
+
+    call.request_.phase = ProtocolPhase::Copy;
+    status = checkGrant(request, grant, trigger);
+    if (!status.ok()) return call.fail(status);
+    status = record.recordAttempt(AttemptKind::Ordinary, CopyState::Unsent);
+    if (!status.ok()) return call.fail(status);
+    // The trigger consumes this allowance. Never inherit sent-byte or
+    // dispatch evidence from a preceding row.
+    call.effect_ = CopyState::Unsent;
+    call.sent_ = false;
+    const auto slot = finishPoweredSlot(selection, fields[2]);
+    status = record.recordAttempt(AttemptKind::Ordinary, slot.effect);
+    if (!slot.status.ok()) return slot.status;
+    if (!status.ok()) return call.fail(status);
+    if (!slot.sent || !slot.release || !slot.release->ok()) return call.fail(power);
+
+    std::uint8_t completion{};
+    status = transferSelected(selection, nullptr, &completion, 1);
+    call.request_.phase = ProtocolPhase::Copy;
+    if (!status.ok()) {
+        call.result_.phase = ProtocolPhase::Copy;
+        return status;
+    }
+    if (completion != plan.profile->commands.completion)
+        return call.fail(Status::Error(Err::Protocol, "Missing Copy Scratchpad completion"));
+    return record.recordAttempt(AttemptKind::Ordinary, CopyState::Confirmed);
+}
+
+Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
+                          const MemoryGrant& grant, const Unit& unit, Trigger trigger,
+                          const std::uint8_t* preimage, const std::uint8_t* input,
+                          std::uint8_t* scratch, UnitResult& record) noexcept {
+    const auto row = unit.physical;
+    auto* intended = scratch + row.length;
+    auto status = call.checkSession();
+    if (status.ok() && call.request_.remainingUs <= call.port_->callbackUs) status = call.fail(timeout);
+    if (!status.ok()) {
+        record.write = status;
+        return status;
+    }
+    mergeRow(preimage, unit, input, intended);
+    if (std::equal(preimage, preimage + row.length, intended)) {
+        record.skipped = true;
+        return Status::Ok();
+    }
+
+    call.plan_.copy = plan.copy;
+    StagedRow staged{};
+    status = stageUnit(request.source.rom, row, intended, staged, record.stagedBytes);
+    if (status.ok()) status = copyRow(request, plan, grant, trigger, staged, record);
+    record.write = status;
+    if (!status.ok()) return status;
+
+    // The saved controls and comparison scratch are now free for the
+    // two fresh images. Keep the intended row disjoint through comparison.
+    MemoryRead evidence{};
+    evidence.source = request.source;
+    auto* actual = scratch - registers.length;
+    status = readEvidence(evidence, row, actual, scratch);
+    if (!status.ok()) {
+        record.verify = status;
+        return status;
+    }
+    call.request_.phase = ProtocolPhase::Verify;
+    return record.recordReadback(intended, actual, row.length);
+}
+
+Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
+                           const MemoryGrant& grant, const ControlCheck& history,
+                           MemoryStorage storage) noexcept {
+    if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies) return call.fail(invalid);
+    auto status = readPreimages(request, plan, grant, history, storage);
+    if (!status.ok()) return status;
+    // All remaining rows have identical wire costs. Retire a skipped
+    // row's reservation without spending an attempt or touching the wire.
+    const auto perRow = static_cast<std::uint32_t>(call.plan_.commands / plan.copies);
+    call.programming_ = true;
+    auto* scratch = storage.workspace + plan.extent.length + registers.length;
+    Trigger trigger{};
+    for (std::size_t done = 0; done < request.span.length;) {
+        Unit unit{};
+        status = nextUnit(*plan.profile, request.region, request.span.offset + done,
+                          request.span.length - done, Boundary::Programming, unit);
+        if (!status.ok()) return call.fail(status);
+        trigger.physical = unit.physical;
+        auto& record = storage.records[trigger.charged + trigger.skipped];
+        const auto* preimage = storage.workspace + (unit.physical.offset - plan.extent.offset);
+        status = writeUnit(request, plan, grant, unit, trigger, preimage,
+                           storage.payload + done, scratch, record);
+        call.completing_ = false;
+        if (!status.ok()) return call.fail(status);
+        if (call.cancelled_) return call.fail(Status::Error(Err::Cancelled, "Cancelled during copy"));
+        if (record.skipped) {
+            ++trigger.skipped;
+            call.plan_.commands -= perRow;
+            --call.copiesLeft_;
+        } else ++trigger.charged;
+        done += unit.slice.length;
+    }
+    return status;
+}
+
+WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                          const ControlCheck& history, MemoryStorage storage) noexcept {
+    MemoryPlan plan{};
+    const auto& source = request.source;
+    auto status = planMemory(request, plan);
+    if (status.ok() && (request.operation != MemoryOp::Edit || !plan.profile->writeImplemented))
+        status = unsupported;
+    if (status.ok()) status = checkBinding(source);
+    if (status.ok() && (!same(job.binding, source.binding) || job.connection != source.connection ||
+                        job.lease.has_value() != request.borrowed)) status = stale;
+    if (status.ok()) status = checkScope(request, plan, grant, {});
+    if (status.ok()) status = checkStorage(request, plan, storage, &grant, &history);
+    if (!status.ok() || !request.span.length) {
+        // Keep the original span even when no chip coordinates can be established.
+        const auto span = plan.risk ? plan.physical : request.span;
+        return {span, plan.risk, {status}};
+    }
+
+    for (std::size_t i = 0; i < plan.records; ++i) {
+        const auto width = plan.profile->unitBytes;
+        storage.records[i] = UnitResult{{plan.extent.offset + i * width, width}};
+    }
+    status = checkUnits(plan.physical, plan.risk, storage.records, plan.records);
+    if (!status.ok()) return {plan.physical, plan.risk, {status}};
+
+    Guard guard(busy_);
+    Session session;
+    TransportPlan wire{};
+    wire.commands = plan.commandsPerCall;
+    wire.copy = plan.copy;
+    status = session.openSession(*claim_.bus, job, wire, source.rom, settings_.generation, plan.copies);
+    const auto entry = session.stamp();
+    if (status.ok() && !isCurrent(source, entry.generation)) status = stale;
+    if (status.ok()) status = session.writeRange(request, plan, grant, history, storage);
+    const auto transfer = session.finishSession(status);
+    session.track(settings_, entry);
+    if (session.sourceLost()) {
+        // Even a prior cancellation can mask a lost source at unlock.
+        // Find the last row reached, ignoring later preflight-only slots.
+        // Keep earlier progress, the original primary cause and all wear.
+        for (auto i = plan.records; i; --i) {
+            auto& last = storage.records[i - 1];
+            if (!last.skipped && !last.write) continue;
+            if (last.skipped) {
+                last.skipped = false;
+                last.compare = stale;
+            } else if (last.verify && (last.verify->ok() || last.verify->is(Err::VerifyMismatch))) {
+                last.verify = stale;
+            }
+            break;
+        }
+    }
+    return summarizeWrite(plan.physical, plan.risk, storage.records, plan.records, transfer);
 }
 
 Status ControlRead::status() const noexcept {

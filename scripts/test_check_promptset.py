@@ -241,14 +241,15 @@ def check_host_runner(base):
     read_blocks = f'add_test(read_blocks "{command}" -E true)\n'
     ds2431_controls = f'add_test(ds2431_controls "{command}" -E true)\n'
     ds2431_scratchpad = f'add_test(ds2431_scratchpad "{command}" -E true)\n'
+    ds2431_program = f'add_test(ds2431_program "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
                 + driver_health + driver_claims + driver_recovery
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
-                + ds2431_scratchpad)
+                + ds2431_scratchpad + ds2431_program)
     for tests, expected in (
-        (complete, "PASS: 30 host tests executed"),
+        (complete, "PASS: 31 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -281,6 +282,7 @@ def check_host_runner(base):
         (complete.replace(read_blocks, ""), "[HOST_REQUIRED] read_blocks"),
         (complete.replace(ds2431_controls, ""), "[HOST_REQUIRED] ds2431_controls"),
         (complete.replace(ds2431_scratchpad, ""), "[HOST_REQUIRED] ds2431_scratchpad"),
+        (complete.replace(ds2431_program, ""), "[HOST_REQUIRED] ds2431_program"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),

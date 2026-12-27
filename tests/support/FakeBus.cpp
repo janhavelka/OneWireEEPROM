@@ -38,7 +38,8 @@ void idleIfUnmatched(Wire& wire) {
     if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected &&
         wire.mode != Wire::Mode::ReadHeader && wire.mode != Wire::Mode::ReadMemory &&
         wire.mode != Wire::Mode::WriteScratchpad && wire.mode != Wire::Mode::WriteCrc &&
-        wire.mode != Wire::Mode::ReadScratchpad) return;
+        wire.mode != Wire::Mode::ReadScratchpad && wire.mode != Wire::Mode::Authorization &&
+        wire.mode != Wire::Mode::Completion) return;
     for (const auto& device : wire.devices)
         if (device.present && device.participating) return;
     wire.mode = Wire::Mode::Idle;
@@ -133,8 +134,19 @@ bool Wire::slot(bool released) {
             mode = Mode::ReadScratchpad;
         } else if (slots == 24) {
             if ((command & 0xffu) == 0x0f) {
+                for (auto& device : devices) {
+                    if (!device.present || !device.participating || !device.script) continue;
+                    auto& script = *device.script;
+                    ++script.stages;
+                    device.scratchpad = script.copies < script.replies.size()
+                        ? &script.replies[script.copies].scratchpad : nullptr;
+                }
                 slots = 0;
                 mode = Mode::WriteScratchpad;
+                return high;
+            }
+            if ((command & 0xffu) == 0x55) {
+                mode = Mode::Authorization;
                 return high;
             }
             if ((command & 0xffu) != 0xf0) {
@@ -146,6 +158,32 @@ bool Wire::slot(bool released) {
             slots = (command >> 8) * 8;
             mode = Mode::ReadMemory;
         }
+    } else if (mode == Mode::Authorization) {
+        if (released) command |= 1u << slots;
+        if (++slots == 32) {
+            for (auto& device : devices) {
+                if (!device.present || !device.participating || !device.image ||
+                    !device.script || !device.scratchpad) continue;
+                auto& script = *device.script;
+                const auto address = device.scratchpad->readFrame[0];
+                if (script.copies >= script.replies.size() || address > 120 || address % 8 ||
+                    command != (0x07000055u | (unsigned{address} << 8))) continue;
+                const auto& reply = script.replies[script.copies++];
+                std::copy(reply.stored.begin(), reply.stored.end(), device.image->bytes.begin() + address);
+                mode = Mode::Completion;
+            }
+            slots = 0;
+            if (mode != Mode::Completion) mode = Mode::Idle;
+        }
+    } else if (mode == Mode::Completion) {
+        for (auto& device : devices) {
+            if (!device.present || !device.participating || !device.script || !device.script->copies) continue;
+            auto& script = *device.script;
+            const auto response = script.replies[script.copies - 1].completion;
+            high &= (response & (1u << slots)) != 0;
+            if (slots == 7) ++script.completions;
+        }
+        if (++slots == 8) mode = Mode::Idle;
     } else if (mode == Mode::WriteScratchpad) {
         if (++slots == 64) {
             slots = 0;
@@ -254,6 +292,10 @@ Transport FakeBus::port(std::uint32_t channel) {
     t.nowUs = [](void* p) {
         auto& bus = get(p).bus;
         ++bus.trace.clocks;
+        if (bus.pause && bus.trace.total == bus.pause->afterEvents && ++bus.pause->samples == 3) {
+            bus.time_.advance(bus.pause->resumeUs - bus.time_.caller);
+            bus.pause.reset();
+        }
         return bus.time_.caller;
     };
     t.quarantine = [](void* p) {
@@ -375,6 +417,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     if (cause) e.reply.status = Status::Error(*cause, failed.msg, failed.detail);
     e.reply.count = e.transferred;
     if (e.fault == Fault::Excess) ++e.reply.count; // Lie only in the report.
+    if (e.fault == Fault::ShortSuccess) e.reply.count = e.faultIndex;
     switch (e.fault) {
     case Fault::MissingFinal:
         if (op == Op::Final && e.transferred) e.reply = {};

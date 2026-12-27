@@ -379,9 +379,13 @@ private:
     std::uint32_t lastUs_{}, intervalUs_{}, releaseUs_{}, powerUs_{};
     CopyState effect_{};
     bool sent_{};
+    // Raw calls admit one powered slot. Only a memory session can
+    // reserve multiple intervals and authorize each row separately.
+    std::size_t copiesLeft_{1};
+    bool programming_{}, completing_{}, cancelled_{};
 
     Status fail(Status status) noexcept;
-    Status ownerStatus() const noexcept;
+    Status ownerStatus() noexcept;
     bool configured(const MasterState& state) const noexcept;
     Status checkpoint(Assist required, MasterState* snapshot = nullptr) noexcept;
     Status checkSession() noexcept;

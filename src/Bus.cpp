@@ -127,7 +127,8 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
 }
 
 Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
-                            std::optional<RomId> target, std::uint64_t generation) noexcept {
+                            std::optional<RomId> target, std::uint64_t generation,
+                            std::size_t copies) noexcept {
     if (started_) return busy;
     started_ = true;
     if (bus.active_) return result_.primary = busy;
@@ -152,6 +153,7 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
     // live uniqueness from admission, including the first search.
     call.requiredRom_ = target;
     call.generation_ = generation;
+    call.copiesLeft_ = copies;
     const auto status = call.open(bus.config_.transport, plan, request.limits,
                                   request.deadline, request.connection, key);
     if (!status.ok()) return status;

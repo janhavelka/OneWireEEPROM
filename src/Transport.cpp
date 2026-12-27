@@ -307,8 +307,15 @@ Status TransportCall::fail(Status status) noexcept {
     return result_.status();
 }
 
-Status TransportCall::ownerStatus() const noexcept {
-    return checkOwner(port_->owner(port_->ownerContext), request_, connection_, requiredRom_);
+Status TransportCall::ownerStatus() noexcept {
+    const auto status = checkOwner(port_->owner(port_->ownerContext), request_, connection_, requiredRom_);
+    // Cancellation alone after final dispatch stops the next row. Preserve
+    // every other live check through this row's completion and readback.
+    if (completing_ && status.is(Err::Cancelled)) {
+        cancelled_ = true;
+        return Status::Ok();
+    }
+    return status;
 }
 
 bool TransportCall::configured(const MasterState& state) const noexcept {
@@ -411,7 +418,7 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     connection_ = connection;
     TransportBounds cost{};
     if (!lease) return fail(invalid);
-    if (!fail(estimate(t, plan, cost)).ok()) return result_.status();
+    if (!fail(estimateJob(t, plan, plan.copy ? copiesLeft_ : 0, cost)).ok()) return result_.status();
     if (!fits(cost, limits)) return fail(timeout);
     if (plan.copy) {
         request_.circuit = t.circuit;
@@ -501,8 +508,13 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     const auto bound = port_->callbackUs;
     // The admitted command count bounds this sum. Recheck the whole
     // remaining triplet at each dispatch, including the direction slot.
-    const auto pending = plan_.copy ? powerUs_ : 0u;
-    const auto reserve = followingSlots * bound + exitTime(bound, speed) + pending;
+    // A caller stall after preflight must not admit staging on a
+    // one-row budget. Until dispatch, reserve every pending row, including
+    // completion and verification. estimateJob bounded the sum at open.
+    const bool editing = programming_ && plan_.copy;
+    const auto pending = plan_.copy ? (editing ? copiesLeft_ : 1u) * powerUs_ : 0u;
+    const auto commands = editing ? plan_.commands - 1 : followingSlots;
+    const auto reserve = commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
     if (!fail(budget(bound, reserve, start)).ok()) return false;
     --plan_.commands;
     return true;
@@ -765,16 +777,19 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     if (busy_) return busy;
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Copy;
-    if (!opened_ || finished_ || !plan_.copy) return fail(invalid);
+    if (!opened_ || finished_ || !plan_.copy || !copiesLeft_) return fail(invalid);
     if (speed_ != port_->supply->speed || (speed_ != WireSpeed::Standard && !plan_.commands))
         return fail(power);
     const auto bound = port_->callbackUs;
     const auto window = powerUs_;
-    const auto tail = window - 2 * bound + exitTime(bound, speed_);
+    const auto remainingWork = programming_ ? plan_.commands * bound +
+        static_cast<std::uint32_t>(copiesLeft_ - 1) * window : 0u;
+    const auto tail = window - 2 * bound + exitTime(bound, speed_) + remainingWork;
     const auto start = port_->nowUs(port_->context);
     if (!checkpoint(Assist::Off).ok() || !fail(budget(bound, bound + tail, start)).ok())
         return result_.status();
     const auto need = *plan_.copy;
+    --copiesLeft_;
     plan_.copy.reset();
     const auto admitted = [&]() {
         std::uint32_t duration{};
@@ -836,6 +851,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     }
 
     effect_ = CopyState::Possible;
+    completing_ = programming_;
     dispatchStart = lastUs_;
     const auto reply = port_->finalSlot(port_->context, request_);
     bool unsent = false;
