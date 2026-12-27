@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <new>
 
 namespace {
 using namespace onewireeeprom;
@@ -243,6 +244,43 @@ void refusals() {
     CHECK(crossing.trace.total < stageSearch);
 }
 
+void preflightBounds() {
+    {
+        Fixture f;
+        f.begin();
+        // An empty plan has no control-row authority, even if the
+        // enclosing reservation has enough time for a nonempty edit.
+        f.request.span.length = 0;
+        f.grant.additional.reset();
+        CHECK(f.prepare().is(Err::InvalidArgument));
+        CHECK(!f.image.frames && f.trace.total == 2);
+    }
+    for (auto span : {Range{127, 2}, Range{1, SIZE_MAX}}) {
+        Fixture f(vectors[8]);
+        f.begin();
+        f.history.ordinary = span;
+        CHECK(f.prepare().is(Err::OutOfRange));
+        CHECK(!f.image.frames && f.trace.total == 2);
+    }
+    {
+        Fixture f;
+        f.begin();
+        // A one-row reservation can fit both preimages and the first
+        // staging sequence, but cannot cover this whole two-row edit.
+        f.request.span = f.history.ordinary = {31, 2};
+        f.grant.copies = 2;
+        CHECK(f.prepare().is(Err::Timeout));
+        CHECK(!f.image.frames && f.trace.total == 2);
+    }
+    {
+        Fixture f(vectors[9]);
+        f.begin();
+        CHECK(f.session.prepareOrdinary(f.request, f.grant, f.history, f.input.data(),
+                                        1, f.prepared).is(Err::InvalidArgument));
+        CHECK(!f.image.frames && f.trace.total == 2);
+    }
+}
+
 void preimageFaults() {
     for (auto event : {firstPreimage, secondPreimage}) {
         Fixture f;
@@ -318,6 +356,16 @@ void lifetime() {
     {
         Fixture f;
         f.begin();
+        CHECK(f.prepare().ok() && f.session.finishSession().status().ok());
+        f.session.~BusTest();
+        new (&f.session) BusTest{};
+        f.begin();
+        const auto before = f.trace.total;
+        CHECK(f.stageRow(0).is(Err::StaleBinding) && f.trace.total == before);
+    }
+    {
+        Fixture f;
+        f.begin();
         CHECK(f.stage().ok());
         std::uint8_t sample{};
         CHECK(f.session.transferBlock(nullptr, &sample, 1).ok());
@@ -365,6 +413,7 @@ int main() {
     literal();
     crossing();
     refusals();
+    preflightBounds();
     preimageFaults();
     malformed();
     lifetime();

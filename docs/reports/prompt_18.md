@@ -3,12 +3,20 @@
 | Field | Value |
 | --- | --- |
 | Stage | 18 |
-| Status | COMPLETE |
-| Revision | d6ef6cd33da57d738c4fc22374c60d05f76253fb |
+| Status | PARTIAL |
+| Revision | 42b3bab6ae7389c3a088a1ca9c3e0f02e7c84b50 |
 | Outputs | `ds2431-scratchpad` |
-| Checks | PASS |
+| Checks | FAIL |
 
 ## Evidence
+
+### Checkpoint review
+
+Reopened 2026-12-27 at 42b3bab. An empty edit read controls without
+control authority. An out-of-bounds ordinary history could pass staging.
+No completed downstream consumers. Retest both refusals before closing.
+
+### Initial implementation over d6ef6cd
 
 Resumed the clean checkpoint on main, one commit ahead of local origin/main,
 and tested it plus the working diff. No later commits or untracked work were
@@ -134,8 +142,9 @@ interoperability evidence was obtained. The working diff is left for AgentCore.
 {
   "alternative": null,
   "inputs": {"17": "6e43aa6e519732b8e63dc176dae67b2622f88866"},
-  "reopened": null,
+  "reopened": "2026-12-27",
   "evidence": [
+    {"reference": "42b3bab empty edit and out-of-bounds control history probes", "result": "FAIL"},
     {"reference": "Checkpoint later-row preimage and intermediate recycled-session regressions", "result": "FAIL"},
     {"reference": "Corrected all-row preflight, session epoch and both independent retests", "result": "PASS"},
     {"reference": "Strict Release and Debug host suites 30/30 each and ROM examples", "result": "PASS"},
