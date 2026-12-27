@@ -149,7 +149,12 @@ pages. `readSlots` counts exactly 280 Read Scratchpad slots.
 `preflight`, `damagedFrames` and `lifetime` check no-traffic refusals,
 second-preimage conflicts, truncated fragments and every bit of the
 write CRC, TA/E/S and echoed page. They also retire evidence after F0,
-reset, loss of authority or session, and a prior take. Every fixture
+reset, loss of authority or session, cancellation, a prior take or an
+extra read of two idle bytes. `missingEvidence` and DS2431
+[`malformed`](test_ds2431_scratchpad.cpp) use `Fault::OmitRx` to leave
+one zero-valued byte unstored despite a complete count. For the passing
+control, the stage 3 bit recurrence gives wire CRC `00 00` over
+`0F 20 00`, bytes `00` through `1D`, then `A4 4C`. Every fixture
 checks for zero Copy commands and an unchanged EEPROM image.
 
 ## Passive memory plans

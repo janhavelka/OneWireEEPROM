@@ -4,9 +4,9 @@
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
 Host tests cover DS2431 data and control reads, ordinary data writes
 and [separately authorized changes](irreversible-operations.md).
-Original DS24B33 ordinary reads have host tests. Programming remains
-planned for that part. See [device scope](device-support.md) for
-candidates and primary sources.
+Original DS24B33 ordinary reads and internal scratchpad staging have
+host tests. Programming remains planned for that part. See
+[device scope](device-support.md) for candidates and primary sources.
 
 ## Exact identity and bounded access
 

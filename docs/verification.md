@@ -47,11 +47,13 @@ preparation history, emulated edits and no-replay rules in simulation.
 sweeps ordinary spans through the public driver and checks scratchpad
 fields, caller storage and uncertain copies on the host.
 [Stage 22](reports/prompt_22.md) tests original DS24B33 reads, page
-reloads and paired evidence on the simulator. No DS24B33 programming
-or physical read qualification is claimed.
-Physical programming, TEDS, embedded target builds and external interoperability
-remain unverified. CI results
-must be checked for the exact remote commit; workflow presence alone proves nothing.
+reloads and paired evidence on the simulator.
+[Stage 23](reports/prompt_23.md) verifies full-page staging, CRC
+coverage, the exact echo length and loss of authorization on faults.
+These tests issue no DS24B33 copy command.
+Physical reads and programming, TEDS, embedded target builds and
+external interoperability remain unverified. Check CI results for
+the exact remote commit.
 
 ## Bench authorization
 

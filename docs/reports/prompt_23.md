@@ -4,15 +4,17 @@
 | --- | --- |
 | Stage | 23 |
 | Status | COMPLETE |
-| Revision | 3085b322077fffb498471c98f0ff61a98af99f34 |
+| Revision | d689829097a1196865ff37ee425f0d17407d3367 |
 | Outputs | `ds24b33-scratchpad` |
 | Checks | PASS |
 
 ## Evidence
 
 2026-12-27. The assignment, sequence and initial `--next` agreed on
-stage 23. Clean `main` and local `origin/main` matched the base above.
-The checks cover the base plus the working diff. No alternative input.
+stage 23. Clean `main` and local `origin/main` matched the implementation
+base `3085b322077fffb498471c98f0ff61a98af99f34`. No alternative input.
+The [independent review](#independent-review-of-d689829) covers the
+checkpoint above plus the working diff.
 
 Rechecked the [stage 22 handoff](prompt_22.md) and its independent repair
 in the current tree. The base matched the report's four hashes for
@@ -64,15 +66,14 @@ data. D026 chooses whole-page staging for ordinary edits.
   CMake, the host runner and checkout inventory. The export list has
   30 members.
 
-Working SHA-256 prefixes for Memory.cpp, Session.h, FakeBus.cpp,
+Checkpoint SHA-256 prefixes for Memory.cpp, Session.h, FakeBus.cpp,
 FakeBus.h and test_ds24b33_scratchpad.cpp are `3465d26749cb`,
 `412f75a53a2f`, `ef8051c8bc71`, `2bc115932319` and `0a013a84bb82`.
 
 ## Review
 
-Reread the complete prompt and checked the integrated hunks in separate
-source and caller passes. This software stage used self-review. The
-AgentCore fresh review follows the handoff.
+The initial implementation review covered the full prompt and integrated
+hunks in separate source and caller passes.
 
 - `protocolLengths` checks offsets 30 and 31, including the CRC for
   one byte at 31, incomplete-byte PF, stale tails, masked TA and the
@@ -132,9 +133,73 @@ Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest
   `git diff --cached --check`. The stage 23 handoff description
   already matches the delivered scope.
 
+### Independent review of d689829
+
+2026-12-27. Reviewed the 16 paths since `3085b32` and the repairs below.
+No later, untracked, unrelated or sensitive additions at entry. Main was
+one commit ahead of local origin/main. The ledger already marked 23
+complete. The fresh AgentCore review stayed on the assigned software
+stage. Rechecked the six stage 22 hashes at `736bd91`, the four repaired
+hashes at `3085b32`, the five checkpoint hashes above, all 30 archived
+and extracted members, both client files and 37 documentation inputs.
+Rechecked the cached Rev 6 digest, Figs. 6 and 7a–b, pp. 9–13, 20, 22
+and revision history on p. 24 offline. No live errata check.
+
+**Finding and fix.** The original focused suites passed 3/3. With the
+new `Fault::OmitRx`, a backend clocked the whole block and reported
+success but left one output byte untouched. Zero initialization let
+`takeStagedPage` succeed for either missing byte of a `00 00` write
+CRC, TA2 or the last echo byte when zero was expected. The shared
+DS2431 path accepted missing TA1 or a missing zero neighbor. Reproduced
+all six against the checkpoint core. No copy was issued.
+
+In [Memory.cpp](../../src/Memory.cpp), `receiveScratchpadCrc` seeds
+both bytes with the raw CRC before checking the inverted reply.
+`readScratchpadHeader` starts with invalid fields. `verifyScratchpad`
+uses the same `primeComparison` as `readEvidence` to initialize each
+echo byte to the opposite of the intended bits. Only DS2431 passes
+the running Read Scratchpad CRC. DS24B33 `stageUnit` uses the admitted
+profile and [stage 14](prompt_14.md) `scratchpadFrame` for range,
+ending offset and CRC availability. It requires a full unit. No
+public API or wire traffic changed. A backend replaying apparently
+valid data remains outside the evidence these checks can establish.
+
+**Retest.** Reread the prompt and traced both callers through failure,
+single use and cleanup. The working SHA-256 prefixes for Memory.cpp,
+Session.h, FakeBus.cpp, FakeBus.h, test_ds24b33_scratchpad.cpp and
+test_ds2431_scratchpad.cpp are `113580e034c9`, `d5543ee236f5`,
+`c4d2422fac59`, `56bad6755888`, `93a479ca5ee8` and `10c4f049aeed`.
+Repeated the local commands above under ignored `build/p23-review`
+with the same tools and flags.
+
+- PASS for focused Release CTest 3/3, Release and Debug with GCC
+  analysis 34/34 each and both examples. `missingEvidence` and DS2431
+  `malformed` now refuse all six omissions. The intact zero CRC passes.
+  `edits` now checks 55 pages in 37 requests with distinct preimages
+  and a three-page crossing. `damagedFrames` covers each short count
+  with both a partial transfer and a short success report. Added
+  insufficient copy allowance, cancellation, an extra two idle bytes
+  and expiry down to the cleanup reserve.
+- PASS for a separate simulator `sweep.cpp` built with
+  `g++ -std=c++17 -O2 -DNDEBUG`, Release warning flags,
+  `-Iinclude -Isrc -Itests -Itests/support -Lbuild/p23-review/Release -lfake_bus_support -lOneWireEEPROM`.
+  Checked all 8,448 nonempty within-page spans, the 512 CRC replies
+  by left-shifting polynomial 8005h, raw TA/E/S, data, stale tail and
+  idle slots. Tested 112 combinations of block limits and triplet
+  support at 00FFh/0100h. Failure, cancellation, withdrawn assurance,
+  replacement and revocation at each of 348 callbacks stopped all
+  1,740 cases without authorization or copy.
+- PASS for a fresh offline pack, 30 byte-matched members, isolated
+  client 1/1, packed example and Doxygen on 37 checked inputs.
+  The sanitizer configure probe again failed to link both runtimes.
+- PASS for the prompt regressions, repository inventory, ledger with
+  and without `--next`, working and staged whitespace and
+  `git diff 3085b32 --check`. The stage 23 progress and handoff rows
+  already reflect this scope. No subsequent stage started.
+
 ## Next action
 
-AgentCore owns the fresh review, Git writes and synchronization.
+AgentCore owns Git writes and synchronization of the reviewed diff.
 Stage 24 owns integration with actual copy dispatch, completion and
 full-page verification. Retest the staging cases when connecting that
 path. Under D052 the remote native, native-debug, sanitizer, package
@@ -156,6 +221,9 @@ and Q018, Q022 and Q023 remain open. Preserve merge and release gates.
     {"reference": "Offline pack 30 members, isolated client 1/1 and packed example", "result": "PASS"},
     {"reference": "Doxygen 1.13.2 API inventory and nine negative cases", "result": "PASS"},
     {"reference": "Prompt regressions, repository inventory, ledger and whitespace", "result": "PASS"},
+    {"reference": "d689829 accepted six omitted zero bytes in DS24B33 and DS2431 scratchpad responses", "result": "FAIL"},
+    {"reference": "Repaired omission cases and intact zero CRC, full span and callback sweep, focused 3/3 and both 34/34 suites", "result": "PASS"},
+    {"reference": "Fresh offline archive, isolated client, examples, API documentation, repository and prompt checks", "result": "PASS"},
     {"reference": "MinGW sanitizer configuration lacks libasan and libubsan", "result": "BLOCKED"},
     {"reference": "D052 remote jobs, online CLI, SDK, physical and independent interoperability", "result": "NOT RUN"}
   ],

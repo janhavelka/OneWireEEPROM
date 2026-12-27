@@ -321,6 +321,14 @@ void preimageFaults() {
 }
 
 void malformed() {
+    for (const auto missing : {Injection{readFields, Fault::OmitRx, 0},
+                               Injection{readFields + 1, Fault::OmitRx, 0}}) {
+        Fixture f(vectors[1]); // Both TA1 and the unchanged first byte are zero.
+        f.begin();
+        f.bridge.faults[0] = missing;
+        CHECK(f.stage().is(missing.event == readFields ? Err::Protocol : Err::Crc));
+        CHECK(!f.take(0).ok() && f.fields == Fields{});
+    }
     for (std::size_t index = 0; index < 13; ++index) {
         Fixture f;
         f.begin();

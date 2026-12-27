@@ -101,6 +101,7 @@ private:
     const Session* session_{};
     WireStamp wire_{};
     RomId rom_{};
+    const Profile* profile_{};
     Range extent_{};
     // Maximum ordinary preimage plus the shared edit scratch.
     std::array<std::uint8_t, Capacity + Controls + 2 * Width + 5> workspace_{};
@@ -214,17 +215,22 @@ private:
     Status preparedImage(const PreparedEdit<Width, Capacity, Controls>& prepared, Range unit,
                          const std::uint8_t*& intended) noexcept;
     Status receiveScratchpad(Selection selection, std::uint8_t* bytes, std::size_t count) noexcept;
+    Status receiveScratchpadCrc(Selection selection, std::uint16_t raw, const char* error) noexcept;
     Status writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
                            Selection& selection, std::size_t& accepted) noexcept;
     Status readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,
                                 std::array<std::uint8_t, 3>& fields) noexcept;
     template <std::size_t Width>
+    Status verifyScratchpad(Selection selection, const std::array<std::uint8_t, 3>& fields,
+                            const std::uint8_t* intended, StagedScratchpad<Width>& staged,
+                            std::optional<std::uint16_t> readCrc) noexcept;
+    template <std::size_t Width>
     Status takeStaged(StagedScratchpad<Width>& staged, Range unit, Selection& selection,
                       std::array<std::uint8_t, 3>& fields) noexcept;
     Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                      std::size_t& accepted) noexcept;
-    Status stageUnit(RomId rom, Range page, const std::uint8_t* intended, StagedPage& staged,
-                     std::size_t& accepted) noexcept;
+    Status stageUnit(const Profile& profile, RomId rom, Range page, const std::uint8_t* intended,
+                     StagedPage& staged, std::size_t& accepted) noexcept;
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
                      const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record,

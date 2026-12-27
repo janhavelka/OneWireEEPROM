@@ -320,6 +320,11 @@ namespace {
 // unrelated objects or forming an unchecked end pointer.
 struct Buffer { const void* data; std::size_t length; };
 
+// An untouched receive byte must disagree with the comparison reference.
+void primeComparison(std::uint8_t* bytes, const std::uint8_t* reference, std::size_t count) noexcept {
+    for (std::size_t i = 0; i < count; ++i) bytes[i] = static_cast<std::uint8_t>(~reference[i]);
+}
+
 template<std::size_t N>
 Status checkBuffers(const Buffer (&buffers)[N]) noexcept {
     for (const auto& current : buffers) {
@@ -482,8 +487,7 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     status = acquireRead(profile, read, extent, first);
     if (!status.ok()) return status;
     // A reused comparison buffer cannot stand in for another response.
-    for (std::size_t i = 0; i < extent.length; ++i)
-        second[i] = static_cast<std::uint8_t>(~first[i]);
+    primeComparison(second, first, extent.length);
     status = acquireRead(profile, read, extent, second);
     if (!status.ok()) return status;
     for (std::size_t i = 0; i < extent.length; ++i) {
@@ -619,10 +623,6 @@ Status checkTransition(const ControlRead& row, const MemoryPlan& plan,
     }
 }
 
-bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
-    const auto inverted = static_cast<std::uint16_t>(~raw);
-    return wire[0] == static_cast<std::uint8_t>(inverted) && wire[1] == (inverted >> 8);
-}
 constexpr std::uint8_t readScratchpad = 0xaa;
 
 std::size_t scratchpadAddress(const std::array<std::uint8_t, 3>& fields) noexcept {
@@ -686,6 +686,7 @@ Status Session::prepareEdit(const MemoryRequest& request, const MemoryGrant& gra
     preparedSelection_ = prepared.wire_.selection;
     prepared.session_ = this;
     prepared.rom_ = request.source.rom;
+    prepared.profile_ = plan.profile;
     prepared.extent_ = plan.extent;
     return Status::Ok();
 }
@@ -808,7 +809,8 @@ Status Session::stagePage(const PreparedPages& prepared, Range page, StagedPage&
     const std::uint8_t* intended{};
     const auto status = preparedImage(prepared, page, intended);
     std::size_t accepted{};
-    return status.ok() ? stageUnit(prepared.rom_, page, intended, staged, accepted) : status;
+    if (!status.ok()) return status;
+    return stageUnit(*prepared.profile_, prepared.rom_, page, intended, staged, accepted);
 }
 
 template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
@@ -831,12 +833,22 @@ Status Session::receiveScratchpad(Selection selection, std::uint8_t* bytes, std:
     return status;
 }
 
+Status Session::receiveScratchpadCrc(Selection selection, std::uint16_t raw, const char* error) noexcept {
+    // Both wire bytes must replace their initial values, even for a 00 00 CRC.
+    std::uint8_t wire[]{static_cast<std::uint8_t>(raw), static_cast<std::uint8_t>(raw >> 8)};
+    const auto status = receiveScratchpad(selection, wire, sizeof wire);
+    if (!status.ok()) return status;
+    const auto inverted = static_cast<std::uint16_t>(~raw);
+    if (wire[0] != static_cast<std::uint8_t>(inverted) || wire[1] != (inverted >> 8))
+        return call.fail(Status::Error(Err::Crc, error));
+    return Status::Ok();
+}
+
 Status Session::writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
                                 Selection& selection, std::size_t& accepted) noexcept {
     // Callers supply a frame that reaches the part's CRC position.
     const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(span.offset),
                                static_cast<std::uint8_t>(span.offset >> 8)};
-    std::uint8_t crc[2]{};
     auto status = checkTarget(rom);
     if (status.ok()) status = selectRom(rom, selection);
     if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
@@ -846,21 +858,43 @@ Status Session::writeScratchpad(RomId rom, Range span, const std::uint8_t* inten
         const auto count = call.result_.txBytes - before;
         if (!call.result_.txOverflow && count <= span.length) accepted = count;
     }
-    if (status.ok()) status = receiveScratchpad(selection, crc, sizeof crc);
     if (!status.ok()) return status;
     const auto sent = crc16(intended, span.length, crc16(write, sizeof write));
-    if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
-    return Status::Ok();
+    return receiveScratchpadCrc(selection, sent, "Write Scratchpad CRC");
 }
 
 Status Session::readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,
                                      std::array<std::uint8_t, 3>& fields) noexcept {
     auto status = reselectRom(selection);
     if (status.ok()) status = transferSelected(selection, &readScratchpad, nullptr, 1);
+    // FF is invalid for each TA byte and E/S on either aligned unit.
+    fields.fill(0xff);
     if (status.ok()) status = receiveScratchpad(selection, fields.data(), fields.size());
     if (!status.ok()) return status;
     if (scratchpadAddress(fields) != span.offset || fields[2] != expectedStatus)
         return call.fail(Status::Error(Err::Protocol, "Unexpected Scratchpad TA/E/S"));
+    return Status::Ok();
+}
+
+template <std::size_t Width>
+Status Session::verifyScratchpad(Selection selection, const std::array<std::uint8_t, 3>& fields,
+                                 const std::uint8_t* intended, StagedScratchpad<Width>& staged,
+                                 std::optional<std::uint16_t> readCrc) noexcept {
+    std::array<std::uint8_t, Width> echoed{};
+    primeComparison(echoed.data(), intended, Width);
+    auto status = receiveScratchpad(selection, echoed.data(), echoed.size());
+    if (status.ok() && readCrc) {
+        const auto raw = crc16(echoed.data(), echoed.size(), *readCrc);
+        status = receiveScratchpadCrc(selection, raw, "Read Scratchpad CRC");
+    }
+    if (!status.ok()) return status;
+    if (!std::equal(echoed.begin(), echoed.end(), intended))
+        return call.fail(Status::Error(Err::Protocol, "Scratchpad differs from intended bytes"));
+
+    staged.session_ = this;
+    staged.selection_ = selection;
+    staged.fields_ = fields;
+    staged.remainingCommands_ = call.plan_.commands;
     return Status::Ok();
 }
 
@@ -873,52 +907,30 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
     // fixed bits zero. ROM framing stays outside both CRC domains.
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};
-    Row echoed{};
-    std::uint8_t crc[2]{};
     auto status = writeScratchpad(rom, row, intended, selection, accepted);
     if (status.ok()) status = readScratchpadHeader(selection, row, 0x07, fields);
-    if (status.ok()) status = receiveScratchpad(selection, echoed.data(), echoed.size());
-    if (status.ok()) status = receiveScratchpad(selection, crc, sizeof crc);
     if (!status.ok()) return status;
     const auto header = crc16(fields.data(), fields.size(), crc16(&readScratchpad, 1));
-    if (!matchesCrc(crc16(echoed.data(), echoed.size(), header), crc))
-        return call.fail(Status::Error(Err::Crc, "Read Scratchpad CRC"));
-    if (!std::equal(echoed.begin(), echoed.end(), intended))
-        return call.fail(Status::Error(Err::Protocol, "Scratchpad row differs from intended bytes"));
-
-    staged.session_ = this;
-    staged.selection_ = selection;
-    staged.fields_ = fields;
-    staged.remainingCommands_ = call.plan_.commands;
-    return Status::Ok();
+    return verifyScratchpad(selection, fields, intended, staged, header);
 }
 
-Status Session::stageUnit(RomId rom, Range page, const std::uint8_t* intended, StagedPage& staged,
-                          std::size_t& accepted) noexcept {
-    std::array<std::uint8_t, 32> echoed{};
-    if (page.length != echoed.size() || page.offset % echoed.size() ||
-        !contains({0, 512}, page)) return call.fail(invalid);
-
+Status Session::stageUnit(const Profile& profile, RomId rom, Range page, const std::uint8_t* intended,
+                          StagedPage& staged, std::size_t& accepted) noexcept {
     // Original DS24B33 Rev 6 pp. 9–10, 20–22. Silicon can copy
     // T[4:0] through E[4:0], inclusive. The write CRC arrives only
     // when E reaches 31 and covers 0F, the supplied TA and transmitted
     // bytes. Even a one-byte write at 31 gets a CRC. D026 admits only
     // the complete aligned page. Require E=31, PF=AA=0 and bit 6=0.
+    const auto frame = scratchpadFrame(profile, page);
+    if (profile.id != ProfileId::Ds24b33 || !frame || !frame->fullUnit ||
+        frame->writeCrc != FrameCrc::Inverted16) return call.fail(invalid);
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};
     auto status = writeScratchpad(rom, page, intended, selection, accepted);
-    if (status.ok()) status = readScratchpadHeader(selection, page, 0x1f, fields);
-    if (status.ok()) status = receiveScratchpad(selection, echoed.data(), echoed.size());
+    if (status.ok()) status = readScratchpadHeader(selection, page, frame->endingOffset, fields);
     if (!status.ok()) return status;
     // Read Scratchpad has no CRC. Stop at the last data byte.
-    if (!std::equal(echoed.begin(), echoed.end(), intended))
-        return call.fail(Status::Error(Err::Protocol, "Scratchpad page differs from intended bytes"));
-
-    staged.session_ = this;
-    staged.selection_ = selection;
-    staged.fields_ = fields;
-    staged.remainingCommands_ = call.plan_.commands;
-    return Status::Ok();
+    return verifyScratchpad(selection, fields, intended, staged, std::nullopt);
 }
 
 Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection,

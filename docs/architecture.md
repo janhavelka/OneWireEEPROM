@@ -401,6 +401,10 @@ D026 requires the complete page for ordinary edits.
 
 After reset and Match for AAh, check both raw TA bytes, E/S 1Fh and
 all 32 echoed bytes. The response ends at byte 31 with no CRC.
+For both parts the receiver initializes each scratchpad response byte
+to a value that would fail its check. This catches a backend leaving
+an output byte untouched even if it reports the full count. The backend
+still has to acquire fresh data and store every reported byte.
 `takeStagedPage` consumes the private authorization once under the
 live reservation. A read, reset, intervening transfer or lost
 reservation invalidates it. Public programming remains disabled.

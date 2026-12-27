@@ -29,6 +29,12 @@ constexpr std::size_t secondPreimage = 2 + acquisition + search + match + 1;
 constexpr std::size_t writeHeader = 2 + 2 * acquisition + search + match;
 constexpr std::size_t readFields = writeHeader + 3 + match + 1;
 
+// Distinct pages expose a preimage taken at the wrong address. Page 1
+// retains the literal 00..1F vector from stage 3.
+std::uint8_t original(std::size_t address) {
+    return static_cast<std::uint8_t>((address % 32) ^ (address / 32) ^ 1u);
+}
+
 struct Fixture {
     Time time;
     Upstream upstream;
@@ -67,10 +73,10 @@ struct Fixture {
             port.maxRxBytes = 0;
             port.readBlock = nullptr;
         }
-        for (std::size_t i = 0; i < image.bytes.size(); ++i)
-            image.bytes[i] = static_cast<std::uint8_t>(i % 32);
-        input.fill(0xa5);
-        input[1] = 0x5a;
+        for (std::size_t i = 0; i < image.bytes.size(); ++i) {
+            image.bytes[i] = original(i);
+            input[i] = static_cast<std::uint8_t>(0xa5u ^ i ^ (i >> 8));
+        }
         wire.devices[0] = {target, true};
         wire.devices[0].ds24b33 = &image;
         wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
@@ -82,7 +88,7 @@ struct Fixture {
         grant = {source, MemoryOp::Edit, memory, {}, 16};
     }
 
-    void begin() {
+    std::uint32_t begin() {
         MemoryPlan plan{};
         // Use the ordinary edit estimate for the largest permitted sequence
         // here. The test session reserves no copy or power dispatch.
@@ -95,6 +101,7 @@ struct Fixture {
         CHECK(session.openSession(bus, {bus.binding(), 1, {time.caller, bounds.jobUs}, bounds},
                                   wirePlan, target, 1).ok());
         opened = true;
+        return bounds.blockingUs;
     }
 
     Status prepare() {
@@ -118,7 +125,7 @@ struct Fixture {
 
     ~Fixture() {
         if (opened) finish();
-        for (std::size_t i = 0; i < image.bytes.size(); ++i) CHECK(image.bytes[i] == i % 32);
+        for (std::size_t i = 0; i < image.bytes.size(); ++i) CHECK(image.bytes[i] == original(i));
         CHECK(image.copyCommands == 0 && !upstream.lease && !bridge.powered() && !bridge.armed());
         CHECK(bus.end().ok());
     }
@@ -153,6 +160,12 @@ void protocolLengths() {
     };
     for (const auto& vector : vectors) {
         Fixture f(vector.span);
+        const auto* profile = resolveProfile(f.request.source.identity, target);
+        CHECK(profile);
+        if (!profile) return;
+        const auto frame = scratchpadFrame(*profile, vector.span);
+        const auto crc = vector.fields[2] == 31 ? FrameCrc::Inverted16 : FrameCrc::None;
+        CHECK(frame && !frame->fullUnit && frame->endingOffset == vector.fields[2] && frame->writeCrc == crc);
         f.image.scratchpad.fill(0x99);
         const auto before = f.image.bytes;
         matchTarget(f.wire);
@@ -262,6 +275,7 @@ void edits() {
     for (std::size_t offset = 0; offset < 32; ++offset) test({32 + offset, 1});
     test({0, 32});
     test({255, 2});
+    test({31, 34}); // Two single-byte slices around a complete page.
     test({511, 1});
     test({0, 512});
 }
@@ -328,12 +342,15 @@ void preflight() {
         CHECK(f.image.frames == (crossing ? 4u : 2u) && f.image.stages == 0);
         f.reject({span.offset / 32 * 32, 32});
     }
-    Fixture crossing({31, 2});
-    crossing.begin();
-    crossing.grant.allowed.physical = {0, 63};
-    CHECK(crossing.prepare().is(Err::Protected));
-    CHECK(crossing.image.frames == 0 && crossing.image.stages == 0);
-    crossing.reject({0, 32});
+    for (bool shortGrant : {false, true}) {
+        Fixture crossing({31, 2});
+        crossing.begin();
+        if (shortGrant) crossing.grant.allowed.physical = {0, 63};
+        else crossing.grant.copies = 1;
+        CHECK(crossing.prepare().is(Err::Protected));
+        CHECK(crossing.image.frames == 0 && crossing.image.stages == 0);
+        crossing.reject({0, 32});
+    }
 }
 
 void damagedFrames() {
@@ -342,15 +359,18 @@ void damagedFrames() {
         {writeHeader, 3}, {writeHeader + 1, 32}, {writeHeader + 2, 2},
         {readFields - 1, 1}, {readFields, 3}, {readFields + 1, 32},
     };
-    for (const auto& fragment : fragments) {
-        for (std::size_t count = 0; count < fragment.length; ++count) {
-            Fixture f;
-            f.begin();
-            CHECK(f.prepare().ok());
-            f.bridge.faults[0] = {fragment.event, Fault::ShortSuccess, count};
-            CHECK(!f.stage({32, 32}).ok());
-            CHECK(f.trace.total == fragment.event + 1);
-            f.reject({32, 32});
+    for (const auto fault : {Fault::ShortSuccess, Fault::Partial}) {
+        for (const auto& fragment : fragments) {
+            for (std::size_t count = 0; count < fragment.length; ++count) {
+                Fixture f;
+                f.begin();
+                CHECK(f.prepare().ok());
+                f.bridge.faults[0] = {fragment.event, fault, count};
+                const auto expected = fault == Fault::Partial ? Err::Transport : Err::Protocol;
+                CHECK(f.stage({32, 32}).is(expected));
+                CHECK(f.trace.total == fragment.event + 1);
+                f.reject({32, 32});
+            }
         }
     }
     for (const auto& fragment : {fragments[2], fragments[4], fragments[5]}) {
@@ -367,9 +387,51 @@ void damagedFrames() {
     }
 }
 
+void missingEvidence() {
+    // A block backend clocks every slot but fails to store a zero byte.
+    // The address, write CRC and final data byte must all be observed.
+    constexpr Range page{32, 32};
+    for (const auto missing : {Injection{}, Injection{writeHeader + 2, Fault::OmitRx, 0},
+                               Injection{writeHeader + 2, Fault::OmitRx, 1},
+                               Injection{readFields, Fault::OmitRx, 1},
+                               Injection{readFields + 1, Fault::OmitRx, 31}}) {
+        const bool crc = missing.fault == Fault::None || missing.event == writeHeader + 2;
+        Fixture f(crc ? Range{62, 2} : Range{63, 1});
+        // 0F 20 00, 00..1D, A4 4C has inverted CRC 00 00.
+        f.input[0] = crc ? 0xa4 : 0;
+        f.input[1] = 0x4c;
+        f.begin();
+        CHECK(f.prepare().ok());
+        f.trace.size = 0;
+        f.trace.skip = f.trace.total;
+        if (missing.fault == Fault::None) {
+            CHECK(f.stage(page).ok() && f.take(page).ok());
+            const auto& wire = f.event(writeHeader + 2);
+            CHECK(wire.data[0] == 0 && wire.data[1] == 0);
+            continue;
+        }
+        f.bridge.faults[0] = missing;
+        CHECK(f.stage(page).is(crc ? Err::Crc : Err::Protocol));
+        const auto& rx = f.event(missing.event);
+        CHECK(rx.op == Op::Read && rx.reply.count == rx.requested && rx.data[missing.index] == 0);
+        CHECK(f.trace.total == missing.event + 1);
+        f.reject(page);
+    }
+}
+
 void lifetime() {
     constexpr Range page{32, 32};
-    for (unsigned situation = 0; situation < 7; ++situation) {
+    {
+        Fixture f;
+        const auto limit = f.begin();
+        CHECK(f.prepare().ok() && f.stage(page).ok());
+        f.time.advance(limit - f.port.callbackUs - f.time.caller);
+        CHECK(f.take(page).is(Err::Timeout) && f.fields == Fields{});
+        const auto result = f.session.finishSession();
+        f.opened = false;
+        CHECK(result.primary.is(Err::Timeout) && result.cleanup && result.cleanup->ok());
+    }
+    for (unsigned situation = 0; situation < 9; ++situation) {
         Fixture f;
         f.begin();
         CHECK(f.prepare().ok() && f.stage(page).ok());
@@ -390,6 +452,14 @@ void lifetime() {
             f.wire.owner.authorized = false;
         } else if (situation == 5) {
             f.reject({0, 32});
+        } else if (situation == 6) {
+            // Clocking a fictitious read CRC yields idle ones and
+            // disturbs the verified operation despite retaining Match.
+            std::uint8_t extra[2]{};
+            CHECK(f.session.transferBlock(nullptr, extra, sizeof extra).ok());
+            CHECK(extra[0] == 0xff && extra[1] == 0xff);
+        } else if (situation == 7) {
+            f.wire.owner.cancelled = true;
         } else {
             bool present{};
             CHECK(f.session.resetLine(present).ok() && present);
@@ -405,6 +475,7 @@ int main() {
     readSlots();
     preflight();
     damagedFrames();
+    missingEvidence();
     lifetime();
     return failures != 0;
 }

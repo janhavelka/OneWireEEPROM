@@ -920,7 +920,7 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
                     if (rx && e.fault == Fault::Flip && e.faultIndex == 8 * i + bit) sample = !sample;
                     if (rx && sample) e.data[i] |= mask;
                 }
-                if (rx) rx[i] = e.data[i];
+                if (rx && !(e.fault == Fault::OmitRx && i == e.faultIndex)) rx[i] = e.data[i];
             }
             e.transferred = count;
         }
