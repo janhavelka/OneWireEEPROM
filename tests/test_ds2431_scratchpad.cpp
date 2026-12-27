@@ -79,6 +79,7 @@ struct Fixture {
     Fields fields{};
     std::array<std::uint8_t, 2> input{0x9a, 0x6b};
     std::size_t done{};
+    std::uint32_t callUs{};
     bool opened{};
 
     explicit Fixture(const Vector& vector = vectors[0]) : done(vector.done) {
@@ -131,6 +132,9 @@ struct Fixture {
         CHECK(planMemory(request, plan).ok());
         TransportPlan wirePlan{};
         wirePlan.commands = plan.commandsPerCall;
+        TransportBounds cost{};
+        CHECK(estimate(port, wirePlan, cost).ok());
+        callUs = cost.blockingUs;
         CHECK(session.openSession(bus, {bus.binding(), 1, {time.caller, plan.bounds.jobUs}, plan.bounds},
                                   wirePlan, target, history.generation).ok());
         opened = true;
@@ -279,6 +283,15 @@ void preflightBounds() {
                                         1, f.prepared).is(Err::InvalidArgument));
         CHECK(!f.image.frames && f.trace.total == 2);
     }
+    {
+        Fixture f;
+        f.begin();
+        // The command count still fits, but setup and a stall have
+        // consumed more than the two callback allowances for opening.
+        f.time.advance(2 * f.port.callbackUs + 1);
+        CHECK(f.prepare().is(Err::Timeout));
+        CHECK(!f.image.frames && f.trace.total == 2);
+    }
 }
 
 void preimageFaults() {
@@ -353,6 +366,20 @@ void malformed() {
 }
 
 void lifetime() {
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        f.time.advance(f.callUs - f.time.caller);
+        CHECK(f.take(0).is(Err::Timeout) && f.fields == Fields{});
+        CHECK(f.trace.total == readFields + 3);
+        const auto result = f.session.finishSession();
+        f.opened = false;
+        CHECK(result.primary.is(Err::Timeout) && result.cleanup && result.cleanup->is(Err::Timeout));
+        TransportBounds bounds{};
+        CHECK(estimate(f.port, {1, 0, 1, 0, {}, false, true}, bounds).ok());
+        CHECK(f.bus.recover({f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds}).status().ok());
+    }
     {
         Fixture f;
         f.begin();

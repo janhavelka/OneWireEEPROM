@@ -13,6 +13,7 @@ constexpr auto unsupported = Status::Error(Err::UnsupportedProfile, "Unsupported
 constexpr auto stale = Status::Error(Err::StaleBinding, "Stale memory source");
 constexpr auto denied = Status::Error(Err::Protected, "Insufficient physical authority");
 constexpr auto power = Status::Error(Err::PowerUnavailable, "Unproved programming conditions");
+constexpr auto timeout = Status::Error(Err::Timeout, "Insufficient staging budget");
 constexpr Range registers{0x80, 8};
 
 bool contains(Range outer, Range inner) noexcept {
@@ -509,7 +510,9 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
     auto status = planMemory(request, plan);
     if (status.ok()) status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
-    if (!input || inputBytes < request.span.length) return call.fail(invalid);
+    // Empty plans have no control-row grant or staging sequence.
+    if (!request.span.length || !input || inputBytes < request.span.length) return call.fail(invalid);
+    if (!contains({0, plan.profile->capacity}, history.ordinary)) return call.fail(outside);
     if (!contains(history.ordinary, plan.physical)) return call.fail(denied);
 
     const auto entry = stamp();
@@ -518,6 +521,14 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
         call.plan_.borrowed != request.borrowed || !source.content ||
         !sameSource(source, history.source) || entry.generation != history.generation)
         return call.fail(stale);
+
+    // The reservation must still cover every ordinary callback in the
+    // edit and closing cleanup, even if the first row alone would fit.
+    status = call.checkSession();
+    if (!status.ok()) return status;
+    if (call.plan_.commands < plan.commandsPerCall ||
+        call.request_.remainingUs / call.port_->callbackUs <= plan.commandsPerCall)
+        return call.fail(timeout);
 
     ControlRead controls{};
     controls.read.source = source;
@@ -624,6 +635,7 @@ Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection
     auto status = requireSelection(staged.selection_);
     if (status.ok()) status = call.checkSession();
     if (!status.ok()) return status;
+    if (call.request_.remainingUs <= call.port_->callbackUs) return call.fail(timeout);
     selection = staged.selection_;
     fields = staged.fields_;
     return Status::Ok();

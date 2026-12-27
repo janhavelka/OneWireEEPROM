@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 18 |
-| Status | PARTIAL |
-| Revision | 42b3bab6ae7389c3a088a1ca9c3e0f02e7c84b50 |
+| Status | COMPLETE |
+| Revision | 737453e06609e3fe42655ca8bf8692ef008db8ce |
 | Outputs | `ds2431-scratchpad` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -14,7 +14,41 @@
 
 Reopened 2026-12-27 at 42b3bab. An empty edit read controls without
 control authority. An out-of-bounds ordinary history could pass staging.
-No completed downstream consumers. Retest both refusals before closing.
+No completed downstream consumers depended on the reopened result.
+
+Resumed at 737453e on 2026-12-27. Reviewed the three commits and all
+14 changed paths from 8de5e9d, including the saved review tests. No
+later, unrelated or untracked changes at entry. Rechecked the stage 17
+input at 6e43aa6 and its inspection fix in 8de5e9d against the current
+decoder, caller and tests. The stage 16 paired read and stage 14 planning
+contracts still apply. The stage 3 command traces are unchanged.
+
+The strict Release scratchpad suite failed seven assertions on 737453e.
+The saved tests also exposed a two-row edit admitted on a one-row
+reservation. Short input and reconstructed-session refusals already
+passed. Two further probes reproduced traffic after a stall left too
+little time for the plan, and release of authorization at exact expiry.
+
+The tested working diff changes [Memory.cpp](../../src/Memory.cpp)
+(`549cd226`) and [test_ds2431_scratchpad.cpp](../../tests/test_ds2431_scratchpad.cpp)
+(`643e138e`), SHA-256 prefixes. `prepareOrdinary` rejects empty staging
+and out-of-device history before using it as a covering range. It checks
+the remaining command count and time for all ordinary callbacks and
+cleanup before reading controls. `takeStagedRow` withholds the fields
+when only cleanup time remains. `preflightBounds` and `lifetime` passed
+after repair, including the separate cleanup timeout and simulated
+recovery. No power dispatch or preparation credit.
+
+Repeated the [local checks](#local-checks) under `build/resume18` with
+the same versions and workflow flags. Release and Debug each passed
+30/30 via CTest and the host wrapper, with GCC `-fanalyzer` in Debug. Both
+ROM examples passed. The offline pack in `pack` matched all 29 members.
+The extracted Release client in `packclient` passed 1/1 and its ROM
+example passed. Doxygen in a byte-checked checkout copy passed all
+660 declarations and nine negative fixtures. All 269 promptset cases,
+registration, inventory, repository and whitespace checks passed, including
+`git diff 8de5e9d --check`. The MinGW sanitizer link probe still lacks
+both runtimes. Remote jobs remain unverified under D052.
 
 ### Initial implementation over d6ef6cd
 
@@ -99,6 +133,36 @@ WinError 5 creating the JUnit output.
 
 ## Review
 
+### Resumed independent review
+
+Reread the [full assignment](../prompts/18_ds2431-scratchpad.md).
+Two fresh independent reviewers checked 8de5e9d through 737453e plus
+the repaired diff above. Each built strict Release separately,
+passed CTest 30/30 and the ROM example, and ran independent C++17
+probes. Both exercised all 8,256 nonempty spans and 51,776 row stages.
+These counts overlap. Neither found an outstanding defect.
+
+- The lead and source reviewer separately matched two cached PDFs to
+  the registered Rev 16 digest with 27 pages and checked Fig. 7a and
+  pp. 8–12 and 19–21 with PyMuPDF 1.27.2.2. The source reviewer also
+  checked p. 22. In `build/resume18-source`, polynomial division
+  reproduced both CRCs for all 12 literals and the adverse frames.
+  Rejected 335 incorrect field or payload frames with valid read CRCs.
+  Passed nine authority, history and deadline probes, including both
+  sides of the one-microsecond boundary.
+- Consumer review in `build/resume18-consumer` covered both original
+  markings, physical partitions, traffic totals and cleanup. Passed
+  5,820 faults at 970 two-row callbacks, 256 acquired or borrowed
+  transport configurations with wrapping clocks and eight token
+  invalidation cases.
+- Rebuilt the earlier preflight, full-image and transport probes with
+  `g++ -std=c++17 -O2` and the workflow warnings against the repaired
+  Release libraries. Both original refusals produced zero memory frames.
+  Full-image and replacement preflight, 112 transfer configurations
+  and 462 interruption checks passed again.
+
+### Initial review
+
 Two concurrent, independent read-only reviewers checked the original
 assignment and actual artifacts at the checkpoint and after fixes. Final
 SHA-256 prefixes for Memory.cpp, Session.h, the scratchpad suite and
@@ -130,11 +194,17 @@ and tested the resulting diff.
 ## Next action
 
 Stage 19 owns the integrated copy, completion, equal skip and readback
-path. It must keep the original deadline and reservation, consume the
-verified row before any intervening wire traffic, and recheck trigger
-authority. Rerun staging, control and ordinary read suites at integration.
+path. It must check expected bytes before merging and retain enough
+preimage evidence to detect equal rows. Budget powered intervals under
+the original deadline and reservation. Consume the verified row before
+any intervening wire traffic and recheck trigger authority.
+Rerun staging, control and ordinary read suites at integration.
 Stage 20 owns the D027 history record. No hardware, SDK target or external
-interoperability evidence was obtained. The working diff is left for AgentCore.
+interoperability evidence was obtained. The working diff and three local
+commits ahead of the recorded upstream are left for AgentCore.
+Automatic approval review rejected cleanup of the completed builds in
+`build/resume18` with “approval request failed”. The ignored outputs
+and independent review probes remain outside the consumer package.
 
 ## Evidence record
 
@@ -142,9 +212,12 @@ interoperability evidence was obtained. The working diff is left for AgentCore.
 {
   "alternative": null,
   "inputs": {"17": "6e43aa6e519732b8e63dc176dae67b2622f88866"},
-  "reopened": "2026-12-27",
+  "reopened": null,
   "evidence": [
     {"reference": "42b3bab empty edit and out-of-bounds control history probes", "result": "FAIL"},
+    {"reference": "737453e saved preflight regressions, inadequate remaining budget and exact-expiry probes", "result": "FAIL"},
+    {"reference": "737453e plus repaired preflightBounds and lifetime, independent source and consumer rechecks and original probes", "result": "PASS"},
+    {"reference": "Resumed Release and Debug 30/30 each, examples, offline pack and client, Doxygen, repository and ledger checks", "result": "PASS"},
     {"reference": "Checkpoint later-row preimage and intermediate recycled-session regressions", "result": "FAIL"},
     {"reference": "Corrected all-row preflight, session epoch and both independent retests", "result": "PASS"},
     {"reference": "Strict Release and Debug host suites 30/30 each and ROM examples", "result": "PASS"},

@@ -13,8 +13,10 @@ covers `AA TA1 TA2 E/S` and eight echoed bytes. Both are complemented and
 returned low byte first. The fake supplies literal CRCs and echo bytes
 independently of the request. The test checks the transmitted bytes against
 independent literals, including preserved neighbors and both rows of an edit
-at a page boundary. It also checks field, CRC, short-frame, preimage and
-session faults. Copy Scratchpad is unreachable and the fake has no
+at a page boundary. Empty edits, invalid control history ranges and
+inadequate reservations must stop before any memory command. The suite
+also checks field, CRC, short-frame, preimage and session faults, including
+deadline expiry after verification. Copy Scratchpad is unreachable and the fake has no
 programming or write-persistence model.
 
 ## DS2431 control row

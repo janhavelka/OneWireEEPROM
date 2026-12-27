@@ -24,7 +24,7 @@ stable even where a later addition appears earlier in the sequence.
 | [15](15_driver-lifecycle.md) | Bind synchronous device instances and track health | COMPLETE [report](../reports/prompt_15.md) |
 | [16](16_ds2431-read.md) | Read ordinary DS2431 memory with exact bounds | COMPLETE [report](../reports/prompt_16.md) |
 | [17](17_ds2431-controls.md) | Read DS2431 controls and evaluate protection | COMPLETE [report](../reports/prompt_17.md) |
-| [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | PARTIAL [report](../reports/prompt_18.md) |
+| [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | COMPLETE [report](../reports/prompt_18.md) |
 | [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | NOT_STARTED |
 | [20](20_ds2431-protection.md) | Isolate DS2431 permanent protection operations | NOT_STARTED |
 | [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | NOT_STARTED |
