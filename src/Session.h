@@ -72,6 +72,23 @@ private:
     const Session* session_{};
     Selection selection_{};
     std::array<std::uint8_t, 3> fields_{};
+    std::uint32_t remainingCommands_{};
+};
+
+// Caller-owned, bounded DS2431 edit images for one reservation.
+class PreparedRows {
+public:
+    PreparedRows() = default;
+    PreparedRows(const PreparedRows&) = delete;
+    PreparedRows& operator=(const PreparedRows&) = delete;
+
+private:
+    friend struct Session;
+    const Session* session_{};
+    WireStamp wire_{};
+    RomId rom_{};
+    Range extent_{};
+    std::array<std::array<std::uint8_t, 8>, 16> rows_{};
 };
 
 // A sent slot still needs profile-specific completion evidence before
@@ -100,11 +117,12 @@ struct Session {
     Status acquireRead(MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
     // Supply two disjoint, preflighted images of extent.length bytes.
     Status readEvidence(MemoryRead& read, Range extent, std::uint8_t* first, std::uint8_t* second) noexcept;
-    // Validate the entire ordinary edit before staging the row at caller
-    // offset done. The input contains exactly request.span.length bytes.
-    Status stageOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
-                         const ControlCheck& history, const std::uint8_t* input,
-                         std::size_t done, StagedRow& staged) noexcept;
+    // Validate and retain every intended row before staging. Keep the
+    // storage and the source declaration live within this reservation.
+    Status prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
+                           const ControlCheck& history, const std::uint8_t* input,
+                           std::size_t inputBytes, PreparedRows& prepared) noexcept;
+    Status stageOrdinary(const PreparedRows& prepared, Range row, StagedRow& staged) noexcept;
     Status takeStagedRow(StagedRow& staged, Range row, Selection& selection,
                          std::array<std::uint8_t, 3>& fields) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
@@ -142,6 +160,7 @@ private:
     std::optional<WireSpeed> speed_{};
     bool present_{};
     std::optional<RomId> participant_{};
+    std::uint64_t preparedSelection_{};
 
     bool matchesStamp(WireStamp saved, bool selection) const noexcept;
     void invalidateSelection() noexcept;

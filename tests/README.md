@@ -3,6 +3,20 @@
 The native suites exercise CRC and ROM helpers, provisional results,
 transport callbacks and memory reads. They open no hardware.
 
+## DS2431 scratchpad staging
+
+[ds2431_scratchpad](test_ds2431_scratchpad.cpp) uses literal replies derived
+from [DS2431 Rev 16 Fig. 7a and pp. 19–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=19)
+[source:DS2431] and the [stage 3 traces](../docs/first-profile-evidence.md).
+The Write CRC covers `0F TA1 TA2` and eight transmitted bytes. The Read CRC
+covers `AA TA1 TA2 E/S` and eight echoed bytes. Both are complemented and
+returned low byte first. The fake supplies literal CRCs and echo bytes
+independently of the request. The test checks the transmitted bytes against
+independent literals, including preserved neighbors and both rows of an edit
+at a page boundary. It also checks field, CRC, short-frame, preimage and
+session faults. Copy Scratchpad is unreachable and the fake has no
+programming or write-persistence model.
+
 ## DS2431 control row
 
 [ds2431_controls](test_ds2431_controls.cpp) uses literal register images

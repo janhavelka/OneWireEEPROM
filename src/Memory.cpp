@@ -495,10 +495,11 @@ bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
 }
 } // namespace
 
-Status Session::stageOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
-                              const ControlCheck& history, const std::uint8_t* input,
-                              std::size_t done, StagedRow& staged) noexcept {
-    staged.session_ = nullptr;
+Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
+                                const ControlCheck& history, const std::uint8_t* input,
+                                std::size_t inputBytes, PreparedRows& prepared) noexcept {
+    prepared.session_ = nullptr;
+    preparedSelection_ = 0;
     const auto& source = request.source;
     if (request.operation != MemoryOp::Edit ||
         (source.identity.profile != ProfileId::Ds2431A1 &&
@@ -508,7 +509,7 @@ Status Session::stageOrdinary(const MemoryRequest& request, const MemoryGrant& g
     auto status = planMemory(request, plan);
     if (status.ok()) status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
-    if (!input || done >= request.span.length) return call.fail(invalid);
+    if (!input || inputBytes < request.span.length) return call.fail(invalid);
     if (!contains(history.ordinary, plan.physical)) return call.fail(denied);
 
     const auto entry = stamp();
@@ -517,12 +518,6 @@ Status Session::stageOrdinary(const MemoryRequest& request, const MemoryGrant& g
         call.plan_.borrowed != request.borrowed || !source.content ||
         !sameSource(source, history.source) || entry.generation != history.generation)
         return call.fail(stale);
-
-    Unit unit{};
-    status = nextUnit(*plan.profile, request.region, request.span.offset + done,
-                      request.span.length - done, Boundary::Programming, unit);
-    if (!status.ok()) return call.fail(status);
-    if (done && unit.slice.offset != unit.physical.offset) return call.fail(invalid);
 
     ControlRead controls{};
     controls.read.source = source;
@@ -538,12 +533,38 @@ Status Session::stageOrdinary(const MemoryRequest& request, const MemoryGrant& g
     status = checkOrdinary(controls, check);
     if (!status.ok()) return call.fail(status);
 
-    MemoryRead evidence{};
-    evidence.source = source;
-    Row preimage{};
-    status = readEvidence(evidence, unit.physical, preimage.data(), comparison.data());
-    if (!status.ok()) return status;
-    return stageUnit(source.rom, unit.physical, mergeRow(preimage, unit, input + done), staged);
+    std::size_t index = 0;
+    for (std::size_t done = 0; done < request.span.length; ++index) {
+        Unit unit{};
+        status = nextUnit(*plan.profile, request.region, request.span.offset + done,
+                          request.span.length - done, Boundary::Programming, unit);
+        if (!status.ok()) return call.fail(status);
+        MemoryRead evidence{};
+        evidence.source = source;
+        Row preimage{};
+        status = readEvidence(evidence, unit.physical, preimage.data(), comparison.data());
+        if (!status.ok()) return status;
+        prepared.rows_[index] = mergeRow(preimage, unit, input + done);
+        done += unit.slice.length;
+    }
+    prepared.wire_ = stamp();
+    if (!prepared.wire_.selection) return call.fail(stale);
+    preparedSelection_ = prepared.wire_.selection;
+    prepared.session_ = this;
+    prepared.rom_ = source.rom;
+    prepared.extent_ = plan.extent;
+    return Status::Ok();
+}
+
+Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow& staged) noexcept {
+    staged.session_ = nullptr;
+    if (prepared.session_ != this || prepared.wire_.selection != preparedSelection_ ||
+        !matchesStamp(prepared.wire_, false) ||
+        call.requiredRom_ != prepared.rom_) return call.fail(stale);
+    if (row.length != Row{}.size() || row.offset % row.length ||
+        !contains(prepared.extent_, row)) return call.fail(invalid);
+    const auto index = (row.offset - prepared.extent_.offset) / row.length;
+    return stageUnit(prepared.rom_, row, prepared.rows_[index], staged);
 }
 
 Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& staged) noexcept {
@@ -587,6 +608,7 @@ Status Session::stageUnit(RomId rom, Range row, const Row& intended, StagedRow& 
     staged.session_ = this;
     staged.selection_ = selection;
     staged.fields_ = fields;
+    staged.remainingCommands_ = call.plan_.commands;
     return Status::Ok();
 }
 
@@ -596,7 +618,7 @@ Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection
     fields = {};
     const auto belongs = staged.session_ == this;
     staged.session_ = nullptr;
-    if (!belongs || row.length != 8 ||
+    if (!belongs || staged.remainingCommands_ != call.plan_.commands || row.length != 8 ||
         row.offset != (std::size_t{staged.fields_[1]} << 8 | staged.fields_[0]))
         return call.fail(stale);
     auto status = requireSelection(staged.selection_);

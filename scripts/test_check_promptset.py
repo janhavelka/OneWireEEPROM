@@ -248,7 +248,7 @@ def check_host_runner(base):
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad)
     for tests, expected in (
-        (complete, "PASS: 29 host tests executed"),
+        (complete, "PASS: 30 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),

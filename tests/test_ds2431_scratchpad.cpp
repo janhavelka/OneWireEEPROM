@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-#include "../src/Session.h"
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
 #include "TestLine.h"
+#include "TestSession.h"
 
 #include <algorithm>
 #include <array>
@@ -38,7 +38,7 @@ struct Vector {
     std::array<std::uint8_t, 2> writeCrc, readCrc;
 };
 
-// Rev 16 pp. 19–21. Preimage 00..07 except the final FF case.
+// Rev 16 pp. 19–21. Preimage 00..07 except the all-FF case.
 // CRCs derived offline using a separate bit-by-bit A001 recurrence.
 constexpr Vector vectors[]{
     {0, 0, 0, {0x9a, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}, {0x40, 0x89}, {0xcd, 0x74}},
@@ -66,12 +66,13 @@ struct Fixture {
     LineEnvelope line{};
     ClaimSlot slot;
     Bus bus;
-    Session session;
+    BusTest session;
     ReadImage image{};
     ScratchpadReply reply{};
     MemoryRequest request{};
     MemoryGrant grant{};
     ControlCheck history{};
+    PreparedRows prepared{};
     StagedRow staged{};
     Selection selection{};
     Fields fields{};
@@ -98,11 +99,7 @@ struct Fixture {
             input[0] = 0xff;
             image.bytes.fill(0xff);
         }
-        reply.writeCrc = vector.writeCrc;
-        reply.readFrame[0] = vector.address;
-        reply.readFrame[2] = 7;
-        std::copy(vector.row.begin(), vector.row.end(), reply.readFrame.begin() + 3);
-        std::copy(vector.readCrc.begin(), vector.readCrc.end(), reply.readFrame.begin() + 11);
+        setReply(vector);
         wire.devices[0] = {target, true};
         wire.devices[0].image = &image;
         wire.devices[0].scratchpad = &reply;
@@ -117,7 +114,15 @@ struct Fixture {
         request = {source, MemoryOp::Edit, memory, {vector.start, count}};
         grant = {source, MemoryOp::Edit, memory, registers, count};
         history = {source, 1, open, request.span};
-        trace.skip = stageSearch;
+        trace.skip = stageSearch + (count == 2 ? 2 * acquisition : 0);
+    }
+
+    void setReply(const Vector& vector) {
+        reply.writeCrc = vector.writeCrc;
+        reply.readFrame[0] = vector.address;
+        reply.readFrame[2] = 7;
+        std::copy(vector.row.begin(), vector.row.end(), reply.readFrame.begin() + 3);
+        std::copy(vector.readCrc.begin(), vector.readCrc.end(), reply.readFrame.begin() + 11);
     }
 
     void begin() {
@@ -130,7 +135,16 @@ struct Fixture {
         opened = true;
     }
 
-    Status stage() { return session.stageOrdinary(request, grant, history, input.data(), done, staged); }
+    Status prepare() {
+        return session.prepareOrdinary(request, grant, history, input.data(), input.size(), prepared);
+    }
+
+    Status stageRow(std::size_t address) { return session.stageOrdinary(prepared, {address, 8}, staged); }
+
+    Status stage() {
+        const auto status = prepare();
+        return status.ok() ? stageRow((request.span.offset + done) / 8 * 8) : status;
+    }
 
     Status take(std::size_t address) { return session.takeStagedRow(staged, {address, 8}, selection, fields); }
 
@@ -148,8 +162,11 @@ void literal() {
         Fixture f(vector);
         f.begin();
         const auto before = f.image.bytes;
+        const auto writeHeader = f.trace.skip + 66 + 2;
+        const auto readFields = writeHeader + 6;
+        const auto expectedReads = vector.start == 31 ? 6u : 4u;
         CHECK(f.stage().ok());
-        CHECK(f.trace.total == readFields + 3 && f.image.frames == 4);
+        CHECK(f.trace.total == readFields + 3 && f.image.frames == expectedReads);
         CHECK(f.take(vector.address).ok());
         CHECK((f.fields == Fields{vector.address, 0, 7}));
         CHECK(f.trace.total == readFields + 3);
@@ -193,6 +210,21 @@ void literal() {
     }
 }
 
+void crossing() {
+    Fixture f(vectors[9]);
+    f.begin();
+    CHECK(f.prepare().ok() && f.image.frames == 6 && f.trace.total == f.trace.skip);
+    CHECK(f.stageRow(24).ok() && f.take(24).ok());
+    f.setReply(vectors[10]);
+    const auto second = f.trace.total;
+    CHECK(f.stageRow(32).ok() && f.take(32).ok());
+    CHECK(f.image.frames == 6 && f.trace.total - second == 77);
+    CHECK((f.fields == Fields{32, 0, 7}));
+    const auto& payload = f.event(second + 66 + 3);
+    CHECK(payload.op == Op::Write && payload.transferred == 8);
+    CHECK(std::equal(vectors[10].row.begin(), vectors[10].row.end(), payload.data.begin()));
+}
+
 void refusals() {
     Fixture f;
     f.begin();
@@ -215,6 +247,9 @@ void preimageFaults() {
     for (auto event : {firstPreimage, secondPreimage}) {
         Fixture f;
         f.begin();
+        // Both literal scratchpad CRCs would accept the damaged neighbor.
+        f.reply.writeCrc = {0x50, 0x49};
+        f.reply.readFrame = {0, 0, 7, 0x9a, 0, 2, 3, 4, 5, 6, 7, 0xdd, 0xb4};
         f.bridge.faults[0] = {event, Fault::Flip, 8}; // Untouched neighbor.
         CHECK(f.stage().is(Err::ConflictingReads));
         CHECK(f.trace.total == stageSearch);
@@ -225,6 +260,13 @@ void preimageFaults() {
     missing.bridge.faults[0] = {secondPreimage, Fault::Partial, 7};
     CHECK(!missing.stage().ok() && missing.trace.total < stageSearch);
     CHECK(!missing.take(0).ok() && missing.fields == Fields{});
+
+    Fixture later(vectors[9]);
+    later.begin();
+    later.bridge.faults[0] = {firstPreimage + 2 * acquisition, Fault::Flip, 8};
+    CHECK(later.stage().is(Err::ConflictingReads));
+    CHECK(later.image.frames == 6 && later.trace.total == later.trace.skip);
+    CHECK(!later.take(24).ok() && later.fields == Fields{});
 }
 
 void malformed() {
@@ -253,6 +295,13 @@ void malformed() {
     validCrc.reply.readFrame[11] = 0x8c;
     validCrc.reply.readFrame[12] = 0xb0;
     CHECK(validCrc.stage().is(Err::Protocol));
+    Fixture shortFrame;
+    shortFrame.begin();
+    // Candidate short CRC over AA TA1 TA2 ES and seven data bytes.
+    // Under Q018, an inconsistent ending offset precludes reading that tail.
+    shortFrame.reply.readFrame = {0, 0, 6, 0x9a, 1, 2, 3, 4, 5, 6, 0xdc, 0xc0, 0xff};
+    CHECK(shortFrame.stage().is(Err::Protocol) && shortFrame.trace.total == readFields + 1);
+    CHECK(!shortFrame.take(0).ok() && shortFrame.fields == Fields{});
     for (const auto& part : {Range{writeHeader, 3}, Range{writeHeader + 1, 8}, Range{writeHeader + 2, 2},
                              Range{readFields, 3}, Range{readFields + 1, 8}, Range{readFields + 2, 2}}) {
         for (std::size_t count = 0; count < part.length; ++count) {
@@ -266,6 +315,14 @@ void malformed() {
 }
 
 void lifetime() {
+    {
+        Fixture f;
+        f.begin();
+        CHECK(f.stage().ok());
+        std::uint8_t sample{};
+        CHECK(f.session.transferBlock(nullptr, &sample, 1).ok());
+        CHECK(f.take(0).is(Err::StaleBinding) && f.fields == Fields{});
+    }
     {
         Fixture f;
         f.begin();
@@ -306,6 +363,7 @@ void lifetime() {
 
 int main() {
     literal();
+    crossing();
     refusals();
     preimageFaults();
     malformed();
