@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 21 |
 | Status | COMPLETE |
-| Revision | ee43741de0689f67cd6a9dce9c72b8c726b3a924 |
+| Revision | c69fa750439b16d80b1d6ebf558ef96391b0c13c |
 | Outputs | `audit-ds2431` |
 | Checks | PASS |
 
@@ -12,7 +12,7 @@
 
 2026-12-27. The [assignment](../prompts/21_audit-ds2431.md), sequence,
 reports and initial `--next` agreed on 21. AgentCore saved the ten-file
-diff over `04e1f979ad8315ef3ace4410fbeb1fc77a314956` in the revision above.
+diff over `04e1f979ad8315ef3ace4410fbeb1fc77a314956` in `ee43741`.
 On resume, main and local origin/main matched that checkpoint, with no
 later edits or untracked work. The ledger already showed 21 complete.
 Rechecked only the assigned audit. No alternative input.
@@ -221,10 +221,42 @@ regressions, repository, ledger, `--next` and whitespace checks including
 `git diff --check 04e1f97` after updating this report and its index.
 The progress and handoff rows already matched the reviewed scope.
 
+### Independent audit of c69fa75
+
+2026-12-27. Reread the assignment and all ten paths since `04e1f97`.
+Only the report and index changed after `ee43741`. No later edits,
+untracked inputs or unrelated changes at entry. Verified the seven
+producer revisions, 14 producer hashes, both Rev 16 copies, sibling
+pins and D021 inputs. The two review builds overlapped on each pass.
+The integrated code and tests still match the five reviewed hashes.
+
+Repeated the local builds and probes above in `build/p21-audit`.
+Linking the original Memory.cpp from the checked source snapshot
+reproduced 16 ROM overwrites and the `immutableSource` failure.
+The integrated library refused all 32 overlaps and completed all 16
+disjoint reads. Both builds passed 32/32. The 24 traces matched fresh CRC
+division and callback counts. The history, crossing and D031 cases
+reproduced the reported totals. Rechecked four offline archives and
+their client inputs, including the fresh pack. The isolated test,
+examples and Doxygen passed.
+
+An extra host probe (`pages.cpp`, same standalone flags) used
+`Device` from the protection suite for all four pages, both markings,
+both leases and block or slot transfers. All 32 sequences charged four
+preparation copies with one equal row, denied wrong-page history,
+activated the intended page and cleared bits at page offsets 15–16.
+Requesting a bit increase at offset 16 prevented staging either row. Final lock
+followed page protection and blocked a user edit. Checked all data
+and controls after each change. The first probe incorrectly expected
+a borrowed lease on the upstream transport. The corrected probe
+verified a free upstream transport and the original lease on the
+master only for borrowed calls.
+
 ## Next action
 
-AgentCore owns Git writes, synchronization and the fresh audit. Only
-this report and its index changed after the checkpoint. Keep the span, identity,
+AgentCore owns Git writes and synchronization. At entry `main` was one
+commit ahead of local `origin/main`. The reviewed working diff updates
+this report and its index only. Keep the span, identity,
 staging and protection regressions with the shared paths. MinGW could
 not link the workflow sanitizer probe without libasan and libubsan.
 Repeat with those runtimes. Online PlatformIO CLI and SPDX validation
@@ -256,6 +288,8 @@ open. No hardware access, release or publication.
     {"reference": "Incorrectly requested checkout tests from isolated archive during initial CMake configuration", "result": "FAIL"},
     {"reference": "Offline pack 30 members, fresh isolated client 1/1, examples and Doxygen", "result": "PASS"},
     {"reference": "ee43741 recheck of both D021 scopes, 24 traces, 160 D031 refusals and both 32-test builds", "result": "PASS"},
+    {"reference": "Initial page probe checked the upstream lease instead of the master reservation", "result": "FAIL"},
+    {"reference": "c69fa75 independent base reproduction, integrated retests and 32 all-page protection sequences with corrected lease checks", "result": "PASS"},
     {"reference": "Host registration, prompt regressions, repository, ledger and whitespace checks", "result": "PASS"},
     {"reference": "MinGW sanitizer configuration lacks libasan and libubsan", "result": "BLOCKED"},
     {"reference": "D052 remote jobs, online CLI, SDK, physical and independent interoperability", "result": "NOT RUN"}
