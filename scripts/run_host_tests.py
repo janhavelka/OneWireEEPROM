@@ -33,7 +33,7 @@ def run_suites(build, config):
                      "memory_bounds", "memory_access",
                      "driver_health", "driver_claims", "driver_recovery",
                      "ds2431_read", "ds2431_evidence", "read_blocks", "ds2431_controls", "ds2431_scratchpad",
-                     "ds2431_program", "ds2431_protection", "ds24b33_read"):
+                     "ds2431_program", "ds2431_protection", "ds24b33_read", "ds24b33_scratchpad"):
             require("HOST_REQUIRED", name in ran, f"{name} did not execute")
         print(f"PASS: {len(ran)} host tests executed")
 

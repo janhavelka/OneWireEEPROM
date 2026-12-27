@@ -69,12 +69,13 @@ private:
     RomId rom_{};
 };
 
-// One verified DS2431 scratchpad row. Only the live session can consume it.
-class StagedRow {
+// One verified scratchpad unit. Only the live session can consume it.
+template <std::size_t Width>
+class StagedScratchpad {
 public:
-    StagedRow() = default;
-    StagedRow(const StagedRow&) = delete;
-    StagedRow& operator=(const StagedRow&) = delete;
+    StagedScratchpad() = default;
+    StagedScratchpad(const StagedScratchpad&) = delete;
+    StagedScratchpad& operator=(const StagedScratchpad&) = delete;
 
 private:
     friend struct Session;
@@ -84,12 +85,16 @@ private:
     std::uint32_t remainingCommands_{};
 };
 
-// Caller-owned, bounded DS2431 edit images for one reservation.
-class PreparedRows {
+using StagedRow = StagedScratchpad<8>;
+using StagedPage = StagedScratchpad<32>;
+
+// Caller-owned, bounded edit images for one reservation.
+template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
+class PreparedEdit {
 public:
-    PreparedRows() = default;
-    PreparedRows(const PreparedRows&) = delete;
-    PreparedRows& operator=(const PreparedRows&) = delete;
+    PreparedEdit() = default;
+    PreparedEdit(const PreparedEdit&) = delete;
+    PreparedEdit& operator=(const PreparedEdit&) = delete;
 
 private:
     friend struct Session;
@@ -98,8 +103,11 @@ private:
     RomId rom_{};
     Range extent_{};
     // Maximum ordinary preimage plus the shared edit scratch.
-    std::array<std::uint8_t, 128 + 3 * 8 + 5> workspace_{};
+    std::array<std::uint8_t, Capacity + Controls + 2 * Width + 5> workspace_{};
 };
+
+using PreparedRows = PreparedEdit<8, 128, 8>;
+using PreparedPages = PreparedEdit<32, 512, 0>;
 
 // A sent slot still needs profile-specific completion evidence before
 // the caller may advance the same UnitResult to Confirmed.
@@ -139,6 +147,11 @@ struct Session {
     Status stageOrdinary(const PreparedRows& prepared, Range row, StagedRow& staged) noexcept;
     Status takeStagedRow(StagedRow& staged, Range row, Selection& selection,
                          std::array<std::uint8_t, 3>& fields) noexcept;
+    Status preparePages(const MemoryRequest& request, const MemoryGrant& grant,
+                        const std::uint8_t* input, std::size_t inputBytes, PreparedPages& prepared) noexcept;
+    Status stagePage(const PreparedPages& prepared, Range page, StagedPage& staged) noexcept;
+    Status takeStagedPage(StagedPage& staged, Range page, Selection& selection,
+                          std::array<std::uint8_t, 3>& fields) noexcept;
     Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
@@ -193,7 +206,24 @@ private:
                       const std::uint8_t* intended, std::uint8_t* actual, std::uint8_t* comparison) noexcept;
     Status readPreimages(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                          const ControlCheck& history, MemoryStorage storage, Provision* provision = nullptr) noexcept;
+    template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
+    Status prepareEdit(const MemoryRequest& request, const MemoryGrant& grant,
+                       const ControlCheck& history, const std::uint8_t* input, std::size_t inputBytes,
+                       PreparedEdit<Width, Capacity, Controls>& prepared) noexcept;
+    template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
+    Status preparedImage(const PreparedEdit<Width, Capacity, Controls>& prepared, Range unit,
+                         const std::uint8_t*& intended) noexcept;
+    Status receiveScratchpad(Selection selection, std::uint8_t* bytes, std::size_t count) noexcept;
+    Status writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
+                           Selection& selection, std::size_t& accepted) noexcept;
+    Status readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,
+                                std::array<std::uint8_t, 3>& fields) noexcept;
+    template <std::size_t Width>
+    Status takeStaged(StagedScratchpad<Width>& staged, Range unit, Selection& selection,
+                      std::array<std::uint8_t, 3>& fields) noexcept;
     Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
+                     std::size_t& accepted) noexcept;
+    Status stageUnit(RomId rom, Range page, const std::uint8_t* intended, StagedPage& staged,
                      std::size_t& accepted) noexcept;
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,

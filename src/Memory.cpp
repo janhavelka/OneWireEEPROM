@@ -623,6 +623,11 @@ bool matchesCrc(std::uint16_t raw, const std::uint8_t (&wire)[2]) noexcept {
     const auto inverted = static_cast<std::uint16_t>(~raw);
     return wire[0] == static_cast<std::uint8_t>(inverted) && wire[1] == (inverted >> 8);
 }
+constexpr std::uint8_t readScratchpad = 0xaa;
+
+std::size_t scratchpadAddress(const std::array<std::uint8_t, 3>& fields) noexcept {
+    return std::size_t{fields[1]} << 8 | fields[0];
+}
 } // namespace
 
 bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
@@ -635,26 +640,45 @@ bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_
 Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant& grant,
                                 const ControlCheck& history, const std::uint8_t* input,
                                 std::size_t inputBytes, PreparedRows& prepared) noexcept {
+    return prepareEdit(request, grant, history, input, inputBytes, prepared);
+}
+
+Status Session::preparePages(const MemoryRequest& request, const MemoryGrant& grant,
+                             const std::uint8_t* input, std::size_t inputBytes,
+                             PreparedPages& prepared) noexcept {
+    return prepareEdit(request, grant, {}, input, inputBytes, prepared);
+}
+
+template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
+Status Session::prepareEdit(const MemoryRequest& request, const MemoryGrant& grant,
+                            const ControlCheck& history, const std::uint8_t* input,
+                            std::size_t inputBytes, PreparedEdit<Width, Capacity, Controls>& prepared) noexcept {
     prepared.session_ = nullptr;
     preparedSelection_ = 0;
     MemoryPlan plan{};
     auto status = planMemory(request, plan);
-    if (status.ok() && plan.workspaceBytes > prepared.workspace_.size()) return call.fail(invalid);
+    if (!status.ok()) return call.fail(status);
+    if (plan.profile->unitBytes != Width ||
+        (Controls ? !plan.profile->controls || !plan.profile->writeImplemented
+                  : plan.profile->id != ProfileId::Ds24b33)) return call.fail(unsupported);
+    if (plan.workspaceBytes > prepared.workspace_.size()) return call.fail(invalid);
     MemoryStorage storage{input, inputBytes, prepared.workspace_.data(), prepared.workspace_.size()};
+    const Buffer buffers[]{{input, inputBytes}, {storage.workspace, storage.workspaceBytes}};
+    status = checkBuffers(buffers);
     if (status.ok()) status = readPreimages(request, plan, grant, history, storage);
     if (!status.ok()) return call.fail(status);
 
-    // The staging-only caller retains intended rows for later inspection.
-    // A verified edit instead merges just the current row in writeUnit.
-    Row intended{};
+    // The staging-only caller retains the intended units. The programming
+    // path merges each row in writeUnit after remembering every preimage.
+    std::array<std::uint8_t, Width> intended{};
     for (std::size_t done = 0; done < request.span.length;) {
         Unit unit{};
         status = nextUnit(*plan.profile, request.region, request.span.offset + done,
                           request.span.length - done, Boundary::Programming, unit);
         if (!status.ok()) return call.fail(status);
-        auto* row = storage.workspace + (unit.physical.offset - plan.extent.offset);
-        mergeUnit(row, unit, input + done, intended.data());
-        std::copy(intended.begin(), intended.end(), row);
+        auto* image = storage.workspace + (unit.physical.offset - plan.extent.offset);
+        mergeUnit(image, unit, input + done, intended.data());
+        std::copy(intended.begin(), intended.end(), image);
         done += unit.slice.length;
     }
     prepared.wire_ = stamp();
@@ -681,8 +705,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
                               const MemoryGrant& grant, const ControlCheck& history,
                               MemoryStorage storage, Provision* provision) noexcept {
     const auto& source = request.source;
-    if (request.operation != (provision ? provision->operation : MemoryOp::Edit) ||
-        !plan.profile->writeImplemented)
+    if (request.operation != (provision ? provision->operation : MemoryOp::Edit))
         return call.fail(unsupported);
     auto status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
@@ -690,8 +713,10 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     if (!request.span.length || (!provision && (!storage.payload || storage.payloadBytes < request.span.length)))
         return call.fail(invalid);
     const auto entry = stamp();
-    status = checkHistory(request, plan, history, entry.generation);
-    if (!status.ok()) return call.fail(status);
+    if (plan.profile->controls) {
+        status = checkHistory(request, plan, history, entry.generation);
+        if (!status.ok()) return call.fail(status);
+    }
     if (!entry.binding.bus || !same(entry.binding, source.binding) ||
         entry.connection != source.connection || call.requiredRom_ != source.rom ||
         call.plan_.borrowed != request.borrowed)
@@ -706,37 +731,38 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         (call.request_.remainingUs - powerUs) / call.port_->callbackUs <= plan.commandsPerCall)
         return call.fail(timeout);
 
-    ControlRead controls{};
-    controls.read.source = source;
-    controls.read.generation = entry.generation;
-    const bool control = plan.regionKind == RegionKind::Control;
-    auto* savedControls = storage.workspace + (control ? 0 : plan.extent.length);
-    auto* comparison = savedControls + registers.length;
-    status = readEvidence(*plan.profile, controls.read, registers, savedControls, controls.raw.data());
-    if (!status.ok()) return status;
-    decodeControls(controls);
-    // Reuse the owner's expected bytes and source, but derive the range
-    // from the whole request, including every touched physical row.
-    auto check = history;
-    check.ordinary = plan.extent;
-    call.request_.phase = ProtocolPhase::Compare;
-    status = provision ? checkTransition(controls, plan, *provision) : checkOrdinary(controls, check);
-    if (!status.ok()) return call.fail(status);
+    auto* comparison = storage.workspace + plan.extent.length;
+    if (plan.profile->controls) {
+        ControlRead controls{};
+        controls.read.source = source;
+        controls.read.generation = entry.generation;
+        const bool control = plan.regionKind == RegionKind::Control;
+        auto* savedControls = control ? storage.workspace : comparison;
+        comparison = savedControls + registers.length;
+        status = readEvidence(*plan.profile, controls.read, registers, savedControls, controls.raw.data());
+        if (!status.ok()) return status;
+        decodeControls(controls);
+        // Derive the history range from every touched row in the request.
+        auto check = history;
+        check.ordinary = plan.extent;
+        call.request_.phase = ProtocolPhase::Compare;
+        status = provision ? checkTransition(controls, plan, *provision) : checkOrdinary(controls, check);
+        if (!status.ok()) return call.fail(status);
 
-    if (control) {
-        // The register pair is the complete preimage. Only activation
-        // additionally requires two independently addressed full pages.
-        if (request.operation == MemoryOp::Activate &&
-            controls.raw[plan.physical.offset - registers.offset] != 0xaa) {
-            const auto page = plan.additional->physical;
-            status = readEvidence(*plan.profile, controls.read, page, comparison, comparison + page.length);
-            if (!status.ok()) return status;
-            call.request_.phase = ProtocolPhase::Compare;
-            if (!std::all_of(comparison, comparison + page.length, [](std::uint8_t b) { return b == 0xff; }))
-                return call.fail(Status::Error(Err::StalePreimage, "Prepared page changed"));
+        if (control) {
+            // Only activation additionally requires two complete page reads.
+            if (request.operation == MemoryOp::Activate &&
+                controls.raw[plan.physical.offset - registers.offset] != 0xaa) {
+                const auto page = plan.additional->physical;
+                status = readEvidence(*plan.profile, controls.read, page, comparison, comparison + page.length);
+                if (!status.ok()) return status;
+                call.request_.phase = ProtocolPhase::Compare;
+                if (!std::all_of(comparison, comparison + page.length, [](std::uint8_t b) { return b == 0xff; }))
+                    return call.fail(Status::Error(Err::StalePreimage, "Prepared page changed"));
+            }
+            storage.records[0].compare = Status::Ok();
+            return Status::Ok();
         }
-        storage.records[0].compare = Status::Ok();
-        return Status::Ok();
     }
 
     std::size_t index = 0;
@@ -771,14 +797,71 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
 
 Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow& staged) noexcept {
     staged.session_ = nullptr;
+    const std::uint8_t* intended{};
+    const auto status = preparedImage(prepared, row, intended);
+    std::size_t accepted{};
+    return status.ok() ? stageUnit(prepared.rom_, row, intended, staged, accepted) : status;
+}
+
+Status Session::stagePage(const PreparedPages& prepared, Range page, StagedPage& staged) noexcept {
+    staged.session_ = nullptr;
+    const std::uint8_t* intended{};
+    const auto status = preparedImage(prepared, page, intended);
+    std::size_t accepted{};
+    return status.ok() ? stageUnit(prepared.rom_, page, intended, staged, accepted) : status;
+}
+
+template <std::size_t Width, std::size_t Capacity, std::size_t Controls>
+Status Session::preparedImage(const PreparedEdit<Width, Capacity, Controls>& prepared, Range unit,
+                              const std::uint8_t*& intended) noexcept {
     if (prepared.session_ != this || prepared.wire_.selection != preparedSelection_ ||
         !matchesStamp(prepared.wire_, false) ||
         call.requiredRom_ != prepared.rom_) return call.fail(stale);
-    if (row.length != Row{}.size() || row.offset % row.length ||
-        !contains(prepared.extent_, row)) return call.fail(invalid);
-    const auto offset = row.offset - prepared.extent_.offset;
-    std::size_t accepted{};
-    return stageUnit(prepared.rom_, row, prepared.workspace_.data() + offset, staged, accepted);
+    if (unit.length != Width || unit.offset % Width ||
+        !contains(prepared.extent_, unit)) return call.fail(invalid);
+    intended = prepared.workspace_.data() + (unit.offset - prepared.extent_.offset);
+    return Status::Ok();
+}
+
+Status Session::receiveScratchpad(Selection selection, std::uint8_t* bytes, std::size_t count) noexcept {
+    const auto status = transferSelected(selection, nullptr, bytes, count);
+    // Attribute truncated responses and subsequent validation to staging.
+    if (status.ok()) call.request_.phase = ProtocolPhase::Stage;
+    else if (call.result_.phase == ProtocolPhase::Read) call.result_.phase = ProtocolPhase::Stage;
+    return status;
+}
+
+Status Session::writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
+                                Selection& selection, std::size_t& accepted) noexcept {
+    // Callers supply a frame that reaches the part's CRC position.
+    const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(span.offset),
+                               static_cast<std::uint8_t>(span.offset >> 8)};
+    std::uint8_t crc[2]{};
+    auto status = checkTarget(rom);
+    if (status.ok()) status = selectRom(rom, selection);
+    if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
+    if (status.ok()) {
+        const auto before = call.result_.txBytes;
+        status = transferSelected(selection, intended, nullptr, span.length);
+        const auto count = call.result_.txBytes - before;
+        if (!call.result_.txOverflow && count <= span.length) accepted = count;
+    }
+    if (status.ok()) status = receiveScratchpad(selection, crc, sizeof crc);
+    if (!status.ok()) return status;
+    const auto sent = crc16(intended, span.length, crc16(write, sizeof write));
+    if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
+    return Status::Ok();
+}
+
+Status Session::readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,
+                                     std::array<std::uint8_t, 3>& fields) noexcept {
+    auto status = reselectRom(selection);
+    if (status.ok()) status = transferSelected(selection, &readScratchpad, nullptr, 1);
+    if (status.ok()) status = receiveScratchpad(selection, fields.data(), fields.size());
+    if (!status.ok()) return status;
+    if (scratchpadAddress(fields) != span.offset || fields[2] != expectedStatus)
+        return call.fail(Status::Error(Err::Protocol, "Unexpected Scratchpad TA/E/S"));
+    return Status::Ok();
 }
 
 Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
@@ -786,48 +869,18 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
     if (row.length != Row{}.size() || row.offset % row.length ||
         !contains({0, registers.offset + registers.length}, row)) return call.fail(invalid);
 
-    // DS2431 Rev 16 Fig. 7a and pp. 19–21. ROM framing is excluded.
-    const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(row.offset),
-                               static_cast<std::uint8_t>(row.offset >> 8)};
-    std::uint8_t crc[2]{};
+    // DS2431 Rev 16 Fig. 7a and pp. 19–21. E[2:0]=7, PF=AA=0,
+    // fixed bits zero. ROM framing stays outside both CRC domains.
     Selection selection{};
-    const auto receive = [&](std::uint8_t* bytes, std::size_t count) {
-        const auto result = transferSelected(selection, nullptr, bytes, count);
-        // RX callbacks use Read (or Select for slots). The frame and
-        // its subsequent checks belong to scratchpad staging.
-        if (result.ok()) call.request_.phase = ProtocolPhase::Stage;
-        else if (call.result_.phase == ProtocolPhase::Read) call.result_.phase = ProtocolPhase::Stage;
-        return result;
-    };
-    auto status = checkTarget(rom);
-    if (status.ok()) status = selectRom(rom, selection);
-    if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
-    if (status.ok()) {
-        const auto before = call.result_.txBytes;
-        status = transferSelected(selection, intended, nullptr, row.length);
-        const auto count = call.result_.txBytes - before;
-        if (!call.result_.txOverflow && count <= row.length) accepted = count;
-    }
-    if (status.ok()) status = receive(crc, sizeof crc);
-    if (!status.ok()) return status;
-    const auto sent = crc16(intended, row.length, crc16(write, sizeof write));
-    if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
-
-    constexpr std::uint8_t read = 0xaa;
     std::array<std::uint8_t, 3> fields{};
     Row echoed{};
-    status = reselectRom(selection);
-    if (status.ok()) status = transferSelected(selection, &read, nullptr, 1);
-    if (status.ok()) status = receive(fields.data(), fields.size());
+    std::uint8_t crc[2]{};
+    auto status = writeScratchpad(rom, row, intended, selection, accepted);
+    if (status.ok()) status = readScratchpadHeader(selection, row, 0x07, fields);
+    if (status.ok()) status = receiveScratchpad(selection, echoed.data(), echoed.size());
+    if (status.ok()) status = receiveScratchpad(selection, crc, sizeof crc);
     if (!status.ok()) return status;
-    // 07 requires E[2:0]=7, PF=AA=0 and the documented fixed zero bits.
-    // Reject invalid or short framing before assuming a trailing CRC.
-    if (fields[0] != write[1] || fields[1] != write[2] || fields[2] != 0x07)
-        return call.fail(Status::Error(Err::Protocol, "Unexpected Scratchpad TA/E/S"));
-    status = receive(echoed.data(), echoed.size());
-    if (status.ok()) status = receive(crc, sizeof crc);
-    if (!status.ok()) return status;
-    const auto header = crc16(fields.data(), fields.size(), crc16(&read, 1));
+    const auto header = crc16(fields.data(), fields.size(), crc16(&readScratchpad, 1));
     if (!matchesCrc(crc16(echoed.data(), echoed.size(), header), crc))
         return call.fail(Status::Error(Err::Crc, "Read Scratchpad CRC"));
     if (!std::equal(echoed.begin(), echoed.end(), intended))
@@ -840,14 +893,53 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
     return Status::Ok();
 }
 
+Status Session::stageUnit(RomId rom, Range page, const std::uint8_t* intended, StagedPage& staged,
+                          std::size_t& accepted) noexcept {
+    std::array<std::uint8_t, 32> echoed{};
+    if (page.length != echoed.size() || page.offset % echoed.size() ||
+        !contains({0, 512}, page)) return call.fail(invalid);
+
+    // Original DS24B33 Rev 6 pp. 9–10, 20–22. Silicon can copy
+    // T[4:0] through E[4:0], inclusive. The write CRC arrives only
+    // when E reaches 31 and covers 0F, the supplied TA and transmitted
+    // bytes. Even a one-byte write at 31 gets a CRC. D026 admits only
+    // the complete aligned page. Require E=31, PF=AA=0 and bit 6=0.
+    Selection selection{};
+    std::array<std::uint8_t, 3> fields{};
+    auto status = writeScratchpad(rom, page, intended, selection, accepted);
+    if (status.ok()) status = readScratchpadHeader(selection, page, 0x1f, fields);
+    if (status.ok()) status = receiveScratchpad(selection, echoed.data(), echoed.size());
+    if (!status.ok()) return status;
+    // Read Scratchpad has no CRC. Stop at the last data byte.
+    if (!std::equal(echoed.begin(), echoed.end(), intended))
+        return call.fail(Status::Error(Err::Protocol, "Scratchpad page differs from intended bytes"));
+
+    staged.session_ = this;
+    staged.selection_ = selection;
+    staged.fields_ = fields;
+    staged.remainingCommands_ = call.plan_.commands;
+    return Status::Ok();
+}
+
 Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection,
                               std::array<std::uint8_t, 3>& fields) noexcept {
+    return takeStaged(staged, row, selection, fields);
+}
+
+Status Session::takeStagedPage(StagedPage& staged, Range page, Selection& selection,
+                               std::array<std::uint8_t, 3>& fields) noexcept {
+    return takeStaged(staged, page, selection, fields);
+}
+
+template <std::size_t Width>
+Status Session::takeStaged(StagedScratchpad<Width>& staged, Range unit, Selection& selection,
+                           std::array<std::uint8_t, 3>& fields) noexcept {
     selection = {};
     fields = {};
     const auto belongs = staged.session_ == this;
     staged.session_ = nullptr;
-    if (!belongs || staged.remainingCommands_ != call.plan_.commands || row.length != 8 ||
-        row.offset != (std::size_t{staged.fields_[1]} << 8 | staged.fields_[0]))
+    if (!belongs || staged.remainingCommands_ != call.plan_.commands || unit.length != Width ||
+        unit.offset != scratchpadAddress(staged.fields_))
         return call.fail(stale);
     auto status = requireSelection(staged.selection_);
     if (status.ok()) status = call.checkSession();
@@ -961,6 +1053,7 @@ Status Session::verifyUnit(const Profile& profile, const MemorySource& source, U
 Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            const MemoryGrant& grant, const ControlCheck& history,
                            MemoryStorage storage, Provision* provision) noexcept {
+    if (!plan.profile || !plan.profile->writeImplemented) return call.fail(unsupported);
     if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
         plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
     if (provision) {

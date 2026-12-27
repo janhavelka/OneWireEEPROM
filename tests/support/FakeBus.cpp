@@ -50,6 +50,22 @@ void loadPage(Ds24b33Image& image, unsigned page) {
     std::copy_n(image.bytes.data() + page * 32, 32, image.scratchpad.data());
 }
 
+// Rev 6 Figs. 7a and 13. Feed the original wire bits before masking TA.
+void feedWriteBit(Ds24b33Image& image, unsigned bit) {
+    const auto feedback = (image.writeCrc ^ bit) & 1u;
+    image.writeCrc = (image.writeCrc >> 1) ^ (feedback * 0xa001u);
+}
+
+void startPageWrite(Ds24b33Image& image, unsigned header) {
+    image.target = (header >> 8) & 511u;
+    image.loadedPage.reset();
+    image.staged = false;
+    image.scratchStatus = image.target % 32;
+    image.incoming = image.writeCrc = 0;
+    ++image.stages;
+    for (unsigned bit = 0; bit < 24; ++bit) feedWriteBit(image, header >> bit);
+}
+
 // Independent bit-serial responder for Rev 16 pp. 7–12 and 19–21.
 // The write CRC sees input bits. Read Scratchpad sees the loaded image.
 void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address) {
@@ -143,6 +159,13 @@ void Wire::clear() {
 }
 
 bool Wire::reset() {
+    if (mode == Mode::WriteScratchpad && slots % 8) {
+        for (auto& device : devices) {
+            if (!device.present || !device.participating || !device.ds24b33) continue;
+            device.ds24b33->scratchStatus |= 0x20;
+            device.ds24b33->staged = false;
+        }
+    }
     clear();
     mode = Mode::Command;
     bool presence = false;
@@ -188,10 +211,16 @@ bool Wire::slot(bool released) {
         if (slots == 8 && command == 0xaa) {
             slots = 0;
             mode = Mode::ReadScratchpad;
+        } else if (slots == 8 && command == 0x55) {
+            for (auto& device : devices)
+                if (device.present && device.participating && device.ds24b33)
+                    ++device.ds24b33->copyCommands;
         } else if (slots == 24) {
             if ((command & 0xffu) == 0x0f) {
                 for (auto& device : devices) {
-                    if (!device.present || !device.participating || !device.script) continue;
+                    if (!device.present || !device.participating) continue;
+                    if (device.ds24b33) startPageWrite(*device.ds24b33, command);
+                    if (!device.script) continue;
                     auto& script = *device.script;
                     ++script.stages;
                     script.incoming.fill(0);
@@ -253,26 +282,68 @@ bool Wire::slot(bool released) {
         }
         if (++slots == 8) mode = Mode::Idle;
     } else if (mode == Mode::WriteScratchpad) {
+        bool more = false;
         for (auto& device : devices) {
-            if (!device.present || !device.participating || !device.script ||
-                !device.image || !device.script->modelProtection) continue;
+            if (!device.present || !device.participating) continue;
+            if (device.ds24b33) {
+                auto& image = *device.ds24b33;
+                const auto offset = image.target % 32 + slots / 8;
+                if (offset >= 32) continue;
+                feedWriteBit(image, released);
+                if (released) image.incoming |= 1u << (slots % 8);
+                if (slots % 8 == 7) {
+                    image.scratchpad[offset] = static_cast<std::uint8_t>(image.incoming);
+                    image.incoming = 0;
+                    image.scratchStatus = offset;
+                    image.staged = true;
+                }
+                more |= offset < 31 || slots % 8 != 7;
+                continue;
+            }
+            if (slots >= 64) continue;
+            more |= slots < 63;
+            if (!device.script || !device.image || !device.script->modelProtection) continue;
             if (released) device.script->incoming[slots / 8] |= static_cast<std::uint8_t>(1u << (slots % 8));
             if (slots == 63) loadScratchpad(*device.script, *device.image, command >> 8);
         }
-        if (++slots == 64) {
+        ++slots;
+        if (!more) {
             slots = 0;
             mode = Mode::WriteCrc;
         }
     } else if (mode == Mode::WriteCrc || mode == Mode::ReadScratchpad) {
         const auto bit = slots % 8;
         const auto index = slots / 8;
+        bool more = false;
         for (const auto& device : devices) {
-            if (!device.present || !device.participating || !device.scratchpad) continue;
+            if (!device.present || !device.participating) continue;
+            if (device.ds24b33) {
+                const auto& image = *device.ds24b33;
+                unsigned value = 0xff;
+                unsigned end = 2;
+                if (mode == Mode::WriteCrc) {
+                    if (index < 2) value = ~image.writeCrc >> (index * 8);
+                } else {
+                    const auto start = image.target % 32;
+                    end = 3 + 32 - start;
+                    if (index == 0) value = image.target;
+                    else if (index == 1) value = image.target >> 8;
+                    else if (index == 2) value = image.scratchStatus;
+                    else if (index < end) value = image.scratchpad[start + index - 3];
+                }
+                high &= (value & (1u << bit)) != 0;
+                more |= slots + 1 < end * 8;
+                continue;
+            }
+            const auto end = mode == Mode::WriteCrc ? 2u : 13u;
+            more |= slots + 1 < end * 8;
+            if (!device.scratchpad || index >= end) continue;
             const auto& reply = *device.scratchpad;
             const auto value = mode == Mode::WriteCrc ? reply.writeCrc[index] : reply.readFrame[index];
             high &= (value & (1u << bit)) != 0;
         }
-        if (++slots == (mode == Mode::WriteCrc ? 16u : 104u)) mode = Mode::Idle;
+        ++slots;
+        if (!more) mode = Mode::Idle;
     } else if (mode == Mode::ReadMemory) {
         const auto bit = slots % 8;
         bool more = false;

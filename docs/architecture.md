@@ -388,6 +388,23 @@ limits. Use the original Rev 6 pp. 2–4 full-range standard rows, including
 the 2 ms power-up presence allowance, under [Q022](open-questions.md#silicon-questions).
 Reject both DS2433 and DS24B33A declarations.
 
+### Original DS24B33 scratchpad staging
+
+`Session::preparePages` checks the grant for every affected 32-byte page
+before traffic. It uses two independently selected reads per page and
+merges each caller slice into the corroborated image. `Session::stagePage`
+starts at page offset zero and writes all 32 bytes. The write CRC covers
+0Fh, the transmitted TA and the data. A shorter write reaching offset 31
+can also return a CRC, and silicon can copy 1–32 bytes within a page.
+D026 requires the complete page for ordinary edits.
+[Rev 6 pp. 9–12, 20 and 22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=10) [source:DS24B33]
+
+After reset and Match for AAh, check both raw TA bytes, E/S 1Fh and
+all 32 echoed bytes. The response ends at byte 31 with no CRC.
+`takeStagedPage` consumes the private authorization once under the
+live reservation. A read, reset, intervening transfer or lost
+reservation invalidates it. Public programming remains disabled.
+
 ### Ordinary DS2431 writes
 
 [Driver::write](../src/Memory.cpp) opens one session for the entire edit.

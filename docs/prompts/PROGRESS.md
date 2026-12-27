@@ -29,7 +29,7 @@ stable even where a later addition appears earlier in the sequence.
 | [20](20_ds2431-protection.md) | Isolate DS2431 permanent protection operations | COMPLETE [report](../reports/prompt_20.md) |
 | [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | COMPLETE [report](../reports/prompt_21.md) |
 | [22](22_ds24b33-read.md) | Read original DS24B33 memory independently | COMPLETE [report](../reports/prompt_22.md) |
-| [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | NOT_STARTED |
+| [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | COMPLETE [report](../reports/prompt_23.md) |
 | [24](24_ds24b33-program.md) | Program and verify original DS24B33 pages | NOT_STARTED |
 | [25](25_cross-profile-faults.md) | Exercise both profiles under bus and power faults | NOT_STARTED |
 | [63](63_master-mapping.md) | Map the portable contract to real 1-Wire masters | NOT_STARTED |

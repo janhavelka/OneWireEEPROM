@@ -137,6 +137,21 @@ byte of overlap between pages and aliases with the expected image.
 It issues no staging or copy command. [read_blocks](test_read_blocks.cpp)
 repeats the 7/8 case at 31/32, including preflight, lost lease and failed cleanup.
 
+## Original DS24B33 scratchpad staging
+
+[ds24b33_scratchpad](test_ds24b33_scratchpad.cpp) uses the independent
+[stage 3 vectors](../docs/first-profile-evidence.md#independent-checks-and-refusals).
+`protocolLengths` checks Write Scratchpad ending at 30 or 31, including
+one byte at 31, partial-byte PF, and a CRC over the supplied address
+before the responder masks TA. `edits` stages the whole corroborated page
+for every starting offset and covers crossings, the last byte and all 16
+pages. `readSlots` counts exactly 280 Read Scratchpad slots.
+`preflight`, `damagedFrames` and `lifetime` check no-traffic refusals,
+second-preimage conflicts, truncated fragments and every bit of the
+write CRC, TA/E/S and echoed page. They also retire evidence after F0,
+reset, loss of authority or session, and a prior take. Every fixture
+checks for zero Copy commands and an unchanged EEPROM image.
+
 ## Passive memory plans
 
 [Stage 3](../docs/first-profile-evidence.md) supplies independent original

@@ -37,8 +37,9 @@ struct Ds24b33Image {
     std::array<std::uint8_t, 32> scratchpad{};
     unsigned target{};
     std::optional<unsigned> loadedPage{};
-    bool staged{}; // Fixture supplied valid staging before Read Memory.
-    std::size_t frames{};
+    bool staged{}; // Complete staged data since the last F0 load.
+    unsigned scratchStatus{}, writeCrc{}, incoming{};
+    std::size_t frames{}, stages{}, copyCommands{};
 };
 
 // Literal scratchpad responses for one staging case. Independent of bytes

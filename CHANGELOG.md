@@ -10,6 +10,9 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add internal original DS24B33 full-page staging with paired preimage
+  reads, write CRC and exact scratchpad echo checks. Covered by host
+  simulation. Public DS24B33 programming remains disabled.
 - Enable raw and corroborated reads of original DS24B33 memory through
   byte 511. Host tests cover full-page comparisons and scratchpad reloads.
 - Add separate DS2431 page protection, FFh preparation, emulation,
