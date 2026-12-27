@@ -400,6 +400,10 @@ shares ordinary sizing, admission and cleanup. Under that lease
 Only activation of an open page adds two full page reads. The
 [D027 record](device-profile-contract.md#first-two-profiles) also
 requires the owner's shared page revision and the same master generation.
+The permit must cover exactly the planned physical rows. The transport
+samples the live permit and any required revision through the final
+slot and cleanup. It disarms on loss before dispatch and finishes a
+possible hold before reporting uncertainty.
 
 `writeUnit` always stages each preparation row. A register change merges
 one fixed control code or the permitted user slice. Emulated data must

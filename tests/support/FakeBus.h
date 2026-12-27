@@ -64,6 +64,7 @@ struct Responder {
 
 struct Wire {
     OwnerState owner{1, 1, false, true, 7, UINT32_MAX};
+    std::uint64_t pageRevision{}; // Owner counter independent of connection and master generations.
     bool measurePulses{true};
     std::optional<TimingWindow> resetPulse{}; // Override the emitted reset.
     TimingWindow delay{60000, 60000}, width{240000, 240000};
@@ -91,7 +92,7 @@ enum class Fault {
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
     Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance, ShortSuccess,
     ExpiredArm, ExpiryRace, ReusedArm, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
-    LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip
+    LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip, RevisePage
 };
 
 struct Injection {

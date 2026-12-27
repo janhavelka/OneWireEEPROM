@@ -284,7 +284,7 @@ struct ProtectionPermit {
     /// A spent permit cannot be reset.
     ProtectionPermit& operator=(const ProtectionPermit&) = delete;
 
-    MemoryGrant grant{}; ///< Exact operation, source, exposed units and wear budget.
+    MemoryGrant grant{}; ///< Exact operation and source. Limit allowed to plan.extent and budget all copies.
     std::uint64_t generation{}; ///< Master generation for the owner's control history.
     std::array<std::uint8_t, 8> expected{}; ///< Known controls including factory and user fields.
     bool authorized{}; ///< Owner explicitly approves this exact effect and input.

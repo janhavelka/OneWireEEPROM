@@ -13,7 +13,11 @@ scratchpad CRCs. The ordinary suite retains independently scripted replies.
 [Stage 3 vector D](../docs/first-profile-evidence.md#d-controls-and-ff-preparation)
 supplies the four FFh pairs and activation pair for `preparation`.
 `continuity` and `interrupted` challenge the ordered records, owner
-revision and read pairs. `settings`, `oneWay`, `admission`, `faults` and
+revision and read pairs. `liveRevision` changes the shared counter at
+each callback from the staging search through release and verification
+on both lease modes, including unlock on the acquired lease.
+`memory_bounds` and `memory_access` check callback budgets and disjoint
+storage for the dedicated operations. `settings`, `oneWay`, `admission`, `faults` and
 `isolation` check the [guide](../docs/irreversible-operations.md)
 against final lock order, AND behavior, denied transitions, uncertain
 copies and ordinary entry points. All permanent changes are simulated.

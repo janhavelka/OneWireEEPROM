@@ -18,10 +18,8 @@ struct Provision {
     const Preparation* prior{};
     Preparation* output{};
 
-    bool current(const MemorySource& source) const noexcept {
-        if (!permit.authorized) return false;
-        if (operation != MemoryOp::Prepare && operation != MemoryOp::Activate) return true;
-        return permit.pageRevision && *permit.pageRevision == source.content;
+    bool needsRevision() const noexcept {
+        return operation == MemoryOp::Prepare || operation == MemoryOp::Activate;
     }
 
     ControlCheck history() const noexcept {
@@ -836,7 +834,6 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     call.request_.phase = ProtocolPhase::Copy;
     status = checkGrant(request, grant, trigger);
     if (!status.ok()) return call.fail(status);
-    if (provision && !provision->current(request.source)) return call.fail(stale);
     const auto kind = provision ? provision->attempt() : AttemptKind::Ordinary;
     status = record.recordAttempt(kind, CopyState::Unsent);
     if (!status.ok()) return call.fail(status);
@@ -875,7 +872,6 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
     auto* intended = scratch + row.length;
     call.request_.phase = ProtocolPhase::Compare;
     auto status = call.checkSession();
-    if (status.ok() && provision && !provision->current(request.source)) status = call.fail(stale);
     if (status.ok() && call.request_.remainingUs <= call.port_->callbackUs) status = call.fail(timeout);
     if (!status.ok()) {
         record.write = status;
@@ -918,6 +914,15 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            MemoryStorage storage, Provision* provision) noexcept {
     if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
         plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
+    if (provision) {
+        // Keep the admitted counter and permit live through E/S, the
+        // powered slot, verification and unlock under this one lease.
+        call.authorized_ = &provision->permit.authorized;
+        if (provision->needsRevision()) {
+            call.liveRevision_ = provision->permit.pageRevision;
+            call.expectedRevision_ = request.source.content;
+        }
+    }
     auto status = readPreimages(request, plan, grant, history, storage, provision);
     if (!status.ok()) return status;
     // All remaining rows have identical wire costs. Retire a skipped
@@ -1015,7 +1020,11 @@ Status checkProvision(const MemoryRequest& request, const MemoryPlan& plan,
                       const Provision& change) noexcept {
     const auto& permit = change.permit;
     if (!change.confirmed || !permit.authorized) return denied;
-    if (!change.current(request.source)) return stale;
+    if (change.needsRevision() && (!permit.pageRevision || *permit.pageRevision != request.source.content))
+        return stale;
+    // checkScope established containment. A destructive operation needs
+    // one exact exposure, even when the owner's partition is larger.
+    if (permit.grant.allowed.physical.length != plan.extent.length) return denied;
     if (change.operation == MemoryOp::LockCopies &&
         ((change.code != 0x55 && change.code != 0xaa) ||
          change.refreshPages != protectedPages(permit.expected))) return denied;
@@ -1086,8 +1095,7 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     if (status.ok()) status = session.writeRange(request, plan, grant, history, storage, provision);
     const auto transfer = session.finishSession(status);
     session.track(settings_, entry);
-    const bool lostRevision = provision && !provision->current(source);
-    if (session.sourceLost() || lostRevision) {
+    if (session.sourceLost()) {
         // Even a prior cancellation can mask a lost source at unlock.
         // Find the last row reached, ignoring later preflight-only slots.
         // Keep earlier progress, the original primary cause and all wear.

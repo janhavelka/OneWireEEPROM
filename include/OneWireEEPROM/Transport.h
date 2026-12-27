@@ -374,6 +374,11 @@ private:
     Transfer result_{};
     std::uint64_t connection_{}, generation_{};
     std::optional<RomId> requiredRom_{};
+    // Optional live owner conditions on a memory session. The caller
+    // serializes updates with dispatch and keeps storage alive through finish.
+    const bool* authorized_{};
+    const std::uint64_t* liveRevision_{};
+    std::uint64_t expectedRevision_{};
     WireSpeed speed_{};
     bool apu_{}, acquired_{}, unsafe_{}, sourceLost_{}, finished_{}, busy_{}, opened_{}, dispatched_{};
     std::uint32_t lastUs_{}, intervalUs_{}, releaseUs_{}, powerUs_{};

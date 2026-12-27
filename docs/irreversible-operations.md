@@ -54,8 +54,10 @@ Never access the reserved 0088h–008Fh row.
    generation, eight approved `expected` bytes and explicit `authorized`
    flag. Include a nonzero owner content revision in the source.
    Keep the permit and its inputs stable through cleanup. Grant the
-   full row or page exposure and maximum copy count. For data operations
-   also grant the control read. For page protection and activation grant
+   exact physical rows in `plan.extent` as `grant.allowed.physical` and
+   budget all copies. A broader partition cannot identify the intended
+   preparation page or emulated rows. For data operations also grant
+   the control read. For page protection and activation grant
    exactly the affected page as `additional` and set `permanent` explicitly.
    Firmware must keep its live authority valid for this exact effect.
 5. Apply the final copy lock **last**. Reconcile every user byte, page
@@ -74,6 +76,12 @@ of this page, including through another driver, must advance that shared
 counter **before** dispatch. Never roll it back or reuse a value. Invalidate
 the evidence on interruption, replacement, uncertainty or a lost counter.
 If this cannot be enforced, do not enable emulation.
+
+Keep the counter address stable through cleanup. Serialize every update
+with the driver. The driver checks the live counter through the last
+authorization slot and release. Loss before dispatch stops the copy and
+disarms any unused programming assist. After possible dispatch the driver
+still completes the power interval and reports the exposed row as uncertain.
 
 In the page 1 simulation the preparation grant covers 0020h–003Fh,
 four copies and the control read. After two control reads and two reads
@@ -123,7 +131,8 @@ Creating another permit or rebooting must never be an automatic retry.
 Run the registered `ds2431_protection` host test with the simulated
 responder. In `tests/test_ds2431_protection.cpp`, `continuity`,
 `otherWriter` and `interrupted` require zero register attempts after
-invalid preparation. `settings` checks factory-protected bytes, conflicting
+invalid preparation. `liveRevision` checks the dispatch boundary and
+cleanup on both lease modes. `settings` checks factory-protected bytes, conflicting
 page controls and the final lock. `oneWay` refuses an impossible bit in
 the last row before staging the first. `admission` checks identity,
 intent and scope. `faults` and `isolation` check lost power, conflicting

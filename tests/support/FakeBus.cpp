@@ -494,6 +494,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
         break;
     case Fault::Cancel: wire.owner.cancelled = true; break;
     case Fault::Replace: ++wire.owner.connection; break;
+    case Fault::RevisePage: ++wire.pageRevision; break;
     case Fault::Configure: ++wire.owner.configuration; break;
     case Fault::Revoke: wire.owner.authorized = false; break;
     case Fault::WithdrawAssurance: wire.owner.exclusiveRom.reset(); break;

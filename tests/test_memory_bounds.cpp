@@ -73,7 +73,9 @@ struct Fixture {
         Bus bus;
         CHECK(bus.bind({port}).ok());
         source.binding = bus.binding();
-        const auto controls = op == MemoryOp::ReadControls || op == MemoryOp::Activate;
+        const auto controls = op == MemoryOp::ReadControls || op == MemoryOp::Activate ||
+                              op == MemoryOp::ProtectPage || op == MemoryOp::LockCopies ||
+                              op == MemoryOp::EditUser;
         const auto region = controls ? Region{RegionKind::Control, {128, 8}} : data;
         const auto owners = fake.trace.owners;
         const auto snapshots = fake.trace.snapshots;
@@ -110,6 +112,10 @@ constexpr Cost rows[] = {
     {MemoryOp::Edit,         {7, 2},   10,  2,  6980, 1536},
     {MemoryOp::Prepare,      {32, 32}, 18,  4, 12834, 2800},
     {MemoryOp::Activate,     {1, 1},    6,  1,  4437,  904},
+    {MemoryOp::ProtectPage,  {3, 1},    4,  1,  2927,  632},
+    {MemoryOp::LockCopies,   {4, 1},    4,  1,  2927,  632},
+    {MemoryOp::EditUser,     {6, 2},    4,  1,  2927,  632},
+    {MemoryOp::EditEmulated, {7, 2},   10,  2,  6980, 1536},
     {MemoryOp::Edit,         {0, 128}, 66, 16, 47958,10384},
 };
 constexpr Cost pages[] = {

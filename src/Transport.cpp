@@ -298,6 +298,12 @@ Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPer
 }
 
 Status TransportCall::fail(Status status) noexcept {
+    // These are passive loads, including after clock and arm callbacks.
+    // A changed owner condition stops the next slot, never mandatory cleanup.
+    if ((authorized_ && !*authorized_) || (liveRevision_ && *liveRevision_ != expectedRevision_)) {
+        sourceLost_ = true;
+        if (status.ok()) status = stale;
+    }
     // Preserve the first cause but never hide later evidence that a
     // previously completed read belongs to a stale or unauthorized source.
     if (losesSource(status)) sourceLost_ = true;
@@ -930,6 +936,8 @@ Transfer TransportCall::finish() noexcept {
     } else {
         fail(budget(0, 0, start));
     }
+    // Include the final cleanup callback and clock sample in the observation.
+    fail(Status::Ok());
     return result_;
 }
 

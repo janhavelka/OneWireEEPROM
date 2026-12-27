@@ -297,6 +297,10 @@ void storage(bool page) {
         check({s, MemoryOp::ReadControls, control, {0, 8}}, 8, 0, 8);
         check({s, MemoryOp::Prepare, area, {32, 32}}, 0, 4, 61);
         check({s, MemoryOp::Activate, control, {1, 1}}, 0, 1, 85);
+        check({s, MemoryOp::ProtectPage, control, {3, 1}}, 0, 1, 29);
+        check({s, MemoryOp::LockCopies, control, {4, 1}}, 0, 1, 29);
+        check({s, MemoryOp::EditUser, control, {6, 2}}, 2, 1, 29);
+        check({s, MemoryOp::EditEmulated, area, {7, 2}}, 2, 2, 45, 16);
     }
 }
 

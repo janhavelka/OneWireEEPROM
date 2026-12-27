@@ -4,11 +4,46 @@
 | --- | --- |
 | Stage | 20 |
 | Status | COMPLETE |
-| Revision | 9fd1373594c27058ff8ba85b9cc6f9dfd9e239a9 |
+| Revision | 11b4def50f5671a4eb67e140a95457f85662e9db |
 | Outputs | `ds2431-protection` |
 | Checks | PASS |
 
 ## Evidence
+
+### Independent checkpoint review
+
+Reopened 2026-12-27 at 11b4def. The saved late-revision probe
+reproduced permanent activation after loss of D027 continuity during
+authorization. Driver health still reported success. No completed
+downstream consumer depends on this work.
+
+The three commits since 9fd1373 share the tree of 3eda348. Checkpoints
+a88b342 and 11b4def changed no files. The initial worktree was clean.
+The ledger suggested 21 before reopening. The runner assigned review
+of 20 only. Checked all 34 original paths and the working corrections
+over 11b4def. No unrelated changes or private material found.
+Recomputed the stage 19 and initial delivery hashes below. The shared
+fixture and ordinary tests reconstruct the 9fd1373 suite byte for byte.
+Both local manufacturer PDFs match the stage 3 digest. Rechecked
+Rev 16 Fig. 5, pp. 7–9, 12 and the revision history with PyMuPDF
+1.27.2.2. The pinned AT21CS11 header and guide match clean 2cdf531c.
+
+The final working diff has SHA-256 prefixes `39725ac7f3dd` for Memory.cpp,
+`2f23f25b2bf8` for Transport.cpp, `76b4b75f7c95` for FakeBus.cpp,
+`d775641c2a60` for the protection suite and `d6774cb12c5c` for the guide.
+Repeated the local verification commands below on the same tool versions
+in `build/review20`, using `pack`, `client` and `api` for the fresh offline
+archive, isolated build and byte-checked documentation copy. Release
+and Debug each passed 32/32, including the extended storage and callback
+budgets in `memory_access` and `memory_bounds`. All three examples,
+the 30-member pack, client 1/1 and Doxygen inventory and fixtures passed.
+Host registration, export checks and all 269 prompt regressions passed.
+Reran the repository and promptset checks, including `--next`, plus
+whitespace checks on the worktree, index and diff from 9fd1373.
+MinGW still fails the sanitizer link probe. D052 and the offline limits
+below still apply.
+
+### Earlier delivery
 
 2026-12-27. Clean main matched the local origin/main at 9fd1373.
 AgentCore owns synchronization and Git writes. Tested scope is this
@@ -26,7 +61,7 @@ Recomputed the 88b00b6 Memory.cpp, Session.h and staging suite hashes
 with prefixes 549cd226, d44d2627 and 643e138e. The earlier review was
 already complete. The initial `--next` and sequence identified stage 20.
 
-### Sources and handoff
+### Sources and initial handoff
 
 The local [DS2431 data sheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
 [source:DS2431] matched 19-4675 Rev 16, May 2021, 27 pages, SHA-256
@@ -120,6 +155,38 @@ CTest 4.0.1. Local evidence under ignored `build/p20` for fresh review.
 
 ## Review
 
+### Independent review of 11b4def and working repairs
+
+Reread the [assignment](../prompts/20_ds2431-protection.md), traced both
+write paths and repeated the host and consumer checks. This is one
+independent review of the software stage.
+
+- Rebuilt the saved `build/a20/late.cpp` with the sweep flags below,
+  adding `-Isrc` and linking against `build/review20/Release`. The
+  original 32 tests passed, but the probe showed a fifth simulated
+  copy after a revision change before dispatch. The final result
+  reported stale evidence while driver health reported success.
+  `Session::writeRange` now binds the permit and required owner counter
+  to the call. [TransportCall::fail](../../src/Transport.cpp) samples
+  them at the existing checks through unlock, including the final
+  dispatch budget after arming. Loss before dispatch stops the copy.
+  After dispatch mandatory release still runs, wear remains charged
+  and the register row stays uncertain.
+- [liveRevision](../../tests/test_ds2431_protection.cpp) passed all
+  727 activation interruptions across acquired and borrowed leases
+  and a second-row preparation stop. Corrected the new fixture's
+  expectation for the 87 borrowed pre-arm cases. No cleanup callback
+  is due before arming on a borrowed lease. The saved probe and its
+  permit-withdrawal variant each passed all five positions after repair.
+- `admission` reproduced a destructive preparation and emulated edit
+  admitted under a grant spanning all four pages. `checkProvision`
+  now requires the exact planned rows in addition to the existing
+  coverage checks. Both refusals are traffic-free. `settings` verifies
+  emulated edits remain possible after final copy lock. Rebuilt and
+  passed the exhaustive byte, page and factory sweeps below.
+
+### Earlier delivery review
+
 Reread the [full prompt](../prompts/20_ds2431-protection.md) and reviewed
 the working diff in two self-review passes. This is the software delivery
 phase. No independent review is claimed.
@@ -162,13 +229,14 @@ phase. No independent review is claimed.
 
 ## Next action
 
-Leave the uncommitted diff for AgentCore synchronization and fresh
-review against 9fd1373. Recheck the integrated activation and ordinary
-paths together. No bench access, target build, physical qualification,
+AgentCore owns Git writes and synchronization of the three local commits
+and working diff. The DS2431 audit owner should recheck the integrated
+activation, ordinary and cleanup paths at the saved revision.
+No bench access, target build, physical qualification,
 independent interoperability or release evidence. Q018 and Q023 remain open.
 Automatic approval review rejected cleanup of the three superseded
 copies in `build/p20` (`api`, `pack`, `pack-client`) with “approval request
-failed”. They remain ignored. Use `docs-final` and `pack-final` for review.
+failed”. They remain ignored. Current review evidence is in `build/review20`.
 
 ## Evidence record
 
@@ -178,6 +246,11 @@ failed”. They remain ignored. Use `docs-final` and `pack-final` for review.
   "inputs": {"19": "894abf46d7b08bec05cbd0dff19ee3ea64010bf4"},
   "reopened": null,
   "evidence": [
+    {"reference": "11b4def late owner revision during activation and stale driver status", "result": "FAIL"},
+    {"reference": "Broad preparation and emulated permissions and new borrowed cleanup fixture expectation", "result": "FAIL"},
+    {"reference": "Exact exposure, 727 activation interruptions, interrupted preparation and two late probes", "result": "PASS"},
+    {"reference": "Reviewed diff Release and Debug 32/32 each, sweeps, offline pack and client, Doxygen", "result": "PASS"},
+    {"reference": "Review ledger.log, 269 cases, final repository, promptset and whitespace checks", "result": "PASS"},
     {"reference": "Initial memory_access zero-byte payload pointer regression", "result": "FAIL"},
     {"reference": "Corrected storage admission, focused CTest 5/5 and full Release and Debug 32/32 each", "result": "PASS"},
     {"reference": "Stage 3 vector D, otherWriter, interrupted, faults and 65536 emulated byte pairs", "result": "PASS"},

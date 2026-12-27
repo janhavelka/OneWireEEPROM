@@ -10,10 +10,11 @@ using Outcome = ProtectionOutcome;
 constexpr Row blank{255, 255, 255, 255, 255, 255, 255, 255};
 
 struct Device : Fixture {
-    std::uint64_t revision{27};
+    std::uint64_t& revision{wire.pageRevision};
 
     explicit Device(ProfileId id = a2, bool loan = false, bool slots = false)
         : Fixture(id, loan, slots) {
+        revision = request.source.content;
         script.modelProtection = true;
         script.replies[0] = {};
     }
@@ -37,6 +38,7 @@ struct Device : Fixture {
         const bool payload = op == MemoryOp::EditEmulated || op == MemoryOp::EditUser;
         MemoryPlan plan{};
         CHECK(planMemory(request, plan).ok());
+        p.grant.allowed.physical = plan.extent;
         storage = {payload ? input.data() : nullptr, payload ? span.length : 0,
                    scratch.data(), plan.workspaceBytes, records.data(), plan.records};
         trace.total = trace.size = 0;
@@ -233,6 +235,46 @@ void otherWriter() {
     CHECK(d.image.controls == open && !d.trace.total && d.script.copies == 6);
 }
 
+void liveRevision() {
+    // Lose continuity during each E/S bit, while armed, after dispatch,
+    // during readback and at unlock. Only the last slot can cause a copy.
+    for (bool loan : {false, true}) for (std::size_t event = 0; event <= next; ++event) {
+        if (loan && event == next) continue; // Only the acquirer unlocks.
+        Device d(a2, loan);
+        const auto page = d.prepare().evidence;
+        ProtectionPermit permit;
+        d.select(permit, MemoryOp::Activate, {1, 1});
+        d.fault(event, Fault::RevisePage);
+        const auto result = d.driver.permanentlyActivateEmulation(
+            d.job(), {d.request, &page, true}, permit, d.storage);
+        const auto& w = result.write;
+        CHECK(d.revision == page.source.content + 1);
+        CHECK(w.status().is(Err::StaleBinding) && d.driver.lastStatus().is(Err::StaleBinding));
+        CHECK(!w.verified);
+        if (loan && event < arm) CHECK(!w.transfer.cleanup); // No unlock or power to release.
+        else CHECK(w.transfer.cleanup && w.transfer.cleanup->ok());
+        if (event < finalBit) {
+            CHECK(result.outcome == Outcome::Stopped && !w.wear() && !w.uncertain);
+            CHECK(d.script.copies == 4 && d.image.controls == open);
+            if (event == arm) CHECK(d.trace.events[finalBit].op == Op::Disarm);
+        } else {
+            CHECK(result.outcome == Outcome::Indeterminate && w.wear() == 1);
+            CHECK(w.uncertain && w.uncertain->offset == 128 && w.uncertain->length == 8);
+            CHECK(d.script.copies == 5 && d.image.controls[1] == 0xaa);
+            CHECK(d.trace.events[release].op == Op::Complete && !d.bridge.powered());
+            CHECK(d.trace.events[release].end >= d.bridge.safeAt());
+        }
+    }
+
+    Device d;
+    ProtectionPermit permit;
+    d.select(permit, MemoryOp::Prepare, {32, 32});
+    d.fault(next + arm, Fault::RevisePage);
+    const auto stopped = d.driver.prepareEmulation(d.job(), d.request, permit, d.storage);
+    CHECK(stopped.result.write.status().is(Err::StaleBinding) && !stopped.evidence.generation);
+    CHECK(stopped.result.write.verified == 8 && d.script.copies == 1 && d.image.controls == open);
+}
+
 void interrupted() {
     for (std::size_t i = 0; i < 4; ++i) {
         Device f;
@@ -296,6 +338,10 @@ void settings() {
         d.history.expected = expected;
         d.storage = {d.input.data(), 1, d.scratch.data(), d.scratch.size(), d.records.data(), 1};
         CHECK(d.run().status().ok() && d.image.bytes[39] == 0xaa && d.image.controls == expected);
+        // Copy lock preserves the ability to clear emulated page bits.
+        d.input[0] = 0x03;
+        CHECK(d.emulated({71, 1}).outcome == Outcome::Verified && d.image.bytes[71] == 3);
+        CHECK(d.image.controls == expected);
     }
     for (std::size_t index : {6u, 7u}) {
         Device d;
@@ -349,6 +395,22 @@ void oneWay() {
 }
 
 void admission() {
+    // A one-shot data permit must identify the page that bears the effect.
+    for (auto op : {MemoryOp::Prepare, MemoryOp::EditEmulated}) {
+        Device f;
+        if (op == MemoryOp::EditEmulated) {
+            f.image.controls[1] = 0xaa;
+            f.input.fill(0);
+        }
+        ProtectionPermit p;
+        f.select(p, op, {32, 32});
+        p.grant.allowed = data;
+        const auto result = op == MemoryOp::Prepare
+            ? f.driver.prepareEmulation(f.job(), f.request, p, f.storage).result
+            : f.driver.editEmulated(f.job(), f.request, p, f.storage);
+        CHECK(result.write.status().is(Err::Protected) && !f.trace.total && !f.script.stages);
+    }
+
     for (unsigned test = 0; test < 17; ++test) {
         Device d;
         ProtectionPermit p;
@@ -520,6 +582,7 @@ int main() {
     preparation();
     continuity();
     otherWriter();
+    liveRevision();
     interrupted();
     settings();
     oneWay();
