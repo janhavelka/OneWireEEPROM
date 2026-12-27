@@ -4,17 +4,19 @@
 | --- | --- |
 | Stage | 21 |
 | Status | COMPLETE |
-| Revision | 04e1f979ad8315ef3ace4410fbeb1fc77a314956 |
+| Revision | ee43741de0689f67cd6a9dce9c72b8c726b3a924 |
 | Outputs | `audit-ds2431` |
 | Checks | PASS |
 
 ## Evidence
 
 2026-12-27. The [assignment](../prompts/21_audit-ds2431.md), sequence,
-reports and initial `--next` agreed on 21. Clean main and local origin/main
-matched the revision above. AgentCore owns Git writes and synchronization.
-The tested changes are the working diff over this base. No alternative
-input. The audit is complete for native software. Product verdict **partial**.
+reports and initial `--next` agreed on 21. AgentCore saved the ten-file
+diff over `04e1f979ad8315ef3ace4410fbeb1fc77a314956` in the revision above.
+On resume, main and local origin/main matched that checkpoint, with no
+later edits or untracked work. The ledger already showed 21 complete.
+Rechecked only the assigned audit. No alternative input.
+The audit is complete for native software. Product verdict **partial**.
 
 ### Inputs and scope
 
@@ -83,7 +85,7 @@ the last E/S rise at standard speed. From release of the final low,
 budget 1 µs latest rise, 5 µs tREHMAX, 12500 µs A1 or 10000 µs A2+
 and 1 µs timer error. Observed arm durations 12507 and 10007 µs.
 Recovery of 5001 ns adds 6 µs separately before completion slots.
-Compared [interval](../../src/Transport.cpp), `finishPoweredSlot`,
+Compared [interval](../../src/Transport.cpp), [finishPoweredSlot](../../src/Bus.cpp),
 the [simulated cutoff](../../tests/support/FakeBus.cpp) and the separate
 [transport trace](../../tests/test_transport.cpp). These are synthetic times.
 
@@ -188,9 +190,41 @@ Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest
   `python -B scripts/check_repository.py`, `python -B scripts/check_promptset.py`
   with and without `--next`, `git diff --check` and `git diff --cached --check`.
 
+### Checkpoint verification
+
+Rechecked the reports and input revisions for 14–20, including the
+14 recorded file hashes for 17–20. Both cached DS2431 copies matched
+the registered digest. The D021 source snapshot matched the audit base
+apart from line endings in `.gitattributes`. The five integrated hashes
+above matched the source review manifest. Both independent Release
+rechecks logged 32/32. Retained both verdicts for the unchanged code.
+
+Repeated the local commands above under ignored `build/p21-resume` on
+`ee43741`. Fresh Release and Debug passed 32/32 each and both examples
+ran. Rebuilt `trace.cpp`, `cases.cpp` and `history.cpp` from
+`build/p21-source`, plus `recheck/caller.cpp` and `crossing.cpp` from
+`build/p21-consumer`, against the fresh Release libraries. All counts
+above reproduced. The 24 traces matched both saved logs and an independent
+Python check of the CRC pairs, byte counts and callback totals.
+
+An additional host check (`identity.cpp`) passed 160 D031 refusals.
+Used both markings and both leases with unknown identity, zero provenance,
+DS28E07 or the separate automotive part. Tested raw, corroborated and
+control reads, ordinary edits and all six provisioning calls. Even with
+prior preparation for activation, each refused call made zero callbacks,
+changed no bytes and earned no progress or wear.
+
+The two retained offline packs and isolated client sources matched the
+checkout byte for byte. A fresh offline pack, isolated client (1/1),
+packed example and Doxygen checks passed again. Repeated the prompt
+regressions, repository, ledger, `--next` and whitespace checks including
+`git diff --check 04e1f97` after updating this report and its index.
+The progress and handoff rows already matched the reviewed scope.
+
 ## Next action
 
-AgentCore owns the working diff and fresh audit. Keep the span, identity,
+AgentCore owns Git writes, synchronization and the fresh audit. Only
+this report and its index changed after the checkpoint. Keep the span, identity,
 staging and protection regressions with the shared paths. MinGW could
 not link the workflow sanitizer probe without libasan and libubsan.
 Repeat with those runtimes. Online PlatformIO CLI and SPDX validation
@@ -221,6 +255,7 @@ open. No hardware access, release or publication.
     {"reference": "Release and Debug 32/32, 50700 boundary calls, 120 bit changes and D027 history and timeout cases", "result": "PASS"},
     {"reference": "Incorrectly requested checkout tests from isolated archive during initial CMake configuration", "result": "FAIL"},
     {"reference": "Offline pack 30 members, fresh isolated client 1/1, examples and Doxygen", "result": "PASS"},
+    {"reference": "ee43741 recheck of both D021 scopes, 24 traces, 160 D031 refusals and both 32-test builds", "result": "PASS"},
     {"reference": "Host registration, prompt regressions, repository, ledger and whitespace checks", "result": "PASS"},
     {"reference": "MinGW sanitizer configuration lacks libasan and libubsan", "result": "BLOCKED"},
     {"reference": "D052 remote jobs, online CLI, SDK, physical and independent interoperability", "result": "NOT RUN"}
