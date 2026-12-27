@@ -27,7 +27,7 @@ stable even where a later addition appears earlier in the sequence.
 | [18](18_ds2431-scratchpad.md) | Stage and verify complete DS2431 rows | COMPLETE [report](../reports/prompt_18.md) |
 | [19](19_ds2431-program.md) | Program and verify DS2431 data across rows | COMPLETE [report](../reports/prompt_19.md) |
 | [20](20_ds2431-protection.md) | Isolate DS2431 permanent protection operations | COMPLETE [report](../reports/prompt_20.md) |
-| [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | NOT_STARTED |
+| [21](21_audit-ds2431.md) | Audit DS2431 data and protection boundaries | COMPLETE [report](../reports/prompt_21.md) |
 | [22](22_ds24b33-read.md) | Read original DS24B33 memory independently | NOT_STARTED |
 | [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | NOT_STARTED |
 | [24](24_ds24b33-program.md) | Program and verify original DS24B33 pages | NOT_STARTED |

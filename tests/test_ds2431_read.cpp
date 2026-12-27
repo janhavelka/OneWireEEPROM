@@ -158,6 +158,26 @@ void slotOrder() {
     CHECK(f.trace.events[180].op == Op::Reset && f.trace.events[253].op == Op::Unlock);
 }
 
+void immutableSource() {
+    // Both ROMs are writable eight-byte arrays in caller storage. Neither
+    // is a destination, even when the driver has already copied the ID.
+    for (auto op : {MemoryOp::Read, MemoryOp::Corroborate}) for (bool grantId : {false, true}) {
+        Fixture f;
+        MemoryRequest request{f.source, op, ordinary, {0, 8}};
+        MemoryGrant grant{f.source, op, ordinary};
+        auto& rom = grantId ? grant.source.rom : request.source.rom;
+        std::array<std::uint8_t, 16> work{};
+        const ReadBuffer buffer{rom.data(), rom.size(), work.data(), work.size()};
+        if (!grantId)
+            CHECK(checkStorage(request, {rom.data(), rom.size(), work.data(), work.size()})
+                      .is(Err::InvalidArgument));
+        const auto read = f.driver.read(f.job(request), request, grant, buffer);
+        CHECK(read.status().is(Err::InvalidArgument) && !read.result.validPrefix);
+        CHECK(rom == target && !f.trace.total && !f.image.frames);
+        CHECK(f.driver.getSettings().totalSuccess == 1 && !f.driver.getSettings().totalFailures);
+    }
+}
+
 void refusals() {
     Fixture f;
     MemoryRequest request{f.source, MemoryOp::Read, ordinary, {0, 2}};
@@ -306,6 +326,7 @@ int main() {
     literal({0, 128}, 0x00);
     literal({0, 128}, 0x00, ordinary, true);
     slotOrder();
+    immutableSource();
     refusals();
     authority();
     disappearance();

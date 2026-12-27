@@ -2,6 +2,109 @@
 #include "Ds2431Fixture.h"
 
 namespace {
+// Rev 16 Fig. 5. Exercise the public paths with independent byte and
+// row expectations, including zero lengths and every overrun through 129.
+void boundarySweep() {
+    for (std::size_t offset = 0; offset <= 129; ++offset) {
+        for (std::size_t length = 0; length <= 129; ++length) {
+            Fixture f;
+            f.script.modelProtection = true;
+            f.trace.capacity = 0; // Keep callback counts only.
+            f.request.span = {offset, length};
+            const bool valid = offset + length <= 128;
+            const auto start = offset / 8 * 8;
+            const auto rows = length ? (offset + length + 7) / 8 - start / 8 : 0;
+            for (std::size_t i = 0; i < 128; ++i)
+                f.image.bytes[i] = static_cast<std::uint8_t>(i);
+            f.expected = f.image.bytes;
+
+            for (auto op : {MemoryOp::Read, MemoryOp::Corroborate}) {
+                f.request.operation = f.grant.operation = op;
+                f.input.fill(0xcc);
+                const auto read = f.driver.read(valid ? f.job() : BusRequest{}, f.request, f.grant,
+                    {f.input.data(), f.input.size(), f.scratch.data(), 16});
+                if (valid) {
+                    CHECK(read.status().ok() && read.result.validPrefix == length && !read.erasedByte);
+                    CHECK(read.acquisitions == (op == MemoryOp::Read ? (length ? 1u : 0u) : 2 * rows));
+                    for (std::size_t i = 0; i < f.input.size(); ++i)
+                        CHECK(f.input[i] == (i < length ? offset + i : 0xccu));
+                } else CHECK(read.status().is(Err::OutOfRange) && !read.result.validPrefix);
+                CHECK(f.image.bytes == f.expected && f.image.controls == open && !f.script.stages);
+            }
+
+            f.request.operation = f.grant.operation = MemoryOp::Edit;
+            if (valid) {
+                // Every requested byte changes. Preserve all other bytes.
+                for (std::size_t i = 0; i < length; ++i)
+                    f.input[i] = f.expected[offset + i] = static_cast<std::uint8_t>(255 - offset - i);
+                if (length) f.grant.allowed.physical = {start, 8 * rows};
+                f.grant.copies = f.storage.count = rows;
+                f.storage.payloadBytes = length;
+                f.storage.workspaceBytes = length ? 8 * rows + 29 : 0;
+            }
+            const auto frames = f.image.frames;
+            const auto w = f.driver.write(valid ? f.job() : BusRequest{}, f.request, f.grant, f.history, f.storage);
+            CHECK(w.request.offset == offset && w.request.length == length);
+            if (valid) {
+                CHECK(w.status().ok() && w.risk && w.risk->length == 8 * rows && (!length || w.risk->offset == start));
+                CHECK(w.completed == length && w.accepted == length && w.verified == length && !w.skipped);
+                CHECK(w.wear() == rows && w.confirmedCopies == rows && !w.uncertain);
+                CHECK(f.script.stages == rows && f.script.copies == rows && f.script.completions == rows);
+                CHECK(f.image.frames == frames + (length ? 2 + 4 * rows : 0));
+                for (std::size_t j = 0; j < rows; ++j) {
+                    const auto& r = f.records[j];
+                    CHECK(r.physical.offset == start + j * 8 && r.physical.length == 8 && r.stagedBytes == 8);
+                    CHECK(r.attempt == AttemptKind::Ordinary && r.copy == CopyState::Confirmed && r.verify && r.verify->ok());
+                }
+            } else CHECK(w.status().is(Err::OutOfRange) && !w.wear() && !w.verified && !w.risk);
+            CHECK(f.image.bytes == f.expected && f.image.controls == open);
+            if (!length || !valid) CHECK(!f.trace.total);
+            if (failures) {
+                std::fprintf(stderr, "Boundary failure at offset %zu, length %zu\n", offset, length);
+                return;
+            }
+        }
+    }
+}
+
+// Independently clock the normal polynomial left, with bits in wire
+// order (Rev 16 Fig. 13). Keep a changed TA, E/S or echo CRC-consistent.
+void updateReplyCrc(ScratchpadReply& reply) {
+    unsigned reg = 0;
+    auto& frame = reply.readFrame;
+    for (std::size_t byte = 0; byte < 12; ++byte) {
+        const unsigned value = byte ? frame[byte - 1] : 0xaa;
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            const auto feedback = ((reg >> 15) ^ (value >> bit)) & 1u;
+            reg = ((reg << 1) & 0xffffu) ^ (feedback ? 0x8005u : 0u);
+        }
+    }
+    unsigned wire = 0;
+    for (unsigned bit = 0; bit < 16; ++bit) wire = (wire << 1) | ((~reg >> bit) & 1u);
+    frame[11] = static_cast<std::uint8_t>(wire);
+    frame[12] = static_cast<std::uint8_t>(wire >> 8);
+}
+
+void scratchpadBits() {
+    auto reference = edit.scratchpad;
+    updateReplyCrc(reference);
+    CHECK(reference.readFrame == edit.scratchpad.readFrame);
+    for (std::size_t i = 0; i < 15; ++i) for (unsigned bit = 0; bit < 8; ++bit) {
+        Fixture f;
+        auto& reply = f.script.replies[0].scratchpad;
+        auto& byte = i < 2 ? reply.writeCrc[i] : reply.readFrame[i - 2];
+        byte ^= static_cast<std::uint8_t>(1u << bit);
+        const bool field = i >= 2 && i < 13;
+        if (field) updateReplyCrc(reply);
+        const auto w = f.run();
+        CHECK(w.status().is(field ? Err::Protocol : Err::Crc) && w.transfer.phase == ProtocolPhase::Stage);
+        CHECK(w.accepted == 1 && !w.completed && !w.wear() && !w.verified && !w.uncertain);
+        CHECK(f.script.stages == 1 && !f.script.copies && !f.records[0].attempt && f.image.frames == 4);
+        CHECK(f.trace.size && f.trace.size < copyHeader && f.trace.events[f.trace.size - 1].op == Op::Unlock);
+        CHECK(f.image.bytes[39] == 7 && f.image.controls == open);
+    }
+}
+
 void literal() {
     for (auto id : {a1, a2}) for (bool loan : {false, true}) {
         Fixture f(id, loan);
@@ -518,6 +621,8 @@ void dispatch(bool loan) {
 } // namespace
 
 int main() {
+    boundarySweep();
+    scratchpadBits();
     literal();
     refusals();
     liveBudget(false);

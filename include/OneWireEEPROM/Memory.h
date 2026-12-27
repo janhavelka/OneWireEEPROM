@@ -93,8 +93,9 @@ struct MemorySource {
     std::uint64_t content{}; ///< Owner change counter. Zero disallows reusing observations.
 };
 
-/// Caller storage for one synchronous read. Keep these ranges writable,
-/// disjoint and exclusively available through terminal cleanup.
+/// Caller storage for one synchronous read. Keep both ranges writable
+/// and exclusive through cleanup, separate from each other, the request
+/// and the grant.
 struct ReadBuffer {
     std::uint8_t* data{};      ///< Destination. Only the valid prefix has checked data.
     std::size_t capacity{};    ///< Destination bytes. Zero permits a null pointer.

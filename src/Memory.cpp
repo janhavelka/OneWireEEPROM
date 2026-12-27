@@ -339,7 +339,7 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
                            {storage.workspace, storage.workspaceBytes},
                            {storage.records, storage.count * sizeof(UnitResult)},
                            {storage.expected, storage.expectedBytes},
-                           {&request, grant ? sizeof request : 0},
+                           {&request, sizeof request},
                            {grant, grant && !provision ? sizeof *grant : 0},
                            {history, history ? sizeof *history : 0},
                            {provision ? &provision->permit : nullptr, provision ? sizeof(ProtectionPermit) : 0},
@@ -1141,10 +1141,9 @@ ControlRead Driver::readControls(BusRequest job, const MemoryRequest& request, c
                                  std::array<std::uint8_t, 8>& workspace, const ControlCheck* check) noexcept {
     ControlRead row{};
     if (check) row.ordinary = check->ordinary;
-    // RomId and expected are also eight-byte arrays. Never let the
-    // comparison receive overwrite identity or the owner's precondition.
-    if (&workspace == &request.source.rom || &workspace == &grant.source.rom ||
-        (check && (&workspace == &check->expected || &workspace == &check->source.rom))) {
+    // runRead checks the request and grant. The optional control
+    // precondition has two more arrays that must survive the receive.
+    if (check && (&workspace == &check->expected || &workspace == &check->source.rom)) {
         row.read.source = request.source;
         row.read.result.requested = request.span.length;
         row.read.result.transfer.primary = row.editStatus = invalid;
@@ -1191,7 +1190,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
     if (status.ok()) status = checkStorage(request, plan, {buffer.data, buffer.capacity,
-                                                          buffer.workspace, buffer.workspaceBytes});
+                                                          buffer.workspace, buffer.workspaceBytes}, &grant);
     if (!status.ok() || !result.requested) {
         result.transfer.primary = status;
         return read;

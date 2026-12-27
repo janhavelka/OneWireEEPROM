@@ -12,8 +12,11 @@ loads fixed bytes, applies emulation AND and computes separate input and
 scratchpad CRCs. The ordinary suite retains independently scripted replies.
 [Stage 3 vector D](../docs/first-profile-evidence.md#d-controls-and-ff-preparation)
 supplies the four FFh pairs and activation pair for `preparation`.
-`continuity` and `interrupted` challenge the ordered records, owner
-revision and read pairs. `liveRevision` changes the shared counter at
+`continuity` removes each row in turn and checks changed binding,
+counter, page evidence and incomplete register or page grants.
+`interrupted` loses completion at each row, including a full AAh with
+a timeout on equal FFh data. Only preceding rows earn verified credit.
+`liveRevision` changes the shared counter at
 each callback from the staging search through release and verification
 on both lease modes, including unlock on the acquired lease.
 `memory_bounds` and `memory_access` check callback budgets and disjoint
@@ -32,6 +35,14 @@ independently. It advances the scripted image on the final authorization
 slot so a lost completion can leave matching bytes queued. It does not
 predict physical persistence after a power fault.
 
+- `boundarySweep` uses the slot-driven responder for all pairs of offsets
+  and lengths from 0 through 129. Check raw reads, paired reads and edits
+  against a byte ramp and its complement. Calculate full rows, grants
+  and caller progress independently. Refuse overruns before traffic.
+- `scratchpadBits` flips each bit of both CRCs and all returned fields.
+  For TA, E/S and data, `updateReplyCrc` shifts the normal 8005h
+  polynomial left to provide a matching CRC for the altered reply.
+  Every case must stop before Copy Scratchpad.
 - `literal` checks full Match, 55h, TA, seven ordinary bits of 07h and
   the powered zero. With the synthetic rise and timer error of 1 µs
   each, A1 needs 12,507 µs and A2+ needs 10,007 µs. The separate
@@ -98,6 +109,8 @@ model of staging, protection or persistence.
 - [ds2431_read](test_ds2431_read.cpp) checks literal frames and target
   branches, 0000h, 007Fh, 31/32, full images, authority and unplug
   with a live peer. A raw flipped bit can pass both target checks.
+  `immutableSource` rejects a destination overlapping the request or
+  grant ROM before either raw or paired traffic.
 - [read_blocks](test_read_blocks.cpp) crosses 7/8 under a loan with
   two one-byte blocks. Count 2 × 66 search callbacks, reset and
   Match, one header and two receives. Fail the second block, closing

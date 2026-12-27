@@ -43,6 +43,9 @@ decisions and stale lock history on the host.
 power failures and paired verification on the simulator.
 [Stage 20](reports/prompt_20.md) exercises the permanent transitions,
 preparation history, emulated edits and no-replay rules in simulation.
+[Stage 21](reports/prompt_21.md) audits those paths against Rev 16,
+sweeps ordinary spans through the public driver and checks scratchpad
+fields, caller storage and uncertain copies on the host.
 Physical programming, TEDS, embedded target builds and external interoperability
 remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.

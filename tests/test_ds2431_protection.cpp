@@ -156,17 +156,19 @@ void continuity() {
     };
     reject([](auto& h) { std::swap(h.rows[0], h.rows[1]); });
     reject([](auto& h) { h.rows[2] = h.rows[1]; });
+    for (std::size_t i = 0; i < 4; ++i) reject([i](auto& h) { h.rows[i] = {}; });
     reject([](auto& h) { h.rows[1].attempt = AttemptKind::Ordinary; });
     reject([](auto& h) { h.rows[3].skipped = true; });
     reject([](auto& h) { h.rows[2].copy = CopyState::Possible; });
     reject([](auto& h) { h.rows[0].verify.reset(); });
     reject([](auto& h) { ++h.generation; });
+    reject([](auto& h) { ++h.source.binding.epoch; });
     reject([](auto& h) { ++h.source.connection; });
     reject([](auto& h) { ++h.source.content; });
     reject([](auto& h) { ++h.controls[7]; });
     reject([](auto& h) { h.verified.back() = 0xfe; });
     CHECK(!f.activate(page, 0).write.status().ok() && !f.trace.total);
-    for (unsigned test = 0; test < 5; ++test) {
+    for (unsigned test = 0; test < 7; ++test) {
         ProtectionPermit permit;
         f.select(permit, MemoryOp::Activate, {1, 1});
         EmulationActivation op{f.request, &page, true};
@@ -176,6 +178,8 @@ void continuity() {
         case 2: op.preparation = nullptr; break;
         case 3: --f.storage.workspaceBytes; break;
         case 4: permit.grant.additional->physical.offset = 0; break;
+        case 5: --permit.grant.allowed.physical.length; break;
+        case 6: --permit.grant.additional->physical.length; break;
         }
         const auto result = f.driver.permanentlyActivateEmulation(f.job(), op, permit, f.storage);
         CHECK(!result.write.status().ok() && !f.trace.total && !result.write.wear());
@@ -276,11 +280,18 @@ void liveRevision() {
 }
 
 void interrupted() {
-    for (std::size_t i = 0; i < 4; ++i) {
+    for (bool timeout : {false, true}) for (std::size_t i = 0; i < 4; ++i) {
         Device f;
-        f.script.replies[i].completion = 0;
+        if (timeout) {
+            // Even a full AAh byte returned with a timeout on an already
+            // FFh row cannot establish the required programming history.
+            f.image.bytes.fill(0xff);
+            f.bridge.faults[0] = {2 + 10 * acquisition + i * next + completion, Fault::Partial, 1, Err::Timeout};
+        } else f.script.replies[i].completion = 0;
         const auto page = f.prepare();
         const auto& w = page.result.write;
+        CHECK(w.status().is(timeout ? Err::Timeout : Err::Protocol));
+        CHECK(w.accepted == (i + 1) * 8 && w.completed == i * 8 && !w.skipped);
         CHECK(page.result.outcome == Outcome::Indeterminate && w.verified == i * 8);
         CHECK(w.uncertain && w.uncertain->offset == 32 + i * 8 && w.uncertain->length == 8);
         CHECK(w.confirmedCopies == i && w.possibleCopies == 1 && f.script.copies == i + 1);
