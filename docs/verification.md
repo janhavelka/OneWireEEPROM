@@ -38,7 +38,10 @@ targeted checks, owner refusals and recovery with three lease arrangements.
 prefix validity and paired acquisitions against synthetic responders.
 [Stage 17](reports/prompt_17.md) checks paired control reads, protection
 decisions and stale lock history on the host.
-Programming, TEDS, embedded target builds and physical interoperability
+[Stage 18](reports/prompt_18.md) checks aligned DS2431 scratchpad frames.
+[Stage 19](reports/prompt_19.md) tests ordinary multi-row writes,
+power failures and paired verification on the simulator.
+Physical programming, TEDS, embedded target builds and external interoperability
 remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
 

@@ -8,8 +8,9 @@ presence, ordered byte transfers, bounded Search ROM and Match ROM.
 The programming power path accepts synthetic requests in host tests.
 [Exact profiles and passive planning](device-profile-contract.md#passive-planning)
 and [driver checks](#driver-health) cover the two originals.
-The host suites exercise raw and corroborated DS2431 data reads and paired control reads.
-Programming commands and platform implementations remain planned.
+The host suites exercise raw and corroborated DS2431 data reads,
+paired control reads and [ordinary writes](#ordinary-ds2431-writes).
+Platform implementations remain planned.
 
 ## Responsibilities
 
@@ -69,9 +70,10 @@ the [transport estimate](../src/Transport.cpp) to count every power
 interval in one call. It charges setup and exit once per call, sums
 the independently bounded arms, holds and releases, and retains the
 longest single power interval. A borrowed lease spans any job gap.
-The existing low-level dispatch still permits one powered slot per
-call. The multi-unit execution producer must enforce this complete
-budget when it extends dispatch.
+Raw transport calls permit one powered slot. A memory session admits
+the whole edit with `estimateJob`. Before staging and through each
+trigger it reserves all pending rows, including verification and exit.
+An equal skip retires that row's allowance without a power dispatch.
 
 `checkGrant` reuses `checkOwner` from the transport checkpoints.
 Serialize these checks with route and permission changes. The owner
@@ -153,7 +155,7 @@ setup leaves the master quarantined.
 acquisition. Every counter saturates at UINT32_MAX. Status retains the
 latest tracked result and last error separately. Optional times are
 the last bounded transport samples in microseconds modulo 2³². A zero
-sample is valid. Mismatch handling has native accounting coverage only.
+sample is valid. The DS2431 tests include mismatched readback.
 
 `getSettings()` copies cached state. With no valid claim, including a
 retired Bus epoch, it returns an empty unavailable value. A live claim
@@ -360,6 +362,26 @@ It acquires exactly 0080h through 0087h into the result and comparison
 buffer. Only a successful paired read through cleanup can supply decoded
 fields. A failed unlock may leave a checked raw prefix for diagnostics.
 
+### Ordinary DS2431 writes
+
+[Driver::write](../src/Memory.cpp) opens one session for the entire edit.
+`Session::writeRange` calls `readPreimages` to check the control pair and
+retain all affected eight-byte rows in caller storage. Every pair must
+agree and match any owner precondition before `writeUnit` merges a slice.
+An equal row needs no staging or wear. For a changed row, `stageUnit`
+checks both scratchpad CRCs, TA, E/S and all eight bytes. `copyRow`
+consumes that evidence once. Between commands use reset and full
+Match ROM on the same reservation, with no intervening search or read.
+
+For [DS2431 Rev 16 Fig. 7b and pp. 4, 12, 21–22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
+[source:DS2431], send 55h, TA1, TA2 and the verified 07h. The powered
+zero slot ends E/S. Apply the [marking and speed limits](prompts/SILICON.md#programming-power)
+from the trailing rise. Keep recovery separate. After safe release,
+require AAh in the first eight slots before reset. Only then can
+`readEvidence` acquire two new full rows for comparison with the
+intended image. Losing completion or either acquisition leaves the row
+uncertain. See the [write contract](#write-contract) for cancellation.
+
 ## Proposed transport boundary
 
 | Operation/capability | Required meaning |
@@ -543,7 +565,7 @@ Keep an independent release error even when the primary clock failed.
 `PoweredSlot::sent` credits one whole E/S byte only on a consistent
 completed slot count. `effect` feeds the same `UnitResult::recordAttempt`
 even when the count is lost. Both sent and possibly sent cost one
-possible copy. Only a later profile can confirm programming. Keep
+possible copy. Only the part's completion response can confirm programming. Keep
 `release` and the final `finishSession` result. Recovery cannot resolve
 the old unit or authorize replay.
 

@@ -7,8 +7,9 @@ and [plan requests](device-profile-contract.md#passive-planning) for
 caller-declared original DS2431 and original DS24B33 parts. The
 [ordinary DS2431 read path](architecture.md#ordinary-ds2431-reads)
 and [control inspection](device-profile-contract.md#ds2431-control-inspection)
-have native tests. Programming and DS24B33 reads remain
-disabled. Exact identification remains an owner responsibility.
+have native tests, as do [ordinary writes](architecture.md#ordinary-ds2431-writes)
+for original DS2431 A1 and A2+ at standard speed. Control writes and
+DS24B33 memory I/O remain disabled. Exact identification remains an owner responsibility.
 No device has hardware qualification or independent TEDS-reader qualification in
 this repository. These are development targets, not a released compatibility list.
 

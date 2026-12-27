@@ -4,10 +4,9 @@
 import argparse
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
-from check_promptset import require
+from check_promptset import require, workspace
 
 
 def run_suites(build, config):
@@ -16,8 +15,8 @@ def run_suites(build, config):
             "configure the build with ONEWIRE_EEPROM_BUILD_TESTS=ON")
     # CTest can succeed for an entirely disabled or skipped suite. Inspect
     # fresh results from this invocation, never an old Testing/ log.
-    with TemporaryDirectory(dir=build) as temp:
-        report = Path(temp) / "results.xml"
+    with workspace(build) as temp:
+        report = temp / "results.xml"
         result = subprocess.run(["ctest", "--test-dir", str(build), "-C", config,
                                  "--output-on-failure", "--no-tests=error",
                                  "--output-junit", str(report)])

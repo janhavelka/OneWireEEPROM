@@ -2,6 +2,7 @@
 """Check prompt metadata and suggest the next stage. No stage is executed."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import date
 from functools import lru_cache
 import json
@@ -10,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from uuid import uuid4
 
 SHARED = (
     "START_HERE", "README", "COMMON", "REUSE", "SOURCE_MAP", "SILICON", "EVIDENCE",
@@ -54,6 +56,21 @@ ARCHIVE_STAGES = {29, 34, 35, 61, 62}
 CI_STAGES = {38, 61}
 CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
 PARITY_REVIEWS = {4, 26, 39, 62}
+
+
+@contextmanager
+def workspace(parent):
+    # Inherit the build directory's permissions. On Windows, a private
+    # tempfile directory can exclude the restricted token running CTest.
+    parent = parent.resolve()
+    path = parent / f"build-promptset-{uuid4().hex}"
+    path.mkdir()
+    try:
+        yield path
+    finally:
+        if path.resolve() != path or path.parent != parent:
+            raise RuntimeError("unexpected test directory")
+        shutil.rmtree(path)
 
 
 def require(code, condition, message):

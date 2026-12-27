@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the prompt checker on disposable plans and synthetic progress records."""
 
-from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -10,12 +9,11 @@ import subprocess
 import sys
 import tarfile
 from unittest.mock import patch
-from uuid import uuid4
 
 from check_package import validate_exports, verify_archive
 from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
                              CheckError, available, check_revision, decode_json, git_commits,
-                             report_instructions, validate)
+                             report_instructions, validate, workspace)
 from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
                               check_local_sources, check_portable_includes, check_production,
                               check_sources, check_teds_links, prose, source_references, valid_version)
@@ -60,19 +58,6 @@ Recheck the selected fixture before resuming the test.
 {json.dumps(record, indent=2)}
 ~~~
 """
-
-
-@contextmanager
-def workspace():
-    # Inherit the checkout's permissions, including in restricted Windows sessions.
-    path = ROOT / f"build-promptset-{uuid4().hex}"
-    path.mkdir()
-    try:
-        yield path
-    finally:
-        if path.resolve() != path or path.parent != ROOT:
-            raise RuntimeError("unexpected test directory")
-        shutil.rmtree(path)
 
 
 def must_fail(code, function, *args, detail=None, **kwargs):
@@ -435,7 +420,7 @@ def check_git_revisions():
 
 def main():
     check_git_revisions()
-    with workspace() as base:
+    with workspace(ROOT) as base:
         check_host_runner(base / "host")
         check_exports(base / "package")
         check_repository_rules(base / "repository")

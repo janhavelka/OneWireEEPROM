@@ -6,10 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
-Programming, embedded transports and hardware qualification remain planned.
+Protection changes, embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add verified ordinary writes for original DS2431 A1 and A2+ at standard
+  speed. Check control history and optional expected rows, preserve neighbors
+  and report equal skips, copy attempts and uncertain rows separately.
+  Verification uses a simulated master and scripted devices.
 - Add paired DS2431 control reads and a source-bound protection check
   for ordinary edits. Register changes and refresh remain unavailable.
 - Add bounded raw and corroborated DS2431 reads with separate physical

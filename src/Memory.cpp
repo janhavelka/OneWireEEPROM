@@ -468,6 +468,17 @@ void decodeControls(ControlRead& row) noexcept {
     row.userWritable = row.field == UserField::UserBytes && !row.copyLocked;
 }
 
+// Check the owner's declaration before acquisition, then bind it to
+// the live session generation before reading the controls.
+Status checkHistory(const MemoryRequest& request, const MemoryPlan& plan,
+                    const ControlCheck& history, std::uint64_t generation) noexcept {
+    if (!contains({0, plan.profile->capacity}, history.ordinary)) return outside;
+    if (!contains(history.ordinary, plan.physical)) return denied;
+    if (!request.source.content || !sameSource(request.source, history.source) ||
+        generation != history.generation) return stale;
+    return Status::Ok();
+}
+
 // Protection only. A final copy lock does not close an open data page.
 Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept {
     const auto& source = row.read.source;
@@ -546,14 +557,12 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     // Empty plans have no control-row grant or staging sequence.
     if (!request.span.length || !storage.payload || storage.payloadBytes < request.span.length)
         return call.fail(invalid);
-    if (!contains({0, plan.profile->capacity}, history.ordinary)) return call.fail(outside);
-    if (!contains(history.ordinary, plan.physical)) return call.fail(denied);
-
     const auto entry = stamp();
+    status = checkHistory(request, plan, history, entry.generation);
+    if (!status.ok()) return call.fail(status);
     if (!entry.binding.bus || !same(entry.binding, source.binding) ||
         entry.connection != source.connection || call.requiredRom_ != source.rom ||
-        call.plan_.borrowed != request.borrowed || !source.content ||
-        !sameSource(source, history.source) || entry.generation != history.generation)
+        call.plan_.borrowed != request.borrowed)
         return call.fail(stale);
 
     // The reservation must still cover every ordinary callback in the
@@ -693,9 +702,13 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     std::array<std::uint8_t, 3> fields{};
     auto status = takeStagedRow(staged, trigger.physical, selection, fields);
     if (status.ok()) status = reselectRom(selection);
-    const std::uint8_t header[]{0x55, fields[0], fields[1]};
-    if (status.ok()) status = transferSelected(selection, header, nullptr, sizeof header);
     if (!status.ok()) return status;
+    const std::uint8_t header[]{0x55, fields[0], fields[1]};
+    status = transferSelected(selection, header, nullptr, sizeof header);
+    if (!status.ok()) {
+        if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Copy;
+        return status;
+    }
 
     call.request_.phase = ProtocolPhase::Copy;
     status = checkGrant(request, grant, trigger);
@@ -756,6 +769,8 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
     auto* actual = scratch - registers.length;
     status = readEvidence(evidence, row, actual, scratch);
     if (!status.ok()) {
+        if (call.result_.phase == ProtocolPhase::Read || call.result_.phase == ProtocolPhase::Compare)
+            call.result_.phase = ProtocolPhase::Verify;
         record.verify = status;
         return status;
     }
@@ -810,6 +825,8 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
     if (status.ok()) status = checkStorage(request, plan, storage, &grant, &history);
+    if (status.ok() && request.span.length)
+        status = checkHistory(request, plan, history, settings_.generation);
     if (!status.ok() || !request.span.length) {
         // Keep the original span even when no chip coordinates can be established.
         const auto span = plan.risk ? plan.physical : request.span;

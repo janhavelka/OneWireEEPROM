@@ -1,7 +1,32 @@
 # Native test provenance
 
 The native suites exercise CRC and ROM helpers, provisional results,
-transport callbacks and memory reads. They open no hardware.
+transport callbacks and simulated memory operations. They open no hardware.
+
+## DS2431 ordinary writes
+
+[ds2431_program](test_ds2431_program.cpp) uses the [stage 3 traces](../docs/first-profile-evidence.md)
+and [DS2431 Rev 16 Fig. 7b and pp. 4, 12, 21–22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
+[source:DS2431]. The fake's optional `CopyScript` supplies literal scratchpad
+replies, the completion byte and the row visible on subsequent reads
+independently. It advances the scripted image on the final authorization
+slot so a lost completion can leave matching bytes queued. It does not
+predict physical persistence after a power fault.
+
+- `literal` checks full Match, 55h, TA, seven ordinary bits of 07h and
+  the powered zero. With the synthetic rise and timer error of 1 µs
+  each, A1 needs 12,507 µs and A2+ needs 10,007 µs. The separate
+  5,001 ns recovery rounds up to 6 µs. [copy_limits](test_copy_limits.cpp)
+  also checks the zero overdrive offset with synthetic callbacks.
+- `refusals` and `liveBudget` test the complete grant, marking,
+  power, storage, control history, expected neighbors and deadline
+  before either row can be copied. `progress` separates accepted
+  bytes, equal skips and confirmed copies across failures.
+- `dispatch`, `completionEvidence`, `verification` and `lostAtClose`
+  exercise both lease modes, cancellation, lost replies, malformed
+  counts, a failing hold and replacement through unlock. Only AAh
+  opens readback. Two identical wrong rows establish a mismatch.
+  Conflicting reads or a missing target leave the whole row uncertain.
 
 ## DS2431 scratchpad staging
 
@@ -16,8 +41,8 @@ independent literals, including preserved neighbors and both rows of an edit
 at a page boundary. Empty edits, invalid control history ranges and
 inadequate reservations must stop before any memory command. The suite
 also checks field, CRC, short-frame, preimage and session faults, including
-deadline expiry after verification. Copy Scratchpad is unreachable and the fake has no
-programming or write-persistence model.
+deadline expiry after verification. This fixture has no copy script
+and never issues Copy Scratchpad.
 
 ## DS2431 control row
 
@@ -93,8 +118,9 @@ lease key alive through cleanup. Share Time for comparable timestamps
 and Upstream for contention. Ports 0 and 1 share one master. Set
 `devices[i]` to a ROM and presence flag before reset. Equal ROMs still
 have separate positions and participation. A shorted wire fails the
-observation. Extend `Wire::slot` as exact profiles arrive. Only ROM
-commands 33, 55 and F0 are decoded today.
+observation. `Wire::slot` handles ROM commands 33, 55 and F0.
+Attach a `ReadImage` and optional scratchpad or copy replies for
+scripted DS2431 memory traffic after selection.
 
 In [fake_bus](test_fake_bus.cpp), `wireOrder` clocks F0 and all 64 ROM
 bits least significant first. The ROM comes from the fixed AN27 Table 1

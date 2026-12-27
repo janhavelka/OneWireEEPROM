@@ -10,8 +10,9 @@ Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
-ordinary and control-row DS2431 reads and the programming timer with synthetic authorizations.
-Writes, DS24B33 reads and platform transports are planned. TEDS codecs belong to the separate
+ordinary and control-row DS2431 reads and verified ordinary writes on
+simulated original DS2431 A1 and A2+ parts. Protection changes, DS24B33
+memory I/O and platform transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
 ## Implementation plan
@@ -135,7 +136,8 @@ continues to accumulate.
 ## Planning memory access
 
 Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
-provisional. Memory I/O covers DS2431 data and control reads.
+provisional. DS2431 data and control reads and ordinary data writes
+use separate requests.
 
 1. Supply an `Identity` with an exact `ProfileId` and a nonzero owner
    record for the original part and package marking. Keep the static
@@ -390,9 +392,48 @@ when the owner knows the lock history. Include its exact source, nonzero
 content revision, master generation, expected eight bytes and absolute
 data range. Inspect `editStatus` separately. It defaults to refusal.
 Success covers only protection for that range at inspection time.
-Discard on replacement or change. A future write needs its own grant
-and fresh evidence under its lease. This library cannot yet program,
-refresh or lock the part.
+Discard on replacement or change. A write needs its own grant and
+fresh evidence under its lease.
+
+## Writing ordinary DS2431 data
+
+`Driver::write` supports an initialized original DS2431 with a known
+A1 or A2+ marking at standard speed. The caller supplies the qualified
+line, programming supply and current owner permission. Protection changes,
+refresh and EPROM preparation are unavailable.
+
+For a two-byte edit at byte 7, plan an `Edit` and admit the complete
+`plan.bounds` under one deadline. The grant must cover both rows
+(bytes 0–15), two possible copies and a read of the control row
+(bytes 128–135). Supply a `ControlCheck` with the known lock history
+and absolute edit range. Here `changes` contains the two input bytes
+and `expected` holds the owner's 16 original bytes in address order.
+
+~~~cpp
+using namespace onewireeeprom;
+MemoryRequest request{source, MemoryOp::Edit, {RegionKind::Ordinary, {0, 128}}, {7, 2}};
+std::array<std::uint8_t, 45> scratch{};  // plan.workspaceBytes for this edit
+std::array<UnitResult, 2> rows{};         // plan.records
+MemoryStorage storage{changes.data(), changes.size(), scratch.data(), scratch.size(),
+                      rows.data(), rows.size(), expected.data(), expected.size()};
+const auto result = driver.write(job, request, grant, history, storage);
+~~~
+
+Keep all inputs immutable and storage disjoint until return. Omit the
+last two storage fields only for an edit without a data precondition.
+The driver checks controls and reads every affected row twice before
+staging anything. A changed neighbor can fail the expected image check
+even when the requested bytes already match.
+
+Check `result.status()` and retain the result and row records. For this
+edit, if row 0 is equal and row 8 loses completion, `verified` and
+`skipped` are both one, `wear()` is one and `uncertain` covers bytes 8–15.
+A completed copy with conflicting reads is also uncertain. Two matching
+reads of the wrong row contents give `Err::VerifyMismatch`, including
+when only a preserved neighbor differs. A failed cleanup can prevent
+success after verification. Cancellation alone after dispatch allows the
+current row to finish. No subsequent row starts. Never automatically
+replay an uncertain write or revise its outcome after a later read.
 
 ## Full repository layout
 

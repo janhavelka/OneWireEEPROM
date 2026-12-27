@@ -6,11 +6,10 @@ import re
 import shutil
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
 from check_package import CONSUMER_FILES
-from check_promptset import require
+from check_promptset import require, workspace
 from test_check_promptset import must_fail
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -295,8 +294,7 @@ def check_inventory_failures(root):
 
 
 def check_warnings():
-    with TemporaryDirectory(dir=ROOT / "build") as directory:
-        root = Path(directory)
+    with workspace(ROOT / "build") as root:
         for name in {"Doxyfile", *CONSUMER_FILES}:
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, root / name)

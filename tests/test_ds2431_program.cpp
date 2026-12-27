@@ -245,6 +245,21 @@ void refusals() {
         const auto w = f.driver.write({}, f.request, f.grant, f.history, f.storage);
         CHECK(w.status().is(Err::OutOfRange) && !w.risk && !f.trace.total);
     }
+    // The owner record can be rejected without acquiring the master.
+    // A caller error must not turn a healthy binding into a bus failure.
+    for (unsigned test = 0; test < 4; ++test) {
+        Fixture f;
+        switch (test) {
+        case 0: f.history.ordinary = {1, SIZE_MAX}; break;
+        case 1: f.history.ordinary = {0, 39}; break;
+        case 2: ++f.history.generation; break;
+        case 3: ++f.history.source.content; break;
+        }
+        const auto w = f.run();
+        CHECK(w.status().is(test == 0 ? Err::OutOfRange : test == 1 ? Err::Protected : Err::StaleBinding));
+        CHECK(!f.trace.total && !w.wear() && !w.transfer.cleanup);
+        CHECK(f.driver.isInitialized() && !f.driver.getSettings().totalFailures);
+    }
     {
         Fixture f;
         f.request.span = {128, 0};
@@ -371,6 +386,26 @@ void progress() {
         CHECK(!w.status().ok() && w.verified == 1 && w.wear() == 1 && !w.uncertain);
         CHECK(f.script.stages == 1 && !f.records[1].attempt);
     }
+    // Two completed copies separated by equal rows, then a late third
+    // trigger. Earlier progress survives, including the verified skips.
+    {
+        Fixture f;
+        f.request.span = {0, 33};
+        f.input = f.image.bytes;
+        std::fill_n(f.input.begin(), 8, 0xff);
+        f.input[31] = 0x9a;
+        f.input[32] = 0x6b;
+        f.script.replies[0] = ff;
+        f.script.replies[1] = left;
+        f.script.replies[2] = right;
+        f.watch(5);
+        f.fault(2 * next + finalBit, Fault::LateReturn);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::Timeout) && w.verified == 32 && w.skipped == 16);
+        CHECK(w.accepted == 17 && w.completed == 32 && w.confirmedCopies == 2 && w.possibleCopies == 1);
+        CHECK(w.uncertain && w.uncertain->offset == 32 && w.uncertain->length == 8);
+        CHECK(f.script.stages == 3 && f.script.copies == 3 && f.script.completions == 2);
+    }
 }
 
 void verification() {
@@ -382,7 +417,10 @@ void verification() {
         CHECK(!w.status().ok() && w.confirmedCopies == 1 && w.completed == 1 && !w.verified);
         CHECK(w.uncertain && w.uncertain->offset == 32 && w.uncertain->length == 8 && !w.mismatch);
         CHECK(f.image.frames == 6);
-        if (fault == Fault::Flip) CHECK(w.status().is(Err::ConflictingReads));
+        if (fault == Fault::Flip) {
+            CHECK(w.status().is(Err::ConflictingReads) && w.transfer.phase == ProtocolPhase::Verify);
+            CHECK(w.transfer.index == 1);
+        }
     }
     for (const auto& injection : {Injection{first, Fault::Partial, 7},
                                   Injection{first, Fault::ShortSuccess, 7},
@@ -411,6 +449,15 @@ void verification() {
 }
 
 void completionEvidence() {
+    for (auto fault : {Fault::ShortSuccess, Fault::Excess, Fault::BackendFull}) {
+        Fixture f;
+        f.fault(completion, fault);
+        const auto w = f.run();
+        CHECK(w.status().is(fault == Fault::BackendFull ? Err::BufferTooSmall : Err::Protocol));
+        CHECK(w.transfer.phase == ProtocolPhase::Copy);
+        CHECK(w.uncertain && w.possibleCopies == 1 && !w.verified && !w.completed);
+        CHECK(f.script.completions == 1 && f.image.frames == 4);
+    }
     for (auto value : {0x55, 0xff, 0, 0xab, 0xaa}) {
         Fixture f;
         f.script.replies[0].completion = static_cast<std::uint8_t>(value);
@@ -457,6 +504,13 @@ void lostAtClose() {
 }
 
 void dispatch(bool loan) {
+    {
+        Fixture f(a2, loan);
+        f.fault(copyHeader, Fault::Partial, 2);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::Transport) && w.transfer.phase == ProtocolPhase::Copy);
+        CHECK(!w.wear() && !f.script.copies && !f.records[0].attempt);
+    }
     for (std::size_t i = 0; i < 7; ++i) {
         Fixture f(a2, loan);
         f.fault(bits + i, Fault::Cancel);
@@ -470,6 +524,17 @@ void dispatch(bool loan) {
         const auto w = f.run();
         CHECK(!w.status().ok() && !w.wear() && !w.uncertain && !f.script.copies);
         CHECK(f.trace.events[arm + 1].op == Op::Disarm);
+    }
+    for (auto fault : {Fault::Fail, Fault::UnexpectedFloor}) {
+        Fixture f(a2, loan);
+        f.fault(finalBit, Fault::ExpiredArm);
+        f.bridge.faults[1] = {f.trace.skip + release, fault};
+        const auto w = f.run();
+        CHECK(w.transfer.primary.is(Err::Timeout) && w.transfer.cleanup && !w.transfer.cleanup->ok());
+        CHECK(f.trace.events[release].op == Op::Disarm && !f.script.completions);
+        const bool disputed = fault == Fault::UnexpectedFloor;
+        CHECK(w.wear() == unsigned(disputed) && w.uncertain.has_value() == disputed);
+        if (disputed) CHECK(f.trace.events[release + 1].op == Op::Complete);
     }
     for (auto fault : {Fault::Fail, Fault::ExpiredArm, Fault::ExpiryRace, Fault::LostTrigger,
                        Fault::Replace, Fault::WithdrawAssurance, Fault::Stall, Fault::BridgeReset,
@@ -501,6 +566,15 @@ void dispatch(bool loan) {
         const auto w = f.run();
         CHECK(w.status().is(Err::Cancelled) && w.confirmedCopies == 1 && w.verified == 1 && !w.uncertain);
         CHECK(f.script.stages == 1 && f.image.frames == 8 && !f.records[1].write);
+    }
+    {
+        Fixture f(a2, loan);
+        f.crossing();
+        f.fault(next + arm, Fault::Replace);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::StaleBinding) && w.verified == 1 && w.wear() == 1);
+        CHECK(f.script.stages == 2 && f.script.copies == 1 && !w.uncertain);
+        CHECK(f.records[1].attempt && f.records[1].copy == CopyState::Unsent);
     }
     {
         Fixture f(a2, loan);
