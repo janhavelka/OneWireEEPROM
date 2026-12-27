@@ -55,6 +55,9 @@ const char* toString(AttemptKind value) noexcept {
     case AttemptKind::Recovery: return "Recovery";
     case AttemptKind::Restoration: return "Restoration";
     case AttemptKind::Preparation: return "Preparation";
+    case AttemptKind::Protection: return "Protection";
+    case AttemptKind::UserBytes: return "UserBytes";
+    case AttemptKind::Emulated: return "Emulated";
     }
     return "Unknown";
 }
@@ -89,7 +92,7 @@ bool validSuccess(const Transfer& transfer) noexcept {
 bool completedCopy(const UnitResult& unit) noexcept {
     return unit.compare && unit.compare->ok() && !unit.skipped &&
            unit.stagedBytes == unit.physical.length && unit.write && unit.write->ok() &&
-           unit.attempt && *unit.attempt <= AttemptKind::Preparation && unit.copy == CopyState::Confirmed;
+           unit.attempt && *unit.attempt <= AttemptKind::Emulated && unit.copy == CopyState::Confirmed;
 }
 } // namespace
 
@@ -136,7 +139,7 @@ Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer obs
 }
 
 Status UnitResult::recordAttempt(AttemptKind kind, CopyState state) noexcept {
-    if (kind > AttemptKind::Preparation || state > CopyState::Confirmed ||
+    if (kind > AttemptKind::Emulated || state > CopyState::Confirmed ||
         (attempt && *attempt != kind) || state < copy || skipped || verify ||
         (write && !write->ok()) ||
         !compare || !compare->ok() || physical.length == 0 ||

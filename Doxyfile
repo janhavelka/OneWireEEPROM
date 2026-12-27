@@ -1,5 +1,5 @@
 PROJECT_NAME           = OneWireEEPROM
-INPUT                  = include README.md CHANGELOG.md SECURITY.md examples/README.md
+INPUT                  = include README.md CHANGELOG.md SECURITY.md examples/README.md docs/irreversible-operations.md
 USE_MDFILE_AS_MAINPAGE = README.md
 IMPLICIT_DIR_DOCS      = NO
 FILE_PATTERNS          = *.h *.hpp *.md

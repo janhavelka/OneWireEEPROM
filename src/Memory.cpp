@@ -6,6 +6,36 @@
 #include <algorithm>
 
 namespace onewireeeprom {
+
+// Only the dedicated Driver entries can populate this context. Neither
+// the ordinary write nor staging-only path can request a register copy.
+struct Provision {
+    ProtectionPermit& permit;
+    MemoryOp operation;
+    bool confirmed{true};
+    std::uint8_t code{};
+    std::uint8_t refreshPages{};
+    const Preparation* prior{};
+    Preparation* output{};
+
+    bool current(const MemorySource& source) const noexcept {
+        if (!permit.authorized) return false;
+        if (operation != MemoryOp::Prepare && operation != MemoryOp::Activate) return true;
+        return permit.pageRevision && *permit.pageRevision == source.content;
+    }
+
+    ControlCheck history() const noexcept {
+        return {permit.grant.source, permit.generation, permit.expected, {0, 128}};
+    }
+
+    AttemptKind attempt() const noexcept {
+        if (operation == MemoryOp::Prepare) return AttemptKind::Preparation;
+        if (operation == MemoryOp::EditUser) return AttemptKind::UserBytes;
+        if (operation == MemoryOp::EditEmulated) return AttemptKind::Emulated;
+        return AttemptKind::Protection;
+    }
+};
+
 namespace {
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid memory request");
 constexpr auto outside = Status::Error(Err::OutOfRange, "Outside memory region");
@@ -93,16 +123,22 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto checked = checkRange(profile, part, span.offset, span.length, plan.physical);
     if (!checked.ok()) return checked;
 
-    const bool control = op == MemoryOp::ReadControls || op == MemoryOp::Activate;
-    if (control != (part.kind == RegionKind::Control) || op > MemoryOp::Recover ||
-        (op == MemoryOp::Prepare && !profile.controls) ||
+    const bool pageControl = op == MemoryOp::Activate || op == MemoryOp::ProtectPage;
+    const bool control = op == MemoryOp::ReadControls || pageControl ||
+                         op == MemoryOp::LockCopies || op == MemoryOp::EditUser;
+    if (control != (part.kind == RegionKind::Control) || op > MemoryOp::EditEmulated ||
+        ((op == MemoryOp::Prepare || op == MemoryOp::EditEmulated) && !profile.controls) ||
         (op == MemoryOp::Recover && profile.id != ProfileId::Ds24b33)) return unsupported;
 
     plan.extent = plan.physical;
     const auto start = plan.physical.offset;
     if (op == MemoryOp::ReadControls && span.length != registers.length) return invalid;
-    if (op == MemoryOp::Activate && (span.length != 1 || start - registers.offset >=
-                                    profile.capacity / profile.pageBytes)) return invalid;
+    if (pageControl && (span.length != 1 || start - registers.offset >=
+                        profile.capacity / profile.pageBytes)) return invalid;
+    if (op == MemoryOp::LockCopies && (span.length != 1 || start != 0x84)) return invalid;
+    if (op == MemoryOp::EditUser && (!span.length || start < 0x86)) return invalid;
+    if (op == MemoryOp::EditEmulated &&
+        (!span.length || span.length > profile.pageBytes - start % profile.pageBytes)) return invalid;
     if ((op == MemoryOp::Prepare || op == MemoryOp::Recover) &&
         (start % profile.pageBytes || span.length != profile.pageBytes)) return invalid;
 
@@ -137,14 +173,14 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     plan.records = plan.copies;
     plan.copy = profile.copy;
     // Keep collateral permission changes distinct from bytes programmed.
-    if (op == MemoryOp::Activate) {
+    if (pageControl) {
         const auto page = (start - registers.offset) * profile.pageBytes;
         plan.additional = Region{RegionKind::Ordinary, {page, profile.pageBytes}};
-    } else if (profile.controls) {
+    } else if (profile.controls && !control) {
         plan.additional = Region{RegionKind::Control, registers};
     }
 
-    const auto extra = plan.additional ? plan.additional->physical.length : 0;
+    const auto extra = plan.additional && op != MemoryOp::ProtectPage ? plan.additional->physical.length : 0;
     plan.acquisitions = 4 * plan.copies + (extra ? 2 : 0);
     // Retain every preimage once. Reuse the comparison buffers for
     // staging, TA/E/S, CRC and verification. Recovery reuses the page.
@@ -197,7 +233,8 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
         call.gapUs = request.gapUs;
         const auto units = static_cast<std::uint32_t>(plan.copies / call.calls);
         call.commands = units * (4u * read(width) + stage + inspect + copy);
-        if (plan.additional) call.commands += 2u * read(plan.additional->physical.length);
+        if (plan.additional && request.operation != MemoryOp::ProtectPage)
+            call.commands += 2u * read(plan.additional->physical.length);
     }
     plan.commandsPerCall = call.commands;
     return estimateJob(port, call, plan.copies / call.calls, plan.bounds);
@@ -255,7 +292,8 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
         // An ordinary equal skip can advance without a wear charge.
         // Preparation never skips. Only D036 can repeat the same page.
         const auto ordinal = (unit.offset - plan.risk->offset) / width;
-        if (request.operation != MemoryOp::Edit && trigger->skipped) return denied;
+        if (request.operation != MemoryOp::Edit && request.operation != MemoryOp::EditEmulated &&
+            trigger->skipped) return denied;
         if (request.operation != MemoryOp::Recover &&
             (trigger->charged > ordinal || trigger->skipped != ordinal - trigger->charged)) return denied;
     }
@@ -281,11 +319,15 @@ Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
 
 namespace {
 Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage,
-                    const MemoryGrant* grant = nullptr, const ControlCheck* history = nullptr) noexcept {
+                    const MemoryGrant* grant = nullptr, const ControlCheck* history = nullptr,
+                    const Provision* provision = nullptr) noexcept {
     const auto op = request.operation;
-    const auto payload = op == MemoryOp::Prepare || op == MemoryOp::Activate ? 0 : request.span.length;
+    const auto payload = op == MemoryOp::Prepare || op == MemoryOp::Activate ||
+                         op == MemoryOp::ProtectPage || op == MemoryOp::LockCopies ? 0 : request.span.length;
+    if (!payload && request.span.length && storage.payloadBytes) return invalid;
     const bool expected = storage.expected || storage.expectedBytes || op == MemoryOp::Recover;
-    if (expected && op != MemoryOp::Edit && op != MemoryOp::Recover) return invalid;
+    if (expected && op != MemoryOp::Edit && op != MemoryOp::EditEmulated && op != MemoryOp::Recover)
+        return invalid;
     if (storage.payloadBytes < payload || storage.workspaceBytes < plan.workspaceBytes ||
         storage.count < plan.records || (expected && storage.expectedBytes < plan.risk->length))
         return Status::Error(Err::BufferTooSmall, "Incomplete memory storage");
@@ -300,8 +342,12 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
                            {storage.records, storage.count * sizeof(UnitResult)},
                            {storage.expected, storage.expectedBytes},
                            {&request, grant ? sizeof request : 0},
-                           {grant, grant ? sizeof *grant : 0},
-                           {history, history ? sizeof *history : 0}};
+                           {grant, grant && !provision ? sizeof *grant : 0},
+                           {history, history ? sizeof *history : 0},
+                           {provision ? &provision->permit : nullptr, provision ? sizeof(ProtectionPermit) : 0},
+                           {provision ? provision->prior : nullptr, provision && provision->prior ? sizeof(Preparation) : 0},
+                           {provision ? provision->permit.pageRevision : nullptr,
+                            provision && provision->permit.pageRevision ? sizeof(std::uint64_t) : 0}};
     for (const auto& current : buffers) {
         if (!current.length) continue;
         const auto start = reinterpret_cast<std::uintptr_t>(current.data);
@@ -331,7 +377,7 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
     if (!status.ok()) return status;
     if (!activation.source.content || !sameSource(activation.source, preparation.source)) return stale;
     const auto page = plan.additional->physical;
-    if (preparation.page.offset != page.offset || preparation.page.length != page.length)
+    if (!preparation.generation || preparation.page.offset != page.offset || preparation.page.length != page.length)
         return denied;
     const auto& rows = preparation.rows;
     // D027. Two control reads and four acquisitions per row. Each
@@ -472,8 +518,10 @@ void decodeControls(ControlRead& row) noexcept {
 // the live session generation before reading the controls.
 Status checkHistory(const MemoryRequest& request, const MemoryPlan& plan,
                     const ControlCheck& history, std::uint64_t generation) noexcept {
-    if (!contains({0, plan.profile->capacity}, history.ordinary)) return outside;
-    if (!contains(history.ordinary, plan.physical)) return denied;
+    if (plan.regionKind == RegionKind::Ordinary) {
+        if (!contains({0, plan.profile->capacity}, history.ordinary)) return outside;
+        if (!contains(history.ordinary, plan.physical)) return denied;
+    }
     if (!request.source.content || !sameSource(request.source, history.source) ||
         generation != history.generation) return stale;
     return Status::Ok();
@@ -499,6 +547,41 @@ Status checkOrdinary(const ControlRead& row, const ControlCheck& check) noexcept
 }
 
 using Row = std::array<std::uint8_t, 8>;
+
+std::uint8_t protectedPages(const Row& controls) noexcept {
+    unsigned mask = 0;
+    for (unsigned page = 0; page < 4; ++page)
+        if (controls[page] == 0x55) mask |= 1u << page;
+    return static_cast<std::uint8_t>(mask);
+}
+
+// Rev 16 Fig. 5 and pp. 7-8. Never interpret a frozen byte as a
+// writable setting. An already-applied code permits only an equal skip.
+Status checkTransition(const ControlRead& row, const MemoryPlan& plan,
+                       const Provision& change) noexcept {
+    if (row.raw != change.permit.expected)
+        return Status::Error(Err::StalePreimage, "Control history differs");
+    if (row.field == UserField::Unknown) return denied;
+    const auto offset = plan.physical.offset;
+    switch (change.operation) {
+    case MemoryOp::EditEmulated:
+        return row.pages[offset / plan.profile->pageBytes] == Protection::Emulated ? Status::Ok() : denied;
+    case MemoryOp::Prepare:
+        return !row.copyLocked && row.pages[offset / plan.profile->pageBytes] == Protection::Open
+                   ? Status::Ok() : denied;
+    case MemoryOp::EditUser:
+        return row.userWritable ? Status::Ok() : denied;
+    case MemoryOp::LockCopies:
+        return !row.copyLocked || row.raw[4] == change.code ? Status::Ok() : denied;
+    case MemoryOp::Activate:
+    case MemoryOp::ProtectPage: {
+        const auto page = offset - registers.offset;
+        if (row.raw[page] == change.code) return Status::Ok();
+        return !row.copyLocked && row.pages[page] == Protection::Open ? Status::Ok() : denied;
+    }
+    default: return unsupported;
+    }
+}
 
 void mergeRow(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
               std::uint8_t* intended) noexcept {
@@ -548,14 +631,15 @@ Status Session::prepareOrdinary(const MemoryRequest& request, const MemoryGrant&
 
 Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& plan,
                               const MemoryGrant& grant, const ControlCheck& history,
-                              MemoryStorage storage) noexcept {
+                              MemoryStorage storage, Provision* provision) noexcept {
     const auto& source = request.source;
-    if (request.operation != MemoryOp::Edit || !plan.profile->writeImplemented)
+    if (request.operation != (provision ? provision->operation : MemoryOp::Edit) ||
+        !plan.profile->writeImplemented)
         return call.fail(unsupported);
     auto status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
     // Empty plans have no control-row grant or staging sequence.
-    if (!request.span.length || !storage.payload || storage.payloadBytes < request.span.length)
+    if (!request.span.length || (!provision && (!storage.payload || storage.payloadBytes < request.span.length)))
         return call.fail(invalid);
     const auto entry = stamp();
     status = checkHistory(request, plan, history, entry.generation);
@@ -577,7 +661,8 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     ControlRead controls{};
     controls.read.source = source;
     controls.read.generation = entry.generation;
-    auto* savedControls = storage.workspace + plan.extent.length;
+    const bool control = plan.regionKind == RegionKind::Control;
+    auto* savedControls = storage.workspace + (control ? 0 : plan.extent.length);
     auto* comparison = savedControls + registers.length;
     status = readEvidence(controls.read, registers, savedControls, controls.raw.data());
     if (!status.ok()) return status;
@@ -587,8 +672,24 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     auto check = history;
     check.ordinary = plan.extent;
     call.request_.phase = ProtocolPhase::Compare;
-    status = checkOrdinary(controls, check);
+    status = provision ? checkTransition(controls, plan, *provision) : checkOrdinary(controls, check);
     if (!status.ok()) return call.fail(status);
+
+    if (control) {
+        // The register pair is the complete preimage. Only activation
+        // additionally requires two independently addressed full pages.
+        if (request.operation == MemoryOp::Activate &&
+            controls.raw[plan.physical.offset - registers.offset] != 0xaa) {
+            const auto page = plan.additional->physical;
+            status = readEvidence(controls.read, page, comparison, comparison + page.length);
+            if (!status.ok()) return status;
+            call.request_.phase = ProtocolPhase::Compare;
+            if (!std::all_of(comparison, comparison + page.length, [](std::uint8_t b) { return b == 0xff; }))
+                return call.fail(Status::Error(Err::StalePreimage, "Prepared page changed"));
+        }
+        storage.records[0].compare = Status::Ok();
+        return Status::Ok();
+    }
 
     std::size_t index = 0;
     for (std::size_t done = 0; done < request.span.length; ++index) {
@@ -605,6 +706,19 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
             !std::equal(preimage, preimage + unit.physical.length, storage.expected + offset)) {
             call.request_.phase = ProtocolPhase::Compare;
             status = call.fail(Status::Error(Err::StalePreimage, "Expected row changed"));
+        }
+        if (status.ok() && request.operation == MemoryOp::EditEmulated) {
+            // Reject an impossible requested image across the entire edit
+            // before staging even the first row. The device loads old AND input.
+            for (std::size_t i = 0; i < unit.slice.length; ++i) {
+                const auto old = preimage[unit.slice.offset - unit.physical.offset + i];
+                const auto desired = storage.payload[done + i];
+                if ((old & desired) != desired) {
+                    call.request_.phase = ProtocolPhase::Compare;
+                    status = call.fail(Status::Error(Err::Protected, "Emulation cannot set a bit"));
+                    break;
+                }
+            }
         }
         if (storage.records) storage.records[index].compare = status;
         if (!status.ok()) return status;
@@ -628,7 +742,7 @@ Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow
 Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                           std::size_t& accepted) noexcept {
     if (row.length != Row{}.size() || row.offset % row.length ||
-        !contains({0, registers.offset}, row)) return call.fail(invalid);
+        !contains({0, registers.offset + registers.length}, row)) return call.fail(invalid);
 
     // DS2431 Rev 16 Fig. 7a and pp. 19–21. ROM framing is excluded.
     const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(row.offset),
@@ -706,7 +820,7 @@ Status Session::takeStagedRow(StagedRow& staged, Range row, Selection& selection
 // acquisition or other wire operation may intervene before Copy.
 Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
                         const MemoryGrant& grant, Trigger trigger, StagedRow& staged,
-                        UnitResult& record) noexcept {
+                        UnitResult& record, const Provision* provision) noexcept {
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};
     auto status = takeStagedRow(staged, trigger.physical, selection, fields);
@@ -722,14 +836,16 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     call.request_.phase = ProtocolPhase::Copy;
     status = checkGrant(request, grant, trigger);
     if (!status.ok()) return call.fail(status);
-    status = record.recordAttempt(AttemptKind::Ordinary, CopyState::Unsent);
+    if (provision && !provision->current(request.source)) return call.fail(stale);
+    const auto kind = provision ? provision->attempt() : AttemptKind::Ordinary;
+    status = record.recordAttempt(kind, CopyState::Unsent);
     if (!status.ok()) return call.fail(status);
     // The trigger consumes this allowance. Never inherit sent-byte or
     // dispatch evidence from a preceding row.
     call.effect_ = CopyState::Unsent;
     call.sent_ = false;
     const auto slot = finishPoweredSlot(selection, fields[2]);
-    status = record.recordAttempt(AttemptKind::Ordinary, slot.effect);
+    status = record.recordAttempt(kind, slot.effect);
     if (!slot.status.ok()) {
         // A release failure alone stops this row. Preserve an earlier
         // trigger failure and its phase when both operations failed.
@@ -748,24 +864,25 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     }
     if (completion != plan.profile->commands.completion)
         return call.fail(Status::Error(Err::Protocol, "Missing Copy Scratchpad completion"));
-    return record.recordAttempt(AttemptKind::Ordinary, CopyState::Confirmed);
+    return record.recordAttempt(kind, CopyState::Confirmed);
 }
 
 Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
                           const MemoryGrant& grant, const Unit& unit, Trigger trigger,
                           const std::uint8_t* preimage, const std::uint8_t* input,
-                          std::uint8_t* scratch, UnitResult& record) noexcept {
+                          std::uint8_t* scratch, UnitResult& record, Provision* provision) noexcept {
     const auto row = unit.physical;
     auto* intended = scratch + row.length;
     call.request_.phase = ProtocolPhase::Compare;
     auto status = call.checkSession();
+    if (status.ok() && provision && !provision->current(request.source)) status = call.fail(stale);
     if (status.ok() && call.request_.remainingUs <= call.port_->callbackUs) status = call.fail(timeout);
     if (!status.ok()) {
         record.write = status;
         return status;
     }
     mergeRow(preimage, unit, input, intended);
-    if (std::equal(preimage, preimage + row.length, intended)) {
+    if (request.operation != MemoryOp::Prepare && std::equal(preimage, preimage + row.length, intended)) {
         record.skipped = true;
         return Status::Ok();
     }
@@ -773,12 +890,12 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
     call.plan_.copy = plan.copy;
     StagedRow staged{};
     status = stageUnit(request.source.rom, row, intended, staged, record.stagedBytes);
-    if (status.ok()) status = copyRow(request, plan, grant, trigger, staged, record);
+    if (status.ok()) status = copyRow(request, plan, grant, trigger, staged, record, provision);
     record.write = status;
     if (!status.ok()) return status;
 
-    // The saved controls and comparison scratch are now free for the
-    // two fresh images. Keep the intended row disjoint through comparison.
+    // Reuse spent preimage and comparison space for two fresh images.
+    // Keep the intended row disjoint through comparison.
     MemoryRead evidence{};
     evidence.source = request.source;
     auto* actual = scratch - registers.length;
@@ -790,15 +907,18 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
         return status;
     }
     call.request_.phase = ProtocolPhase::Verify;
-    return record.recordReadback(intended, actual, row.length);
+    status = record.recordReadback(intended, actual, row.length);
+    if (status.ok() && provision && provision->output)
+        std::copy_n(actual, row.length, provision->output->verified.data() + (row.offset - plan.extent.offset));
+    return status;
 }
 
 Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            const MemoryGrant& grant, const ControlCheck& history,
-                           MemoryStorage storage) noexcept {
+                           MemoryStorage storage, Provision* provision) noexcept {
     if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
         plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
-    auto status = readPreimages(request, plan, grant, history, storage);
+    auto status = readPreimages(request, plan, grant, history, storage, provision);
     if (!status.ok()) return status;
     // All remaining rows have identical wire costs. Retire a skipped
     // row's reservation without spending an attempt or touching the wire.
@@ -807,7 +927,10 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
     // Store one ID per arm in the spent prefix. Skips need no ID, so
     // this never reaches a preimage that writeUnit still needs.
     call.armIds_ = storage.workspace;
-    auto* scratch = storage.workspace + plan.extent.length + registers.length;
+    const auto extra = plan.regionKind == RegionKind::Ordinary ? registers.length :
+                       request.operation == MemoryOp::Activate ? plan.additional->physical.length : 0;
+    auto* scratch = storage.workspace + plan.extent.length + extra;
+    constexpr Row erased{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
     Trigger trigger{};
     for (std::size_t done = 0; done < request.span.length;) {
         Unit unit{};
@@ -817,8 +940,10 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
         trigger.physical = unit.physical;
         auto& record = storage.records[trigger.charged + trigger.skipped];
         const auto* preimage = storage.workspace + (unit.physical.offset - plan.extent.offset);
-        status = writeUnit(request, plan, grant, unit, trigger, preimage,
-                           storage.payload + done, scratch, record);
+        const auto* input = request.operation == MemoryOp::Prepare ? erased.data() :
+                            provision && provision->attempt() == AttemptKind::Protection ? &provision->code :
+                            storage.payload + done;
+        status = writeUnit(request, plan, grant, unit, trigger, preimage, input, scratch, record, provision);
         call.completing_ = false;
         if (!status.ok()) return call.fail(status);
         if (call.cancelled_) return call.fail(Status::Error(Err::Cancelled, "Cancelled during copy"));
@@ -834,30 +959,121 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
 
 WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           const ControlCheck& history, MemoryStorage storage) noexcept {
+    return runWrite(job, request, grant, history, storage, nullptr).write;
+}
+
+PreparedPage Driver::prepareEmulation(BusRequest job, const MemoryRequest& request,
+                                      ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    PreparedPage page{};
+    Provision change{permit, MemoryOp::Prepare};
+    change.output = &page.evidence;
+    page.result = runWrite(job, request, permit.grant, change.history(), storage, &change);
+    if (page.result.outcome == ProtectionOutcome::Verified) {
+        auto& evidence = page.evidence;
+        evidence.source = request.source;
+        evidence.page = page.result.write.request;
+        evidence.generation = permit.generation;
+        evidence.controls = permit.expected;
+        evidence.transfer = page.result.write.transfer;
+        std::copy_n(storage.records, evidence.rows.size(), evidence.rows.begin());
+    }
+    return page;
+}
+
+ProtectionResult Driver::permanentlyActivateEmulation(BusRequest job, const EmulationActivation& change,
+                                                       ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::Activate, change.permanent, 0xaa, 0, change.preparation};
+    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+}
+
+ProtectionResult Driver::permanentlyProtectPage(BusRequest job, const PageProtection& change,
+                                                 ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::ProtectPage, change.permanent, 0x55};
+    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+}
+
+ProtectionResult Driver::permanentlyLockCopies(BusRequest job, const CopyLock& change,
+                                                ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::LockCopies, change.finalized, change.code, change.refreshPages};
+    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+}
+
+ProtectionResult Driver::editUserBytes(BusRequest job, const MemoryRequest& request,
+                                        ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::EditUser};
+    return runWrite(job, request, permit.grant, op.history(), storage, &op);
+}
+
+ProtectionResult Driver::editEmulated(BusRequest job, const MemoryRequest& request,
+                                       ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::EditEmulated};
+    return runWrite(job, request, permit.grant, op.history(), storage, &op);
+}
+
+namespace {
+Status checkProvision(const MemoryRequest& request, const MemoryPlan& plan,
+                      const Provision& change) noexcept {
+    const auto& permit = change.permit;
+    if (!change.confirmed || !permit.authorized) return denied;
+    if (!change.current(request.source)) return stale;
+    if (change.operation == MemoryOp::LockCopies &&
+        ((change.code != 0x55 && change.code != 0xaa) ||
+         change.refreshPages != protectedPages(permit.expected))) return denied;
+    if (change.operation == MemoryOp::ProtectPage || change.operation == MemoryOp::Activate) {
+        // Scope admission proved containment. Require an exact page grant
+        // so the same intent cannot be redirected to a different control.
+        if (permit.grant.additional->physical.length != plan.additional->physical.length) return denied;
+    }
+    if (change.operation == MemoryOp::Activate && permit.expected[plan.physical.offset - registers.offset] != 0xaa) {
+        if (!change.prior) return denied;
+        if (change.prior->generation != permit.generation || change.prior->controls != permit.expected)
+            return stale;
+        return checkPreparation(request, *change.prior);
+    }
+    return Status::Ok();
+}
+} // namespace
+
+ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                   const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept {
     MemoryPlan plan{};
     const auto& source = request.source;
     auto status = planMemory(request, plan);
-    if (status.ok() && (request.operation != MemoryOp::Edit || !plan.profile->writeImplemented))
+    ProtectionResult result{};
+    result.additional = plan.additional;
+    if (provision && provision->operation == MemoryOp::LockCopies) {
+        result.copyLock = Range{0x80, 16};
+        result.refreshPages = protectedPages(history.expected);
+    }
+    const auto operation = provision ? provision->operation : MemoryOp::Edit;
+    if (status.ok() && (request.operation != operation || !plan.profile->writeImplemented))
         status = unsupported;
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!same(job.binding, source.binding) || job.connection != source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
-    if (status.ok()) status = checkStorage(request, plan, storage, &grant, &history);
+    if (status.ok()) status = checkStorage(request, plan, storage, &grant, &history, provision);
     if (status.ok() && request.span.length)
         status = checkHistory(request, plan, history, settings_.generation);
+    if (status.ok() && provision)
+        status = provision->permit.spent_ ? denied : checkProvision(request, plan, *provision);
     if (!status.ok() || !request.span.length) {
         // Keep the original span even when no chip coordinates can be established.
         const auto span = plan.risk ? plan.physical : request.span;
-        return {span, plan.risk, {status}};
+        result.write = {span, plan.risk, {status}};
+        return result;
     }
 
+    if (provision) provision->permit.spent_ = true;
     for (std::size_t i = 0; i < plan.records; ++i) {
         const auto width = plan.profile->unitBytes;
         storage.records[i] = UnitResult{{plan.extent.offset + i * width, width}};
     }
     status = checkUnits(plan.physical, plan.risk, storage.records, plan.records);
-    if (!status.ok()) return {plan.physical, plan.risk, {status}};
+    if (!status.ok()) {
+        result.write = {plan.physical, plan.risk, {status}};
+        return result;
+    }
 
     Guard guard(busy_);
     Session session;
@@ -867,10 +1083,11 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
     status = session.openSession(*claim_.bus, job, wire, source.rom, settings_.generation, plan.copies);
     const auto entry = session.stamp();
     if (status.ok() && !isCurrent(source, entry.generation)) status = stale;
-    if (status.ok()) status = session.writeRange(request, plan, grant, history, storage);
+    if (status.ok()) status = session.writeRange(request, plan, grant, history, storage, provision);
     const auto transfer = session.finishSession(status);
     session.track(settings_, entry);
-    if (session.sourceLost()) {
+    const bool lostRevision = provision && !provision->current(source);
+    if (session.sourceLost() || lostRevision) {
         // Even a prior cancellation can mask a lost source at unlock.
         // Find the last row reached, ignoring later preflight-only slots.
         // Keep earlier progress, the original primary cause and all wear.
@@ -886,7 +1103,13 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
             break;
         }
     }
-    return summarizeWrite(plan.physical, plan.risk, storage.records, plan.records, transfer);
+    auto& write = result.write;
+    write = summarizeWrite(plan.physical, plan.risk, storage.records, plan.records, transfer);
+    if (write.uncertain) result.outcome = ProtectionOutcome::Indeterminate;
+    else if (write.status().is(Err::VerifyMismatch)) result.outcome = ProtectionOutcome::Mismatch;
+    else if (write.status().ok()) result.outcome = write.wear() ? ProtectionOutcome::Verified :
+                                                                ProtectionOutcome::AlreadyApplied;
+    return result;
 }
 
 Status ControlRead::status() const noexcept {

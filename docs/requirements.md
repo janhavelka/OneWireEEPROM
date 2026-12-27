@@ -6,7 +6,8 @@ reset, ordered transfers, ROM inventory, targeted selection and
 programming power control with synthetic timing requests. Exact silicon
 records, passive operation bounds and synchronous driver lifecycle checks
 are available for the two originals. Host tests exercise ordinary
-DS2431 reads, separate control inspection and verified ordinary writes
+DS2431 reads, control inspection, verified ordinary writes and
+[separately authorized protection changes](irreversible-operations.md)
 on simulated original DS2431 A1 and A2+ parts.
 Requirement status follows the [verification](verification.md)
 record and the [device catalogue](device-support.md).

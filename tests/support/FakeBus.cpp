@@ -34,6 +34,49 @@ bool romBit(const Responder& device) {
     return (device.rom[device.position / 8] & (1u << (device.position % 8))) != 0;
 }
 
+bool frozen(std::uint8_t control) {
+    return control == 0x55 || control == 0xaa;
+}
+
+// Independent bit-serial responder for Rev 16 pp. 7–12 and 19–21.
+// The write CRC sees input bits. Read Scratchpad sees the loaded image.
+void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address) {
+    if (address > 128 || address % 8 || script.copies >= script.replies.size()) return;
+    auto& reply = script.replies[script.copies];
+    auto& frame = reply.scratchpad.readFrame;
+    frame[0] = static_cast<std::uint8_t>(address);
+    frame[1] = 0;
+    frame[2] = 7;
+    const auto& c = image.controls;
+    unsigned crc = 0;
+    const auto feed = [&](unsigned byte) {
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            const auto carry = (crc ^ (byte >> bit)) & 1u;
+            crc = (crc >> 1) ^ (carry * 0xa001u);
+        }
+    };
+    feed(0x0f);
+    feed(address);
+    feed(0);
+    for (std::size_t i = 0; i < script.incoming.size(); ++i) {
+        auto value = script.incoming[i];
+        feed(value);
+        if (address == 128) {
+            if ((i < 5 && frozen(c[i])) || i == 5 || (i > 5 && c[5] != 0x55)) value = c[i];
+        } else {
+            if (c[address / 32] == 0x55) value = image.bytes[address + i];
+            if (c[address / 32] == 0xaa) value &= image.bytes[address + i];
+        }
+        frame[3 + i] = reply.stored[i] = value;
+    }
+    reply.scratchpad.writeCrc = {static_cast<std::uint8_t>(~crc), static_cast<std::uint8_t>(~crc >> 8)};
+    crc = 0;
+    feed(0xaa);
+    for (unsigned i = 0; i < 11; ++i) feed(frame[i]);
+    frame[11] = static_cast<std::uint8_t>(~crc);
+    frame[12] = static_cast<std::uint8_t>(~crc >> 8);
+}
+
 void idleIfUnmatched(Wire& wire) {
     if (wire.mode != Wire::Mode::Match && wire.mode != Wire::Mode::Selected &&
         wire.mode != Wire::Mode::ReadHeader && wire.mode != Wire::Mode::ReadMemory &&
@@ -138,6 +181,7 @@ bool Wire::slot(bool released) {
                     if (!device.present || !device.participating || !device.script) continue;
                     auto& script = *device.script;
                     ++script.stages;
+                    script.incoming.fill(0);
                     device.scratchpad = script.copies < script.replies.size()
                         ? &script.replies[script.copies].scratchpad : nullptr;
                 }
@@ -166,10 +210,14 @@ bool Wire::slot(bool released) {
                     !device.script || !device.scratchpad) continue;
                 auto& script = *device.script;
                 const auto address = device.scratchpad->readFrame[0];
-                if (script.copies >= script.replies.size() || address > 120 || address % 8 ||
+                if (script.copies >= script.replies.size() || address > 128 || address % 8 ||
                     command != (0x07000055u | (unsigned{address} << 8))) continue;
+                auto& controls = device.image->controls;
+                if (script.modelProtection && frozen(controls[4]) &&
+                    (address == 128 || controls[address / 32] == 0x55)) continue;
                 const auto& reply = script.replies[script.copies++];
-                std::copy(reply.stored.begin(), reply.stored.end(), device.image->bytes.begin() + address);
+                if (address == 128) controls = reply.stored;
+                else std::copy(reply.stored.begin(), reply.stored.end(), device.image->bytes.begin() + address);
                 mode = Mode::Completion;
             }
             slots = 0;
@@ -185,6 +233,12 @@ bool Wire::slot(bool released) {
         }
         if (++slots == 8) mode = Mode::Idle;
     } else if (mode == Mode::WriteScratchpad) {
+        for (auto& device : devices) {
+            if (!device.present || !device.participating || !device.script ||
+                !device.image || !device.script->modelProtection) continue;
+            if (released) device.script->incoming[slots / 8] |= static_cast<std::uint8_t>(1u << (slots % 8));
+            if (slots == 63) loadScratchpad(*device.script, *device.image, command >> 8);
+        }
         if (++slots == 64) {
             slots = 0;
             mode = Mode::WriteCrc;

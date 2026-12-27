@@ -64,7 +64,11 @@ enum class MemoryOp : std::uint8_t {
     Edit,          ///< Ordinary data, with whole-unit preservation and verification.
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
     Activate,      ///< DS2431 change one page permission via its control byte.
-    Recover        ///< Original DS24B33 interrupted page, at most two further copies.
+    Recover,       ///< Original DS24B33 interrupted page, at most two further copies.
+    ProtectPage,   ///< Permanently set one DS2431 page control to 55h.
+    LockCopies,    ///< Final DS2431 register and protected-page refresh lock.
+    EditUser,      ///< DS2431 user bytes only, subject to factory and copy protection.
+    EditEmulated   ///< One emulated DS2431 page, clearing bits only.
 };
 
 /// Owner record for the target in the reviewed population. The envelope
@@ -266,11 +270,80 @@ struct Preparation {
     std::array<UnitResult, 4> rows{}; ///< Ordered successful FFh copies with paired verification.
     Transfer transfer{};   ///< Total preparation traffic and terminal cleanup.
     std::array<std::uint8_t, 32> verified{}; ///< Corroborated readbacks in page order.
+    std::uint64_t generation{}; ///< Master generation of all four verified copies.
+    std::array<std::uint8_t, 8> controls{}; ///< Register row observed under the preparation lease.
+};
+
+/// One owner decision. Supply fresh authority for each call. Keep all
+/// inputs stationary and disjoint through cleanup. Never replay after uncertainty.
+struct ProtectionPermit {
+    /// Initially unauthorized.
+    ProtectionPermit() = default;
+    /// A permit cannot be copied.
+    ProtectionPermit(const ProtectionPermit&) = delete;
+    /// A spent permit cannot be reset.
+    ProtectionPermit& operator=(const ProtectionPermit&) = delete;
+
+    MemoryGrant grant{}; ///< Exact operation, source, exposed units and wear budget.
+    std::uint64_t generation{}; ///< Master generation for the owner's control history.
+    std::array<std::uint8_t, 8> expected{}; ///< Known controls including factory and user fields.
+    bool authorized{}; ///< Owner explicitly approves this exact effect and input.
+    const std::uint64_t* pageRevision{}; ///< D027 live owner counter shared across all writers.
+
+private:
+    friend struct Driver;
+    bool spent_{};
+};
+
+/// Permanently protect one page. No protected-page refresh API.
+struct PageProtection {
+    MemoryRequest request{}; ///< ProtectPage on the single control at 0080h through 0083h.
+    bool permanent{}; ///< Explicitly accept loss of ordinary writes to this page.
+};
+
+/// Permanently change one prepared page to one-way bit clearing.
+struct EmulationActivation {
+    MemoryRequest request{}; ///< Activate on exactly one page control.
+    const Preparation* preparation{}; ///< Successful history for the same unchanged page.
+    bool permanent{}; ///< Explicitly accept the irreversible change.
+};
+
+/// Final permanent copy lock. No page or user setting can be changed with it.
+struct CopyLock {
+    MemoryRequest request{}; ///< LockCopies on 0084h only.
+    std::uint8_t code{}; ///< Explicit final code, 55h or AAh.
+    std::uint8_t refreshPages{}; ///< Approve loss of refresh for exactly these protected pages, bit 0 for page 0.
+    bool finalized{}; ///< Approve the complete final controls, user fields and protected data.
+};
+
+/// Interpretation of one dedicated operation. Always inspect the write status too.
+enum class ProtectionOutcome : std::uint8_t {
+    Stopped,        ///< No new verified result for the whole request. Preserve any prefix.
+    AlreadyApplied, ///< The authorized setting was observed twice. No copy needed.
+    Indeterminate,  ///< Possible dispatch or unreliable verification. Never replay.
+    Mismatch,       ///< Two readbacks agree but differ from the intended row.
+    Verified        ///< The whole operation including cleanup succeeded after programming.
+};
+
+/// Primary physical exposure stays in write.risk, even on refusal when calculable.
+struct ProtectionResult {
+    WriteResult write{}; ///< Caller progress, whole rows, wear, first cause and cleanup.
+    std::optional<Region> additional{}; ///< Control read or affected page permission.
+    std::optional<Range> copyLock{}; ///< Final permission change only. Never read or program the reserved row.
+    std::uint8_t refreshPages{}; ///< LockCopies also blocks refresh on these protected pages.
+    ProtectionOutcome outcome{}; ///< No inference of rollback on failure.
+};
+
+/// Separate evidence for the reversible but destructive FFh preparation.
+struct PreparedPage {
+    ProtectionResult result{}; ///< Four-row progress even on failure.
+    Preparation evidence{}; ///< Usable only after complete verified success.
 };
 
 /// @param activation Separately requested control transition.
 /// @param preparation Verified four-row history for the unchanged page.
-/// @return History consistency only. Fresh control and page reads are still required.
+/// @return Structural history consistency only. Activation separately
+/// checks the live master, owner revision, controls and fresh page reads.
 Status checkPreparation(const MemoryRequest& activation, const Preparation& preparation) noexcept;
 
 } // namespace onewireeeprom

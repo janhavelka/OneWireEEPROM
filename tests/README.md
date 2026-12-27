@@ -3,6 +3,21 @@
 The native suites exercise CRC and ROM helpers, provisional results,
 transport callbacks and simulated memory operations. They open no hardware.
 
+## DS2431 protection
+
+[test_ds2431_protection.cpp](test_ds2431_protection.cpp) shares the
+[programming fixture](support/Ds2431Fixture.h) with the ordinary suite.
+Enable `CopyScript::modelProtection` for a slot-driven responder. It
+loads fixed bytes, applies emulation AND and computes separate input and
+scratchpad CRCs. The ordinary suite retains independently scripted replies.
+[Stage 3 vector D](../docs/first-profile-evidence.md#d-controls-and-ff-preparation)
+supplies the four FFh pairs and activation pair for `preparation`.
+`continuity` and `interrupted` challenge the ordered records, owner
+revision and read pairs. `settings`, `oneWay`, `admission`, `faults` and
+`isolation` check the [guide](../docs/irreversible-operations.md)
+against final lock order, AND behavior, denied transitions, uncertain
+copies and ordinary entry points. All permanent changes are simulated.
+
 ## DS2431 ordinary writes
 
 [ds2431_program](test_ds2431_program.cpp) uses the [stage 3 traces](../docs/first-profile-evidence.md)

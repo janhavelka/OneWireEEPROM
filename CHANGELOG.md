@@ -6,10 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
-Protection changes, embedded transports and hardware qualification remain planned.
+Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add separate DS2431 page protection, FFh preparation, emulation,
+  user-byte edits and final copy lock. Host tests use simulated devices.
+  The irreversible operations guide ships with the library.
 - Add verified ordinary writes for original DS2431 A1 and A2+ at standard
   speed. Check control history and optional expected rows, preserve neighbors
   and report equal skips, copy attempts and uncertain rows separately.

@@ -100,6 +100,48 @@ struct Driver {
     /// After admission inspect the first plan.records slots even on failure. No replay.
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param request Prepare on exactly one open page. Destructively program every row to FFh.
+    /// @param permit Separate one-shot authority and live page revision.
+    /// @param storage Four records and scratch sized by planMemory. No payload.
+    /// @return Progress and D027 history. Never activates emulation.
+    PreparedPage prepareEmulation(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
+                                  MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param change Permanent emulation of one unchanged prepared page.
+    /// @param permit New authority for register programming and the affected page permission.
+    /// @param storage One record and scratch sized by planMemory. No payload.
+    /// @return Register outcome. Never replay after uncertainty.
+    ProtectionResult permanentlyActivateEmulation(BusRequest job, const EmulationActivation& change,
+                                                   ProtectionPermit& permit, MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param change Permanent protection for one open page.
+    /// @param permit One-shot register and page permission authority.
+    /// @param storage One record and scratch sized by planMemory. No payload.
+    /// @return Register outcome. Never replay after uncertainty.
+    ProtectionResult permanentlyProtectPage(BusRequest job, const PageProtection& change,
+                                             ProtectionPermit& permit, MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param change Final permanent lock on register copies and protected-page refresh.
+    /// @param permit One-shot authority for this exact final configuration.
+    /// @param storage One record and scratch sized by planMemory. No payload.
+    /// @return Register outcome. Never replay after uncertainty.
+    ProtectionResult permanentlyLockCopies(BusRequest job, const CopyLock& change,
+                                            ProtectionPermit& permit, MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param request EditUser within 0086h and 0087h only.
+    /// @param permit One-shot authority for the register row.
+    /// @param storage User input, one record and scratch sized by planMemory.
+    /// @return Verified edit or refusal, including factory and copy locks.
+    ProtectionResult editUserBytes(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
+                                    MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param request EditEmulated within one active page. Bit clearing is permanent.
+    /// @param permit One-shot authority for the exact data change.
+    /// @param storage Desired bytes, records and scratch sized by planMemory.
+    /// @return Verified progress or first failure. Never replay after uncertainty.
+    ProtectionResult editEmulated(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
+                                   MemoryStorage storage) noexcept;
     /// @param job Original deadline and limits for one paired control read.
     /// @param request ReadControls covering DS2431 0080h through 0087h.
     /// @param grant Current read permission for the entire register row.
@@ -138,6 +180,8 @@ private:
 
     MemoryRead runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                        ReadBuffer buffer, bool controls) noexcept;
+    ProtectionResult runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                               const ControlCheck& history, MemoryStorage storage, struct Provision* provision) noexcept;
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };

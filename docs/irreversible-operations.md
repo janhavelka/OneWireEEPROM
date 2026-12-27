@@ -1,0 +1,131 @@
+# Irreversible DS2431 operations
+
+**Simulation only.** A permanent setting survives reset and power loss.
+Never replay an uncertain operation. Keep these calls out of startup,
+discovery, routine writes, recovery and unattended command handlers.
+No real part, supply or board is qualified here.
+
+Use only the original DS2431, known A1 or A2+ package marking, standard
+speed. The source throughout is [Maxim DS2431, 19-4675 Rev 16, May 2021](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
+[source:DS2431]. Figure 5 and pp. 7–9 define the regions and controls.
+The family byte 2Dh cannot establish exact identity or package marking.
+Firmware must assure one unique or isolated full ROM on the intended
+route. A connector indicator is optional. Without one, track attachment
+changes in firmware and withhold authority whenever continuity is in doubt.
+
+## Choose a single effect
+
+All addresses below are hexadecimal chip bytes. Use `MemoryRequest`
+with a span relative to its region. The complete control region is
+`{RegionKind::Control, {128, 8}}`. For example, span `{1, 1}` selects
+0081h. Every control edit exposes the entire 0080h–0087h programming row.
+Never access the reserved 0088h–008Fh row.
+
+| Page | Data | Control |
+| --- | --- | --- |
+| 0 | 0000–001F | 0080 |
+| 1 | 0020–003F | 0081 |
+| 2 | 0040–005F | 0082 |
+| 3 | 0060–007F | 0083 |
+
+| Driver call and intent | Required state and effect, Rev 16 |
+| --- | --- |
+| `editUserBytes` with `EditUser` | Fig. 5, pp. 7–8. Select one or both of 0086h and 0087h. Factory byte 0085h must be 55h and copies unlocked. AAh fixes both as manufacturer ID. Preserve 0085h and every other byte, including frozen controls. Even a user value of 55h or AAh changes no permission. |
+| `permanentlyProtectPage` with `PageProtection` and `ProtectPage` | Fig. 5, pp. 7–8. Set one open page control to 55h. This freezes that byte and protects all 32 data bytes. Finish data first. Silicon allows identical refresh until copy lock. The library provides no refresh operation. |
+| `prepareEmulation` with `Prepare` | P. 8. Destructively program an open page to FFh. This costs four copies and changes no permission. Independent approval is required even on an apparently empty part. |
+| `permanentlyActivateEmulation` with `EmulationActivation` and `Activate` | Fig. 5, pp. 7–9. After D027 below, set only the selected open control to AAh, freezing it and limiting the page to one-way edits. No implicit preparation. |
+| `editEmulated` with `EditEmulated` | Pp. 8–9, 12. Supply the desired bytes within one active page. The device loads old AND input. Any 0-to-1 request anywhere refuses the entire edit. Each cleared bit is permanent. Expose every touched eight-byte row, including neighbors. No high-voltage EPROM pulse is involved. |
+| `permanentlyLockCopies` with `CopyLock` and `LockCopies` | Fig. 5, pp. 7–8. Set only 0084h to the approved 55h or AAh. Either permanently blocks copies to 0080h–008Fh and identical refresh of all 55h pages. Open data remains writable and emulated data retains its AND behavior. No further page settings or user edits are possible. |
+
+## Authorization and order
+
+1. Bind and initialize the exact simulated target. Inspect the complete
+   row with `readControls`. Compare it to trusted owner history, including
+   the factory byte, all four controls, both user bytes and the copy lock.
+   Stop on unknown factory values, ambiguity, lost history or drift.
+2. Finish ordinary data and user settings. Verify each affected row.
+   Protect individual pages or prepare and activate emulation as needed.
+   Only 55h and AAh freeze a page control. Neither can replace the other.
+3. For each operation size a fresh job with `planMemory`. Admit its full
+   deadline, power, workspace and record count. Use disjoint caller
+   storage with immutable input bytes only for the two edits. Keep
+   backup, wear budget and a durable pending decision in firmware.
+4. Issue a new `ProtectionPermit` with the exact `MemoryGrant`, master
+   generation, eight approved `expected` bytes and explicit `authorized`
+   flag. Include a nonzero owner content revision in the source.
+   Keep the permit and its inputs stable through cleanup. Grant the
+   full row or page exposure and maximum copy count. For data operations
+   also grant the control read. For page protection and activation grant
+   exactly the affected page as `additional` and set `permanent` explicitly.
+   Firmware must keep its live authority valid for this exact effect.
+5. Apply the final copy lock **last**. Reconcile every user byte, page
+   setting and protected data value against the intended final image.
+   Set `finalized` only after that review. Supply the exact `code` and
+   `refreshPages` mask, one bit per 55h page with bit zero for page zero.
+   The result reports the mask and the full `copyLock` permission range
+   separately from the eight programmed bytes.
+
+## D027 preparation and activation
+
+Reserve a fresh nonzero page revision for the preparation batch. Use the
+same value in `source.content` and a live owner counter referenced by
+`pageRevision`. Serialize all writers. Every possible subsequent mutation
+of this page, including through another driver, must advance that shared
+counter **before** dispatch. Never roll it back or reuse a value. Invalidate
+the evidence on interruption, replacement, uncertainty or a lost counter.
+If this cannot be enforced, do not enable emulation.
+
+In the page 1 simulation the preparation grant covers 0020h–003Fh,
+four copies and the control read. After two control reads and two reads
+of each full row, program 0020h, 0028h, 0030h and 0038h in order.
+Even equal rows must be copied. Retain the successful `PreparedPage`
+evidence with master generation, binding, revision, controls, ordered
+attempts, completion, whole-row readbacks and cleanup. An ordinary
+write, equal skip or factory-looking FFh page supplies no such proof.
+
+Activation needs a second grant for one copy of 0080h–0087h and the
+permission change on 0020h–003Fh. Supply the unchanged page evidence.
+Under the new lease recheck both register reads and two new 32-byte
+reads of the page, including 003Fh. Only then may 0081h change to AAh.
+Swapped, repeated or missing records, changed generations, a changed
+second read, or modifying and returning the page to FFh all disqualify it.
+
+## Verification and uncertainty
+
+Each call checks the full register preimage twice under one reservation.
+Each data row also needs two preimages before any staging. For every
+copy, verify the aligned eight-byte scratchpad, returned address, E/S 07h,
+both CRCs and the full intended image. Recheck authority before dispatch.
+Use the marking-specific powered final slot through safe release, then
+require AAh completion and two fresh matching full-row readbacks.
+See Rev 16 pp. 3–4 notes 19–21, Figs. 7a–b and pp. 12, 19–22.
+
+Inspect `ProtectionResult::write`, its status, cleanup, risk and each
+`UnitResult`. Retain verified progress and debit `wear()` even on failure.
+
+- `AlreadyApplied` means the matching preimage confirmed the requested
+  state with zero copies. A stale expected row still fails. Observing
+  active emulation says nothing about how it was prepared.
+- `Verified` requires programming, matching evidence and successful cleanup.
+- `Mismatch` means the fresh reads agreed on an unexpected image.
+- `Indeterminate` can follow power loss, missing completion or conflicting
+  verification. Treat the affected row and permissions as possibly changed.
+- `Stopped` includes admission, staging and cleanup failures. Preserve any
+  completed prefix. Never infer rollback from a failed status.
+
+A permit is spent before session entry. After any uncertain attempt,
+quarantine the decision in firmware, inspect afresh under separate
+authority and retain the original result. Recovery cannot resolve it.
+Creating another permit or rebooting must never be an automatic retry.
+
+## Refusal tests in the checkout
+
+Run the registered `ds2431_protection` host test with the simulated
+responder. In `tests/test_ds2431_protection.cpp`, `continuity`,
+`otherWriter` and `interrupted` require zero register attempts after
+invalid preparation. `settings` checks factory-protected bytes, conflicting
+page controls and the final lock. `oneWay` refuses an impossible bit in
+the last row before staging the first. `admission` checks identity,
+intent and scope. `faults` and `isolation` check lost power, conflicting
+readbacks, consumed permits and the absence of implicit transitions.
+Keep this guide and those tests current with each new permanent operation.

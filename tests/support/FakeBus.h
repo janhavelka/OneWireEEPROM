@@ -48,6 +48,8 @@ struct CopyReply {
 struct CopyScript {
     std::array<CopyReply, 16> replies{};
     std::size_t stages{}, copies{}, completions{};
+    bool modelProtection{}; // Derive scratchpad and storage from actual 0Fh slots.
+    std::array<std::uint8_t, 8> incoming{};
 };
 
 struct Responder {

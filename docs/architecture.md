@@ -9,7 +9,8 @@ The programming power path accepts synthetic requests in host tests.
 [Exact profiles and passive planning](device-profile-contract.md#passive-planning)
 and [driver checks](#driver-health) cover the two originals.
 The host suites exercise raw and corroborated DS2431 data reads,
-paired control reads and [ordinary writes](#ordinary-ds2431-writes).
+paired control reads, [ordinary writes](#ordinary-ds2431-writes)
+and [separate protection operations](irreversible-operations.md).
 Platform implementations remain planned.
 
 ## Responsibilities
@@ -388,6 +389,23 @@ require AAh in the first eight slots before reset. Only then can
 `readEvidence` acquire two new full rows for comparison with the
 intended image. Losing completion or either acquisition leaves the row
 uncertain. See the [write contract](#write-contract) for cancellation.
+
+### DS2431 provisioning
+
+Only the dedicated Driver entries construct a private `Provision`.
+`runWrite` spends a noncopyable permit before opening a session and
+shares ordinary sizing, admission and cleanup. Under that lease
+`readPreimages` checks both register images against the approved row.
+`checkTransition` restricts the operation to one field or data page.
+Only activation of an open page adds two full page reads. The
+[D027 record](device-profile-contract.md#first-two-profiles) also
+requires the owner's shared page revision and the same master generation.
+
+`writeUnit` always stages each preparation row. A register change merges
+one fixed control code or the permitted user slice. Emulated data must
+already satisfy the device AND rule for every byte before any staging.
+All copies follow the same verified frame, grant, power and readback
+sequence above. Firmware owns durable exclusion after uncertainty.
 
 ## Proposed transport boundary
 

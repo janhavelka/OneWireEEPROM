@@ -44,6 +44,7 @@
       "LICENSE",
       "README.md",
       "SECURITY.md",
+      "docs/irreversible-operations.md",
       "examples/README.md",
       "examples/host/rom_crc.cpp",
       "include/OneWireEEPROM/Bus.h",

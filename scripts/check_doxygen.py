@@ -31,7 +31,7 @@ ENUMS = {
             "Crc ConflictingReads UnsupportedProfile StaleBinding Timeout Cancelled Busy Protected "
             "PowerUnavailable StalePreimage VerifyMismatch Uncertain"),
     "ProtocolPhase": "None Reset Select Read Compare Stage Copy Verify Cleanup",
-    "AttemptKind": "Ordinary Correction Recovery Restoration Preparation",
+    "AttemptKind": "Ordinary Correction Recovery Restoration Preparation Protection UserBytes Emulated",
     "CopyState": "Unsent Possible Confirmed",
 }
 TRANSPORT = {
@@ -97,7 +97,7 @@ MEMORY = {
     "Region": "kind physical",
     "Boundary": "Page Scratchpad Programming",
     "Unit": "physical alignment slice",
-    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover",
+    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated",
     "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
     "MemorySource": "binding route connection rom identity window content",
     "ReadBuffer": "data capacity workspace workspaceBytes",
@@ -115,7 +115,14 @@ MEMORY = {
     "MemoryGrant": "source operation allowed additional copies",
     "Trigger": "physical charged skipped",
     "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",
-    "Preparation": "source page rows transfer verified",
+    "Preparation": "source page rows transfer verified generation controls",
+    "ProtectionPermit": "ProtectionPermit ProtectionPermit operator= grant generation expected authorized pageRevision",
+    "PageProtection": "request permanent",
+    "EmulationActivation": "request preparation permanent",
+    "CopyLock": "request code refreshPages finalized",
+    "ProtectionOutcome": "Stopped AlreadyApplied Indeterminate Mismatch Verified",
+    "ProtectionResult": "write additional copyLock refreshPages outcome",
+    "PreparedPage": "result evidence",
 }
 CONFIG = {"Config": "rom identity window unique offlineThreshold"}
 DRIVER = {
@@ -124,6 +131,7 @@ DRIVER = {
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
     "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write readControls end "
+               "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
@@ -225,12 +233,14 @@ def check_public_pages(output):
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
-                            for name in ("claim_", "settings_", "busy_", "runRead", "checkBinding", "check"))
+                            for name in ("claim_", "settings_", "busy_", "runRead", "runWrite", "checkBinding", "check"))
+    expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::ProtectionPermit::" + name)
+                            for name in ("Driver", "spent_"))
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
-    for page in ("examples/README.md", "SECURITY.md"):
+    for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md"):
         require("DOC_LINK", page in linked, f"missing generated link to {page}")
-    print(f"PASS: {len(headers)} headers, {len(members)} declarations, example and security links")
+    print(f"PASS: {len(headers)} headers, {len(members)} declarations, example, security and protection links")
 
 
 # Isolate warning tests from changes in the shipped API.

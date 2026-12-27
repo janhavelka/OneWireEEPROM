@@ -10,8 +10,8 @@ Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
 `Driver` claims one ROM and tracks targeted checks. Host tests exercise
-ordinary and control-row DS2431 reads and verified ordinary writes on
-simulated original DS2431 A1 and A2+ parts. Protection changes, DS24B33
+ordinary and control-row DS2431 reads, verified writes and separate
+protection operations on simulated original DS2431 A1 and A2+ parts. DS24B33
 memory I/O and platform transports are planned. TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -399,8 +399,10 @@ fresh evidence under its lease.
 
 `Driver::write` supports an initialized original DS2431 with a known
 A1 or A2+ marking at standard speed. The caller supplies the qualified
-line, programming supply and current owner permission. Protection changes,
-refresh and EPROM preparation are unavailable.
+line, programming supply and current owner permission. This entry refuses
+control, protected and emulated bytes. Protected refresh is unavailable.
+Read the [irreversible operations guide](docs/irreversible-operations.md)
+before considering separate provisioning. Never replay an uncertain change.
 
 For a two-byte edit at byte 7, plan an `Edit` and admit the complete
 `plan.bounds` under one deadline. The grant must cover both rows

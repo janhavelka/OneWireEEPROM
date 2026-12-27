@@ -78,7 +78,10 @@ enum class AttemptKind : std::uint8_t {
     Correction,  ///< Authorized corrective programming.
     Recovery,    ///< Separate recovery request.
     Restoration, ///< Restore a saved image.
-    Preparation  ///< DS2431 FFh preparation under separate authority.
+    Preparation, ///< DS2431 FFh preparation under separate authority.
+    Protection,  ///< Dedicated permanent DS2431 register transition.
+    UserBytes,   ///< Dedicated DS2431 user field edit.
+    Emulated     ///< DS2431 emulated data, clearing bits only.
 };
 
 /// Trigger evidence independent of readback.
@@ -108,7 +111,7 @@ struct Mismatch {
 struct UnitResult {
     Range physical{};                ///< Whole unit in the same coordinates as the planned risk.
     std::optional<Status> compare{};  ///< Preimage outcome before staging or skipping.
-    bool skipped{};                  ///< Corroborated equal ordinary data.
+    bool skipped{};                  ///< Corroborated equality, never FFh preparation.
     std::size_t stagedBytes{};       ///< Accepted physical prefix from unit start.
     std::optional<Status> write{};    ///< Staging or programming outcome.
     std::optional<AttemptKind> attempt{}; ///< Absent before trigger preparation.

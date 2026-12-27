@@ -16,7 +16,8 @@ from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECI
                              report_instructions, validate, workspace)
 from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
                               check_local_sources, check_portable_includes, check_production,
-                              check_sources, check_teds_links, prose, source_references, valid_version)
+                              check_safety_guidance, check_sources, check_teds_links, prose,
+                              source_references, valid_version)
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -85,6 +86,19 @@ def check_exports(base):
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
     check_inventory(base)
+    check_safety_guidance(base)
+    guide = "docs/irreversible-operations.md"
+    for name, old, new, code in (
+        (guide, "Never replay an uncertain operation.", "", "PROTECTION_GUIDE"),
+        (guide, "A connector indicator is optional.", "A detect pin is mandatory.", "PROTECTION_GUIDE"),
+        ("include/OneWireEEPROM/Driver.h", "Never replay after uncertainty.", "", "PROTECTION_WARNING"),
+    ):
+        path = base / name
+        original = path.read_bytes()
+        path.write_bytes(original.replace(old.encode(), new.encode(), 1))
+        must_fail(code, check_safety_guidance, base, detail=name)
+        path.write_bytes(original)
+    check_safety_guidance(base)
     repository = "https://github.com/janhavelka/OneWireEEPROM"
     for link in ("docs/prompts/README.md", f"{repository}/blob/main/docs/prompts/README.md#ordered-prompts",
                  f"{repository}/tree/main/docs/prompts"):
@@ -227,14 +241,15 @@ def check_host_runner(base):
     ds2431_controls = f'add_test(ds2431_controls "{command}" -E true)\n'
     ds2431_scratchpad = f'add_test(ds2431_scratchpad "{command}" -E true)\n'
     ds2431_program = f'add_test(ds2431_program "{command}" -E true)\n'
+    ds2431_protection = f'add_test(ds2431_protection "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
                 + driver_health + driver_claims + driver_recovery
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
-                + ds2431_scratchpad + ds2431_program)
+                + ds2431_scratchpad + ds2431_program + ds2431_protection)
     for tests, expected in (
-        (complete, "PASS: 31 host tests executed"),
+        (complete, "PASS: 32 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -268,6 +283,7 @@ def check_host_runner(base):
         (complete.replace(ds2431_controls, ""), "[HOST_REQUIRED] ds2431_controls"),
         (complete.replace(ds2431_scratchpad, ""), "[HOST_REQUIRED] ds2431_scratchpad"),
         (complete.replace(ds2431_program, ""), "[HOST_REQUIRED] ds2431_program"),
+        (complete.replace(ds2431_protection, ""), "[HOST_REQUIRED] ds2431_protection"),
         (complete.replace(client, ""), "[HOST_REQUIRED] fake_client"),
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),

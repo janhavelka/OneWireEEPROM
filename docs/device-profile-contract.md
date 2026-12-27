@@ -2,7 +2,8 @@
 
 [Exact records](../include/OneWireEEPROM/Profile.h) and
 [passive planning](../include/OneWireEEPROM/Memory.h) are implemented.
-Host tests cover DS2431 data and control reads and ordinary data writes.
+Host tests cover DS2431 data and control reads, ordinary data writes
+and [separately authorized changes](irreversible-operations.md).
 DS24B33 memory commands remain planned. See [device scope](device-support.md) for
 candidates and primary sources.
 
@@ -100,9 +101,16 @@ returning absolute chip coordinates.
 | Edit | Two per full unit before staging, two per changed unit after completion. For DS2431 also two control reads before staging | One per touched row or full page, including every neighbor. Equal skips require paired preimages |
 | Prepare | Two control reads and four paired preimages, then paired verification per row | Four data rows, including equal rows |
 | Activate | Two register and two full page reads, then two register readbacks | One register copy, plus the page permission change. Separate preparation history and authority |
+| ProtectPage | Two register reads and two readbacks | One register copy plus the exact page permission. No data read |
+| LockCopies | Two register reads and two readbacks | One register copy. Approve loss of copies to 0080h–008Fh and refresh of each protected page |
+| EditUser | Two register reads and two readbacks | One register copy, only the user slice may differ |
+| EditEmulated | Two control reads, two preimages per row and two readbacks per changed row | At most one copy per row within one active page. Only clear bits |
 | Recover | Two preimages and two verification reads per attempt | Same original DS24B33 page twice at most, including both fresh staging sequences and the owner gap |
 
-Each acquisition includes two targeted passes and a full Match. Budget a
+The table budgets a changed request. An already-applied permanent
+setting needs only the matching register pair. The owner must supply
+the current control history even then. Each acquisition includes
+two targeted passes and a full Match. Budget a
 fresh pass before Write Scratchpad because closing confirmation consumes
 participation. Use only reselection between staging, inspection and Copy.
 The first eight completion slots must give AAh. Check authorization and

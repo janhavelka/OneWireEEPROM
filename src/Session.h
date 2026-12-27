@@ -15,6 +15,7 @@ struct MemoryStorage;
 struct Unit;
 struct Trigger;
 struct ControlCheck;
+struct Provision;
 struct Profile;
 struct OperatingWindow;
 struct SettingsSnapshot;
@@ -132,7 +133,7 @@ struct Session {
     Status takeStagedRow(StagedRow& staged, Range row, Selection& selection,
                          std::array<std::uint8_t, 3>& fields) noexcept;
     Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
-                      const ControlCheck& history, MemoryStorage storage) noexcept;
+                      const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
@@ -180,14 +181,15 @@ private:
     Status requireSelection(const Selection& selection) noexcept;
     Status readFrame(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
     Status readPreimages(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
-                         const ControlCheck& history, MemoryStorage storage) noexcept;
+                         const ControlCheck& history, MemoryStorage storage, Provision* provision = nullptr) noexcept;
     Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                      std::size_t& accepted) noexcept;
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
-                     const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record) noexcept;
+                     const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record,
+                     Provision* provision) noexcept;
     Status copyRow(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
-                   Trigger trigger, StagedRow& staged, UnitResult& record) noexcept;
+                   Trigger trigger, StagedRow& staged, UnitResult& record, const Provision* provision) noexcept;
 };
 
 } // namespace onewireeeprom

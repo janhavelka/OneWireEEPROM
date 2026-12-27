@@ -68,6 +68,7 @@ REQUIRED = (
     "tests/test_ds2431_read.cpp", "tests/test_ds2431_evidence.cpp", "tests/test_read_blocks.cpp",
     "tests/test_ds2431_controls.cpp",
     "tests/test_ds2431_scratchpad.cpp", "tests/test_ds2431_program.cpp",
+    "tests/test_ds2431_protection.cpp", "tests/support/Ds2431Fixture.h", "docs/irreversible-operations.md",
     "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
@@ -108,6 +109,24 @@ def check_inventory(root):
     for name in REQUIRED:
         if not (root / name).is_file():
             raise CheckError("CHECKOUT_FILE", f"missing required file: {name}")
+
+
+def check_safety_guidance(root):
+    """Keep the shipped DS2431 warnings with the entry points they cover."""
+    guide = "docs/irreversible-operations.md"
+    header = "include/OneWireEEPROM/Driver.h"
+    text = " ".join(prose((root / guide).read_text(encoding="utf-8")).split())
+    api = (root / header).read_text(encoding="utf-8")
+    for warning in ("A permanent setting survives reset and power loss.",
+                    "Never replay an uncertain operation.", "A connector indicator is optional."):
+        require("PROTECTION_GUIDE", warning in text, f"{guide}: missing {warning}")
+    for method in ("permanentlyProtectPage", "permanentlyActivateEmulation", "permanentlyLockCopies",
+                   "editEmulated"):
+        require("PROTECTION_GUIDE", f"`{method}`" in text, f"{guide}: missing {method}")
+        comments = api.partition(f"ProtectionResult {method}(")
+        doc = comments[0].rsplit(";", 1)[-1]
+        require("PROTECTION_WARNING", comments[1] and "permanent" in doc.lower() and
+                "Never replay after uncertainty." in doc, f"{header}: missing warning for {method}")
 
 
 def check_portable_includes(root):
@@ -338,6 +357,7 @@ def main() -> int:
                     errors.append(str(error))
 
     try:
+        check_safety_guidance(ROOT)
         check_portable_includes(ROOT)
         check_production(ROOT)
     except (CheckError, OSError, UnicodeError) as error:

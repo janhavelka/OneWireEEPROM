@@ -363,6 +363,7 @@ void permanent() {
 
     Preparation history{};
     history.source = s;
+    history.generation = 1;
     history.page = page.physical;
     history.verified.fill(0xff);
     CHECK(!checkPreparation(activate, history).ok()); // A blank-looking page is insufficient.
@@ -384,6 +385,7 @@ void permanent() {
         CHECK(!checkPreparation(activate, bad).ok());
     };
     reject([](auto& h) { h.transfer.rxBytes = 64; });
+    reject([](auto& h) { h.generation = 0; });
     reject([](auto& h) { h.transfer.cleanup.reset(); });
     reject([](auto& h) { h.transfer.primary.msg = nullptr; });
     reject([](auto& h) { h.transfer.cleanup->msg = nullptr; });

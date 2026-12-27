@@ -41,6 +41,8 @@ decisions and stale lock history on the host.
 [Stage 18](reports/prompt_18.md) checks aligned DS2431 scratchpad frames.
 [Stage 19](reports/prompt_19.md) tests ordinary multi-row writes,
 power failures and paired verification on the simulator.
+[Stage 20](reports/prompt_20.md) exercises the permanent transitions,
+preparation history, emulated edits and no-replay rules in simulation.
 Physical programming, TEDS, embedded target builds and external interoperability
 remain unverified. CI results
 must be checked for the exact remote commit; workflow presence alone proves nothing.
