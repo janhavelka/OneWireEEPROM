@@ -111,10 +111,13 @@ MEMORY = {
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
     "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
-                   "records recordAlignment commandsPerCall copy bounds regionKind"),
+                   "records recordAlignment commandsPerCall copy bounds regionKind recoveryBytes"),
     "MemoryGrant": "source operation allowed additional copies",
     "Trigger": "physical charged skipped",
     "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",
+    "InterruptedPage": "id source generation original edit backup intended backupVerified interrupted reserved",
+    "RecoveryPermit": "grant interruption requestId resultAck reservationAck continuity authorized",
+    "PageRecovery": "PageRecovery PageRecovery operator= mismatch",
     "Preparation": "source page rows transfer verified generation controls",
     "ProtectionPermit": "ProtectionPermit ProtectionPermit operator= grant generation expected authorized pageRevision",
     "PageProtection": "request permanent",
@@ -130,7 +133,7 @@ DRIVER = {
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
-    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write readControls end "
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write write recoverPage readControls end "
                "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
@@ -237,6 +240,9 @@ def check_public_pages(output):
                             for name in ("claim_", "settings_", "busy_", "runRead", "runWrite", "checkBinding", "check"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::ProtectionPermit::" + name)
                             for name in ("Driver", "spent_"))
+    expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::PageRecovery::" + name)
+                            for name in ("Driver Session original_ live_ stopped_ firstId_ selection_ gapUs_ endedUs_ "
+                                         "lease_ continuity_ records_ mismatch_ arms_").split())
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
     for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md"):

@@ -26,7 +26,7 @@ int main() {
     const auto* profile = resolveProfile({ProfileId::Ds2431A2Plus, 1}, {0x2d, 1, 2, 3, 4, 5, 6, 0x57});
     Unit unit{};
     const auto* page = resolveProfile({ProfileId::Ds24b33, 1}, {0x23, 1, 2, 3, 4, 5, 6, 0x28});
-    if (!page || !page->readImplemented || page->writeImplemented || page->controls || page->erasedByte ||
+    if (!page || !page->readImplemented || !page->writeImplemented || page->controls || page->erasedByte ||
         !nextUnit(*page, {RegionKind::Ordinary, {0, 512}}, 511, 1, Boundary::Programming, unit).ok() ||
         unit.physical.offset != 480 || unit.physical.length != 32 || unit.slice.offset != 511) return 1;
     const auto refused = device.write({}, {}, {}, {}, {});

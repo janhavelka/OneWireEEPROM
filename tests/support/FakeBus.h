@@ -39,7 +39,10 @@ struct Ds24b33Image {
     std::optional<unsigned> loadedPage{};
     bool staged{}; // Complete staged data since the last F0 load.
     unsigned scratchStatus{}, writeCrc{}, incoming{};
-    std::size_t frames{}, stages{}, copyCommands{};
+    std::size_t frames{}, stages{}, copyCommands{}, copies{}, completions{};
+    // Independent fault inputs. By default store the authorized scratchpad.
+    std::optional<std::array<std::uint8_t, 32>> nextStored{};
+    std::uint8_t completion{0xaa};
 };
 
 // Literal scratchpad responses for one staging case. Independent of bytes

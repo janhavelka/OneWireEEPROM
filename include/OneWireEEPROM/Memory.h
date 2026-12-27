@@ -215,6 +215,7 @@ struct MemoryPlan {
     std::optional<CopyRequirement> copy{}; ///< Required target power per potential trigger.
     TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
     RegionKind regionKind{};      ///< Requested address space of physical, extent and risk.
+    std::size_t recoveryBytes{};  ///< Additional typed D036 storage, including the mismatch page.
 };
 
 /// @param request Binding, partition and intent. Serialize with rebinding.
@@ -263,6 +264,67 @@ struct MemoryStorage {
 /// @param storage Caller buffers. No bytes are inspected or changed.
 /// @return Storage validity only, before any I/O.
 Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept;
+
+/// Durable owner evidence for one interrupted ordinary DS24B33 copy.
+/// Reconstruct only from a verified record. Keep it stationary through
+/// both calls. Only reserved may advance, outside synchronous calls.
+struct InterruptedPage {
+    std::uint64_t id{}; ///< Permanent nonzero interruption ID across requests and restarts.
+    MemorySource source{}; ///< Proven original part and binding including a nonzero content revision.
+    std::uint64_t generation{}; ///< Original master generation.
+    UnitResult original{}; ///< Original uncertain ordinary page, including its wear charge.
+    Range edit{}; ///< Absolute caller slice within this page.
+    std::array<std::uint8_t, 32> backup{}; ///< Complete pre-edit image.
+    std::array<std::uint8_t, 32> intended{}; ///< Exact original merged page.
+    bool backupVerified{}; ///< Owner verified the backup against the original preimage.
+    bool interrupted{}; ///< Owner evidence of interruption during programming.
+    std::size_t reserved{}; ///< Durable high-water count including unacknowledged results. Never reset.
+};
+
+/// Fresh owner evidence for just one D036 call. IDs refer to durable
+/// records for this device, page, preimage and immutable intended data.
+struct RecoveryPermit {
+    MemoryGrant grant{}; ///< Recover only, for exactly this page and two copies in total.
+    std::uint64_t interruption{}; ///< Original InterruptedPage ID.
+    std::uint64_t requestId{}; ///< Fresh nonzero ID for this attempt.
+    std::uint64_t resultAck{}; ///< Zero first, then the durably acknowledged first mismatch request ID.
+    std::uint64_t reservationAck{}; ///< This request ID after durable debit, zero if unconfirmed.
+    const std::uint64_t* continuity{}; ///< Live owner revision equal to source.content. Advance on any continuity loss.
+    bool authorized{}; ///< Explicit approval of this attempt, continuously revocable.
+};
+
+/// Caller-owned live sequence. Construct before reserving attempt one.
+/// Any existing reservation on construction forbids starting or resuming.
+/// Keep the record, buffers and exclusive lease until the sequence ends.
+struct PageRecovery {
+    /// @param record Current durable evidence. Retain the same object and
+    /// advance its reserved count on each durable reservation.
+    explicit PageRecovery(const InterruptedPage& record) noexcept : original_(record), live_(record) {}
+    /// The right to continue is unique.
+    PageRecovery(const PageRecovery&) = delete;
+    /// A stopped sequence cannot be reset.
+    PageRecovery& operator=(const PageRecovery&) = delete;
+
+    /// @return Complete paired mismatch only while a second request can
+    /// be considered. Persist it and supply a separate immutable copy as expected.
+    const std::array<std::uint8_t, 32>* mismatch() const noexcept {
+        return !stopped_ && firstId_ ? &mismatch_ : nullptr;
+    }
+
+private:
+    friend struct Driver;
+    friend struct Session;
+    const InterruptedPage original_;
+    const InterruptedPage& live_;
+    bool stopped_{};
+    std::uint64_t firstId_{}, selection_{};
+    std::uint32_t gapUs_{}, endedUs_{};
+    BorrowedLease lease_{};
+    const std::uint64_t* continuity_{};
+    UnitResult* records_{};
+    std::array<std::uint8_t, 32> mismatch_{};
+    std::array<std::uint8_t, 2 * sizeof(std::uint64_t)> arms_{};
+};
 
 /// Owner-retained D027 preparation history, independent of activation authority.
 struct Preparation {

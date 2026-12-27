@@ -169,6 +169,8 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     plan.risk = extent;
     plan.copies = op == MemoryOp::Recover ? 2 : units;
     plan.records = plan.copies;
+    if (op == MemoryOp::Recover)
+        plan.recoveryBytes = sizeof(InterruptedPage) + sizeof(PageRecovery) + sizeof(RecoveryPermit);
     plan.copy = profile.copy;
     // Keep collateral permission changes distinct from bytes programmed.
     if (pageControl) {
@@ -962,14 +964,25 @@ Status Session::takeStaged(StagedScratchpad<Width>& staged, Range unit, Selectio
     return Status::Ok();
 }
 
-// DS2431 Rev 16 Fig. 7b, pp. 11-12, 21-22. No search, memory
-// acquisition or other wire operation may intervene before Copy.
-Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
-                        const MemoryGrant& grant, Trigger trigger, StagedRow& staged,
-                        UnitResult& record, const Provision* provision) noexcept {
+// DS2431 Rev 16 Fig. 7b and original DS24B33 Rev 6 pp. 9-12, 22.
+// Only the exact part's staging checks may supply TA and E/S. After
+// that both parts require Match, 55h, the three returned bytes and AAh.
+Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& plan,
+                             const MemoryGrant& grant, Trigger trigger, const std::uint8_t* intended,
+                             UnitResult& record, AttemptKind kind) noexcept {
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};
-    auto status = takeStagedRow(staged, trigger.physical, selection, fields);
+    const auto unit = trigger.physical;
+    auto status = unsupported;
+    if (plan.profile->id == ProfileId::Ds24b33) {
+        StagedPage staged{};
+        status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
+        if (status.ok()) status = takeStagedPage(staged, unit, selection, fields);
+    } else if (plan.profile->controls) {
+        StagedRow staged{};
+        status = stageUnit(request.source.rom, unit, intended, staged, record.stagedBytes);
+        if (status.ok()) status = takeStagedRow(staged, unit, selection, fields);
+    }
     if (status.ok()) status = reselectRom(selection);
     if (!status.ok()) return status;
     const std::uint8_t header[]{0x55, fields[0], fields[1]};
@@ -982,7 +995,6 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     call.request_.phase = ProtocolPhase::Copy;
     status = checkGrant(request, grant, trigger);
     if (!status.ok()) return call.fail(status);
-    const auto kind = provision ? provision->attempt() : AttemptKind::Ordinary;
     status = record.recordAttempt(kind, CopyState::Unsent);
     if (!status.ok()) return call.fail(status);
     // The trigger consumes this allowance. Never inherit sent-byte or
@@ -1031,15 +1043,15 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
     }
 
     call.plan_.copy = plan.copy;
-    StagedRow staged{};
-    status = stageUnit(request.source.rom, row, intended, staged, record.stagedBytes);
-    if (status.ok()) status = copyRow(request, plan, grant, trigger, staged, record, provision);
+    const auto kind = provision ? provision->attempt() : AttemptKind::Ordinary;
+    status = stageAndCopy(request, plan, grant, trigger, intended, record, kind);
     record.write = status;
     if (!status.ok()) return status;
 
-    // Reuse spent preimage and comparison space for two fresh images.
-    // Keep the intended row disjoint through comparison.
-    auto* actual = scratch - row.length;
+    // DS2431 can reuse the spent control image. A page edit has no
+    // controls. Keep the readback away from later preimages and arm IDs.
+    std::array<std::uint8_t, 32> page{};
+    auto* actual = plan.profile->controls ? scratch - row.length : page.data();
     status = verifyUnit(*plan.profile, request.source, record, intended, actual, scratch);
     if (status.ok() && provision && provision->output)
         std::copy_n(actual, row.length, provision->output->verified.data() + (row.offset - plan.extent.offset));
@@ -1086,7 +1098,8 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
     // Store one ID per arm in the spent prefix. Skips need no ID, so
     // this never reaches a preimage that writeUnit still needs.
     call.armIds_ = storage.workspace;
-    const auto extra = plan.regionKind == RegionKind::Ordinary ? registers.length :
+    const auto extra = !plan.profile->controls ? 0 :
+                       plan.regionKind == RegionKind::Ordinary ? registers.length :
                        request.operation == MemoryOp::Activate ? plan.additional->physical.length : 0;
     auto* scratch = storage.workspace + plan.extent.length + extra;
     constexpr Row erased{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -1118,7 +1131,163 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
 
 WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           const ControlCheck& history, MemoryStorage storage) noexcept {
-    return runWrite(job, request, grant, history, storage, nullptr).write;
+    return runWrite(job, request, grant, &history, storage, nullptr).write;
+}
+
+WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                          MemoryStorage storage) noexcept {
+    return runWrite(job, request, grant, nullptr, storage, nullptr).write;
+}
+
+namespace {
+// Rev 6 p. 10 applies to interruption during an actual programming
+// cycle. Missing status alone cannot supply that history. Reject a
+// recovery of a recovery and preserve every unedited neighbor.
+Status checkInterrupted(const InterruptedPage& prior, Range page, MemoryStorage storage) noexcept {
+    const auto& unit = prior.original;
+    if (!prior.id || prior.reserved || !prior.interrupted || !prior.backupVerified ||
+        unit.physical.offset != page.offset || unit.physical.length != page.length ||
+        !prior.edit.length || !contains(page, prior.edit) ||
+        unit.attempt != AttemptKind::Ordinary || unit.copy != CopyState::Possible ||
+        !unit.compare || !unit.compare->msg || !unit.compare->ok() || unit.skipped ||
+        unit.stagedBytes != page.length || !unit.write || !unit.write->msg || unit.write->ok() ||
+        unit.verify || unit.mismatch || prior.backup == prior.intended) return denied;
+    for (std::size_t i = 0; i < page.length; ++i) {
+        if (storage.payload[i] != prior.intended[i] ||
+            (!contains(prior.edit, {page.offset + i, 1}) && prior.backup[i] != prior.intended[i]))
+            return denied;
+    }
+    return Status::Ok();
+}
+} // namespace
+
+Status Session::recoverPage(const MemoryRequest& request, const MemoryPlan& plan,
+                            const RecoveryPermit& permit, PageRecovery& recovery,
+                            MemoryStorage storage) noexcept {
+    const bool second = recovery.firstId_ != 0;
+    // Opening advances selection exactly once. Even a reset or unrelated
+    // session on this same Bus during the owner's wait breaks continuity.
+    if (second && (!bus_->selection_ || bus_->selection_ - 1 != recovery.selection_))
+        return call.fail(stale);
+    if (second && call.call_.startUs - recovery.endedUs_ > recovery.gapUs_)
+        return call.fail(timeout);
+
+    call.authorized_ = &permit.authorized;
+    call.liveRevision_ = permit.continuity;
+    call.expectedRevision_ = request.source.content;
+    call.armIds_ = recovery.arms_.data();
+    call.armCount_ = second ? 1u : 0u;
+    auto& record = storage.records[call.armCount_];
+    auto* actual = storage.workspace;
+    auto* comparison = actual + plan.extent.length;
+    const auto* expected = second ? recovery.mismatch_.data() : storage.expected;
+    auto status = readPreimage(*plan.profile, request.source, plan.extent, actual, comparison, expected);
+    record.compare = status;
+    if (!status.ok()) return status;
+
+    // D036 never merges damaged bytes and never skips an equal page.
+    const auto* intended = recovery.original_.intended.data();
+    const Trigger trigger{plan.extent, call.armCount_};
+    status = stageAndCopy(request, plan, permit.grant, trigger, intended, record, AttemptKind::Recovery);
+    record.write = status;
+    if (!status.ok()) return status;
+    status = verifyUnit(*plan.profile, request.source, record, intended, actual, comparison);
+    if (!second && status.is(Err::VerifyMismatch))
+        std::copy_n(actual, plan.extent.length, recovery.mismatch_.begin());
+    return status;
+}
+
+Transfer Session::finishPage(Status status, PageRecovery& recovery, UnitResult& record) noexcept {
+    // Defer a conclusive mismatch until the closing checks have passed.
+    // An earlier primary error would mask a failed deadline or cancellation
+    // at the end of the borrowed call.
+    const bool mismatch = status.is(Err::VerifyMismatch);
+    call.completing_ = false;
+    const auto selection = bus_ ? bus_->selection_ : 0;
+    finishSession(mismatch ? Status::Ok() : status);
+    if (sourceLost() && record.verify) record.verify = stale;
+    if (mismatch && result_.status().ok()) {
+        result_.primary = status;
+        result_.phase = ProtocolPhase::Verify;
+        if (!recovery.firstId_ && !call.cancelled_ && selection) {
+            recovery.selection_ = selection;
+            recovery.endedUs_ = call.lastUs_;
+            recovery.stopped_ = false;
+        }
+    }
+    return result_;
+}
+
+WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, const RecoveryPermit& permit,
+                                PageRecovery& recovery, MemoryStorage storage) noexcept {
+    MemoryPlan plan{};
+    auto status = planMemory(request, plan);
+    const auto& source = request.source;
+    const auto& prior = recovery.original_;
+    const auto& grant = permit.grant;
+    const bool second = recovery.firstId_ != 0;
+    const auto index = second ? 1u : 0u;
+    // Consume this opportunity even on refusal or missing acknowledgement.
+    // A restart with any reservation already on file starts closed.
+    if (recovery.stopped_) status = denied;
+    recovery.stopped_ = true;
+    if (status.ok() && (request.operation != MemoryOp::Recover || !plan.profile->writeImplemented))
+        status = unsupported;
+    if (status.ok()) status = checkBinding(source);
+    if (status.ok() && (!job.lease || !same(job.binding, source.binding) ||
+                        job.connection != source.connection || !sameSource(source, prior.source) ||
+                        prior.generation != settings_.generation || !source.content)) status = stale;
+    if (status.ok()) status = checkScope(request, plan, grant, {});
+    if (status.ok()) status = checkStorage(request, plan, storage);
+    if (status.ok()) {
+        const Buffer buffers[]{{storage.payload, storage.payloadBytes}, {storage.expected, storage.expectedBytes},
+                               {storage.workspace, storage.workspaceBytes},
+                               {storage.records, storage.count * sizeof(UnitResult)}, {&request, sizeof request},
+                               {&permit, sizeof permit}, {&recovery, sizeof recovery},
+                               {&recovery.live_, sizeof recovery.live_}, {permit.continuity, sizeof(std::uint64_t)}};
+        status = checkBuffers(buffers);
+    }
+    if (status.ok()) status = checkInterrupted(prior, plan.extent, storage);
+    if (status.ok() && (!permit.authorized || permit.interruption != prior.id ||
+                        !permit.requestId || permit.requestId == recovery.firstId_ ||
+                        permit.requestId == prior.id || permit.reservationAck != permit.requestId ||
+                        permit.resultAck != recovery.firstId_ || recovery.live_.id != prior.id ||
+                        recovery.live_.reserved != index + 1 || grant.copies != 2 ||
+                        grant.allowed.physical.length != 32 || *permit.continuity != source.content))
+        status = denied;
+    if (status.ok() && second) {
+        const auto& lease = recovery.lease_;
+        if (job.lease->key != lease.key || job.lease->generation != lease.generation ||
+            job.deadline.startUs != lease.deadline.startUs || job.deadline.budgetUs != lease.deadline.budgetUs ||
+            request.gapUs != recovery.gapUs_ || permit.continuity != recovery.continuity_ ||
+            storage.records != recovery.records_ ||
+            !std::equal(recovery.mismatch_.begin(), recovery.mismatch_.end(), storage.expected))
+            status = stale;
+    }
+    if (!status.ok()) return {plan.risk ? plan.physical : request.span, plan.risk, {status}};
+
+    Guard guard(busy_);
+    if (!second) {
+        recovery.lease_ = *job.lease;
+        recovery.gapUs_ = request.gapUs;
+        recovery.continuity_ = permit.continuity;
+        recovery.records_ = storage.records;
+        storage.records[1] = UnitResult{plan.extent};
+    }
+    auto& record = storage.records[index];
+    record = UnitResult{plan.extent};
+    // Admit the entire two-call job on entry. Only one powered slot is
+    // available per call, even when both reservations would fit.
+    Session session;
+    TransportPlan wire{second ? 1u : 2u, request.gapUs, plan.commandsPerCall, 0, plan.copy};
+    status = session.openSession(*claim_.bus, job, wire, source.rom, settings_.generation);
+    const auto entry = session.stamp();
+    if (status.ok() && !isCurrent(source, entry.generation)) status = stale;
+    if (status.ok()) status = session.recoverPage(request, plan, permit, recovery, storage);
+    const auto transfer = session.finishPage(status, recovery, record);
+    session.track(settings_, entry);
+    if (!recovery.stopped_) recovery.firstId_ = permit.requestId;
+    return summarizeWrite(plan.physical, plan.risk, &record, 1, transfer);
 }
 
 PreparedPage Driver::prepareEmulation(BusRequest job, const MemoryRequest& request,
@@ -1126,7 +1295,7 @@ PreparedPage Driver::prepareEmulation(BusRequest job, const MemoryRequest& reque
     PreparedPage page{};
     Provision change{permit, MemoryOp::Prepare};
     change.output = &page.evidence;
-    page.result = runWrite(job, request, permit.grant, change.history(), storage, &change);
+    page.result = runWrite(job, request, permit.grant, nullptr, storage, &change);
     if (page.result.outcome == ProtectionOutcome::Verified) {
         auto& evidence = page.evidence;
         evidence.source = request.source;
@@ -1142,31 +1311,31 @@ PreparedPage Driver::prepareEmulation(BusRequest job, const MemoryRequest& reque
 ProtectionResult Driver::permanentlyActivateEmulation(BusRequest job, const EmulationActivation& change,
                                                        ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::Activate, change.permanent, 0xaa, 0, change.preparation};
-    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+    return runWrite(job, change.request, permit.grant, nullptr, storage, &op);
 }
 
 ProtectionResult Driver::permanentlyProtectPage(BusRequest job, const PageProtection& change,
                                                  ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::ProtectPage, change.permanent, 0x55};
-    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+    return runWrite(job, change.request, permit.grant, nullptr, storage, &op);
 }
 
 ProtectionResult Driver::permanentlyLockCopies(BusRequest job, const CopyLock& change,
                                                 ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::LockCopies, change.finalized, change.code, change.refreshPages};
-    return runWrite(job, change.request, permit.grant, op.history(), storage, &op);
+    return runWrite(job, change.request, permit.grant, nullptr, storage, &op);
 }
 
 ProtectionResult Driver::editUserBytes(BusRequest job, const MemoryRequest& request,
                                         ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::EditUser};
-    return runWrite(job, request, permit.grant, op.history(), storage, &op);
+    return runWrite(job, request, permit.grant, nullptr, storage, &op);
 }
 
 ProtectionResult Driver::editEmulated(BusRequest job, const MemoryRequest& request,
                                        ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::EditEmulated};
-    return runWrite(job, request, permit.grant, op.history(), storage, &op);
+    return runWrite(job, request, permit.grant, nullptr, storage, &op);
 }
 
 namespace {
@@ -1198,7 +1367,9 @@ Status checkProvision(const MemoryRequest& request, const MemoryPlan& plan,
 } // namespace
 
 ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                                   const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept {
+                                   const ControlCheck* history, MemoryStorage storage, Provision* provision) noexcept {
+    const auto controls = provision ? provision->history() : ControlCheck{};
+    if (provision) history = &controls;
     MemoryPlan plan{};
     const auto& source = request.source;
     auto status = planMemory(request, plan);
@@ -1206,18 +1377,19 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     result.additional = plan.additional;
     if (provision && provision->operation == MemoryOp::LockCopies) {
         result.copyLock = Range{0x80, 16};
-        result.refreshPages = protectedPages(history.expected);
+        result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
-    if (status.ok() && (request.operation != operation || !plan.profile->writeImplemented))
+    if (status.ok() && (request.operation != operation || !plan.profile->writeImplemented ||
+                        plan.profile->controls != (history != nullptr)))
         status = unsupported;
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!same(job.binding, source.binding) || job.connection != source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
-    if (status.ok()) status = checkStorage(request, plan, storage, &grant, &history, provision);
-    if (status.ok() && request.span.length)
-        status = checkHistory(request, plan, history, settings_.generation);
+    if (status.ok()) status = checkStorage(request, plan, storage, &grant, history, provision);
+    if (status.ok() && history && request.span.length)
+        status = checkHistory(request, plan, *history, settings_.generation);
     if (status.ok() && provision)
         status = provision->permit.spent_ ? denied : checkProvision(request, plan, *provision);
     if (!status.ok() || !request.span.length) {
@@ -1246,7 +1418,7 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     status = session.openSession(*claim_.bus, job, wire, source.rom, settings_.generation, plan.copies);
     const auto entry = session.stamp();
     if (status.ok() && !isCurrent(source, entry.generation)) status = stale;
-    if (status.ok()) status = session.writeRange(request, plan, grant, history, storage, provision);
+    if (status.ok()) status = session.writeRange(request, plan, grant, history ? *history : controls, storage, provision);
     const auto transfer = session.finishSession(status);
     session.track(settings_, entry);
     if (session.sourceLost()) {

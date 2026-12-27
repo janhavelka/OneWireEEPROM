@@ -1,92 +1,16 @@
 // SPDX-License-Identifier: MIT
-#include <OneWireEEPROM/OneWireEEPROM.h>
-#include "FakeBus.h"
-#include "TestLine.h"
+#include "Ds24b33Fixture.h"
 #include "TestSession.h"
 
-#include <algorithm>
-#include <array>
-#include <cstdio>
-
 namespace {
-using namespace onewireeeprom;
-using namespace onewireeeprom::test;
-
-int failures{};
-#define CHECK(test) do { if (!(test)) { \
-    std::fprintf(stderr, "%d: %s\n", __LINE__, #test); ++failures; \
-} } while (false)
-
-using Page = std::array<std::uint8_t, 32>;
-using Fields = std::array<std::uint8_t, 3>;
-constexpr RomId target{0x23, 1, 2, 3, 4, 5, 6, 0x28};
-constexpr Region memory{RegionKind::Ordinary, {0, 512}};
-constexpr auto id = ProfileId::Ds24b33;
-constexpr std::size_t search = 66;
-constexpr std::size_t match = 2;
-constexpr std::size_t acquisition = 2 * search + match + 2;
-constexpr std::size_t secondPreimage = 2 + acquisition + search + match + 1;
-constexpr std::size_t writeHeader = 2 + 2 * acquisition + search + match;
-constexpr std::size_t readFields = writeHeader + 3 + match + 1;
-
-// Distinct pages expose a preimage taken at the wrong address. Page 1
-// retains the literal 00..1F vector from stage 3.
-std::uint8_t original(std::size_t address) {
-    return static_cast<std::uint8_t>((address % 32) ^ (address / 32) ^ 1u);
-}
-
-struct Fixture {
-    Time time;
-    Upstream upstream;
-    FakeBus bridge{time, upstream, Power::Continuous};
-    Wire& wire{bridge.wires[0]};
-    Trace& trace{bridge.trace};
-    Transport port{bridge.port(0)};
-    CopyCircuit circuit{syntheticCircuit(port.line)};
-    LineEnvelope line{};
-    ClaimSlot slot;
-    Bus bus;
+struct Fixture : PageLine {
+    using PageLine::PageLine;
     BusTest session;
-    Ds24b33Image image{};
-    MemoryRequest request{};
-    MemoryGrant grant{};
     PreparedPages prepared{};
     StagedPage staged{};
     Selection selection{};
     Fields fields{};
-    std::array<std::uint8_t, 512> input{};
     bool opened{};
-
-    explicit Fixture(Range span = {0x27, 1}, bool receiveSlots = false) {
-        circuit.switched = false;
-        circuit.sourceUa = 2500;
-        circuit.peerUa = 400;
-        circuit.sourceMinMv = 3600;
-        circuit.sourceMaxMv = 5250;
-        circuit.releaseUs = 5006;
-        line = copyLine(circuit, true);
-        port.envelope = &line;
-        port.circuit = &circuit;
-        port.supply = CopySupply{2500, 2800, 5250, 0, 5000};
-        port.callbackUs = 50000;
-        if (receiveSlots) {
-            port.maxRxBytes = 0;
-            port.readBlock = nullptr;
-        }
-        for (std::size_t i = 0; i < image.bytes.size(); ++i) {
-            image.bytes[i] = original(i);
-            input[i] = static_cast<std::uint8_t>(0xa5u ^ i ^ (i >> 8));
-        }
-        wire.devices[0] = {target, true};
-        wire.devices[0].ds24b33 = &image;
-        wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
-        wire.owner.exclusiveRom = target;
-        CHECK(bus.bind({port, &slot, 1}).ok());
-        const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},
-                                  {7, id, 2800, 5250, -40, 85}, 27};
-        request = {source, MemoryOp::Edit, memory, span};
-        grant = {source, MemoryOp::Edit, memory, {}, 16};
-    }
 
     std::uint32_t begin() {
         MemoryPlan plan{};

@@ -155,6 +155,9 @@ struct Session {
                           std::array<std::uint8_t, 3>& fields) noexcept;
     Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept;
+    Status recoverPage(const MemoryRequest& request, const MemoryPlan& plan, const RecoveryPermit& permit,
+                       PageRecovery& recovery, MemoryStorage storage) noexcept;
+    Transfer finishPage(Status status, PageRecovery& recovery, UnitResult& record) noexcept;
     // Account once after finishSession, using its last bounded clock sample.
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
@@ -235,8 +238,9 @@ private:
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
                      const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record,
                      Provision* provision) noexcept;
-    Status copyRow(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
-                   Trigger trigger, StagedRow& staged, UnitResult& record, const Provision* provision) noexcept;
+    Status stageAndCopy(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
+                        Trigger trigger, const std::uint8_t* intended, UnitResult& record,
+                        AttemptKind kind) noexcept;
 };
 
 } // namespace onewireeeprom

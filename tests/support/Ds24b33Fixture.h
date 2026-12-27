@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <OneWireEEPROM/OneWireEEPROM.h>
+#include "FakeBus.h"
+#include "TestLine.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+
+namespace {
+using namespace onewireeeprom;
+using namespace onewireeeprom::test;
+
+int failures{};
+#define CHECK(test) do { if (!(test)) { \
+    std::fprintf(stderr, "%d: %s\n", __LINE__, #test); ++failures; \
+} } while (false)
+
+using Page = std::array<std::uint8_t, 32>;
+using Fields = std::array<std::uint8_t, 3>;
+constexpr RomId target{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+constexpr Region memory{RegionKind::Ordinary, {0, 512}};
+constexpr auto id = ProfileId::Ds24b33;
+constexpr std::size_t search = 66;
+constexpr std::size_t match = 2;
+constexpr std::size_t acquisition = 2 * search + match + 2;
+constexpr std::size_t secondPreimage = 2 + acquisition + search + match + 1;
+constexpr std::size_t writeHeader = 2 + 2 * acquisition + search + match;
+constexpr std::size_t readFields = writeHeader + 3 + match + 1;
+
+// Distinct pages expose a preimage taken at the wrong address. Page 1
+// retains the literal 00..1F vector from stage 3.
+std::uint8_t original(std::size_t address) {
+    return static_cast<std::uint8_t>((address % 32) ^ (address / 32) ^ 1u);
+}
+
+struct PageLine {
+    Time time;
+    Upstream upstream;
+    FakeBus bridge{time, upstream, Power::Continuous};
+    Wire& wire{bridge.wires[0]};
+    Trace& trace{bridge.trace};
+    Transport port{bridge.port(0)};
+    CopyCircuit circuit{syntheticCircuit(port.line)};
+    LineEnvelope line{};
+    ClaimSlot slot;
+    Bus bus;
+    Ds24b33Image image{};
+    MemoryRequest request{};
+    MemoryGrant grant{};
+    std::array<std::uint8_t, 512> input{};
+
+    explicit PageLine(Range span = {0x27, 1}, bool receiveSlots = false,
+                      std::uint32_t capacity = 5000) {
+        circuit.switched = false;
+        circuit.sourceUa = 2500;
+        circuit.peerUa = 400;
+        circuit.sourceMinMv = 3600;
+        circuit.sourceMaxMv = 5250;
+        circuit.releaseUs = 5006;
+        line = copyLine(circuit, true);
+        port.envelope = &line;
+        port.circuit = &circuit;
+        port.supply = CopySupply{2500, 2800, 5250, 0, capacity};
+        port.callbackUs = 50000;
+        if (receiveSlots) {
+            port.maxRxBytes = 0;
+            port.readBlock = nullptr;
+        }
+        for (std::size_t i = 0; i < image.bytes.size(); ++i) {
+            image.bytes[i] = original(i);
+            input[i] = static_cast<std::uint8_t>(0xa5u ^ i ^ (i >> 8));
+        }
+        wire.devices[0] = {target, true};
+        wire.devices[0].ds24b33 = &image;
+        wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
+        wire.owner.exclusiveRom = target;
+        CHECK(bus.bind({port, &slot, 1}).ok());
+        const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},
+                                  {7, id, 2800, 5250, -40, 85}, 27};
+        request = {source, MemoryOp::Edit, memory, span};
+        grant = {source, MemoryOp::Edit, memory, {}, 16};
+    }
+
+};
+
+// Indices relative to the fresh search for Write Scratchpad. Each
+// acquisition includes two independent 64-triplet search passes.
+constexpr auto header = search + match;
+constexpr auto copy = header + 8 + match;
+constexpr auto bits = copy + 1;
+constexpr auto arm = bits + 7, finalBit = arm + 1, release = finalBit + 1;
+constexpr auto completion = release + 1;
+constexpr auto first = completion + 1 + search + match + 1;
+constexpr auto second = first + acquisition;
+constexpr auto next = completion + 1 + 2 * acquisition;
+
+struct Writer : PageLine {
+    Driver driver;
+    std::array<std::uint8_t, 581> scratch{};
+    std::array<UnitResult, 16> records{};
+    MemoryStorage storage{input.data(), input.size(), scratch.data(), scratch.size(),
+                          records.data(), records.size()};
+    char key{};
+
+    explicit Writer(Range span = {39, 1}, bool loan = false, bool slots = false,
+                    std::uint32_t capacity = 5000) : PageLine(span, slots, capacity) {
+        const auto& s = request.source;
+        const Config config{target, s.identity, s.window, true};
+        TransportBounds init{};
+        CHECK(bus.estimateSearch(1, false, init).ok());
+        CHECK(driver.begin(bus, config, {s.binding, 1, {time.caller, init.jobUs}, init}).status().ok());
+        if (loan) borrow();
+        watch();
+    }
+
+    void borrow() {
+        const Dispatch take{port.line, &key, ProtocolPhase::Select, 50, 10};
+        CHECK(port.acquire(port.context, take).status.ok());
+        CHECK(port.select(port.context, take).status.ok());
+        request.borrowed = true;
+    }
+
+    void watch(std::size_t pages = 1, std::size_t changed = 0) {
+        trace.size = trace.total = 0;
+        trace.skip = (request.borrowed ? 0u : 2u) + 2 * acquisition * pages + next * changed;
+        for (auto& fault : bridge.faults) fault = {};
+    }
+
+    BusRequest job() const {
+        MemoryPlan plan{};
+        CHECK(planMemory(request, plan).ok());
+        BusRequest result{bus.binding(), 1, {time.caller, plan.bounds.jobUs}, plan.bounds};
+        if (request.borrowed) result.lease = BorrowedLease{&key, result.binding, 1, 1, result.deadline};
+        return result;
+    }
+
+    WriteResult run() { return driver.write(job(), request, grant, storage); }
+
+    void fault(std::size_t offset, Fault what, std::size_t index = 0) {
+        bridge.faults[0] = {trace.skip + offset, what, index};
+    }
+
+    ~Writer() {
+        CHECK(!upstream.lease && !bridge.powered() && !bridge.armed());
+        const auto state = port.master(port.context);
+        if (state.assist == Assist::Uncertain) {
+            CHECK(state.lease && !bus.end().ok());
+            return;
+        }
+        if (request.borrowed) {
+            CHECK(state.lease == &key);
+            const Dispatch drop{port.line, &key, ProtocolPhase::Cleanup, 5, 5};
+            CHECK(port.unlock(port.context, drop).status.ok());
+        } else CHECK(!state.lease);
+        CHECK(driver.end().ok() && bus.end().ok());
+    }
+};
+} // namespace

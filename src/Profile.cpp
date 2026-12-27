@@ -24,6 +24,7 @@ constexpr Profile ds24b33() noexcept {
             {ReadEffect::OverwriteTargetAndScratchpad, CopyOrigin::LastEsRise, FrameCrc::None, 0x1f, 0x40},
             CopyRequirement{2000, 2800, 5250, 0, 5000}};
     profile.readImplemented = true;
+    profile.writeImplemented = true;
     return profile;
 }
 

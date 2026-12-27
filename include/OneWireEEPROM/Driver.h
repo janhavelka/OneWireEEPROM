@@ -103,6 +103,26 @@ struct Driver {
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
+    /// @param request Ordinary Edit on an original DS24B33 at standard speed.
+    /// @param grant Current permission for every exposed page and possible copy.
+    /// @param storage Disjoint immutable payload, scratch and records sized by planMemory.
+    /// Optional expected bytes cover every whole page in address order.
+    /// @return Caller progress and whole-page effects. An equal page costs no copy.
+    /// A failed copy can leave all 32 bytes uncertain. Never retry automatically.
+    WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                      MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param request Recover on the entire original DS24B33 page, with a bounded owner gap.
+    /// @param permit Fresh authority and durable acknowledgements for this attempt.
+    /// @param recovery One stationary sequence bound to the original interrupted copy.
+    /// @param storage Original intended payload, expected current page, disjoint workspace and
+    /// two constructed records. Keep record zero intact between calls. Use planMemory for sizes.
+    /// @return One attempt only. Inspect recovery.mismatch() after cleanup. Persist each result
+    /// before any further reservation. Keep the same borrowed lease and deadline throughout.
+    /// Never replay an uncertain attempt or change the original result.
+    WriteResult recoverPage(BusRequest job, const MemoryRequest& request, const RecoveryPermit& permit,
+                            PageRecovery& recovery, MemoryStorage storage) noexcept;
+    /// @param job Whole-operation reservation and deadline.
     /// @param request Prepare on exactly one open page. Destructively program every row to FFh.
     /// @param permit Separate one-shot authority and live page revision.
     /// @param storage Four records and scratch sized by planMemory. No payload.
@@ -183,7 +203,7 @@ private:
     MemoryRead runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                        ReadBuffer buffer, bool controls) noexcept;
     ProtectionResult runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                               const ControlCheck& history, MemoryStorage storage, struct Provision* provision) noexcept;
+                               const ControlCheck* history, MemoryStorage storage, struct Provision* provision) noexcept;
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };

@@ -255,8 +255,26 @@ bool Wire::slot(bool released) {
         if (released) command |= 1u << slots;
         if (++slots == 32) {
             for (auto& device : devices) {
-                if (!device.present || !device.participating || !device.image ||
-                    !device.script || !device.scratchpad) continue;
+                if (!device.present || !device.participating) continue;
+                if (device.ds24b33) {
+                    // Rev 6 pp. 9-12. Match the exact TA and E/S. A prior
+                    // F0 reload, partial byte or spent authorization cannot copy.
+                    auto& image = *device.ds24b33;
+                    if (!image.staged || image.scratchStatus > 31 ||
+                        image.scratchStatus < image.target % 32 ||
+                        command != (0x55u | (image.target << 8) | (image.scratchStatus << 24))) continue;
+                    const auto& data = image.nextStored ? *image.nextStored : image.scratchpad;
+                    const auto start = image.target % 32;
+                    std::copy(data.begin() + start, data.begin() + image.scratchStatus + 1,
+                              image.bytes.begin() + image.target);
+                    image.nextStored.reset();
+                    image.scratchStatus |= 0x80;
+                    image.staged = false;
+                    ++image.copies;
+                    mode = Mode::Completion;
+                    continue;
+                }
+                if (!device.image || !device.script || !device.scratchpad) continue;
                 auto& script = *device.script;
                 const auto address = device.scratchpad->readFrame[0];
                 if (script.copies >= script.replies.size() || address > 128 || address % 8 ||
@@ -274,7 +292,14 @@ bool Wire::slot(bool released) {
         }
     } else if (mode == Mode::Completion) {
         for (auto& device : devices) {
-            if (!device.present || !device.participating || !device.script || !device.script->copies) continue;
+            if (!device.present || !device.participating) continue;
+            if (device.ds24b33) {
+                auto& image = *device.ds24b33;
+                high &= (image.completion & (1u << slots)) != 0;
+                if (slots == 7) ++image.completions;
+                continue;
+            }
+            if (!device.script || !device.script->copies) continue;
             auto& script = *device.script;
             const auto response = script.replies[script.copies - 1].completion;
             high &= (response & (1u << slots)) != 0;
