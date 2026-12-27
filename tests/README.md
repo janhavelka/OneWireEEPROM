@@ -180,8 +180,11 @@ reject an omitted A5h edit byte despite a full reported count.
 interrupted ordinary copy. The [D036 vectors](../docs/first-profile-evidence.md#b-interrupted-programming)
 require fresh staging even on equality. Only a first confirmed mismatch
 with a complete, stable page can continue. Check the effect of lost
-acknowledgements, a changed record, outside traffic, expiry, cancellation,
-second-stage faults and restarts. Owner persistence is simulated.
+acknowledgements, contradictory history, duplicate sequences, outside
+traffic, expiry, cancellation and second-stage faults. Restart tests
+restore the durable count without the live guard. Revocation during
+readback must retain the original cause in both result and unit record.
+Owner persistence is simulated.
 
 ## Passive memory plans
 

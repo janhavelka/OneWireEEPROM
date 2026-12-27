@@ -1143,16 +1143,22 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
 }
 
 namespace {
+// A late source loss invalidates a conclusive comparison. Retain the
+// original cause when the verification itself already failed.
+void invalidateReadback(UnitResult& unit) noexcept {
+    if (unit.verify && (unit.verify->ok() || unit.verify->is(Err::VerifyMismatch))) unit.verify = stale;
+}
+
 bool stagedPage(const UnitResult& unit, Range page) noexcept {
     return unit.physical.offset == page.offset && unit.physical.length == page.length &&
-           unit.compare && unit.compare->msg && unit.compare->ok() && !unit.skipped &&
+           unit.compare && unit.compare->msg && unit.compare->ok() && !unit.compare->detail && !unit.skipped &&
            unit.stagedBytes == page.length && unit.write && unit.write->msg && !unit.mismatch;
 }
 
 bool firstMismatch(const UnitResult& unit, Range page) noexcept {
     return stagedPage(unit, page) && unit.attempt == AttemptKind::Recovery &&
-           unit.copy == CopyState::Confirmed && unit.write->ok() &&
-           unit.verify && unit.verify->msg && unit.verify->is(Err::VerifyMismatch);
+           unit.copy == CopyState::Confirmed && unit.write->ok() && !unit.write->detail &&
+           unit.verify && unit.verify->msg && unit.verify->is(Err::VerifyMismatch) && !unit.verify->detail;
 }
 
 // Rev 6 p. 10 applies to interruption during an actual programming
@@ -1162,9 +1168,14 @@ Status checkInterrupted(const InterruptedPage& prior, const InterruptedPage& liv
                         Range page, MemoryStorage storage) noexcept {
     const auto valid = [page](const InterruptedPage& entry) {
         const auto& unit = entry.original;
-        return entry.interrupted && entry.backupVerified && stagedPage(unit, page) &&
-               unit.attempt == AttemptKind::Ordinary && unit.copy == CopyState::Possible &&
-               !unit.write->ok() && !unit.write->is(Err::VerifyMismatch) && !unit.verify;
+        if (!entry.interrupted || !entry.backupVerified || !stagedPage(unit, page) ||
+            unit.attempt != AttemptKind::Ordinary || unit.copy != CopyState::Possible || unit.verify)
+            return false;
+        // Target search and preimage failures precede the trigger.
+        // Readback outcomes require confirmed completion.
+        const auto cause = unit.write->code;
+        return cause != Err::Ok && cause <= Err::Uncertain && cause != Err::NoDevice &&
+               cause != Err::StalePreimage && cause != Err::ConflictingReads && cause != Err::VerifyMismatch;
     };
     // The durable reservation may advance. It must still describe the
     // exact interruption captured before the first reservation.
@@ -1228,7 +1239,7 @@ Transfer Session::finishPage(Status status, PageRecovery& recovery, UnitResult& 
     call.completing_ = false;
     const auto selection = bus_ ? bus_->selection_ : 0;
     finishSession(mismatch ? Status::Ok() : status);
-    if (sourceLost() && record.verify) record.verify = stale;
+    if (sourceLost()) invalidateReadback(record);
     if (mismatch && result_.status().ok()) {
         result_.primary = status;
         result_.phase = ProtocolPhase::Verify;
@@ -1250,9 +1261,10 @@ WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, co
     const auto& grant = permit.grant;
     const bool second = recovery.firstId_ != 0;
     const auto index = second ? 1u : 0u;
-    // Consume this opportunity even on refusal or missing acknowledgement.
-    // A restart with any reservation already on file starts closed.
-    if (recovery.stopped_) status = denied;
+    // Consume a debit even on refusal or missing acknowledgement. Another
+    // sequence may also have captured the record before the reservation.
+    if (recovery.stopped_ || recovery.live_.spent_ != second) status = denied;
+    else if (!second && recovery.live_.reserved == 1) recovery.live_.spent_ = true;
     recovery.stopped_ = true;
     if (status.ok() && (request.operation != MemoryOp::Recover || !plan.profile->writeImplemented))
         status = unsupported;
@@ -1454,9 +1466,7 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
             if (last.skipped) {
                 last.skipped = false;
                 last.compare = stale;
-            } else if (last.verify && (last.verify->ok() || last.verify->is(Err::VerifyMismatch))) {
-                last.verify = stale;
-            }
+            } else invalidateReadback(last);
             break;
         }
     }

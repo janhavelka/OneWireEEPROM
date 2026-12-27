@@ -3,21 +3,22 @@
 | Field | Value |
 | --- | --- |
 | Stage | 24 |
-| Status | PARTIAL |
-| Revision | 3c7efe30da2fec6914f6a11610dbd1c8423e74bb |
+| Status | COMPLETE |
+| Revision | cc05b7c42bec02d122765456953b87a32fb63251 |
 | Outputs | `ds24b33-program` |
 | Checks | PASS |
 
 ## Evidence
 
 2026-12-27. The assignment, sequence and initial `--next` agreed on
-[stage 24](../prompts/24_ds24b33-program.md). Reviewed the entire delta
-from `4945f2bdb301612418faaa48d21954743237b0f0` through the interrupted
-`80e2c17` checkpoint and the `3c7efe3` repair plus this working diff.
-Clean main and local origin/main matched the repair at entry. It restored
-the program and recovery test sources, forward declarations and 36-test
-runner control. Retained the earlier Release result as checkpoint history.
-No stage acceptance or alternative input.
+[stage 24](../prompts/24_ds24b33-program.md). Implementation started
+from `4945f2bdb301612418faaa48d21954743237b0f0`. After the interrupted
+`80e2c17` checkpoint, `3c7efe30da2fec6914f6a11610dbd1c8423e74bb`
+restored the program and recovery test sources, forward declarations
+and 36-test runner control. The implementation checks below cover that
+repair plus the changes recorded in `cc05b7c`.
+No alternative input. The [independent review](#independent-review-of-cc05b7c)
+covers the checkpoint and the final working changes.
 
 Recomputed the five [stage 23](prompt_23.md) hashes at `d689829` and
 the six reviewed hashes at `4945f2b`, including the omitted-byte fix.
@@ -88,9 +89,8 @@ errata lookup or new electrical qualification.
 
 ## Review
 
-Reread the complete prompt and checked the integrated changes in
-separate source and caller passes. This is implementation self-review.
-The fresh AgentCore review remains open.
+The implementation self-review covered the complete prompt and integrated
+changes in separate source and caller passes.
 
 - [ds24b33_program](../../tests/test_ds24b33_program.cpp) checks
   ambiguous variants and unsupported controls without memory traffic,
@@ -174,14 +174,82 @@ each followed by one NUL and the raw SHA-256 of its working bytes.
   runtimes available. Online CLI and SPDX validation remain unverified
   under the offline assignment.
 
+### Independent review of cc05b7c
+
+2026-12-28. The assignment and `--next` agreed on software stage 24.
+Reviewed all 33 paths from `4945f2b`, including `80e2c17`, the target
+repair at `3c7efe3` and the checkpoint above. At entry main was one
+commit ahead of local origin/main with no later, dirty, untracked,
+unrelated or sensitive additions. Rechecked the stage 12, 19 and 23
+producer paths, stage 21 review and stage 22 read evidence. Recomputed
+the four hashes at `3085b32`, five at `d689829`, six at `4945f2b`, six
+at `cc05b7c` and the checkpoint's 30-path digest. All matched.
+Rechecked both cached ADI digests and the cited programming limits,
+flow, revision history and migration guidance offline.
+
+**Findings and repairs.** The three checkpoint programming and recovery
+suites passed. Added cases failed in Release before repair
+(`build/p24-review/before.log`).
+
+- Two `PageRecovery` objects created before reservation could each
+  spend the same debit. Both a repeated ID and a new ID dispatched
+  again after success. `Driver::recoverPage` now consumes the first
+  debit on the shared `InterruptedPage`, including on a lost
+  acknowledgement. Its private flag makes this new type non-aggregate.
+  Default construct it and populate the owner fields. The owner still
+  maintains a single authoritative record and durable reservation count.
+  `reservations`, `freshSecondCopy` and `interruptedRecovery` check
+  duplicate sequences, fresh restart records without the live flag,
+  exhausted budgets and rejection of nested attempts.
+- `checkInterrupted` accepted impossible Copy causes, including a stale
+  preimage and an invalid error code. `firstMismatch` accepted a changed
+  verification detail. Both now check the status evidence produced by
+  the writer. `admission` and `brokenContinuity` require zero traffic.
+- With authority revoked during either attempt's second readback,
+  `finishPage` replaced the unit's Protected error with StaleBinding.
+  `invalidateReadback` now shares the ordinary writer's rule. Invalidate
+  only a conclusive result on source loss. `lostEvidence` checks the
+  cause, uncertainty and copy charge on both attempts.
+
+Reread the full prompt and integrated diff after repair. Traced both
+profiles through selection, staging, power, completion, verification
+and cleanup. Added a zero-length edit at 512 and a last-byte partition
+edit checking both fresh Match and F0 E0 01 frames after AAh.
+The [handoff](../prompts/HANDOFFS.md) and consumer list still match.
+The final 30-path digest using the method above is
+`3b84925d8d73a2d2a0720f22a19b4f7263c3ba135bea4bb60be1ea9774a2189b`.
+
+**Retest.** Repeated the local commands above with the same tools and
+workflow flags under ignored `build/p24-review` using `Release`, `Debug`,
+`pack`, `client` and `api` as subdirectories.
+
+- PASS for focused Release CTest 8/8, Release and Debug with GCC
+  analysis 36/36 each and both ROM examples. Rebuilt `build/p24/sweep.cpp`
+  against the reviewed Release archives. All 23,808 spans and 7,608
+  callback faults passed.
+- PASS for a separate `extra.cpp` built with the same standalone flags.
+  Using the recovery fixture on both attempts, checked all 256 completion
+  bytes with matching and wrong images (1,024 cases), four kinds of
+  continuity loss at every callback (5,072 cases) and drift at each
+  byte in the expected or simulated page (128 cases).
+- PASS for offline packaging, extracted client 1/1, packed example,
+  Doxygen inventory and nine negatives. Independently compared the
+  30 archived and extracted files, both client files and 36 documentation
+  inputs against `cc05b7c` for the previous run and the working files
+  for this run. The MinGW sanitizer link probe still lacks both runtimes.
+- PASS for 269 prompt regressions, host registration, inventory, source
+  and package checks. Rechecked the completed ledger with and without
+  `--next`, repository links and working, staged and cumulative whitespace
+  from `4945f2b`. Only stage 24 changed status.
+
 ## Next action
 
-AgentCore owns Git writes and the fresh stage 24 review of the complete
-diff from `4945f2b`. Repeat applicable checks on the reviewed candidate
-before acceptance. Remote native, native-debug, sanitizer, package and
-doxygen are NOT RUN under D052. Keep merge and release requirements.
-SDK, physical and independent interoperability evidence and Q018,
-Q022 and Q023 remain open. No hardware activity or subsequent stage.
+AgentCore owns Git writes and synchronization of the reviewed diff.
+Retain these tests for the cross-profile integration review. Under D052
+remote native, native-debug, sanitizer, package and doxygen remain
+unverified. Keep merge and release requirements. Online CLI and SPDX
+validation, SDK, physical and independent interoperability evidence
+and Q018, Q022 and Q023 remain open. No hardware or later stage work.
 
 ## Evidence record
 
@@ -197,8 +265,12 @@ Q022 and Q023 remain open. No hardware activity or subsequent stage.
     {"reference": "Release and Debug 36/36 each, examples, 23808 spans and 7608 callback faults", "result": "PASS"},
     {"reference": "Offline pack 30 members, isolated client 1/1, packed example and Doxygen inventory and negatives", "result": "PASS"},
     {"reference": "269 prompt regressions, runner, inventory, source, ledger and whitespace checks", "result": "PASS"},
+    {"reference": "Checkpoint allowed duplicate recovery debits and inconsistent history and replaced the unit revocation cause", "result": "FAIL"},
+    {"reference": "Independent review and repairs, focused 8/8, Release and Debug 36/36, span and recovery sweeps", "result": "PASS"},
+    {"reference": "Reviewed offline package, isolated client, examples, API inventory and negative cases", "result": "PASS"},
+    {"reference": "Independent rerun of 269 prompt checks, host and package guards, repository, completed ledger and whitespace", "result": "PASS"},
     {"reference": "Local MinGW sanitizer configuration missing libasan and libubsan", "result": "BLOCKED"},
-    {"reference": "Fresh AgentCore review, D052 remote jobs, online CLI, SDK, physical and external evidence", "result": "NOT RUN"}
+    {"reference": "D052 remote jobs, online CLI, SDK, physical and external evidence", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": null,

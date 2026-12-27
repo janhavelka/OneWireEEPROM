@@ -410,7 +410,9 @@ ordinary unit record, verified backup, edit range, exact intended page,
 identity and uninterrupted history. Re-establish safe release and
 exclusive ownership first. Bus recovery never repeats the edit.
 
-1. Construct one stationary `PageRecovery` before the first reservation.
+1. Keep one stationary `InterruptedPage` per interruption. Construct
+   `PageRecovery` from it before the first reservation. A call consumes
+   the first reservation on that object even if acknowledgement is lost.
    Plan `MemoryOp::Recover` on that entire page with a borrowed lease,
    an owner gap bound and budget for two additional copies. Retain the
    same lease, deadline, continuity counter and two record slots. Supply
@@ -429,9 +431,12 @@ exclusive ownership first. Bus recovery never repeats the edit.
    or uncertainty ends the sequence. Keep every debit until durable
    evidence rules out dispatch.
 
-The owner supplies persistence and truthful interruption and continuity
-evidence. The library cannot detect an omitted or rolled-back owner
-record. See the [recovery contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#interrupted-copy-recovery).
+Persist the owner fields, including the reservation count. Reconstruct
+the status values with static message text. Bus bindings, pointers and
+the live sequence are process-local. A restart with any reservation
+already recorded cannot resume recovery. The owner must prevent duplicate
+or rolled-back records and signal any loss of continuity. See the
+[recovery contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#interrupted-copy-recovery).
 
 ## Inspecting DS2431 controls
 

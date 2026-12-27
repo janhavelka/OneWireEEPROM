@@ -147,6 +147,33 @@ void equalAndChanged() {
 }
 
 void preconditions() {
+    {
+        Writer f({512, 0});
+        f.storage = {};
+        f.grant.copies = 0;
+        const auto w = f.run();
+        CHECK(w.status().ok() && w.risk && !w.risk->length && !w.wear() && !f.trace.total);
+    }
+    {
+        // The last partition byte still needs authority for the full page.
+        Writer f({31, 1});
+        f.request.region = f.grant.allowed = {RegionKind::Ordinary, {480, 32}};
+        f.grant.copies = 1;
+        f.trace.skip += completion;
+        const auto w = f.run();
+        CHECK(w.status().ok() && w.request.offset == 511 && w.verified == 1 && w.wear() == 1);
+        CHECK(w.risk && w.risk->offset == 480 && w.risk->length == 32);
+        const auto& t = f.trace.events;
+        CHECK(f.trace.size > second - completion && t[0].op == Op::Read && t[0].data[0] == 0xaa);
+        for (auto pos : {first - completion, second - completion}) {
+            CHECK(t[pos - 3].op == Op::Reset && t[pos - 2].data[0] == 0x55);
+            CHECK(std::equal(target.begin(), target.end(), t[pos - 2].data.begin() + 1));
+            const auto& address = t[pos - 1];
+            CHECK(address.op == Op::Write && address.transferred == 3 && address.data[0] == 0xf0);
+            CHECK(address.data[1] == 0xe0 && address.data[2] == 1);
+            CHECK(t[pos].op == Op::Read && t[pos].transferred == 32 && t[pos].data[31] == f.input[0]);
+        }
+    }
     for (auto part : {ProfileId::Unknown, ProfileId::Ds24b33Unresolved, ProfileId::Ds24b33A, ProfileId::Ds2433}) {
         Writer f;
         const auto job = f.job();

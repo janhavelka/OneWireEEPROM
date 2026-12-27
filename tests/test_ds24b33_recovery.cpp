@@ -122,6 +122,12 @@ void admission() {
     reject([](Recovery& f) { f.reservation.lease.reset(); });
     reject([](Recovery& f) { f.prior.interrupted = false; });
     reject([](Recovery& f) { f.prior.backupVerified = false; });
+    reject([](Recovery& f) { ++f.prior.original.compare->detail; });
+    for (auto error : {Err::NoDevice, Err::StalePreimage, Err::ConflictingReads,
+                       Err::VerifyMismatch, static_cast<Err>(255)}) {
+        // These causes cannot come from an ordinary possible Copy.
+        reject([error](Recovery& f) { f.prior.original.write->code = error; });
+    }
     reject([](Recovery& f) { f.input[7] ^= 1; });
     reject([](Recovery& f) { f.input[31] ^= 1; f.prior.intended[31] ^= 1; });
     reject([](Recovery& f) { f.request.span.offset = f.permit.grant.allowed.physical.offset = 64; });
@@ -135,6 +141,7 @@ void admission() {
 void freshSecondCopy() {
     for (bool fail : {false, true}) {
         Recovery f;
+        auto durable = f.prior;
         PageRecovery sequence(f.prior);
         f.mismatch(sequence);
         if (fail) f.image.nextStored = f.expected;
@@ -151,8 +158,11 @@ void freshSecondCopy() {
         CHECK(!sequence.mismatch() && f.prior.reserved == 2);
         f.permit = {f.grant, f.prior.id, 73, 72, 73, &f.revision, true};
         f.refused(sequence);
-        PageRecovery restarted(f.prior);
+        // Reconstruct from durable fields alone without the live latch.
+        durable.reserved = f.prior.reserved;
+        PageRecovery restarted(durable);
         f.permit.resultAck = 0;
+        f.reservation = f.job();
         f.refused(restarted);
     }
 }
@@ -182,6 +192,9 @@ void brokenContinuity() {
     reject([](Recovery& f) { ++f.prior.source.content; });
     reject([](Recovery& f) { f.prior.original.attempt = AttemptKind::Recovery; });
     reject([](Recovery& f) { f.records[0].verify.reset(); });
+    reject([](Recovery& f) { ++f.records[0].compare->detail; });
+    reject([](Recovery& f) { ++f.records[0].write->detail; });
+    reject([](Recovery& f) { ++f.records[0].verify->detail; });
     reject([](Recovery& f) { f.records[0].physical.offset = 64; });
     reject([](Recovery& f) { f.restoreBus(); });
 
@@ -199,6 +212,20 @@ void brokenContinuity() {
 }
 
 void reservations() {
+    {
+        // Constructing another sequence before the debit must not let
+        // either a replay or a new request spend that same debit twice.
+        Recovery f;
+        PageRecovery sequence(f.prior), replay(f.prior), renewed(f.prior);
+        f.prior.reserved = 1;
+        CHECK(f.attempt(sequence).status().ok());
+        f.reservation = f.job();
+        f.refused(replay);
+        f.reservation = f.job();
+        f.permit.requestId = f.permit.reservationAck = 99;
+        f.refused(renewed);
+        CHECK(f.prior.reserved == 1 && f.image.stages == 2 && f.image.copies == 2);
+    }
     for (bool shortTime : {false, true}) {
         Recovery f;
         PageRecovery sequence(f.prior);
@@ -214,12 +241,15 @@ void reservations() {
     }
     // A fresh object and request ID cannot renew the same interruption.
     Recovery f;
-    PageRecovery sequence(f.prior);
+    auto durable = f.prior;
+    PageRecovery sequence(f.prior), duplicate(f.prior);
     f.prior.reserved = 1;
     f.permit.reservationAck = 0;
     f.refused(sequence);
-    PageRecovery reopened(f.prior);
+    durable.reserved = f.prior.reserved;
+    PageRecovery reopened(durable);
     f.permit.requestId = f.permit.reservationAck = 99;
+    f.refused(duplicate);
     f.refused(reopened);
     CHECK(f.prior.reserved == 1);
 }
@@ -239,6 +269,8 @@ void cancelledMismatch() {
 
 void interruptedRecovery() {
     Recovery f;
+    auto durable = f.prior;
+    auto nestedRecord = f.prior;
     PageRecovery sequence(f.prior);
     f.prior.reserved = 1;
     f.fault(release, Fault::Interrupted);
@@ -248,12 +280,13 @@ void interruptedRecovery() {
     CHECK(f.driver.state() == DriverState::Offline);
     f.restoreBus();
     f.refused(sequence);
-    PageRecovery restarted(f.prior);
+    durable.reserved = f.prior.reserved;
+    PageRecovery restarted(durable);
     f.permit.requestId = f.permit.reservationAck = 73;
+    f.reservation = f.job();
     f.refused(restarted);
 
     // A new ID on the uncertain recovery cannot start a second chain.
-    auto nestedRecord = f.prior;
     nestedRecord.id = f.permit.interruption = 71;
     nestedRecord.original = f.records[0];
     nestedRecord.reserved = 0;
@@ -301,6 +334,19 @@ void liveEvidence() {
 }
 
 void lostEvidence() {
+    for (bool last : {false, true}) {
+        Recovery f;
+        PageRecovery sequence(f.prior);
+        f.prior.reserved = 1;
+        if (last) f.mismatch(sequence);
+        f.fault(second, Fault::Revoke);
+        const auto result = f.attempt(sequence);
+        const auto& record = f.records[last ? 1 : 0];
+        CHECK(result.status().is(Err::Protected) && result.confirmedCopies == 1);
+        CHECK(record.verify && record.verify->is(Err::Protected));
+        CHECK(result.uncertain && !result.verified && !sequence.mismatch());
+        f.refused(sequence);
+    }
     for (bool last : {false, true}) {
         Recovery f;
         PageRecovery sequence(f.prior);

@@ -240,6 +240,8 @@ def check_public_pages(output):
                             for name in ("claim_", "settings_", "busy_", "runRead", "runWrite", "checkBinding", "check"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::ProtectionPermit::" + name)
                             for name in ("Driver", "spent_"))
+    expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::InterruptedPage::" + name)
+                            for name in ("Driver", "spent_"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::PageRecovery::" + name)
                             for name in ("Driver Session original_ live_ stopped_ firstId_ selection_ gapUs_ endedUs_ "
                                          "lease_ continuity_ records_ mismatch_ arms_").split())

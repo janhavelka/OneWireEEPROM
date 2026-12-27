@@ -267,7 +267,8 @@ Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcep
 
 /// Durable owner evidence for one interrupted ordinary DS24B33 copy.
 /// Reconstruct only from a verified record. Keep it stationary through
-/// both calls. Only reserved may advance, outside synchronous calls.
+/// both calls. The owner advances only reserved, outside synchronous
+/// calls. The driver consumes the first reservation on this object once.
 struct InterruptedPage {
     std::uint64_t id{}; ///< Permanent nonzero interruption ID across requests and restarts.
     MemorySource source{}; ///< Proven original part and binding including a nonzero content revision.
@@ -279,6 +280,12 @@ struct InterruptedPage {
     bool backupVerified{}; ///< Owner verified the backup against the original preimage.
     bool interrupted{}; ///< Owner evidence of interruption during programming.
     std::size_t reserved{}; ///< Durable high-water count including unacknowledged results. Never reset.
+
+private:
+    friend struct Driver;
+    // Shared by sequences constructed before the same first reservation.
+    // Restart admission depends on the durable count, never this latch.
+    bool spent_{};
 };
 
 /// Fresh owner evidence for just one D036 call. IDs refer to durable
@@ -315,7 +322,7 @@ private:
     friend struct Driver;
     friend struct Session;
     const InterruptedPage original_;
-    const InterruptedPage& live_;
+    InterruptedPage& live_;
     bool stopped_{};
     std::uint64_t firstId_{}, selection_{};
     std::uint32_t gapUs_{}, endedUs_{};

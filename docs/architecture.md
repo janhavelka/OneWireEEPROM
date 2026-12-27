@@ -439,6 +439,9 @@ has a dedicated `Driver::recoverPage` entry. It reuses `readPreimage`,
 `stageAndCopy` and `verifyUnit`, always with the original intended page.
 Only `finishPage` can expose the first paired mismatch after closing
 checks. The owner persists it and the next reservation between calls.
+The first debit is consumed on the stationary `InterruptedPage` so two
+sequences created before reservation cannot spend it twice. The durable
+reservation count independently prevents resumption after restart.
 Continuation checks the original evidence, prior result, lease, selection
 generation, deadline, owner counter and all 32 newly corroborated bytes.
 An owner must invalidate continuity on outside traffic or lost ownership
