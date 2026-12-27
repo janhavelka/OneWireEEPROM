@@ -586,6 +586,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     // from the whole request, including every touched physical row.
     auto check = history;
     check.ordinary = plan.extent;
+    call.request_.phase = ProtocolPhase::Compare;
     status = checkOrdinary(controls, check);
     if (!status.ok()) return call.fail(status);
 
@@ -634,6 +635,14 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
                                static_cast<std::uint8_t>(row.offset >> 8)};
     std::uint8_t crc[2]{};
     Selection selection{};
+    const auto receive = [&](std::uint8_t* bytes, std::size_t count) {
+        const auto result = transferSelected(selection, nullptr, bytes, count);
+        // RX callbacks use Read (or Select for slots). The frame and
+        // its subsequent checks belong to scratchpad staging.
+        if (result.ok()) call.request_.phase = ProtocolPhase::Stage;
+        else if (call.result_.phase == ProtocolPhase::Read) call.result_.phase = ProtocolPhase::Stage;
+        return result;
+    };
     auto status = checkTarget(rom);
     if (status.ok()) status = selectRom(rom, selection);
     if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
@@ -643,7 +652,7 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
         const auto count = call.result_.txBytes - before;
         if (!call.result_.txOverflow && count <= row.length) accepted = count;
     }
-    if (status.ok()) status = transferSelected(selection, nullptr, crc, sizeof crc);
+    if (status.ok()) status = receive(crc, sizeof crc);
     if (!status.ok()) return status;
     const auto sent = crc16(intended, row.length, crc16(write, sizeof write));
     if (!matchesCrc(sent, crc)) return call.fail(Status::Error(Err::Crc, "Write Scratchpad CRC"));
@@ -653,14 +662,14 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
     Row echoed{};
     status = reselectRom(selection);
     if (status.ok()) status = transferSelected(selection, &read, nullptr, 1);
-    if (status.ok()) status = transferSelected(selection, nullptr, fields.data(), fields.size());
+    if (status.ok()) status = receive(fields.data(), fields.size());
     if (!status.ok()) return status;
     // 07 requires E[2:0]=7, PF=AA=0 and the documented fixed zero bits.
     // Reject invalid or short framing before assuming a trailing CRC.
     if (fields[0] != write[1] || fields[1] != write[2] || fields[2] != 0x07)
         return call.fail(Status::Error(Err::Protocol, "Unexpected Scratchpad TA/E/S"));
-    status = transferSelected(selection, nullptr, echoed.data(), echoed.size());
-    if (status.ok()) status = transferSelected(selection, nullptr, crc, sizeof crc);
+    status = receive(echoed.data(), echoed.size());
+    if (status.ok()) status = receive(crc, sizeof crc);
     if (!status.ok()) return status;
     const auto header = crc16(fields.data(), fields.size(), crc16(&read, 1));
     if (!matchesCrc(crc16(echoed.data(), echoed.size(), header), crc))
@@ -721,7 +730,12 @@ Status Session::copyRow(const MemoryRequest& request, const MemoryPlan& plan,
     call.sent_ = false;
     const auto slot = finishPoweredSlot(selection, fields[2]);
     status = record.recordAttempt(AttemptKind::Ordinary, slot.effect);
-    if (!slot.status.ok()) return slot.status;
+    if (!slot.status.ok()) {
+        // A release failure alone stops this row. Preserve an earlier
+        // trigger failure and its phase when both operations failed.
+        if (call.result_.primary.ok()) call.result_.phase = ProtocolPhase::Cleanup;
+        return slot.status;
+    }
     if (!status.ok()) return call.fail(status);
     if (!slot.sent || !slot.release || !slot.release->ok()) return call.fail(power);
 
@@ -743,6 +757,7 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
                           std::uint8_t* scratch, UnitResult& record) noexcept {
     const auto row = unit.physical;
     auto* intended = scratch + row.length;
+    call.request_.phase = ProtocolPhase::Compare;
     auto status = call.checkSession();
     if (status.ok() && call.request_.remainingUs <= call.port_->callbackUs) status = call.fail(timeout);
     if (!status.ok()) {
@@ -781,13 +796,17 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
 Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            const MemoryGrant& grant, const ControlCheck& history,
                            MemoryStorage storage) noexcept {
-    if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies) return call.fail(invalid);
+    if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
+        plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
     auto status = readPreimages(request, plan, grant, history, storage);
     if (!status.ok()) return status;
     // All remaining rows have identical wire costs. Retire a skipped
     // row's reservation without spending an attempt or touching the wire.
     const auto perRow = static_cast<std::uint32_t>(call.plan_.commands / plan.copies);
-    call.programming_ = true;
+    // Each arm follows a complete row merge into separate scratch.
+    // Store one ID per arm in the spent prefix. Skips need no ID, so
+    // this never reaches a preimage that writeUnit still needs.
+    call.armIds_ = storage.workspace;
     auto* scratch = storage.workspace + plan.extent.length + registers.length;
     Trigger trigger{};
     for (std::size_t done = 0; done < request.span.length;) {

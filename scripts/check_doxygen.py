@@ -135,7 +135,7 @@ TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Activ
 # Check their visibility separately so moving a member cannot enlarge the API.
 PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ generation_ requiredRom_ speed_ apu_ "
                 "acquired_ unsafe_ sourceLost_ finished_ busy_ opened_ dispatched_ lastUs_ intervalUs_ releaseUs_ powerUs_ "
-                "effect_ sent_ copiesLeft_ programming_ completing_ cancelled_ fail "
+                "effect_ sent_ copiesLeft_ armIds_ armCount_ completing_ cancelled_ fail "
                 "ownerStatus configured checkpoint checkSession budget prepare clockStatus command block slot transferSlots "
                 "searchBit cleanup quarantine")
 

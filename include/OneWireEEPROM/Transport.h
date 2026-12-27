@@ -382,7 +382,9 @@ private:
     // Raw calls admit one powered slot. Only a memory session can
     // reserve multiple intervals and authorize each row separately.
     std::size_t copiesLeft_{1};
-    bool programming_{}, completing_{}, cancelled_{};
+    std::uint8_t* armIds_{}; // Memory session only, in consumed preimage storage.
+    std::size_t armCount_{};
+    bool completing_{}, cancelled_{};
 
     Status fail(Status status) noexcept;
     Status ownerStatus() noexcept;

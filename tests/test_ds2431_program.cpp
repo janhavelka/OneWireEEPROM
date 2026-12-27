@@ -132,6 +132,18 @@ struct Fixture {
         watch(2);
     }
 
+    void separatedCopies() {
+        request.span = {0, 33};
+        input = image.bytes;
+        std::fill_n(input.begin(), 8, 0xff);
+        input[31] = 0x9a;
+        input[32] = 0x6b;
+        script.replies[0] = ff;
+        script.replies[1] = left;
+        script.replies[2] = right;
+        watch(5);
+    }
+
     BusRequest job() const {
         MemoryPlan plan{};
         CHECK(planMemory(request, plan).ok());
@@ -277,7 +289,16 @@ void refusals() {
         Fixture f;
         f.crossing();
         f.history.expected[1] = f.image.controls[1] = 0x55;
-        CHECK(f.run().status().is(Err::Protected) && f.image.frames == 2 && !f.script.stages);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::Protected) && f.image.frames == 2 && !f.script.stages);
+        CHECK(w.transfer.phase == ProtocolPhase::Compare);
+    }
+    {
+        Fixture f;
+        f.history.expected[6] ^= 1;
+        const auto w = f.run();
+        CHECK(w.status().is(Err::StalePreimage) && w.transfer.phase == ProtocolPhase::Compare);
+        CHECK(f.image.frames == 2 && !w.wear() && !f.script.stages);
     }
     {
         Fixture f;
@@ -328,12 +349,20 @@ void progress() {
         CHECK(!w.status().ok() && !w.wear() && !w.verified && w.accepted == 3);
         CHECK(f.records[0].stagedBytes == 5 && !f.records[0].attempt && !f.script.copies);
     }
-    {
+    for (unsigned test = 0; test < 4; ++test) {
         Fixture f;
-        f.script.replies[0].scratchpad.readFrame[11] ^= 1;
+        auto& reply = f.script.replies[0].scratchpad;
+        switch (test) {
+        case 0: reply.writeCrc[0] ^= 1; break;
+        case 1: reply.readFrame[2] ^= 1; break;
+        case 2: f.fault(75, Fault::Partial, 4); break;
+        case 3: reply.readFrame[11] ^= 1; break;
+        }
         const auto w = f.run();
-        CHECK(w.status().is(Err::Crc) && !w.wear() && w.accepted == 1 && !f.records[0].attempt);
-        CHECK(f.trace.total == f.trace.skip + 77 + 1 && !f.script.copies);
+        CHECK(w.status().is(test == 1 ? Err::Protocol : test == 2 ? Err::Transport : Err::Crc));
+        CHECK(w.transfer.phase == ProtocolPhase::Stage && !w.wear() && w.accepted == 1);
+        constexpr std::size_t stop[]{71, 75, 76, 77};
+        CHECK(f.trace.total == f.trace.skip + stop[test] + 1 && !f.script.copies && !f.records[0].attempt);
     }
     {
         Fixture f;
@@ -390,15 +419,7 @@ void progress() {
     // trigger. Earlier progress survives, including the verified skips.
     {
         Fixture f;
-        f.request.span = {0, 33};
-        f.input = f.image.bytes;
-        std::fill_n(f.input.begin(), 8, 0xff);
-        f.input[31] = 0x9a;
-        f.input[32] = 0x6b;
-        f.script.replies[0] = ff;
-        f.script.replies[1] = left;
-        f.script.replies[2] = right;
-        f.watch(5);
+        f.separatedCopies();
         f.fault(2 * next + finalBit, Fault::LateReturn);
         const auto w = f.run();
         CHECK(w.status().is(Err::Timeout) && w.verified == 32 && w.skipped == 16);
@@ -504,6 +525,35 @@ void lostAtClose() {
 }
 
 void dispatch(bool loan) {
+    // A matching final and release echo cannot make a reused arm fresh.
+    // Try adjacent copies and a repeat across equal rows and another copy.
+    for (bool separated : {false, true}) {
+        Fixture f(a2, loan);
+        if (separated) f.separatedCopies();
+        else f.crossing();
+        const auto copies = separated ? 2u : 1u;
+        f.trace.skip += copies * next;
+        f.fault(arm, Fault::ReusedArm, 1);
+        const auto w = f.run();
+        CHECK(w.status().is(Err::Protocol) && w.transfer.phase == ProtocolPhase::Copy);
+        CHECK(w.transfer.cleanup && w.transfer.cleanup->ok() && !w.uncertain);
+        CHECK(w.wear() == copies && w.confirmedCopies == copies && f.script.copies == copies);
+        CHECK(w.verified == (separated ? 32u : 1u) && w.failed && w.failed->offset == 32);
+        CHECK(f.trace.events[arm].reply.armId == 1 && f.trace.events[arm + 1].op == Op::Disarm);
+        CHECK(f.trace.total == f.trace.skip + arm + 2 + (loan ? 0u : 1u));
+        const auto& last = f.records[separated ? 4 : 1];
+        CHECK(last.attempt && last.copy == CopyState::Unsent && !last.verify);
+    }
+    {
+        Fixture f(a2, loan);
+        f.crossing();
+        f.fault(next + release, Fault::LostRelease);
+        const auto w = f.run();
+        CHECK(w.transfer.cleanup && w.transfer.cleanup->is(Err::Transport));
+        CHECK(w.transfer.phase == ProtocolPhase::Cleanup && w.status().detail == -7);
+        CHECK(w.possibleCopies == 1 && w.confirmedCopies == 1 && w.verified == 1);
+        CHECK(w.uncertain && w.uncertain->offset == 32 && f.script.completions == 1);
+    }
     {
         Fixture f(a2, loan);
         f.fault(copyHeader, Fault::Partial, 2);
@@ -582,6 +632,7 @@ void dispatch(bool loan) {
         f.bridge.faults[1] = {f.trace.skip + release, Fault::LostRelease};
         const auto w = f.run();
         CHECK(w.transfer.primary.is(Err::Transport) && w.transfer.primary.detail == -7);
+        CHECK(w.transfer.phase == ProtocolPhase::Copy);
         CHECK(w.transfer.cleanup && !w.transfer.cleanup->ok() && w.possibleCopies == 1 && w.uncertain);
     }
     {

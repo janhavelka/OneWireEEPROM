@@ -88,7 +88,7 @@ enum class Fault {
     None, Fail, Partial, Excess, Remove, Cancel, Replace, Configure, Revoke,
     Stall, WrongChannel, StaleTriplet, StuckBusy, BridgeReset, LostRelease, EarlyReturn,
     Interrupted, ShortRecovery, WrongDirection, BackendFull, WithdrawAssurance, ShortSuccess,
-    ExpiredArm, ExpiryRace, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
+    ExpiredArm, ExpiryRace, ReusedArm, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
     LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip
 };
 

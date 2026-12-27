@@ -24,9 +24,14 @@ predict physical persistence after a power fault.
   bytes, equal skips and confirmed copies across failures.
 - `dispatch`, `completionEvidence`, `verification` and `lostAtClose`
   exercise both lease modes, cancellation, lost replies, malformed
-  counts, a failing hold and replacement through unlock. Only AAh
+  counts, a failing hold and replacement through unlock. Reusing the
+  first arm ID on a later row must disarm before the final slot, even
+  after intervening skips and a second valid copy. Only AAh
   opens readback. Two identical wrong rows establish a mismatch.
   Conflicting reads or a missing target leave the whole row uncertain.
+- Check the reported phase for protection and history comparisons,
+  scratchpad replies and power release. A failed release after a lost
+  trigger must preserve the original Copy failure.
 
 ## DS2431 scratchpad staging
 

@@ -373,6 +373,13 @@ checks both scratchpad CRCs, TA, E/S and all eight bytes. `copyRow`
 consumes that evidence once. Between commands use reset and full
 Match ROM on the same reservation, with no intervening search or read.
 
+The master must issue a fresh arm ID for every copy. Within one edit,
+`poweredBit` also rejects reuse of any earlier ID before sending the
+final slot. It stores each ID in the caller's scratch after merging
+the corresponding row. At eight bytes per ID, even a full edit fits
+in the consumed preimage space. Equal skips consume no ID. The backend
+remains responsible for uniqueness across calls.
+
 For [DS2431 Rev 16 Fig. 7b and pp. 4, 12, 21–22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=11)
 [source:DS2431], send 55h, TA1, TA2 and the verified 07h. The powered
 zero slot ends E/S. Apply the [marking and speed limits](prompts/SILICON.md#programming-power)

@@ -2,6 +2,7 @@
 #include "Session.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace onewireeeprom {
 
@@ -511,7 +512,7 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     // A caller stall after preflight must not admit staging on a
     // one-row budget. Until dispatch, reserve every pending row, including
     // completion and verification. estimateJob bounded the sum at open.
-    const bool editing = programming_ && plan_.copy;
+    const bool editing = armIds_ && plan_.copy;
     const auto pending = plan_.copy ? (editing ? copiesLeft_ : 1u) * powerUs_ : 0u;
     const auto commands = editing ? plan_.commands - 1 : followingSlots;
     const auto reserve = commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
@@ -782,7 +783,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
         return fail(power);
     const auto bound = port_->callbackUs;
     const auto window = powerUs_;
-    const auto remainingWork = programming_ ? plan_.commands * bound +
+    const auto remainingWork = armIds_ ? plan_.commands * bound +
         static_cast<std::uint32_t>(copiesLeft_ - 1) * window : 0u;
     const auto tail = window - 2 * bound + exitTime(bound, speed_) + remainingWork;
     const auto start = port_->nowUs(port_->context);
@@ -821,6 +822,15 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     fail(checked(arm, request_.phase));
     request_.armId = arm.armId;
     if (arm.status.ok() && !arm.armId) fail(protocol);
+    if (armIds_ && arm.status.ok()) {
+        // A repeated ticket could make an earlier release look current.
+        // Latch the fault before dispatch, then use the normal disarm path.
+        constexpr auto bytes = sizeof arm.armId;
+        for (std::size_t i = 0; i < armCount_; ++i)
+            if (!std::memcmp(armIds_ + i * bytes, &arm.armId, bytes)) fail(protocol);
+        std::memcpy(armIds_ + armCount_ * bytes, &arm.armId, bytes);
+        ++armCount_;
+    }
     fail(clockStatus());
     const auto armReturn = lastUs_;
     MasterState armed{};
@@ -851,7 +861,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     }
 
     effect_ = CopyState::Possible;
-    completing_ = programming_;
+    completing_ = armIds_ != nullptr;
     dispatchStart = lastUs_;
     const auto reply = port_->finalSlot(port_->context, request_);
     bool unsent = false;

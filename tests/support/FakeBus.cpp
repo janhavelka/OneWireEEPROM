@@ -617,6 +617,8 @@ Status FakeBus::arm(Event& e, const Dispatch& d) {
         lowNs_ = c.speed == WireSpeed::Overdrive && !e.argument ? 6000u : 1000u;
     }
     e.reply.armId = armId_ = ++sequence_;
+    // Echo the same stale ticket throughout this power sequence.
+    if (e.fault == Fault::ReusedArm) e.reply.armId = armId_ = e.faultIndex;
     armUs_ = c.armUs;
     floorUs_ = *d.supply->activationUs;
     recoveryUs_ = recovery;

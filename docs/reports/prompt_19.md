@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 19 |
-| Status | COMPLETE |
-| Revision | c8d39620e0d5b620a7a98a0a72756240a82e86a4 |
+| Status | PARTIAL |
+| Revision | 9acbb304e6367690aa13ee06db7324fe46b01883 |
 | Outputs | `ds2431-program` |
-| Checks | PASS |
+| Checks | FAIL |
 
 ## Evidence
+
+### Independent checkpoint review
+
+Reopened 2026-12-27 at 9acbb30. Control history, scratchpad
+and power release failures could report the wrong phase. No completed
+downstream consumer depends on this result. Retest after repair.
 
 ### Resumed implementation
 
@@ -191,8 +197,9 @@ evidence. Q018 and Q023 remain open.
 {
   "alternative": null,
   "inputs": {"18": "737453e06609e3fe42655ca8bf8692ef008db8ce"},
-  "reopened": null,
+  "reopened": "2026-12-27",
   "evidence": [
+    {"reference": "9acbb30 control, scratchpad and power release failure phases", "result": "FAIL"},
     {"reference": "Reviewed stage 18 handoff through 88b00b6 and Release 30/30", "result": "PASS"},
     {"reference": "Checkpoint control-history admission and partial copy header phase regressions", "result": "FAIL"},
     {"reference": "Repaired refusals, dispatch, verification, liveBudget and lostAtClose, both host configurations 31/31", "result": "PASS"},
