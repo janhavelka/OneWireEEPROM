@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
+#include <cstdio>
+#include <string_view>
 #include <type_traits>
 
-int main() {
+#ifdef ONEWIRE_TEST_ADAPTER
+bool adapterMatches();
+#endif
+
+int main(int argc, char** argv) {
     using namespace onewireeeprom;
+    const std::string_view expectedRevision = argc > 1 ? argv[1] : "unverified";
+    const std::string_view expectedVersion = argc > 2 ? argv[2] : VERSION;
+    if (expectedRevision != SOURCE_REVISION || expectedRevision != sourceRevision() ||
+        expectedVersion != VERSION || expectedVersion != version()) return 1;
+    std::printf("%s %s\n", version(), sourceRevision());
+#ifdef ONEWIRE_TEST_ADAPTER
+    if (!adapterMatches()) return 1;
+#endif
     constexpr std::array<std::uint8_t, 9> sample{'1','2','3','4','5','6','7','8','9'};
     std::uint8_t encoded[2]{};
     std::uint16_t decoded{};

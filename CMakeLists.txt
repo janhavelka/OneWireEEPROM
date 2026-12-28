@@ -1,18 +1,57 @@
 cmake_minimum_required(VERSION 3.16)
 
-set(onewireeeprom_sources src/Crc.cpp src/RomId.cpp src/Types.cpp src/Transport.cpp src/Bus.cpp src/Search.cpp
-    src/Profile.cpp src/Memory.cpp src/Driver.cpp)
+include(cmake/OneWireEEPROMSources.cmake)
+include(cmake/OneWireEEPROMVersion.cmake)
+
+option(ONEWIRE_EEPROM_OVERDRIVE "Enable overdrive when a reviewed implementation is available" OFF)
+if(ONEWIRE_EEPROM_OVERDRIVE)
+    message(FATAL_ERROR "OneWireEEPROM overdrive is unavailable")
+endif()
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/OneWireEEPROM/SourceRevision.h" revision_line
+    REGEX "SOURCE_REVISION\\[\\] =")
+string(REGEX MATCH "\"([a-f0-9]+|unverified)\"" revision_match "${revision_line}")
+set(onewireeeprom_revision "${CMAKE_MATCH_1}")
+string(LENGTH "${onewireeeprom_revision}" revision_length)
+if(NOT onewireeeprom_revision STREQUAL "unverified" AND NOT revision_length EQUAL 40)
+    message(FATAL_ERROR "Invalid OneWireEEPROM source revision")
+endif()
 
 if(COMMAND idf_component_register)
     idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)
     target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
 else()
     project(OneWireEEPROM LANGUAGES CXX)
+    if(TARGET OneWireEEPROM::OneWireEEPROM OR TARGET OneWireEEPROM)
+        message(FATAL_ERROR "OneWireEEPROM already has a provider")
+    endif()
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
     add_library(OneWireEEPROM STATIC ${onewireeeprom_sources})
     add_library(OneWireEEPROM::OneWireEEPROM ALIAS OneWireEEPROM)
     target_include_directories(OneWireEEPROM PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_compile_features(OneWireEEPROM PUBLIC cxx_std_17)
+    set_target_properties(OneWireEEPROM PROPERTIES
+        ONEWIRE_EEPROM_PROVIDER "${CMAKE_CURRENT_SOURCE_DIR}"
+        ONEWIRE_EEPROM_SOURCE_REVISION "${onewireeeprom_revision}"
+        ONEWIRE_EEPROM_SELECTION "standard:1,2,3,4"
+        ONEWIRE_EEPROM_VERSION "${onewireeeprom_manifest_version}"
+        EXPORT_PROPERTIES "ONEWIRE_EEPROM_SOURCE_REVISION;ONEWIRE_EEPROM_SELECTION;ONEWIRE_EEPROM_VERSION")
+    set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/OneWireEEPROM")
+    configure_package_config_file(cmake/OneWireEEPROMConfig.cmake.in
+        "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfig.cmake" INSTALL_DESTINATION "${package_dir}")
+    install(TARGETS OneWireEEPROM EXPORT OneWireEEPROMTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    install(DIRECTORY include/OneWireEEPROM DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/OneWireEEPROM")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfig.cmake" DESTINATION "${package_dir}")
+    install(EXPORT OneWireEEPROMTargets NAMESPACE OneWireEEPROM:: DESTINATION "${package_dir}")
+    # CMake version requests are numeric. A prerelease cannot satisfy one.
+    if(NOT onewireeeprom_manifest_version MATCHES "-")
+        write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfigVersion.cmake"
+            VERSION "${onewireeeprom_manifest_version}" COMPATIBILITY ExactVersion)
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfigVersion.cmake" DESTINATION "${package_dir}")
+    endif()
 
     option(ONEWIRE_EEPROM_BUILD_TESTS "Build portable foundation tests" OFF)
     option(ONEWIRE_EEPROM_BUILD_EXAMPLES "Build host examples" OFF)

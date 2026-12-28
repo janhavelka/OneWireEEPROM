@@ -49,7 +49,10 @@ and example commands. Run the documented API documentation checks once available
 
 ### Candidate archive identity
 
-Stage 29 delivers the packaging and isolated-client procedure. Run it at
+Stage 29 delivers the [packaging and isolated-client procedure](../distribution.md).
+The one-argument pack check above is an unverified working-copy control.
+For candidate evidence, pass `--candidate` with the full selected HEAD.
+Run the procedure at
 29, 34, 35, 61 and 62 from the exact candidate checkout with a fresh output
 directory, using the commands above. From 29 verify the [source revision
 member](CONVENTIONS.md#version-and-source-identity) against the candidate

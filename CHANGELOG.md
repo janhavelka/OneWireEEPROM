@@ -6,9 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+<!-- Development version: 0.1.0-dev.1 -->
+
 Embedded transports and hardware qualification remain planned.
 
 ### Added
+
+- Package the portable library for direct and installed CMake consumers.
+  Expose the manifest version and the verified source revision of an archive.
 
 - Add byte and explicit-endian typed access, one-unit operations,
   comparisons, fill and CRC32 for ordinary memory on both initial profiles.

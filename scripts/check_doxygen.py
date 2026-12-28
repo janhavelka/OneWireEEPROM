@@ -168,6 +168,8 @@ def expected_declarations():
         "MemoryHelpers.h": ["ByteOrder", "ByteOrder::Little", "ByteOrder::Big", "checkSingleUnit",
                             "crc32", "crc32Update", "scalarEncodingSupported", "encodeScalar", "decodeScalar"],
         "Crc.h": ["crc8", "crc16"],
+        "Version.h": ["VERSION", "version", "sourceRevision"],
+        "SourceRevision.h": ["SOURCE_REVISION"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],
         "Types.h": ["checkUnits", "summarizeWrite"],

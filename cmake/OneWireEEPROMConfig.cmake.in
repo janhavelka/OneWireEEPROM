@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+@PACKAGE_INIT@
+
+set(OneWireEEPROM_VERSION "@onewireeeprom_manifest_version@")
+if(ONEWIRE_EEPROM_OVERDRIVE)
+    message(FATAL_ERROR "OneWireEEPROM overdrive is unavailable")
+endif()
+if(TARGET OneWireEEPROM::OneWireEEPROM)
+    get_target_property(provider OneWireEEPROM::OneWireEEPROM ONEWIRE_EEPROM_PROVIDER)
+    if(NOT provider STREQUAL CMAKE_CURRENT_LIST_DIR)
+        message(FATAL_ERROR "OneWireEEPROM already has a different provider")
+    endif()
+else()
+    include("${CMAKE_CURRENT_LIST_DIR}/OneWireEEPROMTargets.cmake")
+    set_property(TARGET OneWireEEPROM::OneWireEEPROM PROPERTY ONEWIRE_EEPROM_PROVIDER "${CMAKE_CURRENT_LIST_DIR}")
+endif()
+check_required_components(OneWireEEPROM)

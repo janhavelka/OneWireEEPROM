@@ -18,3 +18,5 @@
 #include "OneWireEEPROM/MemoryHelpers.h"
 #include "OneWireEEPROM/Config.h"
 #include "OneWireEEPROM/Driver.h"
+#include "OneWireEEPROM/Version.h"
+#include "OneWireEEPROM/SourceRevision.h"

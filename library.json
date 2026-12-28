@@ -35,7 +35,19 @@
   ],
   "build": {
     "includeDir": "include",
-    "srcDir": "src"
+    "srcDir": "src",
+    "srcFilter": [
+      "+<Bus.cpp>",
+      "+<Crc.cpp>",
+      "+<Driver.cpp>",
+      "+<Memory.cpp>",
+      "+<Profile.cpp>",
+      "+<RomId.cpp>",
+      "+<Search.cpp>",
+      "+<Transport.cpp>",
+      "+<Types.cpp>",
+      "+<Version.cpp>"
+    ]
   },
   "export": {
     "include": [
@@ -44,6 +56,9 @@
       "LICENSE",
       "README.md",
       "SECURITY.md",
+      "cmake/OneWireEEPROMConfig.cmake.in",
+      "cmake/OneWireEEPROMSources.cmake",
+      "cmake/OneWireEEPROMVersion.cmake",
       "docs/irreversible-operations.md",
       "examples/README.md",
       "examples/host/rom_crc.cpp",
@@ -56,9 +71,11 @@
       "include/OneWireEEPROM/OneWireEEPROM.h",
       "include/OneWireEEPROM/Profile.h",
       "include/OneWireEEPROM/RomId.h",
+      "include/OneWireEEPROM/SourceRevision.h",
       "include/OneWireEEPROM/Status.h",
       "include/OneWireEEPROM/Transport.h",
       "include/OneWireEEPROM/Types.h",
+      "include/OneWireEEPROM/Version.h",
       "library.json",
       "src/Bus.cpp",
       "src/Crc.cpp",
@@ -69,7 +86,8 @@
       "src/Search.cpp",
       "src/Session.h",
       "src/Transport.cpp",
-      "src/Types.cpp"
+      "src/Types.cpp",
+      "src/Version.cpp"
     ]
   }
 }

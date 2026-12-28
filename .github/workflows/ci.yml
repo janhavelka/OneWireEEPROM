@@ -43,15 +43,33 @@ jobs:
           python3 -m venv build-tools
           build-tools/bin/python -m pip install --disable-pip-version-check platformio==6.1.19
       - name: Check packed files from a dirty copy
-        run: build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package"
+        run: build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package" --candidate "$GITHUB_SHA"
       - name: Configure isolated C++17 client
-        run: cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
+        run: |
+          cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release \
+            -DONEWIRE_TEST_EXPECTED_REVISION="$GITHUB_SHA" -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
       - name: Build isolated client
         run: cmake --build build-client --parallel 2
       - name: Test isolated client
         run: ctest --test-dir build-client --output-on-failure --no-tests=error
       - name: Run packed example
         run: ./build-client/OneWireEEPROM/rom_crc_example
+      - name: Check relocated install and separate test support
+        run: |
+          cmake --install build-client --prefix "$RUNNER_TEMP/prefix"
+          mv "$RUNNER_TEMP/prefix" "$RUNNER_TEMP/relocated"
+          mkdir "$RUNNER_TEMP/installed-client"
+          cp tests/package_client/CMakeLists.txt tests/package_client/main.cpp tests/package_client/adapter.cpp "$RUNNER_TEMP/installed-client/"
+          cmake -S "$RUNNER_TEMP/installed-client" -B build-installed -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/relocated" -DONEWIRE_TEST_PROVIDER=installed \
+            -DONEWIRE_TEST_EXPECTED_REVISION="$GITHUB_SHA" -DONEWIRE_TEST_MODE=composed \
+            -DONEWIRE_TEST_SUPPORT_PATH="$RUNNER_TEMP/package/TestSupport"
+          cmake --build build-installed --parallel 2
+          ctest --test-dir build-installed --output-on-failure --no-tests=error
+      - name: Check distribution fixtures and pinned local Git consumer
+        run: |
+          build-tools/bin/python -m platformio pkg install --global --platform platformio/native@1.2.1 --tool platformio/tool-scons@4.40801.0
+          build-tools/bin/python scripts/test_distribution.py "$RUNNER_TEMP/distribution-fixtures" --pio-cache "$HOME/.platformio"
 
   native:
     runs-on: ubuntu-24.04

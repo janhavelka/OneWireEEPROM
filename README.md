@@ -79,6 +79,11 @@ add_subdirectory(OneWireEEPROM)
 target_link_libraries(my_app PRIVATE OneWireEEPROM::OneWireEEPROM)
 ~~~
 
+An installed package supports `find_package(OneWireEEPROM CONFIG REQUIRED)`
+with the same target. `onewireeeprom::version()` returns the full manifest
+version. `onewireeeprom::sourceRevision()` returns the commit recorded in a
+verified archive, or `unverified` for copied sources and Git installs.
+
 The package excludes tests, tooling and planning documents. The links
 above point to the development repository. For verification from a full
 checkout, run the following additional commands.

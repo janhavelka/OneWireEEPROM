@@ -20,3 +20,4 @@ WARN_NO_PARAMDOC       = YES
 WARN_AS_ERROR          = FAIL_ON_WARNINGS
 QUIET                  = YES
 HAVE_DOT               = NO
+PROJECT_NUMBER         = "0.1.0-dev.1"

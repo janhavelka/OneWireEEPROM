@@ -12,7 +12,8 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from check_package import code_files, validate_exports
+from check_package import check_source_layout, code_files, validate_exports
+from generate_version import REVISION, check_version, render_revision, valid_version
 from check_promptset import CheckError, SHARED, decode_json, require, validate as validate_promptset
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +75,10 @@ REQUIRED = (
     "tests/test_ds2431_protection.cpp", "tests/support/Ds2431Fixture.h", "docs/irreversible-operations.md",
     "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp", "tests/core_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
+    "tests/package_client/adapter.cpp", "scripts/generate_version.py", "scripts/pio.cmd",
+    "docs/distribution.md",
+    "scripts/test_distribution.py", "cmake/OneWireEEPROMSources.cmake",
+    "cmake/OneWireEEPROMVersion.cmake", "cmake/OneWireEEPROMConfig.cmake.in",
     "scripts/prepare_native_client.py", "tests/native_client/CMakeLists.txt", "tests/native_client/minimal.cpp",
     "tests/native_client/coexistence.cpp", "tests/native_client/audit_symbols.cmake",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
@@ -94,19 +99,6 @@ FRAMEWORK_HEADER = re.compile(
 # SDK includes belong in the opt-in backends, which are outside this portable scan.
 FRAMEWORK_EXCEPTIONS = {}
 SOURCE_ID = r"[A-Z0-9][A-Z0-9-]*"
-
-
-def valid_version(value):
-    """Manifest grammar in CONVENTIONS.md. Source identity is separate."""
-    if not isinstance(value, str):
-        return False
-    core, separator, suffix = value.partition("-")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", core):
-        return False
-    if separator and not re.fullmatch(r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*", suffix):
-        return False
-    return all(not (part.isdigit() and len(part) > 1 and part.startswith("0"))
-               for part in core.split(".") + suffix.split("."))
 
 
 def check_inventory(root):
@@ -416,6 +408,11 @@ def main() -> int:
     package = documents.get("library.json", {})
     try:
         validate_exports(ROOT, package)
+        check_source_layout(ROOT, package)
+        if valid_version(package.get("version")):
+            check_version(ROOT)
+        if (ROOT / REVISION).read_bytes() != render_revision("unverified").encode("ascii"):
+            raise CheckError("SOURCE_PLACEHOLDER", f"{REVISION}: checked-in identity must be unverified")
     except (OSError, ValueError) as error:
         errors.append(f"package: {error}")
     if not isinstance(package, dict):
@@ -424,8 +421,6 @@ def main() -> int:
         errors.append("[PACKAGE_IDENTITY] library.json: unexpected package name/license")
     if not valid_version(package.get("version")):
         errors.append("[PACKAGE_VERSION] library.json: missing/invalid version")
-    if package.get("build") != {"includeDir": "include", "srcDir": "src"}:
-        errors.append("[PACKAGE_LAYOUT] library.json: source/header layout mismatch")
     try:
         register = documents.get(SOURCE_REGISTER)
         check_sources(register, references)
