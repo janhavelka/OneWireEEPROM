@@ -17,9 +17,12 @@ for all four declarations, including the read-only DS2431. `captures`
 checks full images, crossings and a failure after one credited slice
 with only slots. Compare
 [the independent bounds](../docs/consumer-integration.md#standard-speed-call-bounds)
-with `core_client` output. `secondAcquisition` interrupts the second
-response, changes a neighbor, loses the responder to idle high or changes
-the connection generation. `conditional` checks a final precondition
+with `core_client` output. `rawFailure` distinguishes a short transfer
+from a full transfer that fails its closing target check. Both leave
+zero valid bytes. `secondAcquisition` interrupts the second response,
+changes a neighbor, loses the responder to idle high after a matching
+all-FF first frame or changes the connection generation.
+`conditional` checks a final precondition
 before skip and before staging. It then loses the second completion byte
 after two powered slots. Both simulators require one lease and cleanup.
 The [recovery test](test_ds24b33_recovery.cpp) checks the persistence

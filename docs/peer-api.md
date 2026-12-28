@@ -629,6 +629,10 @@ MANDATORY_COMMANDS list alone misses this distinction. Exclude recovery under D0
 and all three mutation routes under D022 from observation, even if a
 report calls them soak. Keep parser replay, live observation and authorized
 programming separate in [assurance evidence](prompts/ASSURANCE.md).
+Under [D054](decisions.md#hardware-qualification), carry the runner and
+protocol cases from 33 and 55 into the [offline rehearsal](prompts/66_hil-rehearsal.md).
+The rows naming 56–59 refer to evidence and review within the
+[attended campaign](prompts/67_hil.md).
 
 ## Template, distribution and release
 

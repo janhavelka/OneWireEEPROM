@@ -299,6 +299,24 @@ void captures(ProfileId id) {
     CHECK(c.driver.isCurrent(partial.source, partial.generation) && c.unlocks == 1);
 }
 
+void rawFailure(ProfileId id) {
+    // Interrupt a crossing during RX or at the first reset of the closing
+    // target check. The adapter needs the received count even on failure.
+    constexpr auto payload = 2 + probe + 1 + 12 * 8;
+    for (auto received : {1u, 2u}) {
+        Client c(id, false);
+        c.fake.faults[0] = {payload + 8 * received, Fault::Fail};
+        const auto r = c.read(MemoryOp::Read, {c.width - 1, 2});
+        const auto& t = r.result.transfer;
+        CHECK(r.status().is(Err::Transport) && t.primary.detail == -7 && t.cleanup && t.cleanup->ok());
+        CHECK(t.rxBytes == received && !t.rxOverflow && t.txBytes == 13 && !r.result.validPrefix);
+        CHECK(r.result.failed && !r.result.failed->offset && r.result.failed->length == 2);
+        CHECK(!r.acquisitions && r.origin == ReadOrigin::Unknown && r.integrity == ReadIntegrity::None);
+        CHECK(!r.erasedByte && c.driver.isCurrent(r.source, r.generation));
+        CHECK(c.locks == 1 && c.unlocks == 1 && !c.arms);
+    }
+}
+
 enum class Loss { Short, Conflict, Absent, Replaced };
 void secondAcquisition(ProfileId id, Loss loss) {
     Client c(id, false);
@@ -308,7 +326,11 @@ void secondAcquisition(ProfileId id, Loss loss) {
     const auto payload = 2 + frame(n) + probe + 1 + 12 * 8;
     if (loss == Loss::Short) c.fake.faults[0] = {payload + 8, Fault::Fail};
     if (loss == Loss::Replaced) c.fake.faults[0] = {payload + 7, Fault::Replace};
-    if (loss == Loss::Absent) c.fake.faults[0] = {payload - 1, Fault::Remove, 0};
+    if (loss == Loss::Absent) {
+        // The first real response must match the idle-high second frame.
+        std::fill_n(c.image, n, std::uint8_t{0xff});
+        c.fake.faults[0] = {payload - 1, Fault::Remove, 0};
+    }
     if (loss == Loss::Conflict) {
         c.trace.observe = [](void* ctx, const Event& e) {
             auto& client = *static_cast<Client*>(ctx);
@@ -331,7 +353,7 @@ void secondAcquisition(ProfileId id, Loss loss) {
         CHECK(t.index && *t.index == n - 1);
     } else if (loss == Loss::Absent) {
         CHECK(r.status().is(Err::NoDevice) && t.txBytes == 27 && t.rxBytes == 2 * n && c.driver.state() == DriverState::Offline);
-        CHECK(std::all_of(c.scratch.begin() + n, c.scratch.begin() + 2 * n, [](auto b) { return b == 0xff; }));
+        CHECK(std::all_of(c.scratch.begin(), c.scratch.begin() + 2 * n, [](auto b) { return b == 0xff; }));
     } else if (loss == Loss::Short) {
         CHECK(t.primary.is(Err::Transport) && t.primary.detail == -7 && t.rxBytes == n + 1 && t.txBytes == 27);
         CHECK(c.driver.lastError().detail == -7 && t.cleanup && t.cleanup->ok());
@@ -471,6 +493,7 @@ int main() {
     for (auto id : baseline.ids) {
         emptyEdit(id);
         captures(id);
+        rawFailure(id);
         for (auto loss : {Loss::Short, Loss::Conflict, Loss::Absent, Loss::Replaced})
             secondAcquisition(id, loss);
         if (id != ProfileId::Ds2431Unmarked) conditional(id);

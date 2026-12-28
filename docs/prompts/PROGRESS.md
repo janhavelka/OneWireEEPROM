@@ -5,6 +5,10 @@ This ledger tracks numbered work only. The existing foundation and
 [report format](../reports/index.md) when a stage starts. The stage ID is
 stable even where a later addition appears earlier in the sequence.
 
+The [stage 26 review](../reports/prompt_26.md#independent-checkpoint-review)
+settles the native standard-speed API for both original parts. Hardware
+qualification and its independent review remain open.
+
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
 | [1](1_ecosystem-core-audit.md) | Compare memory APIs and single-wire ownership | COMPLETE [report](../reports/prompt_1.md) |

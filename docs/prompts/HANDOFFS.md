@@ -24,9 +24,11 @@ stage 54 verdict in addition to the applicable backend review. Require
 profile in overdrive. A scheduler suggestion alone grants no access.
 
 For [26](26_audit-core.md), extend [the public client](../../tests/core_client.cpp)
-and [selection checks](REUSE.md#memory-and-profiles). Carry `secondAcquisition`
-into the stage 30 console and stage 35 owner. Keep its failure, prefix,
-physical counts and source evidence intact. Never present an incomplete
+and [selection checks](REUSE.md#memory-and-profiles). Carry `rawFailure`
+and `secondAcquisition` into the stage 30 console and stage 35 owner.
+Keep the error, prefix, physical counts and source evidence intact.
+A raw callback can receive both bytes and still credit zero if the
+closing target check fails. Never present an incomplete
 capture as a corroborated unit. Stage 27 uses `conditional` for the
 expected-neighbor, equal skip and failed second unit cases.
 

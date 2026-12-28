@@ -135,7 +135,8 @@ choose a maximum transfer that fits the worst permitted start offset.
 Use bounded raw `read` with target evidence under the owner's lease. The
 adapter's two complete captures supply the second acquisition. A
 corroborated callback would double every transfer. A two-byte callback can
-span two physical units even with a small maximum. `readOnce` accepts only one.
+span two physical units even with a small maximum. The planned stage 27
+`readOnce` accepts only one.
 Keep the actual count, valid prefix, primary cause and cleanup distinct.
 Any error wins over an exact count. Stop on short, excess or invalid
 results. Keep scratch storage disjoint from the previously published image.
@@ -150,11 +151,19 @@ Only publish after cleanup, final owner checks and applicable validation.
 On failure preserve the old bytes and mark stale results unusable.
 
 For a raw adapter callback, pass the exact subrange to `Driver::read`
-with `MemoryOp::Read`. Require successful status, a full valid prefix,
-one acquisition, `ReadOrigin::Targeted` and `driver.isCurrent` plus live
-owner checks. Return the prefix as the logical count. Physical RX includes
-repeated units on `Corroborate` and cannot serve as that count. A failed
-second acquisition never credits its unit. Integrity describes only an
+with `MemoryOp::Read`. This single stream receives only the requested
+payload. Report `result.transfer.rxBytes` in the
+[TEDS callback result](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/include/TEDS/ReadSource.h)
+even on failure. Preserve the error, cleanup and `validPrefix` separately.
+In [rawFailure](../tests/core_client.cpp) a two-byte request receives
+one byte before a slot fault or both bytes before the closing target
+check fails. Neither result credits any bytes. Require successful status,
+an exact count, a full valid prefix, one acquisition, `ReadOrigin::Targeted`
+and `driver.isCurrent` plus live owner checks before using the data.
+
+On `Corroborate`, physical RX includes neighbors and repeated units.
+Only `validPrefix` describes how many requested bytes passed the checks.
+A failed second acquisition never credits its unit. Integrity describes only an
 already credited prefix, even when a later unit or cleanup fails.
 For example, losing the fourth frame of a two-unit read leaves only the
 first slice corroborated if the source stays current. Participation on
@@ -188,7 +197,9 @@ authorization and enrollment before initialization. Unknown erased data
 blocks blank claims, including restoration to blank. Existing validated
 images remain eligible for separately authorized edits.
 
-Under OWE-D030 stages 55–59 cover the driver fixture only. Keep the driver,
+Under OWE-D030 and [D054](decisions.md#hardware-qualification), the
+driver fixture has its own offline rehearsal at 66 and attended campaign
+at 67 with evidence records 56–59. Keep the driver,
 TEDS and each firmware consumer in separate records with their own owner,
 revision, setup, grant, workload, captures and verdict. TEDS owns its
 adapter firmware, reader comparisons and campaigns 62–66. SensorCore

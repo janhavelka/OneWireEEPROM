@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 26 |
 | Status | COMPLETE |
-| Revision | 8cdd77d68b32916c681b2d6fbd931d6ada16aade |
+| Revision | 612d98c48da7320d881361e37b03f6e1886b83c3 |
 | Outputs | `audit-core`, `profile-selection` |
 | Checks | PASS |
 
@@ -15,22 +15,43 @@ Close [Q001](../open-questions.md) for original DS2431 and original
 DS24B33. The public API supports adapter simulation. No physical master,
 product, TEDS codec, reader or release is qualified.
 
-AgentCore started on clean main at `b1855d1` matching origin/main after
-the stage 63 retry. No alternative. Resumed the 32-path checkpoint above
-one commit ahead of the tracking ref, with no later changes or untracked
-work. Its builds lacked a completed review record. Reviewed the full
-diff, preserved matching inputs and repeated the local acceptance checks.
+### Independent checkpoint review
+
+2026-12-28. Reviewed all 37 paths from `b1855d1` through
+`a90f22b20551b75e14d4816086532e07b05abd5f`. That checkpoint has
+the same tree as `adb1c4b`. At review entry main matched origin/main
+at the revision above with no working or untracked changes. Its separate
+22-path HIL update changed the plan and its checks. Preserved that work.
+The stage 26 assignment and prerequisite list, native sources and tests,
+package inputs and workflows were unchanged. The updated checker needs `hil.py`
+in the disposable Doxygen tree. No alternative prerequisite.
+
+Use the revision above for the library and fake. The reviewed diff
+adds failure cases to [core_client.cpp](../../tests/core_client.cpp)
+(Git blob `4dc4599cfdac1e34eef85d88c48edad07e4b6d88`) and updates
+the test notes, adapter contract, parity notes and handoffs. Those
+five paths have [stage 24 aggregate SHA-256](prompt_24.md#local-verification)
+`99a8a0dc0c34ad2ab22ace2d546d8dbd468b966f44f65bb6b783ba775955ca4c`.
+No public header, production source or packaged byte changed.
+
+Recomputed both aggregates below and all six listed for 24, 25 and 63.
+Rechecked the input reports and later fixes, both PDF hashes, editions,
+page counts and CRC vectors, the six master extracts, RMT source and
+manifest. Matched the 28 matrix routes to code, all 31 case or suite
+names to tests, and the 38 descriptor and 68 related fields to headers.
+Rechecked sibling pins, D032 and all 341 producer and test rows.
+The [parity notes](../peer-api.md#tests-collectors-and-tools) preserve
+the later cases under D054. Physical evidence and its review stay open.
 
 ### Tested inputs and handoff
 
-Results cover the checkpoint **plus the working repairs**. Excluding
-this report, index and progress, the 13 changed paths since `8cdd77d`
+Earlier review at `8cdd77d` plus repairs committed in `adb1c4b`.
+Excluding this report, index and progress, the 13 changed paths since `8cdd77d`
 have [stage 24 aggregate SHA-256](prompt_24.md#local-verification)
 `77f99f082d7858d693a0a46bdafe6c70b56c9bbbffe34bf625764d25bdfe2160`.
 All 34 paths since `b1855d1` give
 `2cd34435610ef168f1eecf92d0dd89537943488e126ce90473db16373be53ec6`.
-For native simulation use the checkpoint with these two replacement
-Git blobs from the reviewed diff, or the matching AgentCore commit.
+The original independent retests covered these two blobs.
 
 | File | Tested blob |
 | --- | --- |
@@ -184,6 +205,33 @@ E/M. A uses detail-only Error and `snapshot`. No peer API was imported.
 
 ### Local verification
 
+**Checkpoint rerun, 2026-12-28.** Used the tools, flags and commands
+below in `build/p26-audit`. Finished the interrupted Release build,
+configured fresh Debug and trap builds, then rebuilt and retested
+after adding `rawFailure` and changing the idle-high fixture.
+
+- PASS 38/38 and 11,895 full cases in each configuration. Release
+  smoke matrix 2,619. All ROM examples passed. Recompiled the 24 and
+  63 sweeps against Release. PASS 23,808 spans, 7,608 faults and
+  648,144 timing comparisons. The revised client also compiled with
+  combined sanitizer instrumentation. Both MinGW runtime libraries
+  remain unavailable. Trap mode supplies separate evidence only.
+- PASS offline pack in `offline`, isolated `packed` CTest 1/1 and
+  packed example. Linked the revised client and fake separately to
+  the extracted library. Its trace matched all three native builds.
+  Rehashed both retained archives and the fresh pack against the
+  same 30 files and fingerprint below. Full CLI NOT RUN on this
+  offline rerun because manifest validation fetches the SPDX list.
+- PASS Doxygen 1.13.2 in `api` with 38 byte-matched inputs, 752
+  declarations and nine negatives. Recompiled the five README snippets.
+  PASS 281 prompt checks, host registration and inventory controls,
+  repository, promptset with and without `--next` and whitespace checks
+  from HEAD, the checkpoint and the stage base. The offline HIL planner
+  reported no authorization and `--check-software` exited 2 as expected.
+  Cleanup approval failed. Local test artifacts remain under ignored
+  `build/p26-audit` outside the checkout inventory and consumer archive.
+
+**Earlier verification, 2026-12-28.**
 Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake/CTest 4.0.1.
 Fresh directories under ignored `build/p26-resume` (B below). Rebuilt
 and reran all three configurations after the shared fix. Used the strict
@@ -270,6 +318,28 @@ count in `test_check_promptset.py`, keeping the missing-client negative.
 Rechecked the [complete assignment](../prompts/26_audit-core.md),
 integrated diff, tests and evidence after repairs.
 
+**Independent follow-up, 2026-12-28.** Retained the concurrent source
+and consumer reviews above. The separate `p26-r-source` and
+`p26-r-consumer/native` CTest logs include the repaired driver's A1 trace.
+Reproduced the `emptyEdit`
+failure by linking the checkpoint client with `8cdd77d:src/Memory.cpp`.
+It passes with the reviewed implementation. No reviewed driver behavior
+changed in this follow-up.
+
+Found a count ambiguity in the adapter handoff. The
+[pinned TEDS callback](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/include/TEDS/ReadSource.h)
+and `src/ReadSource.cpp` match local TEDS `8616a7e`. A probe on the
+checkpoint reproduced one or two received bytes but zero valid bytes
+for a failed two-byte raw crossing on all four declarations.
+`ReadResult::recordChunk` credits a raw slice only after its closing
+target check. The [adapter guidance](../consumer-integration.md#reading-a-coherent-image)
+now maps single-stream RX to `teds::ReadResult::transferred`. Updated
+the 30/35 handoff. The new `rawFailure` checks both faults through
+`Driver::read`, including source, counts, integrity and one cleanup.
+`secondAcquisition` now matches the first FF frame to the idle-high
+second frame. Missing participation still yields `NoDevice` with no
+credit. Reread the full prompt and integrated changes after retesting.
+
 ## Next action
 
 AgentCore owns the pending commit and synchronization. Stage 27 should
@@ -307,6 +377,10 @@ Verify them at 38 and 61. Merge and release gates are unchanged.
     {"reference": "Both archive outputs verified, offline isolated client and public simulator trace, Doxygen inventory and negatives", "result": "PASS"},
     {"reference": "Checkpoint host runner fixture expected 37 after registration of 38", "result": "FAIL"},
     {"reference": "Corrected host runner control, 269 prompt checks, repository, ledger and whitespace", "result": "PASS"},
+    {"reference": "a90f22b through 612d98c, both D021 scopes retained, eight reviewed aggregates and two native blobs matched", "result": "PASS"},
+    {"reference": "Raw callback guidance conflated transferred bytes with validPrefix on a failed crossing", "result": "FAIL"},
+    {"reference": "Corrected handoff, rawFailure and matching idle-high secondAcquisition in three native builds and isolated client", "result": "PASS"},
+    {"reference": "Checkpoint rerun, 38 suites and 11895 full cases per build, offline pack, Doxygen, 281 prompt checks, inventory and whitespace", "result": "PASS"},
     {"reference": "D052 remote jobs, SDK, physical and independent reader evidence", "result": "NOT RUN"}
   ],
   "scope": {},
