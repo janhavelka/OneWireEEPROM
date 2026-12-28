@@ -159,7 +159,7 @@ struct Capture {
             }
             CHECK(e.transferred == step.count);
             CHECK(std::equal(step.bytes.begin(), step.bytes.begin() + step.count, e.data.begin()));
-            if (step.op == Op::Triplet) CHECK(e.argument == (step.bytes[2] != 0));
+            if (step.op == Op::Triplet) CHECK(e.argument == step.preferred);
         }
     }
 };
@@ -410,6 +410,91 @@ std::size_t matrix(bool full) {
             if (op == MemoryOp::Read) for (auto helper : readers) sweep(helper);
             else if (op == MemoryOp::Corroborate) for (auto helper : paired) sweep(helper);
             else for (auto helper : writers) sweep(helper);
+        }
+    }
+    return total;
+}
+
+Transfer diagnose(Mixed& f, x::Diagnostic entry) {
+    auto& d = f.drivers[f.b];
+    TransportBounds bounds{};
+    const bool recover = entry == x::Diagnostic::DriverRecover;
+    if (entry == x::Diagnostic::BusRecover)
+        CHECK(estimate(f.port, {1, 0, 1, 0, {}, false, true}, bounds).ok());
+    else if (entry == x::Diagnostic::Inventory)
+        CHECK(f.bus.estimateSearch(2, false, bounds).ok());
+    else CHECK(d.estimateCheck(recover, false, bounds).ok());
+    const BusRequest job{f.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds};
+    switch (entry) {
+    case x::Diagnostic::Inventory: {
+        SearchCursor cursor{};
+        RomObservation observations[2]{};
+        const auto result = f.bus.search(job, cursor, observations, 2);
+        CHECK(!result.canResume && result.valid == result.stored);
+        if (result.stored) CHECK(observations[0].status.ok() && observations[0].rom == x::rowRom);
+        if (result.stored == 2) CHECK(observations[1].status.ok() && observations[1].rom == x::pageRom);
+        CHECK(result.complete == result.transfer.status().ok());
+        return result.transfer;
+    }
+    case x::Diagnostic::Target: return f.bus.checkTarget(job, f.request.source.rom);
+    case x::Diagnostic::Begin: return d.begin(f.bus, d.getSettings().config, job);
+    case x::Diagnostic::Initialize: return d.initialize(job);
+    case x::Diagnostic::Probe: return d.probe(job);
+    case x::Diagnostic::DriverRecover: return d.recover(job);
+    case x::Diagnostic::BusRecover: return f.bus.recover(job);
+    }
+    return {};
+}
+
+std::size_t diagnostics(bool full) {
+    static Capture log;
+    std::size_t total{};
+    for (auto id : {a2, ProfileId::Ds24b33}) {
+        for (auto entry : {x::Diagnostic::Inventory, x::Diagnostic::Target, x::Diagnostic::Begin,
+                           x::Diagnostic::Initialize, x::Diagnostic::Probe, x::Diagnostic::DriverRecover,
+                           x::Diagnostic::BusRecover}) {
+            if (id == ProfileId::Ds24b33 && entry == x::Diagnostic::Inventory) continue;
+            const x::Path path(id, entry);
+            const auto run = [&](const x::Case& c) {
+                Time time{};
+                Upstream upstream{};
+                Mixed f(time, upstream);
+                f.select(path.page, path.operation);
+                const auto before = failures;
+                const auto cached = f.drivers[f.b].getSettings();
+                f.bridge.faults[0] = {c.event, c.fault, static_cast<std::size_t>(f.b)};
+                log.attach(f);
+                const auto result = diagnose(f, entry);
+                const auto op = path.calls[c.event].op;
+                const bool refusal = c.fault == Fault::Fail;
+                const bool openRefusal = op == Op::Acquire && refusal;
+                log.prefix(path, c.event + 1, refusal);
+                CHECK(result.status().is(c.expected));
+                if (refusal) CHECK(result.status().detail == -7);
+                CHECK(!f.copies() && !f.stages() && !f.bridge.armed() && !f.bridge.powered() && !upstream.lease);
+                CHECK(result.cleanup.has_value() == !openRefusal);
+                const auto* tail = log.events.data() + c.event + 1;
+                const auto* end = log.events.data() + log.count;
+                if (c.fault == Fault::None || openRefusal) CHECK(tail == end);
+                else {
+                    if (op != Op::Unlock) CHECK(tail < end);
+                    if (tail < end && tail->op == Op::Unlock) ++tail;
+                    if (tail < end && tail->op == Op::Quarantine) ++tail;
+                    CHECK(tail == end);
+                }
+                if (entry == x::Diagnostic::Probe) {
+                    const auto after = f.drivers[f.b].getSettings();
+                    CHECK(after.totalSuccess == cached.totalSuccess && after.totalFailures == cached.totalFailures &&
+                          after.state == cached.state);
+                }
+                if (failures != before)
+                    std::fprintf(stderr, "diagnostic %u profile %u event %zu fault %u status %s callbacks %zu\n",
+                                 unsigned(entry), unsigned(id), c.event, unsigned(c.fault),
+                                 toString(result.status().code), log.count);
+                ++total;
+            };
+            run({id, MemoryOp::Read, x::Phase::Cleanup, path.size - 1, Fault::None, Err::Ok});
+            x::cases(path, full, run);
         }
     }
     return total;
@@ -1301,6 +1386,61 @@ void executor(bool reverse) {
     CHECK(!shared.lease);
 }
 
+void replacementAndReuse(bool large) {
+    Time time{};
+    Upstream shared{};
+    Mixed first(time, shared), peer(time, shared);
+    first.select(large, MemoryOp::Read);
+    peer.select(large, MemoryOp::Corroborate);
+    const auto removed = first.request.source;
+    const auto staleJob = first.job();
+    first.replaceTarget();
+    ++first.wire.owner.connection;
+    std::uint8_t sentinel = 0xcc;
+    auto refused = first.drivers[large].readByte(staleJob, first.request, first.grant, sentinel);
+    CHECK(refused.status().is(Err::StaleBinding) && sentinel == 0xcc);
+    CHECK(!first.copies() && !peer.trace.total);
+
+    // The route epoch is unchanged. Refresh the surviving claim against
+    // the owner's new connection before using it again.
+    first.select(!large, MemoryOp::Corroborate);
+    first.request.source.connection = 2;
+    first.grant.source = first.request.source;
+    auto job = first.job();
+    job.connection = 2;
+    auto& survivor = first.drivers[!large];
+    TransportBounds check{};
+    CHECK(survivor.estimateCheck(false, false, check).ok());
+    CHECK(survivor.initialize({job.binding, 2, {time.caller, check.jobUs}, check}).status().ok());
+    CHECK(first.bus.binding().epoch == removed.binding.epoch && survivor.getSettings().config.rom != removed.rom);
+    CHECK(first.drivers[large].getSettings().config.rom == removed.rom);
+
+    // Reuse exactly the same caller memory across masters, then destroy it.
+    // The returned snapshots and subsequent diagnostics remain usable.
+    MemoryRead saved{}, elsewhere{};
+    std::uint32_t checksum{};
+    {
+        std::array<std::uint8_t, 64> scratch{};
+        std::uint8_t value{};
+        const auto size = large ? 16u : 64u;
+        MemoryPlan planned{};
+        CHECK(planMemory(first.request, planned).ok() && planned.workspaceBytes == size);
+        job.deadline.startUs = time.caller;
+        saved = survivor.readByte(job, first.request, first.grant, value, {scratch.data(), size});
+        CHECK(saved.status().ok() && value == 7 && saved.result.validPrefix == 1);
+        scratch.fill(0xcc);
+        peer.select(large, MemoryOp::Corroborate);
+        elsewhere = peer.drivers[large].crc32(peer.job(), peer.request, peer.grant, checksum,
+                                             {scratch.data(), large ? 64u : 16u});
+        scratch.fill(0x55);
+        CHECK(elsewhere.status().ok() && checksum == 0x4c667a2e);
+    }
+    CHECK(saved.status().ok() && saved.source.rom != removed.rom && saved.source.connection == 2);
+    CHECK(elsewhere.status().ok() && elsewhere.source.rom == removed.rom && elsewhere.source.connection == 1);
+    CHECK(!first.copies() && !peer.copies() && !shared.lease);
+    CHECK(survivor.probe({job.binding, 2, {time.caller, check.jobUs}, check}).status().ok());
+}
+
 void bridgeConflict(bool b) {
     Time time{};
     Upstream shared{};
@@ -1397,8 +1537,10 @@ int main(int argc, char** argv) {
     if (!full && argc != 1) return 2;
     codecs();
     const auto total = matrix(full);
+    const auto diagnosticCases = diagnostics(full);
     for (bool reverse : {false, true}) {
         executor(reverse);
+        replacementAndReuse(reverse);
         bridgeConflict(reverse);
         bridgeStateLoss(reverse, Op::Select);
         bridgeStateLoss(reverse, Op::Select, Fault::LostChannelReadback);
@@ -1423,6 +1565,6 @@ int main(int argc, char** argv) {
             reconcile(b, true, outcome);
         }
     }
-    std::printf("%zu cross-profile cases, %d failures\n", total, failures);
+    std::printf("%zu ordinary and %zu diagnostic callback cases, %d failures\n", total, diagnosticCases, failures);
     return failures != 0;
 }

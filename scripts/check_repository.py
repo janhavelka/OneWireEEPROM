@@ -74,6 +74,8 @@ REQUIRED = (
     "tests/test_ds2431_protection.cpp", "tests/support/Ds2431Fixture.h", "docs/irreversible-operations.md",
     "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp", "tests/core_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
+    "scripts/prepare_native_client.py", "tests/native_client/CMakeLists.txt", "tests/native_client/minimal.cpp",
+    "tests/native_client/coexistence.cpp", "tests/native_client/audit_symbols.cmake",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/first-profile-evidence.md", "docs/master-conformance.md", "docs/master-mapping.md",
     "docs/prompts/SEQUENCE.json",

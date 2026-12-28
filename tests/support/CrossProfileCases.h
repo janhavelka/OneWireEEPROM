@@ -11,12 +11,15 @@ namespace onewireeeprom::test::cross {
 // state machine and producer fixtures. One block per field, fast triplets.
 constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
-enum class Phase { Open, Controls, Read, Preimage, Stage, Inspect, Copy, Hold, Completion, Verify, Cleanup };
+enum class Phase { Open, Diagnostic, Controls, Read, Preimage, Stage, Inspect, Copy, Hold, Completion, Verify, Cleanup };
+enum class Diagnostic { Inventory, Target, Begin, Initialize, Probe, DriverRecover, BusRecover };
+enum class SearchPass { Targeted, First, Second };
 struct Step {
     Phase phase{};
     Op op{};
     std::size_t count{};
     std::array<std::uint8_t, 32> bytes{};
+    bool preferred{}; // Input to the triplet callback, distinct from its actual direction.
 };
 
 struct Path {
@@ -28,6 +31,17 @@ struct Path {
     std::array<Step, 1024> calls{};
     std::size_t size{}, trigger{}, completion{}, payload{};
 
+    Path(ProfileId id, Diagnostic diagnostic) : profile(id), operation(MemoryOp::Read) {
+        add(Phase::Open, Op::Acquire);
+        if (diagnostic == Diagnostic::DriverRecover || diagnostic == Diagnostic::BusRecover)
+            add(Phase::Open, Op::Recover);
+        add(Phase::Open, Op::Select);
+        if (diagnostic == Diagnostic::BusRecover) add(Phase::Diagnostic, Op::Reset);
+        else search(Phase::Diagnostic, rom, diagnostic == Diagnostic::Inventory ? SearchPass::First : SearchPass::Targeted);
+        if (diagnostic == Diagnostic::Inventory) search(Phase::Diagnostic, pageRom, SearchPass::Second);
+        add(Phase::Cleanup, Op::Unlock);
+    }
+
     explicit Path(ProfileId id, MemoryOp op) : profile(id), operation(op) {
         add(Phase::Open, Op::Acquire);
         add(Phase::Open, Op::Select);
@@ -38,7 +52,7 @@ struct Path {
         } else {
             if (!page) pair(Phase::Controls);
             pair(Phase::Preimage);
-            search(Phase::Stage);
+            search(Phase::Stage, rom);
             match(Phase::Stage);
             add(Phase::Stage, Op::Write, {0x0f, 32, 0});
             payload = size;
@@ -66,11 +80,12 @@ struct Path {
         add(Phase::Cleanup, Op::Unlock);
     }
 
-    std::uint8_t romBit(std::size_t i) const {
-        return static_cast<std::uint8_t>((unsigned(rom[i / 8]) >> (i % 8)) & 1u);
-    }
+    std::uint8_t romBit(std::size_t i) const { return bitOf(rom, i); }
 
 private:
+    static std::uint8_t bitOf(const RomId& responder, std::size_t i) {
+        return static_cast<std::uint8_t>((unsigned(responder[i / 8]) >> (i % 8)) & 1u);
+    }
     Step& add(Phase p, Op op, std::initializer_list<std::uint8_t> bytes = {}) {
         auto& step = calls[size++];
         step.phase = p;
@@ -78,15 +93,16 @@ private:
         for (auto byte : bytes) step.bytes[step.count++] = byte;
         return step;
     }
-    void search(Phase p) {
+    void search(Phase p, const RomId& responder, SearchPass pass = SearchPass::Targeted) {
         add(p, Op::Reset);
         add(p, Op::Write, {0xf0});
         for (unsigned i = 0; i < 64; ++i) {
-            const auto bit = romBit(i);
+            const auto bit = bitOf(responder, i);
             // The only fork between 2Dh and 23h is first encountered at bit 1.
             const auto a = static_cast<std::uint8_t>(i == 1 ? 0 : bit);
             const auto b = static_cast<std::uint8_t>(i == 1 ? 0 : 1 - bit);
-            add(p, Op::Triplet, {a, b, bit});
+            auto& step = add(p, Op::Triplet, {a, b, bit});
+            step.preferred = pass == SearchPass::Targeted ? bit != 0 : pass == SearchPass::Second && i < 2;
         }
     }
     void match(Phase p) {
@@ -101,12 +117,12 @@ private:
         if (changed) data.bytes[7] = 0xa5;
     }
     void read(Phase p, std::uint8_t address, std::size_t n) {
-        search(p);
+        search(p, rom);
         match(p);
         add(p, Op::Write, {0xf0, address, 0});
         if (p == Phase::Controls) add(p, Op::Read, {255,255,255,255,255,0x55,0x12,0x34});
         else image(p, Op::Read, n, p == Phase::Verify);
-        search(p);
+        search(p, rom);
     }
     void pair(Phase p) {
         for (unsigned i = 0; i < 2; ++i) read(p, p == Phase::Controls ? 128 : 32, width);

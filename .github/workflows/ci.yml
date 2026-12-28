@@ -85,6 +85,12 @@ jobs:
         run: python3 scripts/run_host_tests.py build
       - name: Run offline example
         run: ./build/rom_crc_example
+      - name: Qualify independent Release client
+        run: |
+          python3 scripts/prepare_native_client.py "$RUNNER_TEMP/native-client"
+          cmake -S "$RUNNER_TEMP/native-client" -B build-independent +            -DCMAKE_BUILD_TYPE=Release +            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
+          cmake --build build-independent --parallel 2
+          ctest --test-dir build-independent --output-on-failure --no-tests=error
 
   native-debug:
     runs-on: ubuntu-24.04
@@ -105,6 +111,12 @@ jobs:
         run: cmake --build build-debug --parallel 2
       - name: Test
         run: python3 scripts/run_host_tests.py build-debug -C Debug
+      - name: Qualify independent Debug client
+        run: |
+          python3 scripts/prepare_native_client.py "$RUNNER_TEMP/native-client"
+          cmake -S "$RUNNER_TEMP/native-client" -B build-independent +            -DCMAKE_BUILD_TYPE=Debug +            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti -fanalyzer"
+          cmake --build build-independent --parallel 2
+          ctest --test-dir build-independent --output-on-failure --no-tests=error
 
   sanitizer:
     runs-on: ubuntu-24.04
@@ -126,4 +138,8 @@ jobs:
       - name: Test
         run: python3 scripts/run_host_tests.py build-sanitizer -C Debug
       - name: Sweep every cross-profile callback boundary
-        run: ./build-sanitizer/cross_profile --full
+        run: |
+          python3 scripts/prepare_native_client.py "$RUNNER_TEMP/native-client"
+          cmake -S "$RUNNER_TEMP/native-client" -B build-independent +            -DCMAKE_BUILD_TYPE=Debug +            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          cmake --build build-independent --parallel 2
+          ctest --test-dir build-independent --output-on-failure --no-tests=error
