@@ -9,9 +9,13 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from unittest.mock import patch
+
+import check_package
 
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
-                           copy_members, git, prepare_client, verify_archive)
+                           check_distribution_text, check_source_layout, copy_members, git, prepare_client,
+                           verify_archive)
 from check_promptset import CheckError
 from generate_version import HEADER, REVISION, check_version, read_version, update
 
@@ -20,7 +24,13 @@ SOURCES = {Path(name).name for name in CONSUMER_FILES
 
 
 def command(*args, expected_error=None, **options):
-    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    # The fixture must not inherit a developer include path or package prefix.
+    env = options.pop("env", os.environ).copy()
+    for name in ("CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
+                 "LIBRARY_PATH", "CMAKE_PREFIX_PATH", "CMAKE_TOOLCHAIN_FILE", "OneWireEEPROM_DIR",
+                 "OneWireEEPROM_ROOT", "PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_LIB_EXTRA_DIRS"):
+        env.pop(name, None)
+    result = subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace", **options)
     if expected_error is not None:
         if result.returncode == 0 or expected_error not in result.stdout:
@@ -70,11 +80,22 @@ def check_versions(base):
     (root / HEADER).unlink()
     reject("VERSION_STALE", check_version, root)
     update(root, "sync")
+    metadata.add("idf_component.yml")
     digest = {name: (root / name).read_bytes() for name in metadata}
+    update(root, "sync")
+    if any((root / name).read_bytes() != data for name, data in digest.items()):
+        raise RuntimeError("repeated generation changed bytes")
+    (root / "Doxyfile").write_bytes(digest["Doxyfile"] + b"  PROJECT_NUMBER = 9.0.0\n")
+    reject("VERSION_METADATA", update, root, "set", "2.0.0")
+    (root / "Doxyfile").write_bytes(digest["Doxyfile"])
     for invalid in ("v1.0.0", "1.0.0+build", "1.0.0-01", "1.0.0-dev..1", "1.0.0 "):
         reject("PACKAGE_VERSION", update, root, "set", invalid)
         if any((root / name).read_bytes() != data for name, data in digest.items()):
             raise RuntimeError("invalid input changed version metadata")
+    update(root, "set", "1.0.65535-dev.1")
+    update(root, "bump", "patch")
+    if read_version(root)["version"] != "1.0.65536-dev.1":
+        raise RuntimeError("narrowed numeric version component")
     for invalid in (None, "1.0", "01.2.3"):
         package = read_version(ROOT)
         if invalid is None:
@@ -143,15 +164,79 @@ def repack_fixture(base):
                     source = repo / "fixture-marker.txt"
                 packed.add(source, arcname=name)
         reject("PACKAGE_MEMBERS", verify_archive, root, archive, base / label, expected)
+    if (base / "swapped-extract").exists():
+        raise RuntimeError("extracted an unverified archive")
     print(f"PASS: fixture commits {first} and {second}, including repack and input controls", flush=True)
     return repo, first, second, b["version"]
+
+
+def verify_pack_guards(base, repo, revision):
+    manifest = read_version(repo)
+    entry = repo / "CMakeLists.txt"
+    original = entry.read_bytes()
+    for invalid in (original.replace(b"idf_component_register(SRCS", b"# idf_component_register(SRCS"),
+                    original + b"target_sources(OneWireEEPROM PRIVATE tests/extra.cpp)\n"):
+        entry.write_bytes(invalid)
+        reject("PACKAGE_CMAKE_SOURCES", check_source_layout, repo, manifest)
+    entry.write_bytes(original)
+    manifest["build"]["srcFilter"].append("+<*.cpp>")
+    reject("PACKAGE_LAYOUT", check_source_layout, repo, manifest)
+    for code, name, invalid in (
+        ("PACKAGE_LINK", "README.md", b"[developer](fixture-marker.txt)"),
+        ("PACKAGE_PATH", "README.md", b"C:/Users/example/source"),
+        ("PACKAGE_FRAMEWORK", "README.md", b"Supports Arduino"),
+        ("PACKAGE_LICENSE", "LICENSE", b"unrelated license"),
+    ):
+        path = repo / name
+        original = path.read_bytes()
+        path.write_bytes(original + b"\n" + invalid if name.endswith(".md") else invalid)
+        reject(code, check_distribution_text, repo)
+        path.write_bytes(original)
+
+    digest = json.loads((base / "b/archive-sha256.json").read_bytes())
+    original = base / "b/library.tar.gz"
+    altered = base / "altered.tar.gz"
+    altered.write_bytes(original.read_bytes() + b"!")
+    destination = base / "transfer"
+    reject("ARCHIVE_CHECKSUM", verify_archive, base / "b/expected", altered, destination,
+           CONSUMER_FILES, digest["library.tar.gz"])
+    destination.mkdir()
+    existing = destination / "README.md"
+    existing.write_bytes(b"keep")
+    reject("ARCHIVE_DESTINATION", verify_archive, base / "b/expected", original, destination)
+    if existing.read_bytes() != b"keep" or len(list(destination.iterdir())) != 1:
+        raise RuntimeError("overwrote an existing extraction destination")
+
+    # A status-only comparison misses a second edit to an already dirty file.
+    for name, fail in (("fixture-marker.txt", False), ("untracked.txt", True)):
+        path = repo / name
+        path.write_bytes(b"before\n")
+
+        def mutate(*args):
+            result = write_support(*args)
+            path.write_bytes(b"during\n")
+            if fail:
+                raise RuntimeError("simulated failure after the pack")
+            return result
+
+        output = base / ("drift-" + name)
+        write_support = check_package.write_support_archive
+        with patch.object(check_package, "write_support_archive", mutate):
+            reject("SOURCE_DRIFT", prepare_client, output, True, repo, revision)
+        if list(output.glob("*.tar.gz")) or list(output.glob("*identity.json")):
+            raise RuntimeError("published an archive after source drift")
+        if fail:
+            path.unlink()
+        else:
+            path.write_bytes(git(repo, "show", f"{revision}:{name}"))
 
 
 def configure(source, build, *options, expected_error=None):
     generator = ("-G", "MinGW Makefiles") if os.name == "nt" else ()
     command("cmake", "-S", str(source), "-B", str(build), *generator,
             "-DCMAKE_CXX_COMPILER=g++", "-DCMAKE_BUILD_TYPE=Release",
-            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *options, expected_error=expected_error)
+            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
+            "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF", *options, expected_error=expected_error)
 
 
 def compile_inventory(build, portable, expected, other=()):
@@ -167,6 +252,11 @@ def compile_inventory(build, portable, expected, other=()):
 
 def build_and_test(build):
     command("cmake", "--build", str(build), "--parallel", "2")
+    if not build.is_relative_to(ROOT):
+        for dep in build.rglob("*.d"):
+            deps = dep.read_text(encoding="utf-8", errors="replace").replace("\\ ", " ").replace("\\", "/")
+            if ROOT.as_posix().lower() in deps.lower():
+                raise RuntimeError(f"compiler borrowed a checkout dependency in {dep}")
     result = command("ctest", "--test-dir", str(build), "-V", "--no-tests=error")
     print(f"PASS: {build.name} ({next(line for line in result.splitlines() if 'tests passed' in line)})", flush=True)
     return result
@@ -218,28 +308,70 @@ def verify_clients(base, first, second, version):
     compile_inventory(disabled, copied / "OneWireEEPROM", SOURCES, (copied / "main.cpp",))
     if f"{version} unverified" not in build_and_test(disabled):
         raise RuntimeError("copied consumer did not report unverified")
+    verify_install(base, base / "b-composed", second, version)
+    installed = base / "installed-client"
+    configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
+    compile_inventory(base / "absent", installed, (), (installed / "main.cpp",))
+    build_and_test(base / "absent")
+
+    # A stable numeric version can satisfy an exact package lookup. Exercise
+    # numbers that collide when encoded as major*10000 + minor*100 + patch.
+    source = copied / "OneWireEEPROM"
+    copy_members(ROOT, source, {"Doxyfile"})
+    update(source, "set", "1.0.100")
+    configure(copied, base / "stable", "-DONEWIRE_TEST_EXPECTED_VERSION=1.0.100")
+    build_and_test(base / "stable")
+    prefix = base / "stable-prefix"
+    command("cmake", "--install", str(base / "stable"), "--prefix", str(prefix))
+    check_install(prefix, "1.0.100")
+    lookup = ("-DONEWIRE_TEST_PROVIDER=installed", f"-DCMAKE_PREFIX_PATH={prefix}")
+    configure(installed, base / "stable-exact", *lookup, "-DONEWIRE_TEST_EXACT_VERSION=1.0.100",
+              "-DONEWIRE_TEST_EXPECTED_VERSION=1.0.100")
+    build_and_test(base / "stable-exact")
+    configure(installed, base / "stable-wrong", *lookup, "-DONEWIRE_TEST_EXACT_VERSION=1.1.0",
+              expected_error="requested version")
+
+    (source / HEADER).unlink()
+    with patch.dict(os.environ, {"CPLUS_INCLUDE_PATH": str(ROOT / "include")}):
+        configure(copied, base / "no-fallback")
+        command("cmake", "--build", str(base / "no-fallback"), "--parallel", "2",
+                expected_error="OneWireEEPROM/Version.h")
+
+
+def check_install(prefix, version):
+    found = {path.relative_to(prefix).as_posix() for path in prefix.rglob("*") if path.is_file()}
+    expected = {name for name in CONSUMER_FILES if name.startswith("include/")}
+    expected.update({"share/OneWireEEPROM/LICENSE", "lib/libOneWireEEPROM.a"})
+    suffixes = ["Config", "Targets", "Targets-release"]
+    if "-" not in version:
+        suffixes.append("ConfigVersion")
+    expected.update(f"lib/cmake/OneWireEEPROM/OneWireEEPROM{part}.cmake" for part in suffixes)
+    if found != expected:
+        raise RuntimeError(f"unexpected production install: {found ^ expected}")
+    if (prefix / "share/OneWireEEPROM/LICENSE").read_bytes() != (ROOT / "LICENSE").read_bytes():
+        raise RuntimeError("installed license mismatch")
+
+
+def verify_install(base, build, revision, version):
     prefix = base / "install-original"
-    command("cmake", "--install", str(base / "b-composed"), "--prefix", str(prefix))
+    command("cmake", "--install", str(build), "--prefix", str(prefix))
     moved = base / "install-moved"
     installed = base / "installed-client"
     copy_members(ROOT / "tests/package_client", installed, CLIENT_FILES)
-    configure(installed, base / "find-original", "-DONEWIRE_TEST_PROVIDER=installed", identity,
-              f"-DCMAKE_PREFIX_PATH={prefix}")
-    build_and_test(base / "find-original")
-    one_provider(base / "find-original")
-    prefix.rename(moved)
-    found = {path.name for path in moved.rglob("*") if path.is_file()}
-    headers = {Path(name).name for name in CONSUMER_FILES if name.startswith("include/")}
-    if found != headers | {"LICENSE", "libOneWireEEPROM.a", "OneWireEEPROMConfig.cmake",
-                            "OneWireEEPROMTargets.cmake", "OneWireEEPROMTargets-release.cmake"}:
-        raise RuntimeError(f"unexpected production install: {found}")
-    configure(installed, base / "find-package", "-DONEWIRE_TEST_PROVIDER=installed", identity,
-              f"-DCMAKE_PREFIX_PATH={moved}")
-    compile_inventory(base / "find-package", moved, (), (installed / "main.cpp",))
-    build_and_test(base / "find-package")
-    one_provider(base / "find-package")
-    configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
-    build_and_test(base / "absent")
+    options = ("-DONEWIRE_TEST_PROVIDER=installed", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
+               f"-DONEWIRE_TEST_EXPECTED_VERSION={version}")
+    for path, target in ((prefix, "find-original"), (moved, "find-package")):
+        if path == moved:
+            prefix.rename(moved)
+        check_install(path, version)
+        configure(installed, base / target, *options, f"-DCMAKE_PREFIX_PATH={path}")
+        compile_inventory(base / target, path, (), (installed / "main.cpp",))
+        if f"{version} {revision}" not in build_and_test(base / target):
+            raise RuntimeError("installed identity mismatch")
+        one_provider(base / target)
+    if "-" in version:
+        configure(installed, base / "no-promotion", *options, f"-DCMAKE_PREFIX_PATH={moved}",
+                  f"-DONEWIRE_TEST_EXACT_VERSION={version.split('-')[0]}", expected_error="requested version")
 
 
 def verify_idf_registration(base):
@@ -265,7 +397,7 @@ add_subdirectory(OneWireEEPROM)
         print(f"PASS: {mode} component source inventory (host stub)", flush=True)
 
 
-def verify_git_consumer(base, repo, cache, version):
+def verify_git_consumer(base, repo, cache, version, worktree=False):
     for name in ("tests/git_sentinel.cpp", "backends/git_sentinel.cpp", "src/git_sentinel.cpp"):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -283,30 +415,41 @@ def verify_git_consumer(base, repo, cache, version):
     project = base / "pio-git"
     (project / "src").mkdir(parents=True)
     shutil.copyfile(ROOT / "tests/package_client/main.cpp", project / "src/main.cpp")
-    (project / "platformio.ini").write_text(
-        f"[env:native]\nplatform = platformio/native@1.2.1\n"
-        f"lib_deps = git+{repo.as_uri()}#{revision}\n"
-        "build_flags = -std=c++17 -DONEWIRE_EEPROM_OVERDRIVE=0\n", encoding="utf-8")
+    dependency = f"lib_deps = git+{repo.as_uri()}#{revision}\n"
+    if worktree:
+        # Keep Git metadata and all tracked files. A local detached checkout
+        # also works on hosts that cannot run PlatformIO's Git transport.
+        library = project / "lib/OneWireEEPROM"
+        library.parent.mkdir()
+        git(repo, "worktree", "add", "--detach", str(library), revision)
+        if git(library, "rev-parse", "HEAD").decode("ascii").strip() != revision:
+            raise RuntimeError("local Git checkout does not match the pin")
+        dependency = ""
+    else:
+        library = project / ".pio/libdeps/native/OneWireEEPROM"
     env = dict(os.environ, PLATFORMIO_CORE_DIR=str(core),
                PLATFORMIO_SETTING_ENABLE_TELEMETRY="no", PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL="0")
     pio = [sys.executable, "-m", "platformio", "run", "-e", "native"]
-    command(*pio, cwd=project, env=env)
-    command(*pio, "-t", "compiledb", cwd=project, env=env)
-    records = json.loads((project / "compile_commands.json").read_text(encoding="utf-8"))
-    files = [(project / row["file"]).resolve() for row in records]
-    library = project / ".pio/libdeps/native/OneWireEEPROM"
-    if not all((library / name).is_file() for name in
-               ("tests/git_sentinel.cpp", "backends/git_sentinel.cpp", "src/git_sentinel.cpp")):
-        raise RuntimeError("local Git install did not retain the exclusion controls")
-    wanted = {library / "src" / name for name in SOURCES} | {project / "src/main.cpp"}
-    if set(files) != wanted or len(files) != len(wanted):
-        raise RuntimeError(f"wrong PlatformIO Git compile inventory: {files}")
-    programs = project / ".pio/build/native"
-    # PlatformIO native names the executable program or program.exe.
-    program = next(path for path in (programs / "program.exe", programs / "program") if path.is_file())
-    if command(str(program), "unverified", version).strip() != f"{version} unverified":
-        raise RuntimeError("Git-installed client did not report unverified")
-    print(f"PASS: local PlatformIO Git reference {revision}, exact portable inventory and unverified identity", flush=True)
+    for mode, flags in (("baseline", ""), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0")):
+        (project / "platformio.ini").write_text(
+            f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
+            f"build_flags = -std=c++17{flags}\n", encoding="utf-8")
+        command(*pio, cwd=project, env=env)
+        command(*pio, "-t", "compiledb", cwd=project, env=env)
+        records = json.loads((project / "compile_commands.json").read_text(encoding="utf-8"))
+        files = [(project / row["file"]).resolve() for row in records]
+        if not all((library / name).is_file() for name in
+                   ("tests/git_sentinel.cpp", "backends/git_sentinel.cpp", "src/git_sentinel.cpp")):
+            raise RuntimeError("local Git install did not retain the exclusion controls")
+        wanted = {library / "src" / name for name in SOURCES} | {project / "src/main.cpp"}
+        if set(files) != wanted or len(files) != len(wanted):
+            raise RuntimeError(f"wrong PlatformIO Git compile inventory: {files}")
+        programs = project / ".pio/build/native"
+        # PlatformIO native names the executable program or program.exe.
+        program = next(path for path in (programs / "program.exe", programs / "program") if path.is_file())
+        if command(str(program), "unverified", version).strip() != f"{version} unverified":
+            raise RuntimeError("Git-installed client did not report unverified")
+        print(f"PASS: {mode} PlatformIO local Git {revision} ({"worktree" if worktree else "lib_deps"}), exact inventory, {version} unverified", flush=True)
 
 
 def verify_windows_wrapper(base):
@@ -327,7 +470,7 @@ int main(int argc, char** argv) {
     default = base / "profile/.platformio/penv/Scripts/pio.exe"
     default.parent.mkdir(parents=True)
     command("g++", str(probe), "-o", str(default))
-    for folder in ("bad", "failed", "selected"):
+    for folder in ("bad", "failed", "selected path"):
         path = base / folder / "penv/Scripts/pio.exe"
         path.parent.mkdir(parents=True)
         shutil.copyfile(default, path)
@@ -336,11 +479,12 @@ int main(int argc, char** argv) {
         ("bad", False, 1, "9.0.0"),
         ("failed", False, 1, "failed probe"),
         ("missing", False, 1, "executable missing"),
-        ("selected", False, 27, "selected"),
+        ("selected path", True, 27, "selected path"),
         ("bad", True, 27, "profile"),
     ):
         env = dict(os.environ, USERPROFILE=str(base / ("profile" if default_available else "empty")),
-                   PLATFORMIO_CORE_DIR=str(base / folder))
+                   PLATFORMIO_CORE_DIR=str(base / folder), ERRORLEVEL="99",
+                   PIO_EXE=str(base / "bad/penv/Scripts/pio.exe"))
         result = subprocess.run(["cmd.exe", "/d", "/c", str(wrapper), "argument with spaces"],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if result.returncode != code or message not in result.stdout:
@@ -353,19 +497,24 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures-only", action="store_true", help="generate two archives for downstream review")
     parser.add_argument("--pio-cache", type=Path, help="local cache containing pinned native and SCons packages")
+    parser.add_argument("--pio-worktree", action="store_true",
+                        help="build a detached local Git checkout instead of a lib_deps clone")
     args = parser.parse_args()
+    if args.pio_worktree and not args.pio_cache:
+        parser.error("--pio-worktree requires --pio-cache")
     base = args.output.resolve()
     try:
         base.mkdir(parents=True)
         check_versions(base / "versions")
         repo, first, second, version = repack_fixture(base)
         if not args.fixtures_only:
+            verify_pack_guards(base, repo, second)
             verify_clients(base, first, second, version)
             verify_idf_registration(base)
             if os.name == "nt":
                 verify_windows_wrapper(base / "wrapper")
         if args.pio_cache:
-            verify_git_consumer(base, repo, args.pio_cache.resolve(), version)
+            verify_git_consumer(base, repo, args.pio_cache.resolve(), version, args.pio_worktree)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"ERROR: {error}\n")
 

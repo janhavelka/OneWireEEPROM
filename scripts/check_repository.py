@@ -12,7 +12,7 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from check_package import check_source_layout, code_files, validate_exports
+from check_package import check_distribution_text, check_source_layout, code_files, validate_exports
 from generate_version import REVISION, check_version, render_revision, valid_version
 from check_promptset import CheckError, SHARED, decode_json, require, validate as validate_promptset
 
@@ -409,6 +409,7 @@ def main() -> int:
     try:
         validate_exports(ROOT, package)
         check_source_layout(ROOT, package)
+        check_distribution_text(ROOT)
         if valid_version(package.get("version")):
             check_version(ROOT)
         if (ROOT / REVISION).read_bytes() != render_revision("unverified").encode("ascii"):

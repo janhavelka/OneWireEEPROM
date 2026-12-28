@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: MIT
+#ifdef ONEWIRE_TEST_ABSENT
+#if __has_include(<OneWireEEPROM/OneWireEEPROM.h>)
+#error "unexpected portable dependency in absent configuration"
+#endif
+int main() { return 0; }
+#else
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include <cstdio>
 #include <string_view>
@@ -123,6 +129,14 @@ int main(int argc, char** argv) {
         !read.status().ok() || read.validPrefix != 1) return 1;
     const auto refusal = summarizeWrite({7, 1}, {}, nullptr, 0, {});
     if (!refusal.status().is(Err::UnsupportedProfile) || refusal.wear() != 0) return 1;
+    UnitResult rows[]{{{0, 8}, Status::Ok(), true}, {{8, 8}, Status::Ok()}};
+    rows[1].stagedBytes = 8;
+    if (!rows[1].recordAttempt(AttemptKind::Ordinary, CopyState::Possible).ok()) return 1;
+    rows[1].write = Status::Error(Err::Timeout, "copy");
+    const auto partial = summarizeWrite({7, 2}, Range{0, 16}, rows, 2,
+                                        {*rows[1].write, {}, ProtocolPhase::Copy, {}, 8, 16});
+    if (!partial.status().is(Err::Timeout) || partial.verified != 1 || partial.wear() != 1 ||
+        !partial.uncertain || partial.uncertain->offset != 8 || partial.uncertain->length != 8) return 1;
     const onewireeeprom::RomId rom{{0x02, 0x1C, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xA2}};
     if (!onewireeeprom::romCrcValid(rom) || onewireeeprom::familyCode(rom) != 0x02) {
         return 1;
@@ -131,3 +145,4 @@ int main(int argc, char** argv) {
     return onewireeeprom::crc8(rom.data(), rom.size() - 1) == rom.back() &&
            onewireeeprom::crc16(digits, sizeof(digits)) == 0xBB3D ? 0 : 1;
 }
+#endif

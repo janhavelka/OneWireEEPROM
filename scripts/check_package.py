@@ -4,12 +4,15 @@
 import argparse
 import hashlib
 import json
+import os
+import posixpath
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tarfile
+from urllib.parse import unquote, urlsplit
 
 from check_promptset import CheckError, decode_json
 from generate_version import REVISION, check_version, render_revision
@@ -94,24 +97,61 @@ def validate_exports(root, package):
 def check_source_layout(root, package):
     source_files = sorted(name for name in CONSUMER_FILES if name.endswith(".cpp") and name.startswith("src/"))
     cmake = (root / "cmake/OneWireEEPROMSources.cmake").read_text(encoding="utf-8")
-    block = re.search(r"set\(onewireeeprom_sources\s+([^)]*)\)", cmake)
+    # Match the complete source declaration. Comments cannot register a target.
+    cmake = re.sub(r"#[^\n]*", "", cmake).strip()
+    block = re.fullmatch(r'set\(onewireeeprom_sources\s+([^)]*)\)\s+'
+                         r'list\(TRANSFORM onewireeeprom_sources PREPEND "\$\{CMAKE_CURRENT_LIST_DIR\}/\.\./"\)', cmake)
     if not block or sorted(block[1].split()) != source_files:
         raise CheckError("PACKAGE_CMAKE_SOURCES", "portable CMake inventory differs from the package")
     entry = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    lines = [line.partition("#")[0].strip() for line in entry.splitlines()]
     for line in ("include(cmake/OneWireEEPROMSources.cmake)",
+                 "include(cmake/OneWireEEPROMVersion.cmake)",
                  "idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)",
-                 "add_library(OneWireEEPROM STATIC ${onewireeeprom_sources})"):
-        if line not in entry:
-            raise CheckError("PACKAGE_CMAKE_SOURCES", f"missing registration: {line}")
+                 "target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)",
+                 "add_library(OneWireEEPROM STATIC ${onewireeeprom_sources})",
+                 "target_compile_features(OneWireEEPROM PUBLIC cxx_std_17)"):
+        if lines.count(line) != 1:
+            raise CheckError("PACKAGE_CMAKE_SOURCES", f"missing or duplicate registration: {line}")
+    if any(re.match(r"target_sources\(\s*(OneWireEEPROM|\$\{COMPONENT_LIB\})\s", line, re.I)
+           or ("onewireeeprom_sources" in line and "${onewireeeprom_sources}" not in line) for line in lines):
+        raise CheckError("PACKAGE_CMAKE_SOURCES", "unexpected portable source override")
     expected = {"includeDir": "include", "srcDir": "src",
                 "srcFilter": [f"+<{Path(name).name}>" for name in source_files]}
     if package.get("build") != expected:
         raise CheckError("PACKAGE_LAYOUT", "library.json: portable PlatformIO source filters differ")
 
 
-def verify_archive(root, archive, destination, expected=CONSUMER_FILES):
-    """Write only reviewed regular files, never archive paths or links."""
-    contents = {}
+def check_distribution_text(root):
+    license_text = (root / "LICENSE").read_text(encoding="utf-8")
+    if not license_text.startswith("MIT License\n") or not all(
+            text in license_text for text in ("Copyright (c)", "THYMOS Solution", "Jan Havelka",
+                                              "Permission is hereby granted", "WITHOUT WARRANTY")):
+        raise CheckError("PACKAGE_LICENSE", "missing MIT notice or attribution")
+    for name in sorted(CONSUMER_FILES | (SUPPORT_FILES - {SUPPORT_IDENTITY})):
+        text = (root / name).read_text(encoding="utf-8")
+        if re.search(r"(?i)(?:\b[a-z]:[/\\]|/(?:home|Users)/|file://)", text):
+            raise CheckError("PACKAGE_PATH", f"{name}: private or absolute path")
+        if not name.endswith(".md"):
+            continue
+        if re.search(r"(?i)\b(?:supports?|tested (?:on|with)|qualified (?:on|for))\s+"
+                     r"(?:Arduino|ESP-IDF|ESP32)\b|\b(?:Arduino|ESP-IDF|ESP32) (?:is )?"
+                     r"(?:supported|tested|qualified)\b", text):
+            raise CheckError("PACKAGE_FRAMEWORK", f"{name}: unsupported target claim")
+        for raw in re.findall(r"\]\(([^)\s]+)", text):
+            link = urlsplit(raw)
+            if link.scheme or link.netloc or not link.path:
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(link.path)))
+            if target not in CONSUMER_FILES:
+                raise CheckError("PACKAGE_LINK", f"{name}: link outside the consumer package")
+
+
+def verify_archive(root, archive, destination, expected=CONSUMER_FILES, archive_sha256=None):
+    """Validate all members before creating a fresh, link-free destination."""
+    if archive_sha256 is not None and hashlib.sha256(archive.read_bytes()).hexdigest() != archive_sha256:
+        raise CheckError("ARCHIVE_CHECKSUM", "archive transfer checksum mismatch")
+    payload = {}
     with tarfile.open(archive, "r:gz") as packed:
         check_members(packed.getnames(), "archive", expected)
         for member in packed.getmembers():
@@ -121,11 +161,16 @@ def verify_archive(root, archive, destination, expected=CONSUMER_FILES):
             data = packed.extractfile(member).read()
             if data != source.read_bytes():
                 raise CheckError("ARCHIVE_CONTENT", f"archive: content mismatch: {member.name}")
-            contents[member.name] = hashlib.sha256(data).hexdigest()
-            output = destination / member.name
-            output.parent.mkdir(parents=True, exist_ok=True)
-            with output.open("xb") as stream:
-                stream.write(data)
+            payload[member.name] = data
+    if destination.exists() or destination.is_symlink() or destination.resolve() != destination.absolute():
+        raise CheckError("ARCHIVE_DESTINATION", "extraction requires a fresh destination without links")
+    destination.mkdir(parents=True)
+    for name, data in payload.items():
+        output = destination / name
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("xb") as stream:
+            stream.write(data)
+    contents = {name: hashlib.sha256(data).hexdigest() for name, data in payload.items()}
     canonical = json.dumps(contents, sort_keys=True, separators=(",", ":"))
     members = json.dumps(sorted(contents), separators=(",", ":"))
     return {"members_sha256": hashlib.sha256(members.encode("ascii")).hexdigest(),
@@ -133,7 +178,24 @@ def verify_archive(root, archive, destination, expected=CONSUMER_FILES):
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE)
+    env = os.environ.copy()
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"):
+        env.pop(name, None)
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", str(root), *args],
+                                   stderr=subprocess.PIPE, env=env)
+
+
+def repository_snapshot(root):
+    """Include dirty bytes even when index and status would not change."""
+    status = git(root, "status", "--porcelain=v1", "--untracked-files=all", "-z")
+    index = git(root, "ls-files", "--stage", "-z")
+    paths = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    hashes = {}
+    for raw in filter(None, paths.split(b"\0")):
+        path = root / os.fsdecode(raw)
+        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
+            hashes[raw] = hashlib.sha256(path.read_bytes()).digest()
+    return git(root, "rev-parse", "HEAD"), status, index, hashes
 
 
 def verify_candidate(root, candidate):
@@ -150,7 +212,7 @@ def verify_candidate(root, candidate):
             if mode in ("100644", "100755") and kind == "blob":
                 blobs[name] = object_id
         selected = CONSUMER_FILES | (SUPPORT_FILES - {SUPPORT_IDENTITY}) | {"Doxyfile"}
-        if (root / "idf_component.yml").exists():
+        if "idf_component.yml" in blobs or (root / "idf_component.yml").exists():
             selected.add("idf_component.yml")
         for name in sorted(selected):
             path = root / name
@@ -191,18 +253,16 @@ def write_support_archive(root, output, version, revision):
     return verify_archive(expected, archive, output / "TestSupport", SUPPORT_FILES)
 
 
-def prepare_client(output, offline, root=ROOT, candidate=None):
+def pack_archives(output, offline, root, candidate):
     import platformio
     from platformio.package.pack import PackagePacker
 
-    root = root.resolve()
-    if candidate is not None:
-        verify_candidate(root, candidate)
     package = decode_json((root / "library.json").read_text(encoding="utf-8"))
     validate_exports(root, package)
     if package.get("name") != "OneWireEEPROM" or package.get("license") != "MIT":
         raise CheckError("PACKAGE_IDENTITY", "library.json: unexpected package name or license")
     check_source_layout(root, package)
+    check_distribution_text(root)
     check_version(root)
     if (root / REVISION).read_bytes() != render_revision("unverified").encode("ascii"):
         raise CheckError("SOURCE_PLACEHOLDER", f"{REVISION}: checked-in identity must be unverified")
@@ -211,7 +271,6 @@ def prepare_client(output, offline, root=ROOT, candidate=None):
         raise CheckError("PACKER_VERSION", f"expected PlatformIO Core 6.1.19, got {version}")
     if set(PackagePacker.INCLUDE_DEFAULT) - CONSUMER_FILES != EXTRA_DEFAULTS:
         raise CheckError("PACKER_DEFAULTS", "PlatformIO default exports differ from reviewed inventory")
-    output.mkdir(parents=True)
     archive = output / "library.tar.gz"
     dirty = output / "dirty"
     copy_members(root, dirty, CONSUMER_FILES)
@@ -246,11 +305,33 @@ def prepare_client(output, offline, root=ROOT, candidate=None):
     identity = verify_archive(expected, archive, client / "OneWireEEPROM")
     identity["candidate"] = candidate
     test_support = write_support_archive(root, output, package["version"], revision)
-    (output / "archive-identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
-    (output / "test-support-identity.json").write_text(
-        json.dumps({"candidate": candidate, **test_support}, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS: PlatformIO {version}, {len(CONSUMER_FILES)} consumer and {len(SUPPORT_FILES)} support members")
-    return {**identity, "version": package["version"], "test_support": test_support}
+    return identity, test_support, package["version"], version
+
+
+def prepare_client(output, offline, root=ROOT, candidate=None):
+    root = root.resolve()
+    before = None
+    if candidate is not None:
+        verify_candidate(root, candidate)
+        before = repository_snapshot(root)
+    output.mkdir(parents=True)
+    try:
+        try:
+            identity, support, version, packer = pack_archives(output, offline, root, candidate)
+        finally:
+            if before is not None and before != repository_snapshot(root):
+                raise CheckError("SOURCE_DRIFT", "repository changed during candidate packaging")
+    except Exception:
+        for name in ("library.tar.gz", "test-support.tar.gz"):
+            (output / name).unlink(missing_ok=True)
+        raise
+    checksums = {name: hashlib.sha256((output / name).read_bytes()).hexdigest()
+                 for name in ("library.tar.gz", "test-support.tar.gz")}
+    for name, data in (("archive-identity", identity), ("test-support-identity", {"candidate": candidate, **support}),
+                       ("archive-sha256", checksums)):
+        (output / f"{name}.json").write_bytes((json.dumps(data, indent=2) + "\n").encode("ascii"))
+    print(f"PASS: PlatformIO {packer}, {len(CONSUMER_FILES)} consumer and {len(SUPPORT_FILES)} support members")
+    return {**identity, "version": version, "test_support": support}
 
 
 def main():

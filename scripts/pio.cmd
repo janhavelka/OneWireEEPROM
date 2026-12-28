@@ -1,5 +1,7 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
+set "PIO_EXE="
+set "ERRORLEVEL="
 set "PIN=6.1.19"
 if defined PLATFORMIO_CORE_DIR call :probe "%PLATFORMIO_CORE_DIR%\penv\Scripts\pio.exe"
 if not defined PIO_EXE call :probe "%USERPROFILE%\.platformio\penv\Scripts\pio.exe"

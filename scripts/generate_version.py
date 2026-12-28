@@ -75,11 +75,11 @@ def outputs(root, version):
             f'set(onewireeeprom_manifest_version "{version}")\n',
     }
     metadata = [
-        ("Doxyfile", r'^PROJECT_NUMBER[ \t]*=.*$', f'PROJECT_NUMBER         = "{version}"'),
+        ("Doxyfile", r'^[ \t]*PROJECT_NUMBER[ \t]*\+?=.*$', f'PROJECT_NUMBER         = "{version}"'),
         ("CHANGELOG.md", r'^<!-- Development version: .+ -->$', f'<!-- Development version: {version} -->'),
     ]
     if (root / "idf_component.yml").exists():
-        metadata.append(("idf_component.yml", r'^version:[ \t]*.*$', f'version: "{version}"'))
+        metadata.append(("idf_component.yml", r'^version[ \t]*:[ \t]*.*$', f'version: "{version}"'))
     for name, pattern, replacement in metadata:
         body = (root / name).read_text(encoding="utf-8")
         replaced, count = re.subn(pattern, replacement, body, flags=re.MULTILINE)
