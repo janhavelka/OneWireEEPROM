@@ -66,7 +66,7 @@ TRANSPORT = {
 BUS = {
     "Claim": "bus epoch serial index",
     "ClaimSlot": "ClaimSlot ClaimSlot operator=",
-    "BusConfig": "transport slots capacity apu",
+    "BusConfig": "transport slots capacity apu selection",
     "BusBinding": "bus epoch",
     "BorrowedLease": "key binding connection generation deadline",
     "BusRequest": "binding connection deadline limits lease",
@@ -91,6 +91,7 @@ PROFILE = {
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
                 "maximumMv erasedByte readImplemented writeImplemented"),
     "CompiledPart": "variants count mode",
+    "ProfileSelection": "ids mode matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
 }
 MEMORY = {
@@ -128,7 +129,7 @@ MEMORY = {
     "ProtectionResult": "write additional copyLock refreshPages outcome",
     "PreparedPage": "result evidence",
 }
-CONFIG = {"Config": "rom identity window unique offlineThreshold"}
+CONFIG = {"Config": "rom identity window unique offlineThreshold selection"}
 DRIVER = {
     "DriverState": "Uninit Ready Degraded Offline",
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "

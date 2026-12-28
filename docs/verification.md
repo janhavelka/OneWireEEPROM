@@ -17,7 +17,7 @@ not calibration validation, authenticity or standards certification.
 ## Current evidence
 
 See [foundation verification](foundation-verification.md) for CRC/ROM helpers
-and [stage 5](reports/prompt_5.md) for provisional result accounting.
+and [stage 5](reports/prompt_5.md) for result accounting.
 [Stage 6](reports/prompt_6.md) covers synthetic transport callbacks.
 [Stage 7](reports/prompt_7.md) adds a native bus and bridge simulator.
 [Stage 8](reports/prompt_8.md) exercises Bus lifecycle on that simulator.
@@ -57,6 +57,9 @@ and separately authorized recovery. See the [host cases](../tests/README.md#orig
 [Stage 25](reports/prompt_25.md) adds a [mixed-line fault sweep](../tests/README.md#mixed-line-faults),
 virtual timing checks on two masters and selection checks in the packed
 client. The stage report separates local execution from sanitizer coverage.
+[Stage 63](reports/prompt_63.md) maps seven masters and their refusals.
+[Stage 26](reports/prompt_26.md) checks both profiles, selection at bind,
+and the [slot client](../tests/core_client.cpp) against passive bounds.
 Physical reads and programming, TEDS, embedded target builds and
 external interoperability remain unverified. Check CI results for
 the exact remote commit.

@@ -80,6 +80,7 @@ Status Driver::bind(Bus& bus, Config config) noexcept {
     if (busy_) return busy;
     const auto* port = Session::transport(bus.binding());
     if (!port) return stale;
+    if (!config.selection.matches()) return Status::Error(Err::UnsupportedProfile, "Registry mismatch");
     auto status = validate(*port, config);
     if (!status.ok()) return status;
 

@@ -10,6 +10,10 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Check the client's `ProfileSelection` at Bus and Driver bind. Rebuild
+  existing clients for the appended configuration fields. The standard
+  declarations and CRC and ROM helper signatures remain unchanged.
+
 - Expose the standard-speed DS2431 and original DS24B33 registry through
   `compiledPart`, `matchesSelection` and `supportsOperation`. Host tests
   exercise mixed lines, independent owners and faults through cleanup.
@@ -52,10 +56,10 @@ Embedded transports and hardware qualification remain planned.
   sessions and explicit recovery under acquired or borrowed ownership.
 - Add a checkout-only 1-Wire simulator and standalone host client for
   ROM responses, shared bridge faults and autonomous power tests.
-- Add a provisional borrowed 1-Wire transport with checked callback
+- Add a borrowed 1-Wire transport with checked callback
   evidence, passive time and power bounds, shared master reservations
   and independent copy release.
-- Add provisional synchronous status and result types for valid read
+- Add synchronous status and result types for valid read
   prefixes, per-unit write progress, uncertain copies and cleanup failures.
 - Add portable C++17 CRC-8, raw CRC-16 and ROM-ID helpers, native tests and
   an offline example. Provide CMake, core-only ESP-IDF component registration

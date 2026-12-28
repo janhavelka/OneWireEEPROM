@@ -1,6 +1,6 @@
 # Architecture and transport design
 
-The portable core implements CRC and ROM-ID helpers, provisional
+The portable core implements CRC and ROM-ID helpers,
 [synchronous results](../include/OneWireEEPROM/Types.h), a
 [transport contract](../include/OneWireEEPROM/Transport.h) and
 [Bus sessions](../include/OneWireEEPROM/Bus.h) with standard reset,

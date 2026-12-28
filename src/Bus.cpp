@@ -40,6 +40,7 @@ BusBinding Bus::binding() const noexcept {
 
 Status Bus::bind(BusConfig config) noexcept {
     if (active_) return busy;
+    if (!config.selection.matches()) return Status::Error(Err::UnsupportedProfile, "Registry mismatch");
     TransportBounds bounds{};
     const auto valid = estimate(config.transport, {}, bounds);
     if (!valid.ok()) return valid;

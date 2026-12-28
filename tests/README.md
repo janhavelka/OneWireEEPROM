@@ -1,7 +1,26 @@
 # Native test provenance
 
-The native suites exercise CRC and ROM helpers, provisional results,
+The native suites exercise CRC and ROM helpers, results,
 transport callbacks and simulated memory operations. They open no hardware.
+
+## Public slot client
+
+[core_client](core_client.cpp) links the public CMake target with
+[FakeBus](support/FakeBus.h) and [synthetic lines](support/TestLine.h).
+No private headers. `registry` checks the stable IDs and compiled operations.
+The client compiles its own selection, including a test-only unavailable
+ID 250, a duplicate and a different speed. Both binds must reject mismatches
+before any queries, including replacement and compound begin.
+
+`captures` checks full images and crossings with only slots. Compare
+[the independent bounds](../docs/consumer-integration.md#standard-speed-call-bounds)
+with `core_client` output. `secondAcquisition` interrupts the second
+response, changes a neighbor, loses the responder to idle high or changes
+the connection generation. `conditional` checks a final precondition
+before skip and before staging. It then loses the second completion byte
+after two powered slots. Both simulators require one lease and cleanup.
+The [recovery test](test_ds24b33_recovery.cpp) checks the persistence
+gap with the original master reservation and no active power interval.
 
 ## Mixed-line faults
 

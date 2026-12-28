@@ -9,7 +9,8 @@ int main() {
     constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
     constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
     constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds2433};
-    if (!matchesSelection(defaults, 4, WireSpeed::Standard) ||
+    constexpr ProfileSelection expected{};
+    if (!expected.matches() || !matchesSelection(defaults, 4, WireSpeed::Standard) ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
         matchesSelection(wrong, 4, WireSpeed::Standard) ||
         matchesSelection(reordered, 4, WireSpeed::Standard) ||

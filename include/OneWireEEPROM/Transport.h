@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Provisional synchronous 1-Wire callbacks for one serialized owner.
+/// Synchronous 1-Wire callbacks for one serialized owner.
 
 #include "OneWireEEPROM/RomId.h"
 #include "OneWireEEPROM/Types.h"

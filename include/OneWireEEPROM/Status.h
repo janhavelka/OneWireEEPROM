@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Provisional synchronous outcomes. No operation schedules a retry.
+/// Synchronous outcomes. No operation schedules a retry.
 
 #include <cstdint>
 

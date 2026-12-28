@@ -72,7 +72,7 @@ REQUIRED = (
     "tests/test_ds2431_controls.cpp",
     "tests/test_ds2431_scratchpad.cpp", "tests/test_ds2431_program.cpp",
     "tests/test_ds2431_protection.cpp", "tests/support/Ds2431Fixture.h", "docs/irreversible-operations.md",
-    "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp",
+    "tests/test_session.cpp", "tests/test_fake_bus.cpp", "tests/fake_client.cpp", "tests/core_client.cpp",
     "tests/package_client/CMakeLists.txt", "tests/package_client/main.cpp",
     "docs/audit-2026-12-16.md", "docs/peer-api.md", "docs/reports/index.md",
     "docs/first-profile-evidence.md", "docs/master-conformance.md", "docs/master-mapping.md",

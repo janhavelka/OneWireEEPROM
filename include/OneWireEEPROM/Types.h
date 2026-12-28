@@ -2,7 +2,7 @@
 #pragma once
 
 /// @file
-/// Provisional evidence for synchronous calls on one memory region.
+/// Evidence for synchronous calls on one memory region.
 
 #include "OneWireEEPROM/Status.h"
 #include <cstddef>

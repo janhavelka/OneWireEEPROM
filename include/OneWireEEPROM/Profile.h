@@ -5,6 +5,7 @@
 /// Passive silicon facts. No query probes a ROM or permits a command.
 
 #include "OneWireEEPROM/Transport.h"
+#include <array>
 
 namespace onewireeeprom {
 
@@ -114,6 +115,18 @@ const CompiledPart* compiledPart(std::size_t index) noexcept;
 /// @param mode Expected wire mode.
 /// @return False for a missing, extra, reordered or incompatible selection.
 bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept;
+
+/// Client's expected registry in part and variant order. Construct this
+/// value in the client, independently of the linked library's records.
+struct ProfileSelection {
+    /// Standard build, including the read-only DS2431 declaration.
+    std::array<ProfileId, 4> ids{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
+                                 ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    WireSpeed mode{WireSpeed::Standard}; ///< Expected mode of every listed part.
+
+    /// @return True only for an exact match to the linked registry.
+    bool matches() const noexcept { return matchesSelection(ids.data(), ids.size(), mode); }
+};
 
 /// @param identity Declaration backed by the caller's provenance record.
 /// @param rom Full ROM in wire order.

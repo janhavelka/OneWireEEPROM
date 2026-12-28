@@ -23,6 +23,13 @@ stage 54 verdict in addition to the applicable backend review. Require
 64 for optional profiles, 65 for overdrive and both for an optional
 profile in overdrive. A scheduler suggestion alone grants no access.
 
+For [26](26_audit-core.md), extend [the public client](../../tests/core_client.cpp)
+and [selection checks](REUSE.md#memory-and-profiles). Carry `secondAcquisition`
+into the stage 30 console and stage 35 owner. Keep its failure, prefix,
+physical counts and source evidence intact. Never present an incomplete
+capture as a corroborated unit. Stage 27 uses `conditional` for the
+expected-neighbor, equal skip and failed second unit cases.
+
 For [63](63_master-mapping.md), `check_master_mapping` compares the
 [seven-master matrix](../master-mapping.md#callback-matrix) and result
 inventory with the current headers. The [stage report](../reports/prompt_63.md)

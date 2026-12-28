@@ -47,15 +47,20 @@ constexpr const Profile* lookup(ProfileId id) noexcept {
     return nullptr;
 }
 
-constexpr bool uniqueIds() noexcept {
-    for (const auto& part : parts)
+template<std::size_t N>
+constexpr bool uniqueIds(const CompiledPart (&registry)[N]) noexcept {
+    bool seen[256]{};
+    for (const auto& part : registry)
         for (std::size_t i = 0; i < part.count; ++i) {
-            const auto& p = part.variants[i];
-            if (p.id == ProfileId::Unknown || lookup(p.id) != &p) return false;
+            const auto id = static_cast<std::uint8_t>(part.variants[i].id);
+            if (!id || seen[id]) return false;
+            seen[id] = true;
         }
     return true;
 }
-static_assert(uniqueIds(), "Missing or duplicate exact profile ID");
+static_assert(uniqueIds(parts), "Missing or duplicate exact profile ID");
+// Even repeating a reference to the same static array must fail.
+static_assert(!uniqueIds<2>({parts[0], parts[0]}));
 } // namespace
 
 const CompiledPart* compiledPart(std::size_t index) noexcept {

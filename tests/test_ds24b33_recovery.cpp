@@ -147,8 +147,21 @@ void freshSecondCopy() {
         PageRecovery sequence(f.prior);
         f.mismatch(sequence);
         if (fail) f.image.nextStored = f.expected;
+        // The owner can persist the first result and next reservation
+        // without using the reserved master or extending the deadline.
+        const auto before = f.trace.total;
+        const auto held = [&] {
+            const auto master = f.port.master(f.port.context);
+            CHECK(master.lease == &f.key && master.reserved && master.route);
+            CHECK(master.assist == Assist::Off && !f.bridge.powered() && !f.upstream.lease);
+        };
+        held();
+        const auto saved = f.records[0];
         f.time.advance(f.request.gapUs);
+        held();
+        CHECK(f.trace.total == before && saved.verify && saved.verify->is(Err::VerifyMismatch));
         const auto result = f.attempt(sequence);
+        held();
         CHECK(result.status().is(fail ? Err::VerifyMismatch : Err::Ok));
         CHECK(result.confirmedCopies == 1 && result.verified == (fail ? 0u : 32u));
         CHECK(f.records[0].verify && f.records[0].verify->is(Err::VerifyMismatch));

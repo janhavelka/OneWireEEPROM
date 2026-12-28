@@ -1,7 +1,7 @@
 # Requirements
 
 The core implements CRC and ROM helpers
-and provisional result accounting, transport callbacks, bus sessions,
+and result accounting, transport callbacks, bus sessions,
 reset, ordered transfers, ROM inventory, targeted selection and
 programming power control with synthetic timing requests. Exact silicon
 records, passive operation bounds and synchronous driver lifecycle checks

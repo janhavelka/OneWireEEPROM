@@ -5,7 +5,7 @@ EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
 **Status: development foundation.** Implemented code currently provides CRC-8,
-CRC-16 and ROM-ID helpers, provisional synchronous results, checked callbacks,
+CRC-16 and ROM-ID helpers, synchronous results, checked callbacks,
 Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
 DS24B33 records describe command evidence and physical units. A synchronous
@@ -102,7 +102,7 @@ CMake also provides core-only ESP-IDF component registration. PlatformIO metadat
 selects the same portable source. These packaging paths do not establish an
 ESP-IDF or Arduino target-build result; see the verification record.
 
-## Interpreting provisional results
+## Interpreting results
 
 These types describe observations supplied by a caller. They perform no
 bus I/O. Use `status()` on the complete result. A timeout can accompany
@@ -138,9 +138,14 @@ continues to accumulate.
 
 ## Planning memory access
 
-Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
-provisional. DS2431 data and control reads and ordinary data writes
-use separate requests.
+Include `<OneWireEEPROM/OneWireEEPROM.h>`. The standard-speed native
+contract covers original DS2431 and DS24B33. Rebuild the library and
+clients together. CRC and ROM calls are unchanged. The appended
+`BusConfig::selection` and `Config::selection` fields default to the four
+declarations below. Both binds compare this client value with the linked
+registry before any callbacks. A mismatch returns `Err::UnsupportedProfile`
+and preserves an existing binding. Keep discovery separate from exact
+part selection and use dedicated calls for control access.
 
 Before binding a bus, check the selection in the linked library. For
 example, a client requiring the complete standard-speed default can use
@@ -199,7 +204,7 @@ if (part && nextUnit(*part, data, 7, 2, Boundary::Programming, unit).ok()) {
 See the [planning rules and acquisition counts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#passive-planning)
 for the difference between raw and corroborated reads.
 
-## Using the provisional transport
+## Using the transport
 
 Supply a `Transport` for one configured line. Keep the descriptor,
 contexts and reservation key alive through safe release, including any
@@ -289,7 +294,7 @@ and deadline throughout. Only the acquirer unlocks. A failed power release
 keeps the master reserved. Once safe to try, explicitly call `recover`
 with the same ownership and an admitted budget. It confirms safe release,
 restores the route and resets once. It cannot resolve an uncertain write.
-This provisional reset requires caller-verified electrical and timing
+This reset requires caller-verified electrical and timing
 conditions. Supply the immutable `Transport::envelope` through safe
 shutdown. A Bus without an envelope can hold software claims only.
 

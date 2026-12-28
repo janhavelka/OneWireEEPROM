@@ -1,6 +1,6 @@
 # Tooling and verification baseline
 
-CRC and ROM helpers, provisional results and transport callbacks ship today.
+CRC and ROM helpers, results and transport callbacks ship today.
 Extend the [existing tools](prompts/REUSE.md#tests-and-tools)
 and the [Foundation checks](../.github/workflows/ci.yml) job that tests each path.
 The [stage report](reports/prompt_2.md) records actual runs and missing evidence.

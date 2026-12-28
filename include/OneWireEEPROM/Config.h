@@ -15,6 +15,7 @@ struct Config {
     OperatingWindow window{}; ///< Conditions reviewed for this target and route.
     bool unique{};          ///< Owner assures physical uniqueness or isolation. Also required live.
     std::uint32_t offlineThreshold{3}; ///< Nonzero consecutive transport faults before lockout.
+    ProfileSelection selection{}; ///< Driver client's expectation, even on an already bound Bus.
 };
 
 } // namespace onewireeeprom

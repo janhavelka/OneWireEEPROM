@@ -2,9 +2,11 @@
 
 ## Status and dependency direction
 
-This document defines the intended integration contract. The initial portable
-CRC/ROM utilities do not implement chip transactions or a firmware binding. Every
-integration described below remains planned until its code and evidence exist.
+The portable C++17 driver and [native client](../tests/core_client.cpp)
+support adapter simulation for original DS2431 and DS24B33. Use the
+[reviewed source and test inputs](reports/prompt_26.md) together.
+The packaged owner example belongs to stage 35. A product binding needs
+its own adoption review, backend and qualification evidence.
 
 The [architecture](architecture.md#responsibilities) supports direct chip
 access and an optional adapter built in [TEDS](https://github.com/janhavelka/TEDS).
@@ -41,8 +43,11 @@ valid TEDS or that their calibration is suitable for the measurement chain.
 Check [the compiled selection](../README.md#planning-memory-access)
 before binding a port. Use the records from `compiledPart` for the
 capability list and `resolveProfile` for an owner declaration and ROM.
-Both return references to the same static profile data. Keep the
-operation grant and electrical review separate from this check.
+Both refer to the same static profile data. Pass the client expectation
+by value in both `BusConfig::selection` and `Config::selection`. Default
+construction selects all four standard declarations. A library mismatch
+fails before a claim, owner query or I/O. Keep the operation grant and
+electrical review separate from this check.
 
 The adapter binds a single region to a port, ROM, exact profile, binding
 epoch and connection and configuration generations. A logical offset is
@@ -89,6 +94,37 @@ After a configuration change, retire the old binding, revalidate the
 envelope and calculate new limits. A retained reservation on one master
 can coexist with work on another only if their shared resources are free.
 
+### Standard-speed call bounds
+
+These worst cases are for the [slot client](../tests/core_client.cpp)
+with a 1 µs tick, 1,200 µs per callback and 4 µs upstream per callback.
+It acquires a shared master, selects the route and unlocks once. No
+triplet, block transfers, connector detector or switched assist are needed.
+The times include cleanup. They are conservative simulator budgets.
+Recompute with `estimateCheck` and `planMemory` for the actual descriptor.
+
+| One successful call or its failure path | DS2431 A2+ (8-byte unit) | Original DS24B33 (32-byte unit) |
+| --- | ---: | ---: |
+| Target check | 244,800 µs | 244,800 µs |
+| Raw unit | 679,200 µs | 909,600 µs |
+| Corroborated unit | 1,354,800 µs | 1,815,600 µs |
+| Conditional unit edit including one possible copy | 4,882,021 µs | 4,894,021 µs |
+| Raw full ordinary image (128 or 512 bytes) | 1,831,200 µs | 5,517,600 µs |
+| Corroborated full ordinary image | 21,622,800 µs | 28,995,600 µs |
+
+Count 201 commands per targeted search and `499 + 8n` for one bracketed
+n-byte read. Add three setup and exit callbacks once. A corroborated
+image takes two frames per unit. A conditional edit uses six frames
+including controls on DS2431, four on DS24B33, then accounts for staging,
+inspection, authorization and completion. The totals are 4,053 and 4,063
+ordinary commands respectively. Add 14,821 µs per possible trigger for
+four callbacks, a 10 µs arm and a 10,011 µs autonomous release bound on
+the synthetic continuous supply. Reserve 37 or 101 scratch bytes and one
+aligned `UnitResult` in addition to the payload and full expected unit.
+DS2431 A1 needs a longer hold and its own calculation. Unmarked originals
+remain read-only. Whole-job limits include any additional owner calls,
+persistence, gaps and final checks.
+
 ## Reading a coherent image
 
 For the [TEDS source callback](prompts/SOURCE_MAP.md#consumer-comparison)
@@ -109,6 +145,17 @@ waits for settling, reads, quiesces the bus, restores measurement and waits
 for settling within the same budget. Quarantine an unsafe release.
 Only publish after cleanup, final owner checks and applicable validation.
 On failure preserve the old bytes and mark stale results unusable.
+
+For a raw adapter callback, pass the exact subrange to `Driver::read`
+with `MemoryOp::Read`. Require successful status, a full valid prefix,
+one acquisition, `ReadOrigin::Targeted` and `driver.isCurrent` plus live
+owner checks. Return the prefix as the logical count. Physical RX includes
+repeated units on `Corroborate` and cannot serve as that count. A failed
+second acquisition never credits its unit. Integrity describes only an
+already credited prefix, even when a later unit or cleanup fails. Keep
+the previous published image untouched on every failure. An empty driver
+range at capacity succeeds without observations. The TEDS snapshot loop
+requires nonempty input.
 
 ## Blank state and bench ownership
 

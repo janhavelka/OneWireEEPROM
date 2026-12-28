@@ -5,7 +5,7 @@
 /// Caller-owned route, reservation scope and explicit recovery.
 
 #include "OneWireEEPROM/RomId.h"
-#include "OneWireEEPROM/Transport.h"
+#include "OneWireEEPROM/Profile.h"
 
 namespace onewireeeprom {
 
@@ -44,6 +44,7 @@ struct BusConfig {
     ClaimSlot* slots{};    ///< Exclusive caller array, null for zero capacity.
     std::size_t capacity{}; ///< Number of constructed slots.
     bool apu{};             ///< Required verified active pull-up setting at entry.
+    ProfileSelection selection{}; ///< Client expectation checked before any callbacks.
 };
 
 /// Passive binding identity. Discard all tokens before destroying the Bus.
