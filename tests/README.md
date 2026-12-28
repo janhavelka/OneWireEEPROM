@@ -37,14 +37,21 @@ one powered bit, safe release, AAh and two full readbacks. See the
 - `crossingEdit` edits bytes 31–32. Reject missing workspace or a
   conflicting second preimage before either staging. After the second
   copy, distinguish a missing completion, a timeout despite AAh,
-  conflicting verification and a consistent wrong neighbor.
-  `reconcile` checks the other port, reacquires identity and reads
-  the whole affected unit twice. The original debit survives.
+  conflicting verification and a consistent wrong neighbor. A separate
+  unlock error must preserve the timeout and both backend details.
+  After a lost completion or interrupted supply, `reconcile` checks the
+  other port and reacquires identity. A replacement stops the search at
+  serial bit 55. For the original target, read the whole affected unit
+  twice and reject a conflicting neighbor. The original debit survives.
 - `executor` reverses two masters sharing a clock and upstream lease.
   `timing` prices each callback at 50,000 µs, one extra disarm, a 10 µs
   arm window and 10,011 µs maximum release. Compare these bounds to
-  actual timestamps. A second master's recovery can overlap a hold
-  while competing claims on the active bus fail. The synthetic current
+  actual timestamps. While the timer runs, keep 4 µs for the master's
+  upstream transaction. Reject a peer recovery bounded at 250,000 µs
+  before any peer traffic. With two-byte blocks and 1,500 µs callbacks
+  on the reconfigured peer, the five callbacks fit in 7,500 µs. Check
+  the observed reset inside each hold and the disjoint upstream uses.
+  Competing claims on the active bus still fail. The synthetic current
   limit is 2,500 µA. Test peer loads at the remaining 1,700 or 500 µA
   and one µA higher. Configuration changes require fresh limits.
 

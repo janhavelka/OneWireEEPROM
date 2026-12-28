@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Stage | 25 |
-| Status | PARTIAL |
-| Revision | b3e2045076e5afb6b441c8003c38282a97ea9fd2 |
+| Status | COMPLETE |
+| Revision | 933e46c59bccb6f5a1ff9dd2d24860282f028e36 |
 | Outputs | `cross-profile-faults` |
 | Checks | PASS |
 
@@ -20,15 +20,15 @@ the reported values. Inspected the shared writer, page recovery and
 program tests, including the review repairs. Retain the earlier evidence
 for unchanged scopes. Reran both profiles and the shared callers.
 
-Resumed the 19-path checkpoint above on main, one commit ahead of the
+Implementation resumed the 19-path checkpoint `b3e2045` on main, one commit ahead of the
 local tracking ref. No later changes, untracked work or report at entry.
 Reviewed the full change from `106a07b`. Results cover the checkpoint
 plus the working changes. The 27 changed paths outside the report,
 progress and index have SHA-256
 `2377e743ae5daaaa22a4144c4d7676055a5fbcf6bf765981fe1adbebd60b2c11`
 using the [stage 24 method](prompt_24.md#local-verification).
-Checks above refer to available local checks. The independent review
-and combined sanitizer execution remain open.
+The [independent review](#independent-review-of-933e46c) below covers
+the resulting commit and the subsequent test repairs.
 
 ### Source and trace comparison
 
@@ -86,8 +86,8 @@ establish what a real part retained through power loss.
 
 ## Review
 
-Reread the prompt and integrated diff in source and caller passes.
-This is implementation self-review. The fresh AgentCore review is pending.
+Implementation self-review covered the prompt and integrated diff in
+source and caller passes.
 
 - `one` checks TX and RX counts, accepted and verified bytes, actual
   frames, original detail, unit attempts, release, ownership and both
@@ -191,13 +191,90 @@ python -B scripts/run_host_tests.py <dir> -C <config>
   manufacturer digests above were checked separately. Checked whitespace
   with `git diff --check`, `git diff --cached --check`,
   `git diff --check 106a07b` and a separate check of this new report.
-  Stage 25 remains the current candidate.
+  At that checkpoint stage 25 remained the current candidate.
+
+### Independent review of 933e46c
+
+2026-12-28. Reviewed the software stage assigned by AgentCore. The
+sequence, prerequisite report, handoff and initial `--next` agreed.
+Checked all 30 paths from `106a07b`, including both commits. At entry
+`main` was two commits ahead of the local tracking ref. HEAD matched
+the checkpoint and the tree was clean. Found no unrelated edits or sensitive
+additions. The reviewed 27-path digest after the changes to
+[the suite](../../tests/test_cross_profile.cpp) and
+[test notes](../../tests/README.md#mixed-line-faults) is
+`a423b492fd28264f367558f8c9ddd844ec47aa93684d35266596f1fec6d9311d`
+using the method above.
+
+Recomputed all six stage 24 checkpoint hashes, both 30-path digests
+and the incoming stage 25 digest. All matched. Traced the shared
+writer from `Driver::runWrite` through `Session::writeRange`,
+`stageAndCopy`, verification and cleanup. Checked the stage 24
+reservation and readback repairs, stage 6 timing, stage 7 fixture and
+stage 14 profile records against their current callers. The registry
+and driver entries use the same static variants and operation checks.
+Compared D026, D027 and D031 with the cited source notes and actual
+row, page and protection traces. Matched both edition and digest
+records to the unchanged stage 3 evidence. Independently recomputed
+the three inverted CRC-16 vectors for 0027h. Retained the earlier PDF
+checks. No new PDF or online revision verification in this review.
+
+**Findings and repairs**
+
+- The original expanded sweep passed. Adding a check that a peer job
+  and the active master's upstream use fit the callback reproduced four
+  failures in Release (`build/p25-review/before.log`). The test owner
+  admitted five 50,000 µs callbacks based on observed runtime alone.
+  `Competition::run` now reserves the active transfer's 4 µs, leaving
+  49,996 µs for other work while retaining the entire power allowance.
+  The slow peer gets zero traffic. `Mixed::reconfigure` rebinds the
+  idle port with two-byte blocks and a 7,500 µs recovery bound.
+  Both port orders show the actual reset inside the hold and separate
+  upstream transfers. Scheduling stays in the test owner.
+- `one` now checks the simulated disconnect or different serial as
+  well as the generation signal, failed unit and backend detail.
+  `crossingEdit` combines a timeout after AAh with a separate unlock
+  failure. The first unit stays verified, the second uncertain, with
+  primary detail −7, cleanup detail −17 and a quarantined master.
+- `reconcile` now challenges both interrupted power and lost completion
+  on both parts. A different same-family serial stops the fresh search
+  at bit 55 before memory traffic. A corrupt neighbor in the second
+  full reread yields zero valid prefix. The matching pair, conflict and
+  replacement all preserve the original debit with no replay.
+
+**Retest.** Reread the complete prompt and checked the integrated
+changes. Used the local commands and versions above under ignored
+`build/p25-review` with `release`, `debug`, `ubsan`, `pack`, `client`
+and `api` directories.
+
+- PASS for focused Release 17/17 and final Release, Debug with GCC
+  analysis and UBSan trap mode 37/37 each. Each ran the ROM example
+  and both sweeps (2,619 and 11,895 matrix cases plus the scenarios).
+  Fixed a signed trace index flagged by the strict build. Reran the
+  Release CRC mutation and confirmed it failed at the trace comparison.
+- PASS for the [stage 24 independent sweeps](prompt_24.md#independent-review-of-cc05b7c)
+  rebuilt against these Release archives with the producer's commands.
+  Covered 23,808 spans, 7,608 callback faults, 1,024 completion and image
+  cases, 5,072 recovery faults and 128 byte changes.
+- The combined sanitizer link probe in `san` again lacked libasan
+  and libubsan. Compiled all 48 native units and the package client
+  with both sanitizers and abort on error. Checked the matrix object
+  with `nm -u`. Combined execution remains unverified under D052.
+- PASS for both the earlier and fresh archive, client and documentation
+  input comparisons. Fresh offline pack 30/30, isolated client 1/1,
+  packed example, both archive symbol checks and Doxygen inventory
+  with nine negatives passed. No consumer file changed in review.
+- PASS for 269 prompt regressions and host registration, checkout,
+  package and source guards. Rechecked the completed ledger with
+  and without `--next`, repository links and working, staged and
+  cumulative whitespace from `106a07b`. Only stage 25 changed status.
 
 ## Next action
 
-AgentCore owns Git writes and the fresh review of the entire diff from
-`106a07b`. Keep stage 25 partial through review. Repeat the sanitizer
-job on a host with both GCC runtimes. Under D052 the remote native,
+AgentCore owns Git writes and synchronization of the reviewed diff.
+Keep the registry and packed client for 26 and the case table for
+27 and 28. Repeat the sanitizer job on a host with both GCC runtimes
+when CI resumes. Under D052 the remote native,
 native-debug, sanitizer, package and doxygen jobs are unverified.
 Keep exact merge and release requirements. Online CLI and SPDX checks,
 SDK builds, physical qualification, independent interoperability and
@@ -219,7 +296,11 @@ Q018, Q022 and Q023 remain open. No hardware access or later stage work.
     {"reference": "Combined ASan and UBSan execution requires missing MinGW sanitizer runtimes", "result": "BLOCKED"},
     {"reference": "Offline archive 30 members, isolated client and packed example, API inventory and nine negatives", "result": "PASS"},
     {"reference": "269 prompt regressions, CTest registration, source, checkout, package, ledger and whitespace checks", "result": "PASS"},
-    {"reference": "Fresh AgentCore review, D052 remote jobs, online CLI, SDK, physical and external evidence", "result": "NOT RUN"}
+    {"reference": "Independent review reproduced four peer admissions exceeding the enclosing callback allowance", "result": "FAIL"},
+    {"reference": "Repaired peer admission, distinct cleanup details, replacement and reread cases, full Release, Debug and UBSan trap retests", "result": "PASS"},
+    {"reference": "Reviewed stage 24 sweeps, Release CRC mutation, 49 instrumented objects, offline client and API checks", "result": "PASS"},
+    {"reference": "Independent rerun of 269 prompt regressions, host and package guards, repository, completed ledger and whitespace", "result": "PASS"},
+    {"reference": "D052 remote jobs, online CLI, SDK, physical and external evidence", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": null,

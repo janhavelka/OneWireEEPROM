@@ -70,6 +70,17 @@ struct Mixed {
         }
     }
 
+    void reconfigure(std::uint32_t callbackUs, std::size_t block) {
+        CHECK(drivers[0].end().ok() && drivers[1].end().ok() && bus.end().ok());
+        CHECK(bus.bind({port, claims, 2}).is(Err::StaleBinding));
+        port.line.configuration = wire.owner.configuration;
+        circuit.line = port.line;
+        line = copyLine(circuit, true);
+        port.callbackUs = callbackUs;
+        port.maxTxBytes = port.maxRxBytes = block;
+        bind();
+    }
+
     void select(bool large, MemoryOp op = MemoryOp::Edit, Range span = {39, 1}) {
         b = large;
         const auto config = drivers[b].getSettings().config;
@@ -100,6 +111,13 @@ struct Mixed {
     }
     std::size_t copies() const { return page.copies + script.copies; }
     std::size_t stages() const { return page.stages + script.stages; }
+
+    void replaceTarget() {
+        // Same family, different serial. Flipping bit 55 changes the CRC by 8Ch.
+        auto& d = wire.devices[b];
+        d = {b ? RomId{0x23,1,2,3,4,5,0x86,0xa4} : RomId{0x2d,1,2,3,4,5,0x86,0xdb}, true};
+        CHECK(romCrcValid(d.rom));
+    }
 };
 
 // Reuse bounded caller storage outside the small default trace window.
@@ -122,13 +140,7 @@ struct Capture {
                 if (out.owner->b) out.owner->page.bytes[33] ^= 1;
                 else out.owner->row.bytes[33] ^= 1;
             }
-            if (e.fault == Fault::Replace) {
-                // A different serial in the same family. A flipped serial
-                // MSB changes these fixed ROM CRCs by 8Ch.
-                auto& d = out.owner->wire.devices[out.owner->b];
-                d = {out.owner->b ? RomId{0x23,1,2,3,4,5,0x86,0xa4} : RomId{0x2d,1,2,3,4,5,0x86,0xdb}, true};
-                CHECK(romCrcValid(d.rom));
-            }
+            if (e.fault == Fault::Replace) out.owner->replaceTarget();
         };
     }
     void prefix(const x::Path& path, std::size_t n, bool refusal = false) const {
@@ -200,6 +212,14 @@ void one(const x::Path& path, const x::Case& c) {
         CHECK(unit.copy == (confirmed ? CopyState::Confirmed : debit ? CopyState::Possible : CopyState::Unsent));
         CHECK(unit.attempt.has_value() == (c.event >= path.trigger - 8));
         if (unit.attempt) CHECK(unit.attempt == AttemptKind::Ordinary);
+        if (verified) CHECK(!w.failed && unit.verify && unit.verify->ok());
+        if ((refusal || c.fault == Fault::Interrupted) && c.phase != x::Phase::Open &&
+            c.phase != x::Phase::Controls && !unlock) {
+            const auto& cause = c.phase == x::Phase::Preimage ? unit.compare :
+                                c.phase == x::Phase::Verify ? unit.verify : unit.write;
+            CHECK(cause && cause->is(Err::Transport) && cause->detail == -7);
+            CHECK(spans(w.failed, 32, path.width));
+        }
         CHECK(w.status().is(c.expected));
     } else {
         const auto r = f.read(f.job());
@@ -249,6 +269,11 @@ void one(const x::Path& path, const x::Case& c) {
         } else if (!unlock && !lockFailed) expect(Op::Unlock);
     }
     CHECK(log.count == tail);
+    const auto& device = f.wire.devices[f.b];
+    if (c.fault == Fault::Disconnect || c.disarm == Fault::Disconnect)
+        CHECK(!device.present && !device.participating);
+    if (c.fault == Fault::Replace || c.disarm == Fault::Replace)
+        CHECK(device.present && device.rom != path.rom && device.rom[0] == path.rom[0]);
     CHECK(!upstream.lease && !f.bridge.armed() && !f.bridge.powered());
     const auto state = f.port.master(f.port.context);
     const bool retained = badRelease || (unlock && refusal);
@@ -355,9 +380,10 @@ void crossingEdit(bool b) {
     const auto width = b ? 32u : 8u;
     const auto stride = b ? 362u : 363u;
     const auto final = preimages + 87u + (b ? 0u : 1u);
-    enum class Scenario { Short, Conflict, Lost, Timeout, Mismatch, VerifyConflict, Success };
+    enum class Scenario { Short, Conflict, Lost, Timeout, TimeoutAndUnlock, Mismatch, VerifyConflict, Success };
     for (auto scenario : {Scenario::Short, Scenario::Conflict, Scenario::Lost, Scenario::Timeout,
-                          Scenario::Mismatch, Scenario::VerifyConflict, Scenario::Success}) {
+                          Scenario::TimeoutAndUnlock, Scenario::Mismatch, Scenario::VerifyConflict,
+                          Scenario::Success}) {
         Time time{};
         Upstream shared{};
         Mixed f(time, shared);
@@ -372,7 +398,8 @@ void crossingEdit(bool b) {
         log.attach(f);
         const bool shortBuffer = scenario == Scenario::Short;
         const bool conflict = scenario == Scenario::Conflict;
-        const bool timeout = scenario == Scenario::Timeout;
+        const bool unlockFault = scenario == Scenario::TimeoutAndUnlock;
+        const bool timeout = scenario == Scenario::Timeout || unlockFault;
         const bool lost = scenario == Scenario::Lost || timeout;
         const bool mismatch = scenario == Scenario::Mismatch;
         const bool verifyConflict = scenario == Scenario::VerifyConflict;
@@ -380,6 +407,7 @@ void crossingEdit(bool b) {
         if (conflict) f.bridge.faults[0] = {preimages - 67, Fault::Flip, 9};
         if (scenario == Scenario::Lost) f.bridge.faults[0] = {final + stride + 2, Fault::Fail};
         if (timeout) f.bridge.faults[0] = {final + stride + 2, Fault::Partial, 1, Err::Timeout};
+        if (unlockFault) f.bridge.faults[1] = {final + stride + 3, Fault::BackendFull};
         if (mismatch) log.corruptAfter = final + stride;
         if (verifyConflict) f.bridge.faults[0] = {preimages + 2 * stride - 67, Fault::Flip, 9};
         const auto w = f.write(job);
@@ -397,7 +425,7 @@ void crossingEdit(bool b) {
             CHECK(f.row.bytes == rows && f.page.bytes == pages);
             continue;
         }
-        CHECK(log.count == (lost ? final + stride + 4 : preimages + 2 * stride + 1));
+        CHECK(log.count == (lost ? final + stride + 4 + unsigned(unlockFault) : preimages + 2 * stride + 1));
         CHECK(w.wear() == 2 && f.copies() == 2 && f.stages() == 2 && w.accepted == 2);
         CHECK(w.verified == (scenario == Scenario::Success ? 2u : 1u) && w.completed == (lost ? 1u : 2u));
         CHECK(w.possibleCopies == unsigned(lost) && w.confirmedCopies == (lost ? 1u : 2u));
@@ -418,7 +446,16 @@ void crossingEdit(bool b) {
             if (timeout) CHECK(reply.data[0] == 0xaa);
             CHECK(w.status().is(timeout ? Err::Timeout : Err::Transport) && w.status().detail == -7);
             CHECK(spans(w.uncertain, 32, width) && spans(w.failed, 32, width));
-            CHECK(w.transfer.cleanup && w.transfer.cleanup->ok() && !f.records[1].verify);
+            CHECK(f.records[1].write && f.records[1].write->is(w.status().code) &&
+                  f.records[1].write->detail == -7 && !f.records[1].verify);
+            CHECK(w.transfer.primary.is(w.status().code) && w.transfer.primary.detail == -7);
+            CHECK(log.events[final + stride + 3].op == Op::Unlock);
+            if (unlockFault) {
+                CHECK(w.transfer.cleanup && w.transfer.cleanup->is(Err::BufferTooSmall) &&
+                      w.transfer.cleanup->detail == -17);
+                CHECK(log.events[final + stride + 4].op == Op::Quarantine);
+                CHECK(f.port.master(f.port.context).assist == Assist::Uncertain);
+            } else CHECK(w.transfer.cleanup && w.transfer.cleanup->ok());
         } else if (verifyConflict) {
             CHECK(w.status().is(Err::ConflictingReads) && w.transfer.index == 1 && !w.mismatch);
             CHECK(spans(w.uncertain, 32, width) && spans(w.failed, 32, width));
@@ -440,7 +477,9 @@ void crossingEdit(bool b) {
     }
 }
 
-void reconcile(bool b, bool interrupted) {
+enum class Observation { Match, Conflict, Replacement };
+
+void reconcile(bool b, bool interrupted, Observation outcome) {
     Time time{};
     Upstream shared{};
     Mixed f(time, shared), peer(time, shared);
@@ -463,21 +502,58 @@ void reconcile(bool b, bool interrupted) {
     CHECK(observation.status().ok() && observation.result.validPrefix == 1 && peer.bytes[0] == 7);
     CHECK(f.trace.total == calls && !shared.lease && peer.trace.total == 139);
     f.select(b, MemoryOp::Corroborate, {32, path.width});
+    const auto rows = f.row.bytes;
+    const auto pages = f.page.bytes;
+    if (outcome == Observation::Replacement) {
+        f.replaceTarget();
+        ++f.wire.owner.connection;
+    }
     TransportBounds limits{};
     CHECK(f.drivers[b].estimateCheck(true, false, limits).ok());
-    const BusRequest check{f.bus.binding(), 1, {time.caller, limits.jobUs}, limits};
-    CHECK(f.drivers[b].recover(check).status().ok());
+    const BusRequest check{f.bus.binding(), f.wire.owner.connection, {time.caller, limits.jobUs}, limits};
+    const auto identity = f.drivers[b].recover(check);
     const auto start = interrupted ? 0u : 1u;
-    CHECK(f.trace.total == start + 69 && f.trace.events[start].op == Op::Recover);
+    const auto bits = outcome == Observation::Replacement ? 56u : 64u;
+    if (!interrupted) CHECK(f.trace.events[0].op == Op::Acquire);
+    CHECK(f.trace.total == start + 5 + bits && f.trace.events[start].op == Op::Recover);
+    CHECK(f.trace.events[start + 1].op == Op::Select);
     CHECK(f.trace.events[start + 2].op == Op::Reset && f.trace.events[start + 3].data[0] == 0xf0);
-    for (std::size_t i = 0; i < 64; ++i)
-        CHECK(f.trace.events[start + 4 + i].data[2] == path.romBit(i));
-    CHECK(f.trace.events[start + 68].op == Op::Unlock);
-    f.trace.total = f.trace.size = 0;
-    const auto fresh = f.read(f.job());
-    CHECK(fresh.status().ok() && fresh.acquisitions == 2 && fresh.result.validPrefix == path.width);
-    for (std::size_t i = 0; i < path.width; ++i) CHECK(f.bytes[i] == (i == 7 ? 0xa5 : i));
-    CHECK(f.trace.total == 275 && f.stages() == 1 && f.copies() == 1);
+    for (std::size_t i = 0; i < bits; ++i) {
+        const auto& triplet = f.trace.events[start + 4 + i];
+        CHECK(triplet.op == Op::Triplet && triplet.argument == (path.romBit(i) != 0));
+        if (outcome != Observation::Replacement || i < 55) CHECK(triplet.data[2] == path.romBit(i));
+    }
+    CHECK(f.trace.events[start + 4 + bits].op == Op::Unlock);
+    if (outcome == Observation::Replacement) {
+        CHECK(identity.status().is(Err::NoDevice) && f.drivers[b].state() == DriverState::Offline);
+        CHECK(f.trace.events[start + 4 + 55].data[2] != path.romBit(55));
+    } else {
+        CHECK(identity.status().ok());
+        f.trace.total = f.trace.size = 0;
+        // Search, Match and F0/TA precede each full frame. Corrupt only
+        // a preserved neighbor in the second independent observation.
+        constexpr std::size_t firstData = 2 + 66 + 2 + 1;
+        constexpr auto secondData = firstData + 136;
+        const bool conflict = outcome == Observation::Conflict;
+        if (conflict) f.bridge.faults[0] = {secondData, Fault::Flip, 9};
+        const auto fresh = f.read(f.job());
+        CHECK(f.trace.total == 275 && fresh.acquisitions == 2);
+        for (auto index : {firstData, secondData}) {
+            const auto& command = f.trace.events[index - 1];
+            const auto& data = f.trace.events[index];
+            CHECK(command.op == Op::Write && command.transferred == 3 && command.data[0] == 0xf0 &&
+                  command.data[1] == 32 && command.data[2] == 0);
+            CHECK(data.op == Op::Read && data.transferred == path.width);
+        }
+        if (conflict) {
+            CHECK(fresh.status().is(Err::ConflictingReads) && !fresh.result.validPrefix);
+            CHECK(spans(fresh.result.failed, 0, path.width) && fresh.result.transfer.index == 1);
+        } else {
+            CHECK(fresh.status().ok() && fresh.result.validPrefix == path.width);
+            for (std::size_t i = 0; i < path.width; ++i) CHECK(f.bytes[i] == (i == 7 ? 0xa5 : i));
+        }
+    }
+    CHECK(f.stages() == 1 && f.copies() == 1 && f.row.bytes == rows && f.page.bytes == pages);
     CHECK(peer.trace.total == 139 && peer.row.bytes == peerRows && peer.page.bytes == peerPages);
     CHECK(peer.row.controls == open && !peer.stages() && !shared.lease);
     CHECK(prior.possibleCopies == 1 && !prior.verified && spans(prior.uncertain, 32, path.width));
@@ -498,6 +574,7 @@ struct Competition {
     Mixed& other;
     BusRequest call;
     unsigned invocations{};
+    bool admitted{};
 
     static void run(void* context) {
         auto& self = *static_cast<Competition*>(context);
@@ -509,20 +586,26 @@ struct Competition {
         CHECK(f.drivers[f.b].probe(self.call).status().is(Err::Busy));
         CHECK(f.drivers[!f.b].probe(self.call).status().is(Err::Busy));
         CHECK(f.trace.total == count);
-        // A second master may use the otherwise idle upstream link. Its
-        // complete line recovery must be visible inside this hold.
+        // The timer is autonomous. Budget nested work inside Complete's
+        // callback allowance, reserving its own upstream transfer and
+        // leaving the full hold and recovery allowance untouched.
         TransportBounds bounds{};
         CHECK(estimate(peer.port, {1, 0, 1, 0, {}, false, true}, bounds).ok());
+        CHECK(bounds.jobUs == 5 * peer.port.callbackUs && bounds.blockingUs == bounds.jobUs);
         const auto before = f.time.us;
+        const Reservation resume{before + f.port.callbackUs - f.port.upstreamUs};
+        self.admitted = resume.admits(before, bounds);
+        if (!self.admitted) return;
         const BusRequest check{peer.bus.binding(), 1, {f.time.caller, bounds.jobUs}, bounds};
         CHECK(peer.bus.recover(check).status().ok());
         CHECK(f.time.us > before && f.time.us - before <= bounds.blockingUs && f.bridge.powered());
+        CHECK(f.time.us <= resume.acquisitionAt);
         CHECK(peer.trace.compare({Op::Acquire, Op::Recover, Op::Select, Op::Reset, Op::Unlock}) == Difference::Match);
         CHECK(peer.trace.events[3].reply.resetHighNs >= 480000 && peer.trace.events[3].reply.idleNs >= 5000);
     }
 };
 
-void timing(bool b, Mixed& f, Mixed& peer, bool overlap) {
+void timing(bool b, Mixed& f, Mixed& peer, bool extraUs) {
     f.select(b);
     peer.select(!b);
     const auto untouchedRows = peer.row.bytes;
@@ -541,7 +624,7 @@ void timing(bool b, Mixed& f, Mixed& peer, bool overlap) {
     CHECK(bounds.power.totalUs == 210021 && bounds.power.longestUs == bounds.power.totalUs);
 
     const auto start = f.time.us;
-    const Reservation window{start + bound + unsigned(overlap)};
+    const Reservation window{start + bound + unsigned(extraUs)};
     CHECK(!Reservation{start + bound - 1}.admits(start, bounds));
     CHECK(Reservation{start + bound}.admits(start, bounds));
     CHECK(Reservation{start + bound + 1}.admits(start, bounds));
@@ -554,20 +637,22 @@ void timing(bool b, Mixed& f, Mixed& peer, bool overlap) {
     static Capture log;
     log.attach(f);
     Competition contest{f, peer, call};
-    if (overlap) {
+    if (extraUs) {
         f.bridge.executor = &contest;
         f.bridge.duringHold = Competition::run;
     }
     f.bridge.faults[0] = {1, Fault::LongSelect};
     auto admitted = call;
-    admitted.deadline.budgetUs += unsigned(overlap);
+    admitted.deadline.budgetUs += unsigned(extraUs);
     CHECK(window.admits(start, bounds));
     const auto w = f.write(admitted);
     f.bridge.duringHold = nullptr;
     f.bridge.executor = nullptr;
     f.trace.observe = nullptr;
     CHECK(w.status().ok() && w.confirmedCopies == 1 && w.verified == 1);
-    CHECK(log.count == path.size && contest.invocations == unsigned(overlap));
+    CHECK(log.count == path.size && contest.invocations == unsigned(extraUs));
+    // Five peer callbacks cost either 250,000 or 7,500 us.
+    CHECK(contest.admitted == (extraUs && peer.port.callbackUs == 1500));
     log.prefix(path, path.size);
     const auto& events = log.events;
     CHECK(events[1].end - events[1].start == 50000);
@@ -591,7 +676,7 @@ void timing(bool b, Mixed& f, Mixed& peer, bool overlap) {
     }
     CHECK(upstream <= bounds.upstream.totalUs);
     CHECK(peer.row.bytes == untouchedRows && peer.page.bytes == untouchedPages);
-    if (overlap) {
+    if (contest.admitted) {
         const auto& reset = peer.trace.events[3];
         CHECK(reset.start >= edge.end && reset.end <= edge.end + hold);
         CHECK(Reservation{reset.start + 1}.overlaps(drained));
@@ -607,9 +692,12 @@ void executor(bool reverse) {
     auto& secondPort = reverse ? left : right;
     time.caller = UINT32_MAX - 100;
     timing(reverse, firstPort, secondPort, false);
-    timing(!reverse, secondPort, firstPort, true);
     timing(!reverse, firstPort, secondPort, true);
-    timing(reverse, secondPort, firstPort, false);
+    // Reprice the idle port for small blocks and bounded recovery.
+    ++firstPort.wire.owner.configuration;
+    firstPort.reconfigure(1500, 2);
+    timing(!reverse, secondPort, firstPort, true);
+    timing(reverse, secondPort, firstPort, true);
     for (const auto* port : {&left, &right}) {
         CHECK(port->script.copies == 1 && port->page.copies == 1 && port->row.controls == open);
         CHECK(port->row.bytes[39] == 0xa5 && port->page.bytes[39] == 0xa5);
@@ -633,13 +721,7 @@ void bridgeConflict(bool b) {
     const auto old = f.job();
     ++f.wire.owner.configuration;
     CHECK(f.write(old).status().is(Err::StaleBinding) && !f.trace.total);
-    CHECK(f.drivers[0].end().ok() && f.drivers[1].end().ok() && f.bus.end().ok());
-    CHECK(f.bus.bind({f.port, f.claims, 2}).is(Err::StaleBinding));
-    f.port.line.configuration = f.wire.owner.configuration;
-    f.circuit.line = f.port.line;
-    f.line = copyLine(f.circuit, true);
-    ++f.port.callbackUs;
-    f.bind();
+    f.reconfigure(f.port.callbackUs + 1, f.port.maxTxBytes);
     f.select(b);
     auto fresh = f.job();
     auto stale = fresh;
@@ -661,8 +743,10 @@ int main(int argc, char** argv) {
     for (bool b : {false, true}) {
         policies(b);
         crossingEdit(b);
-        reconcile(b, false);
-        reconcile(b, true);
+        for (auto outcome : {Observation::Match, Observation::Conflict, Observation::Replacement}) {
+            reconcile(b, false, outcome);
+            reconcile(b, true, outcome);
+        }
     }
     std::printf("%zu cross-profile cases, %d failures\n", total, failures);
     return failures != 0;
