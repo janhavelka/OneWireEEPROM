@@ -6,8 +6,10 @@ This ledger tracks numbered work only. The existing foundation and
 stable even where a later addition appears earlier in the sequence.
 
 The [stage 26 review](../reports/prompt_26.md#independent-checkpoint-review)
-settles the native standard-speed API for both original parts. Hardware
-qualification and its independent review remain open.
+settles the native standard-speed API for both original parts.
+[Stage 27](../reports/prompt_27.md#independent-checkpoint-review) verifies
+the memory helpers on both fakes, including physical ranges on refused
+scalar writes. Hardware qualification and its independent review remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

@@ -414,6 +414,20 @@ an ordinary `Read` or `Corroborate` request sized to the encoded value.
 integer types, `bool`, `float` for binary32 or `double` for binary64.
 Boolean writes store 0 or 1. Reads also accept other nonzero bytes as true.
 Byte, scalar and checksum outputs change only after successful cleanup.
+An unsupported scalar representation returns `Err::UnsupportedProfile`
+before traffic. A width error returns `Err::InvalidArgument`. Both leave
+the planned physical risk in the write result when it can be calculated.
+
+With the same two-byte DS2431 request and a fresh job, decode bytes 7
+and 8 directly. The bytes `34 12` give `0x1234`.
+
+~~~cpp
+std::uint16_t value{};
+const auto result = driver.readValue<ByteOrder::Little>(job, request, grant, value);
+if (result.status().ok()) {
+    // The complete value is available here.
+}
+~~~
 
 Plan `Corroborate` and grant access to the full touched units for
 `verify` and device `crc32`. Pass the planned scratch as `ReadWorkspace`.
@@ -422,17 +436,25 @@ start of the request. Conflicting acquisitions give `Err::ConflictingReads`.
 Device CRC32 covers the requested bytes in ascending order. The pure buffer
 `crc32Update` takes the raw accumulator initialized to `0xffffffff`.
 Apply the final XOR with `0xffffffff` once after all chunks.
+An empty range at the end of a partition is valid for block operations,
+including the single-unit forms, and sends nothing. Its CRC32 is zero.
+Byte and scalar calls always require their exact width.
 
 `readOnce`, `verifyOnce` and `writeOnce` allow one programming unit.
 The boundary uses the physical address, including the partition origin.
 For conditional `writeOnce`, supply its complete immutable preimage in
-`MemoryStorage::expected`. The driver compares all bytes before an equal
-skip or staging. Pass DS2431 control history as the last argument to the
+`MemoryStorage::expected` and set `expectedBytes` to the unit size.
+The driver compares all bytes before an equal skip or staging.
+Pass DS2431 control history as the last argument to the
 write helpers. Original DS24B33 uses the default null history.
 
 `update` and `writeVerify` return the existing verified `WriteResult`
 and leave per-unit evidence in caller storage. `fill` and `fillVerify`
 use the same preflight and record sizes. Leave their payload fields empty.
+Use `planMemory` for sizing. Public `checkStorage` checks explicit range
+buffers and expects a payload for a nonempty ordinary edit. Fill supplies
+the value during merge. Keep inputs immutable and scratch and records
+exclusive and disjoint through synchronous return.
 All edits reserve for every exposed unit, including an eventual equal skip.
 
 ## Writing original DS24B33 pages

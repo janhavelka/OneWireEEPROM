@@ -123,7 +123,8 @@ struct Driver {
     MemoryRead readValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                          T& value, ReadWorkspace workspace = {}) noexcept {
         constexpr auto width = std::is_same_v<T, bool> ? 1u : sizeof(T);
-        std::array<std::uint8_t, width> bytes{};
+        // Bound temporary storage even for a rejected representation.
+        std::array<std::uint8_t, sizeof(std::uint64_t)> bytes{};
         const auto read = readScalar(job, request, grant, {bytes.data(), width, workspace.data, workspace.capacity},
                                      &value, sizeof value, scalarEncodingSupported<T>());
         if (read.status().ok()) decodeScalar<Order>(bytes.data(), value);
@@ -217,11 +218,16 @@ struct Driver {
     WriteResult writeValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                            const T& value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept {
         constexpr auto width = std::is_same_v<T, bool> ? 1u : sizeof(T);
-        std::array<std::uint8_t, width> bytes{};
+        std::array<std::uint8_t, sizeof(std::uint64_t)> bytes{};
         const auto status = encodeScalar<Order>(value, bytes.data());
-        if (!status.ok()) return {request.span, {}, {status}};
-        if (request.span.length != width)
-            return {request.span, {}, {Status::Error(Err::InvalidArgument, "Incorrect scalar width")}};
+        if (!status.ok() || request.span.length != width) {
+            // A refused scalar still has the same exposure as its explicit
+            // edit when the profile and partition resolve. No callbacks.
+            MemoryPlan plan{};
+            planMemory(request, plan);
+            const auto cause = status.ok() ? Status::Error(Err::InvalidArgument, "Incorrect scalar width") : status;
+            return {plan.risk ? plan.physical : request.span, plan.risk, {cause}};
+        }
         storage.payload = bytes.data();
         storage.payloadBytes = width;
         return update(job, request, grant, storage, history);

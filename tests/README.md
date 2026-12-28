@@ -51,6 +51,12 @@ one powered bit, safe release, AAh and two full readbacks. See the
   injects excess counts, cancellation, disconnect and same-family exchange
   at every dispatch. The owner signals both connection changes. A
   replacement invisible to the owner cannot be ruled out.
+- `matrix` runs the same table against each applicable helper and its
+  explicit operation. Expect 20,787 cases by default and 94,591 in full
+  mode. `helperLimits`, `helperReads`, `helperWrites` and `typedEdit`
+  check partition boundaries, publication, drift and independent bytes.
+  `longFill` starts at byte 1, skips an equal middle unit and checks
+  progress and cleanup after losing the final completion at byte 64.
 - `Capture` streams the complete operation through `Trace::observe`
   into a bounded array. `one` checks the prefix, wire data, reported
   counts, effect, cleanup suffix and both memory images. Disarm faults

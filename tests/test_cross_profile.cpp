@@ -450,26 +450,83 @@ void codecs() {
     integerLimits<std::int64_t>(); integerLimits<std::uint64_t>();
     codec<ByteOrder::Little>(false, std::array<std::uint8_t, 1>{0});
     codec<ByteOrder::Big>(true, std::array<std::uint8_t, 1>{1});
-    const std::uint8_t noncanonical = 0xee;
+    codec<ByteOrder::Little>(std::uint32_t{0x01020304}, std::array<std::uint8_t, 4>{4,3,2,1});
+    codec<ByteOrder::Big>(std::uint32_t{0x01020304}, std::array<std::uint8_t, 4>{1,2,3,4});
+    codec<ByteOrder::Little>(std::uint64_t{0xfedcba9876543210ull},
+                             std::array<std::uint8_t, 8>{0x10,0x32,0x54,0x76,0x98,0xba,0xdc,0xfe});
+    codec<ByteOrder::Big>(std::uint64_t{0xfedcba9876543210ull},
+                          std::array<std::uint8_t, 8>{0xfe,0xdc,0xba,0x98,0x76,0x54,0x32,0x10});
+    codec<ByteOrder::Little>(std::int64_t{-1}, std::array<std::uint8_t, 8>{0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff});
+    const std::uint8_t noncanonical = 0x02;
     bool flag{};
     CHECK(decodeScalar<ByteOrder::Little>(&noncanonical, flag).ok() && flag);
-    codec<ByteOrder::Big>(-0.0f, std::array<std::uint8_t, 4>{0x80,0,0,0});
-    codec<ByteOrder::Little>(std::numeric_limits<float>::infinity(), std::array<std::uint8_t, 4>{0,0,0x80,0x7f});
-    codec<ByteOrder::Little>(-0.0, std::array<std::uint8_t, 8>{0,0,0,0,0,0,0,0x80});
-    codec<ByteOrder::Big>(std::numeric_limits<double>::infinity(), std::array<std::uint8_t, 8>{0x7f,0xf0,0,0,0,0,0,0});
-    const std::uint32_t nan32 = 0x7fc12345;
-    const std::uint64_t nan64 = 0x7ff8123456789abc;
-    float single{};
-    double twice{};
-    std::memcpy(&single, &nan32, sizeof single);
-    std::memcpy(&twice, &nan64, sizeof twice);
-    codec<ByteOrder::Big>(single, std::array<std::uint8_t, 4>{0x7f,0xc1,0x23,0x45});
-    codec<ByteOrder::Little>(twice, std::array<std::uint8_t, 8>{0xbc,0x9a,0x78,0x56,0x34,0x12,0xf8,0x7f});
+    if constexpr (sizeof(float) == 4 && std::numeric_limits<float>::is_iec559) {
+        codec<ByteOrder::Big>(-0.0f, std::array<std::uint8_t, 4>{0x80,0,0,0});
+        codec<ByteOrder::Little>(std::numeric_limits<float>::infinity(), std::array<std::uint8_t, 4>{0,0,0x80,0x7f});
+        const std::uint32_t nan32 = 0x7fc12345;
+        float single{};
+        std::memcpy(&single, &nan32, sizeof single);
+        codec<ByteOrder::Big>(single, std::array<std::uint8_t, 4>{0x7f,0xc1,0x23,0x45});
+    }
+    if constexpr (sizeof(double) == 8 && std::numeric_limits<double>::is_iec559) {
+        codec<ByteOrder::Little>(-0.0, std::array<std::uint8_t, 8>{0,0,0,0,0,0,0,0x80});
+        codec<ByteOrder::Big>(std::numeric_limits<double>::infinity(), std::array<std::uint8_t, 8>{0x7f,0xf0,0,0,0,0,0,0});
+        const std::uint64_t nan64 = 0x7ff8123456789abc;
+        double twice{};
+        std::memcpy(&twice, &nan64, sizeof twice);
+        codec<ByteOrder::Little>(twice, std::array<std::uint8_t, 8>{0xbc,0x9a,0x78,0x56,0x34,0x12,0xf8,0x7f});
+    }
+    std::array<std::uint8_t, sizeof(long double)> untouched{};
+    untouched.fill(0x55);
+    const auto original = untouched;
+    long double unsupported = 7;
+    CHECK(encodeScalar<ByteOrder::Big>(unsupported, untouched.data()).is(Err::UnsupportedProfile) && untouched == original);
+    CHECK(decodeScalar<ByteOrder::Little>(untouched.data(), unsupported).is(Err::UnsupportedProfile) && unsupported == 7);
     CHECK(crc32(nullptr, 0) == 0 && crc32(crcInput.data(), crcInput.size()) == 0xcbf43926u);
     for (std::size_t n = 0; n <= crcInput.size(); ++n) {
         const auto first = crc32Update(0xffffffffu, crcInput.data(), n);
         const auto last = crc32Update(first, crcInput.data() + n, crcInput.size() - n);
         CHECK((last ^ 0xffffffffu) == 0xcbf43926u);
+    }
+}
+
+void helperLimits(bool b) {
+    Time time{};
+    Upstream shared{};
+    Mixed f(time, shared);
+    auto& d = f.drivers[b];
+    const auto end = b ? 512u : 128u;
+    for (auto span : {Range{0, 0}, Range{end, 0}, Range{end + 1, 0}, Range{end, 1},
+                      Range{1, std::numeric_limits<std::size_t>::max()}}) {
+        const auto rangeStatus = span.offset <= end && !span.length ? Err::Ok : Err::OutOfRange;
+        const auto scalarStatus = span.length == 1 ? Err::OutOfRange : Err::InvalidArgument;
+        for (auto op : {MemoryOp::Read, MemoryOp::Corroborate, MemoryOp::Edit}) {
+            f.select(b, op, {end, 0});
+            const auto job = f.job();
+            f.request.span = span;
+            if (op == MemoryOp::Edit) {
+                for (auto helper : {Helper::Explicit, Helper::WriteOnce, Helper::Update, Helper::WriteVerify,
+                                    Helper::Fill, Helper::FillVerify}) {
+                    const auto w = editWithHelper(f, job, helper);
+                    CHECK(w.status().is(rangeStatus) && !w.wear() && !w.verified);
+                }
+                for (auto helper : {Helper::WriteByte, Helper::UpdateByte, Helper::WriteValue})
+                    CHECK(editWithHelper(f, job, helper).status().is(scalarStatus));
+            } else {
+                for (auto helper : {Helper::Explicit, Helper::ReadOnce})
+                    CHECK(observe(f, job, helper).status().is(rangeStatus));
+                for (auto helper : {Helper::ReadByte, Helper::ReadValue})
+                    CHECK(observe(f, job, helper).status().is(scalarStatus));
+                if (op == MemoryOp::Corroborate) {
+                    for (auto helper : {Helper::Verify, Helper::VerifyOnce})
+                        CHECK(observe(f, job, helper).status().is(rangeStatus));
+                    std::uint32_t checksum = 17;
+                    CHECK(d.crc32(job, f.request, f.grant, checksum).status().is(rangeStatus));
+                    CHECK(checksum == (rangeStatus == Err::Ok ? 0u : 17u));
+                }
+            }
+            CHECK(!f.trace.total && !f.stages() && !f.copies());
+        }
     }
 }
 
@@ -499,8 +556,6 @@ void helperReads(bool b) {
         Upstream shared{};
         Mixed f(time, shared);
         auto& d = f.drivers[b];
-        if (b) std::copy(crcInput.begin(), crcInput.end(), f.page.bytes.begin() + width - 2);
-        else std::copy(crcInput.begin(), crcInput.end(), f.row.bytes.begin() + width - 2);
         const ReadWorkspace scratch{f.workspace.data(), 2 * width};
         for (auto at : {0u, capacity - 1}) {
             std::uint8_t value = 0xee;
@@ -520,8 +575,6 @@ void helperReads(bool b) {
         f.select(b, MemoryOp::Corroborate, {width - 2, crcInput.size()});
         MemoryPlan plan{};
         CHECK(planMemory(f.request, plan).ok() && plan.workspaceBytes == 2 * width && plan.acquisitions == 4);
-        CHECK(d.crc32(f.job(), f.request, f.grant, checksum, {scratch.data, scratch.capacity - 1})
-                  .status().is(Err::BufferTooSmall) && !checksum && !f.trace.total);
         CHECK(d.verify(f.job(), f.request, f.grant, scratch.data, crcInput.size(), scratch)
                   .status().is(Err::InvalidArgument) && !f.trace.total);
         std::uint32_t overlappingOutput[16]{};
@@ -530,9 +583,37 @@ void helperReads(bool b) {
                   .status().is(Err::InvalidArgument) && !f.trace.total);
         CHECK(d.verifyOnce(f.job(), f.request, f.grant, crcInput.data(), crcInput.size(), scratch)
                   .status().is(Err::InvalidArgument) && !f.trace.total);
-        CHECK(d.crc32(f.job(), f.request, f.grant, checksum, scratch).status().ok());
-        CHECK(checksum == 0xcbf43926 && f.trace.total == 4 * frame + 3 &&
-              f.trace.total == plan.commandsPerCall + 3 && !f.copies());
+        for (auto split = 1u; split < crcInput.size(); ++split) {
+            f.select(b, MemoryOp::Corroborate, {width - split, crcInput.size()});
+            auto* start = (b ? f.page.bytes.data() : f.row.bytes.data()) + width - split;
+            std::copy(crcInput.begin(), crcInput.end(), start);
+            checksum = 1;
+            CHECK(d.crc32(f.job(), f.request, f.grant, checksum, scratch).status().ok());
+            CHECK(checksum == 0xcbf43926 && f.trace.total == 4 * frame + 3 &&
+                  f.trace.total == plan.commandsPerCall + 3 && !f.copies());
+        }
+        // A rejected follow-up cannot reuse the last success or publish a checksum.
+        f.select(b, MemoryOp::Corroborate, {width - 2, crcInput.size()});
+        checksum = 0x12345678;
+        const auto rejected = d.crc32(f.job(), f.request, f.grant, checksum, {scratch.data, scratch.capacity - 1});
+        CHECK(rejected.status().is(Err::BufferTooSmall) && !rejected.result.validPrefix &&
+              !rejected.acquisitions && checksum == 0x12345678 && !f.trace.total);
+    }
+    {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        f.select(b, MemoryOp::Corroborate, {width - 1, 4});
+        f.request.region.physical = {width, capacity - width};
+        const std::uint8_t expected[]{static_cast<std::uint8_t>(width - 1), 0, 0xfe, 0xff};
+        const auto checked = f.drivers[b].verify(f.job(), f.request, f.grant, expected, sizeof expected,
+                                                 {f.workspace.data(), 2 * width});
+        const auto& result = checked.read.result;
+        CHECK(checked.status().is(Err::VerifyMismatch) && result.validPrefix == 1 && spans(result.failed, 1, 3));
+        CHECK(result.transfer.phase == ProtocolPhase::Compare && result.transfer.index == 2);
+        CHECK(checked.mismatch && checked.mismatch->offset == 2 &&
+              checked.mismatch->expected == 0xfe && checked.mismatch->actual == 1);
+        CHECK(f.trace.total == 4 * frame + 3 && !f.copies() && !f.stages());
     }
     for (bool expire : {false, true}) {
         Time time{};
@@ -744,23 +825,23 @@ void crossingEdit(bool b) {
 }
 
 template<ByteOrder Order>
-void typedEdit(bool b) {
+void typedEdit(bool b, std::size_t offset) {
     Time time{};
     Upstream shared{};
     Mixed f(time, shared);
-    f.select(b, MemoryOp::Edit, {7, 2});
+    f.select(b, MemoryOp::Edit, {offset, 2});
     const auto job = f.job();
     const auto* history = b ? nullptr : &f.history;
     auto& d = f.drivers[b];
     static Capture typed, raw;
     typed.attach(f);
     auto result = d.writeValue<Order>(job, f.request, f.grant, std::uint16_t{0x1234}, f.storage, history);
-    CHECK(result.status().ok() && result.verified == 2 && result.wear() == (b ? 1u : 2u));
+    CHECK(result.status().ok() && result.verified == 2 && result.wear() == (b && offset == 7 ? 1u : 2u));
 
     Time peerTime{};
     Upstream peerShared{};
     Mixed peer(peerTime, peerShared);
-    peer.select(b, MemoryOp::Edit, {7, 2});
+    peer.select(b, MemoryOp::Edit, {offset, 2});
     peer.bytes[0] = Order == ByteOrder::Little ? 0x34 : 0x12;
     peer.bytes[1] = Order == ByteOrder::Little ? 0x12 : 0x34;
     raw.attach(peer);
@@ -769,13 +850,22 @@ void typedEdit(bool b) {
           result.transfer.rxBytes == ordinary.transfer.rxBytes);
     sameWireTrace(typed, raw);
     CHECK(f.row.bytes == peer.row.bytes && f.page.bytes == peer.page.bytes);
-    CHECK((b ? f.page.bytes[7] : f.row.bytes[7]) == peer.bytes[0]);
-    CHECK((b ? f.page.bytes[8] : f.row.bytes[8]) == peer.bytes[1]);
-    f.select(b, MemoryOp::Read, {7, 2});
+    CHECK((b ? f.page.bytes[offset] : f.row.bytes[offset]) == peer.bytes[0]);
+    CHECK((b ? f.page.bytes[offset + 1] : f.row.bytes[offset + 1]) == peer.bytes[1]);
+    f.select(b, MemoryOp::Read, {offset, 2});
     typed.attach(f);
     std::uint16_t read{};
     CHECK(d.readValue<Order>(f.job(), f.request, f.grant, read).status().ok() && read == 0x1234);
     CHECK(typed.count == 139 && f.copies() == ordinary.wear());
+    if (!b || offset == 31) {
+        f.select(b, MemoryOp::Corroborate, {offset, 2});
+        typed.attach(f);
+        f.bridge.faults[0] = {2 + 4 * 136 - 67, Fault::Fail};
+        read = 0xdeaf;
+        const auto failed = d.readValue<Order>(f.job(), f.request, f.grant, read,
+                                               {f.workspace.data(), f.workspace.size()});
+        CHECK(failed.status().is(Err::Transport) && failed.result.validPrefix == 1 && read == 0xdeaf);
+    }
 }
 
 void helperWrites(bool b) {
@@ -786,18 +876,26 @@ void helperWrites(bool b) {
     Mixed f(time, shared);
     auto& d = f.drivers[b];
     const auto* history = b ? nullptr : &f.history;
-    for (auto origin : {0u, width}) {
-        f.select(b, MemoryOp::Edit, {width - 1, 2});
+    for (auto origin : {0u, 3u, width}) {
+        const auto start = origin ? width : 0u;
+        f.select(b, MemoryOp::Edit, {start + width - 1 - origin, 2});
         f.request.region.physical = {origin, capacity - origin};
         const auto result = d.writeOnce(f.job(), f.request, f.grant, f.storage, history);
-        CHECK(result.status().is(Err::InvalidArgument) && spans(result.risk, origin, 2 * width) && !f.trace.total);
+        CHECK(result.status().is(Err::InvalidArgument) && spans(result.risk, start, 2 * width) && !f.trace.total);
     }
     f.select(b, MemoryOp::Edit, {capacity, 0});
     CHECK(d.writeOnce(f.job(), f.request, f.grant, {}, history).status().ok());
     CHECK(d.fill(f.job(), f.request, f.grant, 0, {}, history).status().ok() && !f.trace.total);
-    f.select(b, MemoryOp::Edit, {0, sizeof(long double)});
-    CHECK(d.writeValue<ByteOrder::Big>(f.job(), f.request, f.grant, 3.0L, f.storage, history)
-              .status().is(Err::UnsupportedProfile) && !f.trace.total);
+    f.select(b, MemoryOp::Edit, {3, sizeof(long double)});
+    f.request.region.physical = {width, capacity - width};
+    const auto unsupported = d.writeValue<ByteOrder::Big>(f.job(), f.request, f.grant, 3.0L, f.storage, history);
+    CHECK(unsupported.status().is(Err::UnsupportedProfile) && !f.trace.total);
+    CHECK(unsupported.request.offset == width + 3 && spans(unsupported.risk, width,
+          ((3 + sizeof(long double) + width - 1) / width) * width));
+    f.request.span.length = 2;
+    const auto wrong = d.writeByte(f.job(), f.request, f.grant, 0x55, f.storage, history);
+    CHECK(wrong.status().is(Err::InvalidArgument) && !wrong.wear() && !f.trace.total);
+    CHECK(wrong.request.offset == width + 3 && spans(wrong.risk, width, width));
     f.select(b, MemoryOp::Edit, {39, 1});
     const auto job = f.job();
     MemoryPlan plan{};
@@ -828,7 +926,9 @@ void helperWrites(bool b) {
     auto* bytes = b ? f.page.bytes.data() : f.row.bytes.data();
     for (auto at : {33u, 39u}) {
         f.select(b);
-        const auto admitted = f.job(); // Owner planned against the immutable preimage above.
+        const auto admitted = f.job();
+        CHECK(d.checkAccess(f.request, f.grant).ok() && checkStorage(f.request, storage).ok());
+        CHECK(!f.trace.total && std::equal(expected.begin(), expected.begin() + width, bytes + 32));
         bytes[at] = 0xa5;
         const auto changed = d.writeOnce(admitted, f.request, f.grant, storage, history);
         CHECK(changed.status().is(Err::StalePreimage) && !changed.wear() && !changed.skipped && !f.stages());
@@ -864,6 +964,68 @@ void helperWrites(bool b) {
         const auto protectedFill = editWithHelper(f, f.job(), Helper::Fill);
         CHECK(protectedFill.status().is(Err::Protected) && !protectedFill.wear() &&
               !protectedFill.accepted && !protectedFill.verified);
+    }
+}
+
+// The peer's 64-byte chunk limit is irrelevant here. Exercise a 65-byte
+// edit at 1, with one equal interior unit and two bytes in the last unit.
+void longFill(bool b) {
+    const auto width = b ? 32u : 8u;
+    const auto units = b ? 3u : 9u;
+    const auto middle = units / 2;
+    const auto preimages = 2 + (2 * units + (b ? 0u : 2u)) * 136;
+    const auto stride = b ? 362u : 363u;
+    const auto completion = preimages + (units - 2) * stride + (b ? 89u : 90u);
+    for (bool lost : {false, true}) {
+        for (auto helper : {Helper::Explicit, Helper::Update, Helper::WriteVerify, Helper::Fill, Helper::FillVerify}) {
+            Time time{};
+            Upstream shared{};
+            Mixed f(time, shared);
+            f.select(b, MemoryOp::Edit, {1, 65});
+            auto* image = b ? f.page.bytes.data() : f.row.bytes.data();
+            std::fill_n(image + middle * width, width, std::uint8_t{0xa5});
+            std::array<std::uint8_t, 65> payload{};
+            payload.fill(0xa5);
+            std::array<std::uint8_t, 165> scratch{};
+            std::array<UnitResult, 9> records{};
+            MemoryPlan plan{};
+            CHECK(planMemory(f.request, plan).ok() && plan.records == units && plan.copies == units);
+            CHECK(plan.workspaceBytes == (b ? 165u : 101u));
+            f.storage = {payload.data(), payload.size(), scratch.data(), plan.workspaceBytes, records.data(), units};
+            const auto job = f.job();
+            // Even the equal unit requires a reserve until its final preimage.
+            f.grant.copies = units - 1;
+            CHECK(editWithHelper(f, job, helper).status().is(Err::Protected) && !f.trace.total);
+            f.grant.copies = units;
+            if (lost) {
+                f.bridge.faults[0] = {completion, Fault::Partial, 1, Err::Timeout};
+                f.bridge.faults[1] = {completion + 1, Fault::BackendFull};
+            }
+            const auto w = editWithHelper(f, job, helper);
+            CHECK(w.status().is(lost ? Err::Timeout : Err::Ok) && spans(w.risk, 0, units * width));
+            CHECK(w.skipped == width && w.accepted == 65 - width && w.verified == (lost ? 63u : 65u));
+            CHECK(w.completed == w.verified && w.possibleCopies == unsigned(lost));
+            CHECK(w.confirmedCopies == units - 1 - unsigned(lost) && f.copies() == units - 1);
+            CHECK(f.stages() == f.copies() && f.row.controls == open);
+            CHECK(f.trace.total == (lost ? completion + 3 : preimages + (units - 1) * stride + 1));
+            if (lost) {
+                CHECK(spans(w.failed, 64, width) && spans(w.uncertain, 64, width));
+                CHECK(w.transfer.primary.detail == -7 && w.transfer.cleanup && w.transfer.cleanup->detail == -17);
+            } else CHECK(!w.failed && !w.uncertain && w.transfer.cleanup && w.transfer.cleanup->ok());
+            for (auto i = 0u; i < units; ++i) {
+                const auto& r = records[i];
+                CHECK(r.compare && r.compare->ok() && r.skipped == (i == middle));
+                if (r.skipped) CHECK(!r.attempt && !r.write && !r.verify);
+                else {
+                    CHECK(r.attempt == AttemptKind::Ordinary);
+                    if (lost && i + 1 == units) CHECK(r.copy == CopyState::Possible && !r.verify);
+                    else CHECK(r.copy == CopyState::Confirmed && r.verify && r.verify->ok());
+                }
+            }
+            // Even lost completion can leave the entire requested image on the fake.
+            for (auto i = 0u; i < units * width; ++i)
+                CHECK(image[i] == (i >= 1 && i <= 65 ? 0xa5u : i % width));
+        }
     }
 }
 
@@ -1243,10 +1405,16 @@ int main(int argc, char** argv) {
         bridgeStateLoss(reverse, Op::Read);
     }
     for (bool b : {false, true}) {
+        helperLimits(b);
         helperReads(b);
         helperWrites(b);
-        typedEdit<ByteOrder::Little>(b);
-        typedEdit<ByteOrder::Big>(b);
+        longFill(b);
+        typedEdit<ByteOrder::Little>(b, 7);
+        typedEdit<ByteOrder::Big>(b, 7);
+        if (b) {
+            typedEdit<ByteOrder::Little>(b, 31);
+            typedEdit<ByteOrder::Big>(b, 31);
+        }
         helperMutationFailures(b);
         policies(b);
         crossingEdit(b);

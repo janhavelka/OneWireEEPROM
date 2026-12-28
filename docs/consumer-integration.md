@@ -135,8 +135,8 @@ choose a maximum transfer that fits the worst permitted start offset.
 Use bounded raw `read` with target evidence under the owner's lease. The
 adapter's two complete captures supply the second acquisition. A
 corroborated callback would double every transfer. A two-byte callback can
-span two physical units even with a small maximum. The planned stage 27
-`readOnce` accepts only one.
+span two physical units even with a small maximum. Use `Driver::read`
+for such callbacks. `Driver::readOnce` refuses a crossing before traffic.
 Keep the actual count, valid prefix, primary cause and cleanup distinct.
 Any error wins over an exact count. Stop on short, excess or invalid
 results. Keep scratch storage disjoint from the previously published image.
@@ -218,11 +218,13 @@ original, approved and temporary bytes from the plan without copying
 whole images into each step.
 
 For simulation, use `nextUnit` and submit exactly one unit's slice to
-`Driver::write` with the full preimage in `MemoryStorage::expected`.
-Use the overload taking `ControlCheck` on DS2431. The
-[planned single-unit calls](prompts/27_memory-convenience.md) add the
-crossing refusal. An aligned 32-byte TEDS page at chip byte B has the
-following footprint.
+[`Driver::writeOnce`](../README.md#ordinary-memory-helpers). Set
+`MemoryStorage::expected` and `expectedBytes` to the immutable full
+preimage and its length. Pass a pointer to the DS2431 `ControlCheck`
+after storage, or omit it on original DS24B33. A crossing is refused
+before traffic. A stale neighbor or an unexpected match to the intended
+image fails before staging or reporting an equal skip. An aligned
+32-byte TEDS page at chip byte B has the following footprint.
 
 | Exact profile | Full footprint for the supplied page |
 | --- | --- |

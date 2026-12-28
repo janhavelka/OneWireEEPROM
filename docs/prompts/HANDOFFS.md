@@ -32,6 +32,14 @@ closing target check fails. Never present an incomplete
 capture as a corroborated unit. Stage 27 uses `conditional` for the
 expected-neighbor, equal skip and failed second unit cases.
 
+For [27](27_memory-convenience.md), carry the
+[helper cases](../../tests/test_cross_profile.cpp) into stage 28's
+external client. Reuse `helperReads` at 30 and 35 for conclusive
+request-relative mismatch versus conflicting neighbor reads. Repeat
+`helperWrites` with a changed expected unit and `longFill` with a skipped
+middle unit and lost completion. Keep the per-unit copy charges, verified
+prefix, uncertain physical extent and cleanup error through the wrapper.
+
 For [63](63_master-mapping.md), `check_master_mapping` compares the
 [seven-master matrix](../master-mapping.md#callback-matrix) and result
 inventory with the current headers. The [stage report](../reports/prompt_63.md)

@@ -56,12 +56,12 @@ calculations pure so an estimate never opens a session.
 | [20](20_ds2431-protection.md) | [Driver::runWrite](../../src/Memory.cpp) shares admission and cleanup. Dedicated calls supply a private `Provision` to `readPreimages` and `writeUnit`, which passes its attempt kind to `stageAndCopy`. See [protection tests](../../tests/test_ds2431_protection.cpp). | Keep `checkTransition`, D027, final lock and the AND rule with the DS2431. Maintain the [guide](../irreversible-operations.md) and refusal tests with every later permanent feature. |
 | [25](25_cross-profile-faults.md) and [26](26_audit-core.md) | [Profile.cpp](../../src/Profile.cpp) shares static records between `compiledPart` and `resolveProfile`. Extend the stable IDs and client `ProfileSelection` alongside the registry. Both binds use `matchesSelection` through `ProfileSelection::matches`. [Memory.cpp](../../src/Memory.cpp) checks `supportsOperation` in `planMemory` after calculating exposure, even for empty edits. | Extend the same registry for each supported part. Compare the public queries with linked code in the [slot client](../../tests/core_client.cpp) (`registry`, `emptyEdit`) and [packed client](../../tests/package_client/main.cpp). Never dispatch by family alone. |
 
-The planned callers below share the ordinary write logic. Keep the
+The callers below share the ordinary write logic. Keep the
 single-unit limit in the owner path.
 
 | Caller | Route |
 | --- | --- |
-| Typed write | Encode once → public `write` → `writeRange` → `writeUnit` per affected unit. Preflight the full range once. |
+| Typed write | `writeValue` encodes once → `update` → `write` → `runWrite` → `writeRange` → `writeUnit` per affected unit. Preflight the full range once. |
 | Polled maintenance | Owner preflights the job and holds the lease → `stepJob` → conditional `writeOnce` → same write path limited to one unit. Persist outside the synchronous call. |
 
 **Worked example.** For a two-byte ordinary write at physical byte 7,
@@ -86,7 +86,7 @@ Clients use the public umbrella header. No client includes `src/`.
 
 | Producer | Extend this code | Consumers |
 | --- | --- | --- |
-| [27](27_memory-convenience.md) | `MemoryHelpers.h` holds byte codecs and range helpers. Forward I/O to `read`, `verify` or the verified write path. The `Once` variants add a single-unit check. | Typed and byte calls, fills, CRC32, console commands and owner jobs. |
+| [27](27_memory-convenience.md) | [MemoryHelpers.h](../../include/OneWireEEPROM/MemoryHelpers.h) holds codecs, CRC32 and `checkSingleUnit`. [Driver](../../include/OneWireEEPROM/Driver.h) shares `runRead` for scalar, verify and CRC32 calls and `runWrite` for verified edits and fills. | Reuse [helperReads, typedEdit and longFill](../../tests/test_cross_profile.cpp) for external callers, console commands and owner jobs. |
 | [30](30_shared-console.md) | In `examples/common/` keep `stepJob` independent of parsing. Use `findCommand` for names, aliases and risk, and `emitResult` for the machine reply. | The native CLI and both firmware shells share all three. [35](35_consumer-handoff.md) uses the job step without parser or terminal. The [runner](33_bench-runner.md) checks replies independently. |
 | [31](31_idf-backend.md) and [32](32_arduino-backend.md) | Implement the same borrowed transport. Move identical private ESP32 code into `backends/esp32/common/` only after testing both paths. | Each target builds alone. Keep SDK locks, GPIO lifetime, clock conversion and timing evidence specific to the selected backend. |
 | [64](64_profile-integration.md) and [65](65_overdrive-integration.md) | Extend registry-driven routes and wire the [45 transitions](45_overdrive.md) into selected backends. | Reuse existing operations for each supported mode. Keep mode entry, exit and invalidation on the bus. |
