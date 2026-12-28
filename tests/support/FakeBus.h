@@ -134,6 +134,7 @@ struct Event {
     Wire::Mode mode{}; // Protocol state of this line at callback return.
     std::uint64_t start{}, end{}, upstreamStart{};
     std::optional<std::uint64_t> cancelledAt{};
+    std::optional<std::uint64_t> powerLostAt{}; // Supply failure independent of the hold timer.
     std::uint64_t armId{}; // Requested ticket. Compare with the returned evidence.
     std::uint32_t upstreamUs{}, channel{}, unit{}, duration{};
     std::uint32_t lowNs{}; // Final slot, receiver falling threshold to master release.

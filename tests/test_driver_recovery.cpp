@@ -104,7 +104,7 @@ struct Fixture {
         for (unsigned bit = 0; bit < 64; ++bit) {
             const auto& e = trace.events[i + 4 + bit];
             CHECK(e.op == Op::Triplet && e.transferred == 3);
-            CHECK(e.data[2] == ((target[bit / 8] >> (bit % 8)) & 1u));
+            CHECK(e.data[2] == ((unsigned(target[bit / 8]) >> (bit % 8)) & 1u));
         }
         for (auto j = i; j < i + 68; ++j) {
             const auto& e = trace.events[j];

@@ -167,17 +167,19 @@ void one(const x::Path& path, const x::Case& c) {
     const bool refusal = c.fault == Fault::Fail;
     const auto op = path.calls[c.event].op;
     const bool unlock = op == Op::Unlock;
-    const bool cancelled = c.fault == Fault::Cancel;
+    const bool cancelled = c.fault == Fault::Cancel || c.fault == Fault::CancelAtCutoff;
     const bool finishUnit = writing && cancelled && c.event >= path.trigger;
     // A nonzero slot count on Arm disputes non-dispatch even though the
     // simulator never saw a final bit. Budget the risk and quarantine.
-    const bool disputed = op == Op::Arm && c.fault == Fault::Excess;
+    const bool disputed = (op == Op::Arm && c.fault == Fault::Excess) || c.disarm == Fault::Excess;
     const bool copied = writing && (c.event > path.trigger || (c.event == path.trigger && !refusal));
     const bool debit = copied || disputed;
     const bool confirmed = copied && (finishUnit || c.event > path.completion);
     const bool verified = confirmed && (finishUnit || (unlock && !stale));
     time.caller = c.event % 2 ? UINT32_MAX - 100 : 0;
     f.bridge.faults[0] = {c.event, c.fault, static_cast<std::size_t>(f.b)};
+    if (c.disarm != Fault::None)
+        f.bridge.faults[1] = {c.event + 1, c.disarm, static_cast<std::size_t>(f.b)};
     log.attach(f);
     const auto before = failures;
     Transfer transfer{};
@@ -192,6 +194,9 @@ void one(const x::Path& path, const x::Case& c) {
         else CHECK(!w.uncertain);
         const auto& unit = f.records[0];
         CHECK(spans(unit.physical, 32, path.width) && !unit.skipped && !unit.mismatch);
+        const bool staged = c.event > path.payload ||
+                            (c.event == path.payload && !refusal && c.fault != Fault::Excess);
+        CHECK(unit.stagedBytes == (staged ? path.width : 0) && w.accepted == unsigned(staged));
         CHECK(unit.copy == (confirmed ? CopyState::Confirmed : debit ? CopyState::Possible : CopyState::Unsent));
         CHECK(unit.attempt.has_value() == (c.event >= path.trigger - 8));
         if (unit.attempt) CHECK(unit.attempt == AttemptKind::Ordinary);
@@ -209,17 +214,35 @@ void one(const x::Path& path, const x::Case& c) {
     CHECK(log.count == f.trace.total && log.count > c.event && log.events[c.event].fault == c.fault);
     const auto prefix = finishUnit ? path.size : c.event + 1;
     log.prefix(path, prefix, refusal);
+    // Blocks report even a malformed count. Individual E/S bits count
+    // as one byte only on a consistent report for the last slot.
+    std::size_t tx{}, rx{};
+    for (std::size_t i = 0; i < prefix; ++i) {
+        const auto& step = path.calls[i];
+        if (i == c.event && refusal) break;
+        const bool excess = i == c.event && c.fault == Fault::Excess;
+        if (step.op == Op::Write) tx += step.count + unsigned(excess);
+        if (step.op == Op::Read) rx += step.count + unsigned(excess);
+        if (step.op == Op::Final && !excess) ++tx;
+    }
+    CHECK(transfer.txBytes == tx && transfer.rxBytes == rx);
     auto tail = prefix;
     const auto expect = [&](Op nextOp) {
         CHECK(tail < log.count && log.events[tail].op == nextOp);
         ++tail;
     };
     const bool lockFailed = refusal && op == Op::Acquire;
-    const bool badRelease = disputed || (op == Op::Complete &&
+    const bool badRelease = disputed || c.disarm == Fault::Fail || (op == Op::Complete &&
         (refusal || c.fault == Fault::Interrupted || c.fault == Fault::Excess));
     const bool badUnlock = unlock && (refusal || c.fault == Fault::Excess);
     if (!finishUnit && !success) {
         if ((op == Op::Arm && !refusal && !disputed) || (op == Op::Final && refusal)) expect(Op::Disarm);
+        if (c.disarm != Fault::None) {
+            CHECK(log.events[c.event + 1].fault == c.disarm);
+            CHECK(transfer.primary.is(Err::Transport) && transfer.primary.detail == -7);
+            if (badRelease)
+                CHECK(transfer.cleanup && transfer.cleanup->is(disputed ? Err::Protocol : Err::Transport));
+        }
         if (disputed || (op == Op::Final && !refusal)) expect(Op::Complete);
         if (badRelease || badUnlock) {
             if (c.fault != Fault::Interrupted) expect(Op::Quarantine);
@@ -241,12 +264,20 @@ void one(const x::Path& path, const x::Case& c) {
         else rows[39] = 0xa5;
         CHECK(log.count > path.trigger + 1 && log.events[path.trigger].transferred == 1);
         CHECK(log.events[path.trigger + 1].op == Op::Complete && time.us >= f.bridge.safeAt());
+        const auto edge = log.events[path.trigger].end;
+        const auto& drain = log.events[path.trigger + 1];
+        const auto cutoff = edge + (path.page ? 5001u : 10006u);
+        CHECK(drain.end >= cutoff + 5);
+        if (c.fault == Fault::Interrupted)
+            CHECK(drain.powerLostAt && *drain.powerLostAt > edge && *drain.powerLostAt < cutoff);
+        if (c.fault == Fault::CancelAtCutoff) CHECK(drain.cancelledAt == cutoff);
     }
     CHECK(f.row.bytes == rows && f.page.bytes == pages);
     if (failures != before) {
-        std::fprintf(stderr, "profile %u op %u phase %u event %zu callback %u fault %u status %s cleanup %s total %zu\n",
+        std::fprintf(stderr, "profile %u op %u phase %u event %zu callback %u fault %u disarm %u status %s cleanup %s total %zu\n",
             unsigned(c.profile), unsigned(c.operation), unsigned(c.phase), c.event, unsigned(op), unsigned(c.fault),
-            toString(transfer.status().code), transfer.cleanup ? toString(transfer.cleanup->code) : "none", log.count);
+            unsigned(c.disarm), toString(transfer.status().code),
+            transfer.cleanup ? toString(transfer.cleanup->code) : "none", log.count);
     }
 }
 
@@ -324,26 +355,33 @@ void crossingEdit(bool b) {
     const auto width = b ? 32u : 8u;
     const auto stride = b ? 362u : 363u;
     const auto final = preimages + 87u + (b ? 0u : 1u);
-    enum class Scenario { Short, Conflict, Lost, Mismatch, Success };
-    for (auto scenario : {Scenario::Short, Scenario::Conflict, Scenario::Lost,
-                          Scenario::Mismatch, Scenario::Success}) {
+    enum class Scenario { Short, Conflict, Lost, Timeout, Mismatch, VerifyConflict, Success };
+    for (auto scenario : {Scenario::Short, Scenario::Conflict, Scenario::Lost, Scenario::Timeout,
+                          Scenario::Mismatch, Scenario::VerifyConflict, Scenario::Success}) {
         Time time{};
         Upstream shared{};
         Mixed f(time, shared);
         f.select(b, MemoryOp::Edit, {31, 2});
-        const auto rows = f.row.bytes;
-        const auto pages = f.page.bytes;
+        // Distinct first units catch a repeated or misaddressed preimage.
+        f.row.bytes[24] = 0x34;
+        f.page.bytes[0] = 0x12;
+        auto rows = f.row.bytes;
+        auto pages = f.page.bytes;
         const auto job = f.job();
         static Capture log;
         log.attach(f);
         const bool shortBuffer = scenario == Scenario::Short;
         const bool conflict = scenario == Scenario::Conflict;
-        const bool lost = scenario == Scenario::Lost;
+        const bool timeout = scenario == Scenario::Timeout;
+        const bool lost = scenario == Scenario::Lost || timeout;
         const bool mismatch = scenario == Scenario::Mismatch;
+        const bool verifyConflict = scenario == Scenario::VerifyConflict;
         if (shortBuffer) f.storage.workspaceBytes = (b ? 133u : 45u) - 1u;
         if (conflict) f.bridge.faults[0] = {preimages - 67, Fault::Flip, 9};
-        if (lost) f.bridge.faults[0] = {final + stride + 2, Fault::Fail};
+        if (scenario == Scenario::Lost) f.bridge.faults[0] = {final + stride + 2, Fault::Fail};
+        if (timeout) f.bridge.faults[0] = {final + stride + 2, Fault::Partial, 1, Err::Timeout};
         if (mismatch) log.corruptAfter = final + stride;
+        if (verifyConflict) f.bridge.faults[0] = {preimages + 2 * stride - 67, Fault::Flip, 9};
         const auto w = f.write(job);
         log.corruptAfter.reset();
         CHECK(spans(w.risk, 32 - width, 2 * width));
@@ -361,7 +399,7 @@ void crossingEdit(bool b) {
         }
         CHECK(log.count == (lost ? final + stride + 4 : preimages + 2 * stride + 1));
         CHECK(w.wear() == 2 && f.copies() == 2 && f.stages() == 2 && w.accepted == 2);
-        CHECK(w.verified == (lost || mismatch ? 1u : 2u) && w.completed == (lost ? 1u : 2u));
+        CHECK(w.verified == (scenario == Scenario::Success ? 2u : 1u) && w.completed == (lost ? 1u : 2u));
         CHECK(w.possibleCopies == unsigned(lost) && w.confirmedCopies == (lost ? 1u : 2u));
         CHECK(f.records[0].verify && f.records[0].verify->ok());
         for (auto i : {0u, 1u}) {
@@ -375,13 +413,29 @@ void crossingEdit(bool b) {
             CHECK(f.records[i].copy == (lost && i ? CopyState::Possible : CopyState::Confirmed));
         }
         if (lost) {
-            CHECK(w.status().is(Err::Transport) && w.status().detail == -7 && spans(w.uncertain, 32, width));
+            const auto& reply = log.events[final + stride + 2];
+            CHECK(reply.op == Op::Read && reply.transferred == unsigned(timeout));
+            if (timeout) CHECK(reply.data[0] == 0xaa);
+            CHECK(w.status().is(timeout ? Err::Timeout : Err::Transport) && w.status().detail == -7);
+            CHECK(spans(w.uncertain, 32, width) && spans(w.failed, 32, width));
+            CHECK(w.transfer.cleanup && w.transfer.cleanup->ok() && !f.records[1].verify);
+        } else if (verifyConflict) {
+            CHECK(w.status().is(Err::ConflictingReads) && w.transfer.index == 1 && !w.mismatch);
+            CHECK(spans(w.uncertain, 32, width) && spans(w.failed, 32, width));
+            CHECK(f.records[1].verify && f.records[1].verify->is(Err::ConflictingReads));
         } else if (mismatch) {
             CHECK(w.status().is(Err::VerifyMismatch) && spans(w.failed, 32, width) && !w.uncertain);
             CHECK(f.records[1].verify && f.records[1].verify->is(Err::VerifyMismatch));
             CHECK(!w.mismatch && !f.records[1].mismatch); // No byte disclosure.
         } else CHECK(w.status().ok() && !w.uncertain);
-        CHECK(b ? f.row.bytes == rows : f.page.bytes == pages);
+        const auto edited = [mismatch](auto& expected) {
+            expected[31] = 0xa5;
+            expected[32] = 0x6b;
+            if (mismatch) expected[33] ^= 1;
+        };
+        if (b) edited(pages);
+        else edited(rows);
+        CHECK(f.row.bytes == rows && f.page.bytes == pages);
         CHECK(f.row.controls == open && !shared.lease);
     }
 }
@@ -389,8 +443,11 @@ void crossingEdit(bool b) {
 void reconcile(bool b, bool interrupted) {
     Time time{};
     Upstream shared{};
-    Mixed f(time, shared);
+    Mixed f(time, shared), peer(time, shared);
     f.select(b);
+    peer.select(!b, MemoryOp::Read);
+    const auto peerRows = peer.row.bytes;
+    const auto peerPages = peer.page.bytes;
     const x::Path path(f.request.source.identity.profile, MemoryOp::Edit);
     f.bridge.faults[0] = interrupted ? Injection{path.trigger + 1, Fault::Interrupted}
                                     : Injection{path.completion, Fault::Fail};
@@ -398,6 +455,13 @@ void reconcile(bool b, bool interrupted) {
     CHECK(prior.status().detail == -7 && prior.possibleCopies == 1 && spans(prior.uncertain, 32, path.width));
     CHECK(f.copies() == 1 && f.stages() == 1 && !prior.verified);
     CHECK(!f.bridge.powered() && time.us >= f.bridge.safeAt());
+    // The failed master may still own its line. It cannot keep the
+    // upstream bus or affect a read of the other part on another port.
+    const auto calls = f.trace.total;
+    CHECK(!peer.trace.total && !shared.lease);
+    const auto observation = peer.read(peer.job());
+    CHECK(observation.status().ok() && observation.result.validPrefix == 1 && peer.bytes[0] == 7);
+    CHECK(f.trace.total == calls && !shared.lease && peer.trace.total == 139);
     f.select(b, MemoryOp::Corroborate, {32, path.width});
     TransportBounds limits{};
     CHECK(f.drivers[b].estimateCheck(true, false, limits).ok());
@@ -407,15 +471,18 @@ void reconcile(bool b, bool interrupted) {
     CHECK(f.trace.total == start + 69 && f.trace.events[start].op == Op::Recover);
     CHECK(f.trace.events[start + 2].op == Op::Reset && f.trace.events[start + 3].data[0] == 0xf0);
     for (std::size_t i = 0; i < 64; ++i)
-        CHECK(f.trace.events[start + 4 + i].data[2] == ((path.rom[i / 8] >> (i % 8)) & 1u));
+        CHECK(f.trace.events[start + 4 + i].data[2] == path.romBit(i));
     CHECK(f.trace.events[start + 68].op == Op::Unlock);
     f.trace.total = f.trace.size = 0;
     const auto fresh = f.read(f.job());
     CHECK(fresh.status().ok() && fresh.acquisitions == 2 && fresh.result.validPrefix == path.width);
     for (std::size_t i = 0; i < path.width; ++i) CHECK(f.bytes[i] == (i == 7 ? 0xa5 : i));
     CHECK(f.trace.total == 275 && f.stages() == 1 && f.copies() == 1);
+    CHECK(peer.trace.total == 139 && peer.row.bytes == peerRows && peer.page.bytes == peerPages);
+    CHECK(peer.row.controls == open && !peer.stages() && !shared.lease);
     CHECK(prior.possibleCopies == 1 && !prior.verified && spans(prior.uncertain, 32, path.width));
 }
+
 // The executor reserves the next acquisition before considering a
 // maintenance call. Its release time is absolute on the virtual clock.
 struct Reservation {

@@ -77,6 +77,8 @@ struct Recovery : Writer {
         prior.reserved = 1;
         const auto result = attempt(sequence);
         CHECK(result.status().is(Err::VerifyMismatch) && result.confirmedCopies == 1);
+        CHECK(result.risk && result.risk->offset == 32 && result.risk->length == 32);
+        CHECK(result.failed && result.failed->offset == 32 && result.failed->length == 32);
         CHECK(result.completed == 32 && !result.verified && !result.uncertain);
         CHECK(image.frames == 6 && image.stages == 2 && image.copies == 2 && image.completions == 1);
         CHECK(sequence.mismatch() && *sequence.mismatch() == wrong);
@@ -344,12 +346,16 @@ void secondPowerLoss() {
     CHECK(lost.risk && lost.risk->offset == 32 && lost.risk->length == 32);
     CHECK(lost.uncertain && lost.uncertain->offset == 32 && lost.uncertain->length == 32);
     CHECK(f.interrupted.possibleCopies == 1 && f.interrupted.uncertain && !f.interrupted.verified);
+    CHECK(f.interrupted.risk && f.interrupted.risk->offset == 32 && f.interrupted.risk->length == 32);
     CHECK(f.records[0].copy == CopyState::Confirmed && f.records[0].verify &&
           f.records[0].verify->is(Err::VerifyMismatch));
     CHECK(f.records[1].attempt == AttemptKind::Recovery && f.records[1].copy == CopyState::Possible);
     CHECK(f.prior.reserved == 2 && f.image.frames == 8 && f.image.stages == 3);
     CHECK(f.image.copies == 3 && f.image.completions == 1 && !sequence.mismatch());
     CHECK(f.trace.size > release && f.trace.events[release].op == Op::Complete);
+    const auto loss = f.trace.events[release].powerLostAt;
+    const auto edge = f.trace.events[finalBit].end;
+    CHECK(loss && *loss > edge && *loss < edge + 5001 && f.trace.events[release].end >= edge + 5006);
     CHECK(f.time.us >= f.bridge.safeAt() && !f.bridge.powered());
     f.refused(sequence);
     f.restoreBus();

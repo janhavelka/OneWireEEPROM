@@ -54,7 +54,7 @@ struct Path {
             match(Phase::Copy);
             add(Phase::Copy, Op::Write, {0x55, 32, 0});
             for (unsigned i = 0; i < 7; ++i)
-                add(Phase::Copy, Op::WriteBit, {static_cast<std::uint8_t>((es >> i) & 1u)});
+                add(Phase::Copy, Op::WriteBit, {static_cast<std::uint8_t>((unsigned(es) >> i) & 1u)});
             add(Phase::Hold, Op::Arm);
             trigger = size;
             add(Phase::Hold, Op::Final, {0});
@@ -64,6 +64,10 @@ struct Path {
             pair(Phase::Verify);
         }
         add(Phase::Cleanup, Op::Unlock);
+    }
+
+    std::uint8_t romBit(std::size_t i) const {
+        return static_cast<std::uint8_t>((unsigned(rom[i / 8]) >> (i % 8)) & 1u);
     }
 
 private:
@@ -78,7 +82,7 @@ private:
         add(p, Op::Reset);
         add(p, Op::Write, {0xf0});
         for (unsigned i = 0; i < 64; ++i) {
-            const auto bit = static_cast<std::uint8_t>((rom[i / 8] >> (i % 8)) & 1u);
+            const auto bit = romBit(i);
             // The only fork between 2Dh and 23h is first encountered at bit 1.
             const auto a = static_cast<std::uint8_t>(i == 1 ? 0 : bit);
             const auto b = static_cast<std::uint8_t>(i == 1 ? 0 : 1 - bit);
@@ -119,6 +123,7 @@ struct Case {
     std::size_t event;
     Fault fault;
     Err expected;
+    Fault disarm{}; // Only reachable after a refused Final in these cases.
 };
 template<class Run>
 void cases(const Path& path, bool full, Run run) {
@@ -134,8 +139,14 @@ void cases(const Path& path, bool full, Run run) {
         for (const auto& fault : faults)
             if (full || edge || fault.fault == Fault::Fail)
                 run(Case{path.profile, path.operation, phase, i, fault.fault, fault.error});
-        if (path.calls[i].op == Op::Complete)
+        if (path.calls[i].op == Op::Final) {
+            for (const auto& fault : faults)
+                run(Case{path.profile, path.operation, phase, i, Fault::Fail, Err::Transport, fault.fault});
+        }
+        if (path.calls[i].op == Op::Complete) {
             run(Case{path.profile, path.operation, phase, i, Fault::Interrupted, Err::Transport});
+            run(Case{path.profile, path.operation, phase, i, Fault::CancelAtCutoff, Err::Cancelled});
+        }
     }
 }
 } // namespace onewireeeprom::test::cross

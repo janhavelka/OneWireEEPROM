@@ -715,6 +715,12 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     if (state_.lease != d.lease || !matches(state_.reserved, d.line)) return busy;
     if (op == Op::Complete) {
         if (!triggered_) return unsafe;
+        if (e.fault == Fault::Interrupted && powered()) {
+            // Lose the device supply mid-hold. The master's reservation
+            // and autonomous timer must still run through safe recovery.
+            time_.advance(static_cast<std::uint32_t>((cutoff_ - time_.us) / 2), stalled);
+            e.powerLostAt = time_.us;
+        }
         if (duringHold && powered()) duringHold(executor);
         // Never hold the upstream lease while waiting. The external cutoff
         // has already taken effect if another master advanced past it.

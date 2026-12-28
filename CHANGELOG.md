@@ -10,6 +10,9 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Expose the standard-speed DS2431 and original DS24B33 registry through
+  `compiledPart`, `matchesSelection` and `supportsOperation`. Host tests
+  exercise mixed lines, independent owners and faults through cleanup.
 - Enable verified original DS24B33 edits at standard speed. Preserve
   full pages, check optional expected images and distinguish equal skips,
   completed copies and uncertain pages. Add separate owner-authorized

@@ -3,6 +3,51 @@
 The native suites exercise CRC and ROM helpers, provisional results,
 transport callbacks and simulated memory operations. They open no hardware.
 
+## Mixed-line faults
+
+[cross_profile](test_cross_profile.cpp) uses the [0027h vectors](../docs/first-profile-evidence.md#ordinary-edit-at-0027)
+for original DS2431 A2+ and original DS24B33. Both ROMs answer the
+same reset. The first discrepancy is bit 1 counting from zero. Each
+targeted pass is Reset, F0h and 64 triplets. Each Match transmits all
+eight ROM bytes. One F0h memory acquisition takes 136 callbacks with
+block transfers, including a complete search at each end.
+
+[CrossProfileCases.h](support/CrossProfileCases.h) builds the expected
+trace without the planner or fake. A5h at byte 39 exposes bytes 32–39
+or 32–63. Only DS2431 reads controls and returns a Read Scratchpad CRC.
+Both require the write CRC and exact echo, seven ordinary E/S bits and
+one powered bit, safe release, AAh and two full readbacks. See the
+[source editions and hashes](../docs/first-profile-evidence.md).
+
+- Run `cross_profile` for the native regression or `cross_profile --full`
+  for the sanitizer sweep. `cross::cases` expands each raw read,
+  corroborated read and edit by profile, phase, dispatch and fault.
+  Both modes refuse every individual dispatch in turn. Full mode also
+  injects excess counts, cancellation, disconnect and same-family exchange
+  at every dispatch. The owner signals both connection changes. A
+  replacement invisible to the owner cannot be ruled out.
+- `Capture` streams the complete operation through `Trace::observe`
+  into a bounded array. `one` checks the prefix, wire data, reported
+  counts, effect, cleanup suffix and both memory images. Disarm faults
+  follow a refused final slot. A disputed refusal can cost a possible
+  copy even with no simulated edge. Quarantine is a local latch without
+  a reply. `Interrupted` during Complete records a synthetic supply loss.
+  The reservation runs through the autonomous timer and recovery. The
+  fake stores bytes at the edge, so persistence after real loss is unknown.
+- `crossingEdit` edits bytes 31–32. Reject missing workspace or a
+  conflicting second preimage before either staging. After the second
+  copy, distinguish a missing completion, a timeout despite AAh,
+  conflicting verification and a consistent wrong neighbor.
+  `reconcile` checks the other port, reacquires identity and reads
+  the whole affected unit twice. The original debit survives.
+- `executor` reverses two masters sharing a clock and upstream lease.
+  `timing` prices each callback at 50,000 µs, one extra disarm, a 10 µs
+  arm window and 10,011 µs maximum release. Compare these bounds to
+  actual timestamps. A second master's recovery can overlap a hold
+  while competing claims on the active bus fail. The synthetic current
+  limit is 2,500 µA. Test peer loads at the remaining 1,700 or 500 µA
+  and one µA higher. Configuration changes require fresh limits.
+
 ## DS2431 protection
 
 [test_ds2431_protection.cpp](test_ds2431_protection.cpp) shares the
@@ -185,6 +230,9 @@ traffic, expiry, cancellation and second-stage faults. Restart tests
 restore the durable count without the live guard. Revocation during
 readback must retain the original cause in both result and unit record.
 Owner persistence is simulated.
+`secondPowerLoss` retains three charges across the original interruption,
+the confirmed mismatch and a second interruption. No third recovery
+copy is admitted even after bus recovery.
 
 ## Passive memory plans
 

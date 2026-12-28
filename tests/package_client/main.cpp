@@ -7,9 +7,13 @@ int main() {
     constexpr ProfileId defaults[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                    ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
+    constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
+    constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds2433};
     if (!matchesSelection(defaults, 4, WireSpeed::Standard) ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
         matchesSelection(wrong, 4, WireSpeed::Standard) ||
+        matchesSelection(reordered, 4, WireSpeed::Standard) ||
+        matchesSelection(extra, 5, WireSpeed::Standard) ||
         matchesSelection(defaults, 4, WireSpeed::Overdrive) ||
         matchesSelection(nullptr, 4, WireSpeed::Standard) || compiledPart(2) || compiledPart(SIZE_MAX))
         return 1;

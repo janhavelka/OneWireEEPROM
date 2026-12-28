@@ -54,7 +54,7 @@ calculations pure so an estimate never opens a session.
 | [19](19_ds2431-program.md) and [24](24_ds24b33-program.md) | [Driver::write](../../src/Memory.cpp) opens once. `Session::writeRange` uses `readPreimages` before any staging. `writeUnit` merges or skips a unit and uses `stageAndCopy` and `verifyUnit` for changes. See [row](../../tests/test_ds2431_program.cpp) and [page](../../tests/test_ds24b33_program.cpp) tests. | Share traversal, expected-byte check, merge, skip and reporting. Use the exact staging overload, authorization and power limits. Never insert a read between verified staging and Copy. Only DS2431 needs control history. |
 | [24](24_ds24b33-program.md) | `Driver::recoverPage` uses `PageRecovery` across at most two separate calls. See [recovery tests](../../tests/test_ds24b33_recovery.cpp). | Keep D036 admission and persistence separate. Reuse `readPreimage`, `stageAndCopy` and `verifyUnit` with no merge or equal skip. |
 | [20](20_ds2431-protection.md) | [Driver::runWrite](../../src/Memory.cpp) shares admission and cleanup. Dedicated calls supply a private `Provision` to `readPreimages` and `writeUnit`, which passes its attempt kind to `stageAndCopy`. See [protection tests](../../tests/test_ds2431_protection.cpp). | Keep `checkTransition`, D027, final lock and the AND rule with the DS2431. Maintain the [guide](../irreversible-operations.md) and refusal tests with every later permanent feature. |
-| [25](25_cross-profile-faults.md) and [26](26_audit-core.md) | One immutable registry maps stable exact IDs to compiled profiles and operations. | Extend it for each supported part. Check its public query against the build's selected sources. Clients use it for available commands. Never dispatch by family alone. |
+| [25](25_cross-profile-faults.md) and [26](26_audit-core.md) | [Profile.cpp](../../src/Profile.cpp) shares static records between `compiledPart` and `resolveProfile`. Check the expected IDs and mode with `matchesSelection`. [Memory.cpp](../../src/Memory.cpp) uses `supportsOperation` at driver entry. | Extend the same registry for each supported part. Compare the public queries with linked code in the [external client](../../tests/package_client/main.cpp). Never dispatch by family alone. |
 
 Two callers reach the same ordinary write logic through different public
 entries. Keep the distinction when adding a third caller.
@@ -102,8 +102,10 @@ Clients use the public umbrella header. No client includes `src/`.
 - Extend [the registered CMake tests](../../CMakeLists.txt) and preserve
   [the independent vectors](../../tests/test_crc_rom.cpp). [7](7_fake-bus.md)
   supplies one fake transport, clock and fault trace in `tests/support/`.
-  Add exact responders and [25 fault cases](25_cross-profile-faults.md)
-  there. Feed the same faults to each applicable caller. Derive expected
+  [CrossProfileCases.h](../../tests/support/CrossProfileCases.h) supplies
+  `cross::Path` and `cross::cases`. For 27 and 28, reuse the event table
+  and [the checks in one](../../tests/test_cross_profile.cpp) with each
+  shortcut's reachable trace, including disarm after refusal. Derive expected
   frames, counts and effects independently of the routines under test.
 - Extend `onewireeeprom_sources` and the existing
   [package client](../../tests/package_client/CMakeLists.txt).

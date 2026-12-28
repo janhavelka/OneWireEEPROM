@@ -54,6 +54,9 @@ The staging suite issues no Copy commands.
 [Stage 24](reports/prompt_24.md) adds simulator traces for ordinary
 DS24B33 edits, E/S 1Fh, completion before reset, full-page verification
 and separately authorized recovery. See the [host cases](../tests/README.md#original-ds24b33-writes).
+[Stage 25](reports/prompt_25.md) adds a [mixed-line fault sweep](../tests/README.md#mixed-line-faults),
+virtual timing checks on two masters and selection checks in the packed
+client. The stage report separates local execution from sanitizer coverage.
 Physical reads and programming, TEDS, embedded target builds and
 external interoperability remain unverified. Check CI results for
 the exact remote commit.

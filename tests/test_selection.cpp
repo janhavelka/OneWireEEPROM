@@ -92,7 +92,7 @@ void alternate(bool block) {
         CHECK(t.events[0].op == Op::Reset && t.events[1].op == Op::Write && t.events[1].data[0] == 0xf0);
         for (unsigned i = 0; i < 64; ++i) {
             const auto& triplet = t.events[i + 2];
-            const bool bit = (rom[i / 8] >> (i % 8)) & 1u;
+            const bool bit = (unsigned(rom[i / 8]) >> (i % 8)) & 1u;
             CHECK(triplet.op == Op::Triplet && triplet.data[2] == bit);
             CHECK(triplet.data[0] == (i != 55 && bit) && triplet.data[1] == (i != 55 && !bit));
         }

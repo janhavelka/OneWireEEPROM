@@ -38,6 +38,12 @@ valid TEDS or that their calibration is suitable for the measurement chain.
 
 ## Bounded operations
 
+Check [the compiled selection](../README.md#planning-memory-access)
+before binding a port. Use the records from `compiledPart` for the
+capability list and `resolveProfile` for an owner declaration and ROM.
+Both return references to the same static profile data. Keep the
+operation grant and electrical review separate from this check.
+
 The adapter binds a single region to a port, ROM, exact profile, binding
 epoch and connection and configuration generations. A logical offset is
 relative to that region. Validate its physical origin and capacity against
@@ -76,6 +82,12 @@ The owner checks three limits before admitting work.
    that needs an already reserved resource.
 3. Fit all calls, scheduling gaps, owner checks, persistence and safe exit
    in one absolute deadline. Recheck remaining time before dispatch.
+
+[The mixed-port test owner](../tests/test_cross_profile.cpp) uses
+`Reservation::admits` to fit a whole edit before the next acquisition.
+After a configuration change, retire the old binding, revalidate the
+envelope and calculate new limits. A retained reservation on one master
+can coexist with work on another only if their shared resources are free.
 
 ## Reading a coherent image
 

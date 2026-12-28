@@ -142,6 +142,24 @@ Include `<OneWireEEPROM/OneWireEEPROM.h>`. The public types are
 provisional. DS2431 data and control reads and ordinary data writes
 use separate requests.
 
+Before binding a bus, check the selection in the linked library. For
+example, a client requiring the complete standard-speed default can use
+this passive check.
+
+~~~cpp
+using namespace onewireeeprom;
+constexpr ProfileId expected[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
+                               ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+const bool compatible = matchesSelection(expected, 4, WireSpeed::Standard);
+~~~
+
+Stop on a mismatch. To enumerate parts, call `compiledPart(i)` from zero
+until it returns null. Each entry supplies its mode and `count` static
+`variants`. Use `supportsOperation` on those records to list compiled
+operations. The three DS2431 declarations distinguish package markings.
+The fourth declaration identifies original DS24B33. A match still requires
+owner provenance, line admission and operation authority.
+
 1. Supply an `Identity` with an exact `ProfileId` and a nonzero owner
    record for the original part and package marking. Keep the static
    pointer returned by `resolveProfile`. Missing or ambiguous provenance
