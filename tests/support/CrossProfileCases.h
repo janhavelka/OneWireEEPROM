@@ -12,7 +12,7 @@ namespace onewireeeprom::test::cross {
 constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
 enum class Phase { Open, Diagnostic, Controls, Read, Preimage, Stage, Inspect, Copy, Hold, Completion, Verify, Cleanup };
-enum class Diagnostic { Inventory, Target, Begin, Initialize, Probe, DriverRecover, BusRecover };
+enum class Diagnostic { Inventory, Target, Begin, Initialize, Probe, DriverRecover, BusRecover, ReadControls };
 enum class SearchPass { Targeted, First, Second };
 struct Step {
     Phase phase{};
@@ -37,6 +37,7 @@ struct Path {
             add(Phase::Open, Op::Recover);
         add(Phase::Open, Op::Select);
         if (diagnostic == Diagnostic::BusRecover) add(Phase::Diagnostic, Op::Reset);
+        else if (diagnostic == Diagnostic::ReadControls) pair(Phase::Controls);
         else search(Phase::Diagnostic, rom, diagnostic == Diagnostic::Inventory ? SearchPass::First : SearchPass::Targeted);
         if (diagnostic == Diagnostic::Inventory) search(Phase::Diagnostic, pageRom, SearchPass::Second);
         add(Phase::Cleanup, Op::Unlock);

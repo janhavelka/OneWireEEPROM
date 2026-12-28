@@ -60,6 +60,8 @@ client. The stage report separates local execution from sanitizer coverage.
 [Stage 63](reports/prompt_63.md) maps seven masters and their refusals.
 [Stage 26](reports/prompt_26.md) checks both profiles, selection at bind,
 and the [slot client](../tests/core_client.cpp) against passive bounds.
+[Stage 28](reports/prompt_28.md) records independent native builds, the
+ordinary and diagnostic fault sweeps, peer coexistence and host resource sizes.
 Physical reads and programming, TEDS, embedded target builds and
 external interoperability remain unverified. Check CI results for
 the exact remote commit.

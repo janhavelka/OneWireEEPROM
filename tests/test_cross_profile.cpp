@@ -417,6 +417,16 @@ std::size_t matrix(bool full) {
 
 Transfer diagnose(Mixed& f, x::Diagnostic entry) {
     auto& d = f.drivers[f.b];
+    if (entry == x::Diagnostic::ReadControls) {
+        f.request.operation = f.grant.operation = MemoryOp::ReadControls;
+        f.request.region = f.grant.allowed = controls;
+        f.request.span = {0, 8};
+        std::array<std::uint8_t, 8> scratch{};
+        const auto result = d.readControls(f.job(), f.request, f.grant, scratch);
+        if (result.status().ok()) CHECK(result.raw == open && result.read.result.validPrefix == 8);
+        else if (!result.read.result.validPrefix) CHECK(result.raw == (std::array<std::uint8_t, 8>{}));
+        return result.read.result.transfer;
+    }
     TransportBounds bounds{};
     const bool recover = entry == x::Diagnostic::DriverRecover;
     if (entry == x::Diagnostic::BusRecover)
@@ -442,6 +452,7 @@ Transfer diagnose(Mixed& f, x::Diagnostic entry) {
     case x::Diagnostic::Probe: return d.probe(job);
     case x::Diagnostic::DriverRecover: return d.recover(job);
     case x::Diagnostic::BusRecover: return f.bus.recover(job);
+    case x::Diagnostic::ReadControls: break; // Uses a memory plan above.
     }
     return {};
 }
@@ -452,8 +463,9 @@ std::size_t diagnostics(bool full) {
     for (auto id : {a2, ProfileId::Ds24b33}) {
         for (auto entry : {x::Diagnostic::Inventory, x::Diagnostic::Target, x::Diagnostic::Begin,
                            x::Diagnostic::Initialize, x::Diagnostic::Probe, x::Diagnostic::DriverRecover,
-                           x::Diagnostic::BusRecover}) {
+                           x::Diagnostic::BusRecover, x::Diagnostic::ReadControls}) {
             if (id == ProfileId::Ds24b33 && entry == x::Diagnostic::Inventory) continue;
+            if (id != a2 && entry == x::Diagnostic::ReadControls) continue;
             const x::Path path(id, entry);
             const auto run = [&](const x::Case& c) {
                 Time time{};
@@ -498,6 +510,29 @@ std::size_t diagnostics(bool full) {
         }
     }
     return total;
+}
+
+void shortBlock(bool large) {
+    Time time{};
+    Upstream shared{};
+    Mixed f(time, shared);
+    f.select(large, MemoryOp::Corroborate);
+    const x::Path path(f.request.source.identity.profile, MemoryOp::Corroborate);
+    // Let the first acquisition succeed. Report one byte and then stop in
+    // the second payload block, with a second fault during release.
+    std::size_t secondRead{};
+    for (std::size_t i = 0; i < path.size; ++i)
+        if (path.calls[i].op == Op::Read) secondRead = i;
+    f.bridge.faults[0] = {secondRead, Fault::ShortSuccess, 1};
+    f.bridge.faults[1] = {secondRead + 1, Fault::Fail};
+    const auto read = f.read(f.job());
+    CHECK(read.status().is(Err::Protocol) && read.result.transfer.primary.is(Err::Protocol));
+    CHECK(read.result.transfer.cleanup && read.result.transfer.cleanup->is(Err::Transport) &&
+          read.result.transfer.cleanup->detail == -7);
+    CHECK(read.result.transfer.rxBytes == path.width + 1 && read.acquisitions == 1);
+    CHECK(!read.result.validPrefix && !read.erasedByte && f.bytes[0] == 0xa5);
+    CHECK(spans(read.result.failed, 0, 1) && read.physical.offset == 39);
+    CHECK(!f.stages() && !f.copies());
 }
 
 template<ByteOrder Order, class T, std::size_t N>
@@ -1401,6 +1436,29 @@ void replacementAndReuse(bool large) {
     CHECK(refused.status().is(Err::StaleBinding) && sentinel == 0xcc);
     CHECK(!first.copies() && !peer.trace.total);
 
+    auto& replacement = first.drivers[large];
+    auto replacementConfig = replacement.getSettings().config;
+    auto& installed = first.wire.devices[large];
+    replacementConfig.rom = installed.rom;
+    ++replacementConfig.identity.provenance;
+    // Install a distinct fixture image and begin a new claim in the old slot.
+    ReadImage replacementRow{};
+    Ds24b33Image replacementPage{};
+    replacementRow.bytes[39] = replacementPage.bytes[39] = 0x5a;
+    if (large) installed.ds24b33 = &replacementPage;
+    else installed.image = &replacementRow;
+    first.wire.owner.exclusiveRom = installed.rom;
+    TransportBounds check{};
+    CHECK(first.bus.estimateSearch(1, false, check).ok());
+    CHECK(replacement.begin(first.bus, replacementConfig,
+                            {first.bus.binding(), 2, {time.caller, check.jobUs}, check}).status().ok());
+    first.select(large, MemoryOp::Read);
+    first.request.source.connection = 2;
+    first.grant.source = first.request.source;
+    auto installedJob = first.job();
+    installedJob.connection = 2;
+    CHECK(replacement.readByte(installedJob, first.request, first.grant, sentinel).status().ok() && sentinel == 0x5a);
+
     // The route epoch is unchanged. Refresh the surviving claim against
     // the owner's new connection before using it again.
     first.select(!large, MemoryOp::Corroborate);
@@ -1409,11 +1467,10 @@ void replacementAndReuse(bool large) {
     auto job = first.job();
     job.connection = 2;
     auto& survivor = first.drivers[!large];
-    TransportBounds check{};
     CHECK(survivor.estimateCheck(false, false, check).ok());
     CHECK(survivor.initialize({job.binding, 2, {time.caller, check.jobUs}, check}).status().ok());
     CHECK(first.bus.binding().epoch == removed.binding.epoch && survivor.getSettings().config.rom != removed.rom);
-    CHECK(first.drivers[large].getSettings().config.rom == removed.rom);
+    CHECK(replacement.getSettings().config.rom == installed.rom && installed.rom != removed.rom);
 
     // Reuse exactly the same caller memory across masters, then destroy it.
     // The returned snapshots and subsequent diagnostics remain usable.
@@ -1429,7 +1486,6 @@ void replacementAndReuse(bool large) {
         saved = survivor.readByte(job, first.request, first.grant, value, {scratch.data(), size});
         CHECK(saved.status().ok() && value == 7 && saved.result.validPrefix == 1);
         scratch.fill(0xcc);
-        peer.select(large, MemoryOp::Corroborate);
         elsewhere = peer.drivers[large].crc32(peer.job(), peer.request, peer.grant, checksum,
                                              {scratch.data(), large ? 64u : 16u});
         scratch.fill(0x55);
@@ -1539,6 +1595,7 @@ int main(int argc, char** argv) {
     const auto total = matrix(full);
     const auto diagnosticCases = diagnostics(full);
     for (bool reverse : {false, true}) {
+        shortBlock(reverse);
         executor(reverse);
         replacementAndReuse(reverse);
         bridgeConflict(reverse);

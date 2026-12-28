@@ -28,6 +28,17 @@ after two powered slots. Both simulators require one lease and cleanup.
 The [recovery test](test_ds24b33_recovery.cpp) checks the persistence
 gap with the original master reservation and no active power interval.
 
+## Independent native client
+
+Run the [stage 28 procedure](../docs/reports/prompt_28.md#reproduce) to
+copy the portable library and fixtures into a fresh client directory.
+The build compiles all public headers individually and together, links
+`native_minimal` against the portable target alone, and checks GNU archive
+dependencies. `native_slots` and `native_faults` link the separate stage 7
+fixture. The latter runs the full matrix in each external configuration.
+`--peers` copies pinned AT21CS11 and 24Cxx sources for the optional
+`native_peers` link check. It uses local Git objects and needs no downloads.
+
 ## Mixed-line faults
 
 [cross_profile](test_cross_profile.cpp) uses the [0027h vectors](../docs/first-profile-evidence.md#ordinary-edit-at-0027)
@@ -57,6 +68,12 @@ one powered bit, safe release, AAh and two full readbacks. See the
   check partition boundaries, publication, drift and independent bytes.
   `longFill` starts at byte 1, skips an equal middle unit and checks
   progress and cleanup after losing the final completion at byte 64.
+- `diagnostics` uses the same fault table for inventory, targeted checks,
+  begin, initialize, probe, both recoveries and DS2431 control inspection.
+  Inventory checks both triplet preferences and returned directions.
+  `shortBlock` reports one byte in the second acquisition and then loses
+  unlock. It checks the original protocol failure, separate cleanup detail
+  and zero published prefix on both profiles.
 - `Capture` streams the complete operation through `Trace::observe`
   into a bounded array. `one` checks the prefix, wire data, reported
   counts, effect, cleanup suffix and both memory images. Disarm faults
@@ -85,6 +102,10 @@ one powered bit, safe release, AAh and two full readbacks. See the
   Competing claims on the active bus still fail. The synthetic current
   limit is 2,500 µA. Test peer loads at the remaining 1,700 or 500 µA
   and one µA higher. Configuration changes require fresh limits.
+- `replacementAndReuse` binds a new responder in one claim slot, refreshes
+  the surviving claim and interleaves an independent master. Both ports
+  use the same caller workspace in sequence. The returned read evidence
+  remains usable after the workspace is overwritten and goes out of scope.
 
 ## DS2431 protection
 
