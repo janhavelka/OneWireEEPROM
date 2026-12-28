@@ -497,6 +497,11 @@ sequence above. Firmware owns durable exclusion after uncertainty.
 
 ## Proposed transport boundary
 
+The [stage 26 review](reports/prompt_26.md) settles the portable
+standard-speed contract for the two original parts. The
+[master mapping](master-mapping.md) records the remaining backend
+conditions and unsupported modes.
+
 | Operation/capability | Required meaning |
 | --- | --- |
 | Acquire/release a bus session | Serialize the entire reset, ROM selection, memory command and programming interval; the existing owner may already hold the lease. |

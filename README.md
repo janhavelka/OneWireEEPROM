@@ -4,7 +4,7 @@ Portable C++17 access to Dallas/Maxim-compatible 1-Wire nonvolatile memories.
 EEPROM is the primary target; explicit FRAM, authenticated-memory and legacy
 EPROM profiles are part of the extension plan.
 
-**Status: development foundation.** Implemented code currently provides CRC-8,
+**Status: host-tested portable API.** Implemented code currently provides CRC-8,
 CRC-16 and ROM-ID helpers, synchronous results, checked callbacks,
 Bus sessions, standard reset, ordered byte transfers, bounded ROM inventory
 and targeted ROM checks for a caller-owned master. Exact DS2431 and original
@@ -153,12 +153,12 @@ this passive check.
 
 ~~~cpp
 using namespace onewireeeprom;
-constexpr ProfileId expected[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
-                               ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
-const bool compatible = matchesSelection(expected, 4, WireSpeed::Standard);
+constexpr ProfileSelection expected{};
+const bool compatible = expected.matches();
 ~~~
 
-Stop on a mismatch. To enumerate parts, call `compiledPart(i)` from zero
+Stop on a mismatch. Use the same value in both configuration structures.
+To enumerate parts, call `compiledPart(i)` from zero
 until it returns null. Each entry supplies its mode and `count` static
 `variants`. Use `supportsOperation` on those records to list compiled
 operations. The three DS2431 declarations distinguish package markings.
@@ -169,7 +169,8 @@ owner provenance, line admission and operation authority.
    record for the original part and package marking. Keep the static
    pointer returned by `resolveProfile`. Missing or ambiguous provenance
    permits only ROM inventory. A proven original DS2431 of unknown
-   marking has no programming requirement available.
+   marking permits reads only. Even a zero-length edit returns
+   `Err::UnsupportedProfile` during planning and execution.
 2. Use `checkRange` and `nextUnit` offline. Offsets are relative to the
    supplied region. Results use chip coordinates. For a live Bus token,
    call `planMemory(request, plan)` with the reviewed population entry,

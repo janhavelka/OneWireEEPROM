@@ -84,7 +84,10 @@ population. Both original parts enable `readImplemented` for ordinary
 bytes. Only DS2431 has separate control inspection. The original
 [DS2431 A1 and A2+](architecture.md#ordinary-ds2431-writes) and
 [DS24B33](architecture.md#original-ds24b33-writes) records enable
-`writeImplemented` for standard-speed ordinary edits.
+`writeImplemented` for standard-speed ordinary edits. `planMemory` checks
+`supportsOperation` even for an empty range. At capacity, a supported
+empty ordinary read or edit has zero exposure and no wire cost. An
+empty edit on the unmarked DS2431 returns `UnsupportedProfile`.
 
 [planMemory](../src/Memory.cpp) returns the caller's chip bytes in
 `physical`, the complete primary read extent in `extent` and the mutation

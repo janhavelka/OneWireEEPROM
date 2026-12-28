@@ -12,7 +12,10 @@ The client compiles its own selection, including a test-only unavailable
 ID 250, a duplicate and a different speed. Both binds must reject mismatches
 before any queries, including replacement and compound begin.
 
-`captures` checks full images and crossings with only slots. Compare
+`emptyEdit` compares planning, storage, access and execution at capacity
+for all four declarations, including the read-only DS2431. `captures`
+checks full images, crossings and a failure after one credited slice
+with only slots. Compare
 [the independent bounds](../docs/consumer-integration.md#standard-speed-call-bounds)
 with `core_client` output. `secondAcquisition` interrupts the second
 response, changes a neighbor, loses the responder to idle high or changes

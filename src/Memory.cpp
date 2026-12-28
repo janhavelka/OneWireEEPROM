@@ -271,6 +271,8 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (!profile.controls) plan.protection = Protection::NoControls;
     const auto status = footprint(request, plan);
     if (!status.ok()) return status;
+    // Keep known exposure on refusal. Even an empty edit needs a writable profile.
+    if (!supportsOperation(profile, request.operation)) return unsupported;
     if (request.operation == MemoryOp::Recover ? !request.borrowed : request.gapUs != 0) return invalid;
     const auto* port = Session::transport(source.binding);
     const auto& w = source.window;
@@ -1284,8 +1286,7 @@ WriteResult Driver::recoverPage(BusRequest job, const MemoryRequest& request, co
     if (recovery.stopped_ || recovery.live_.spent_ != second) status = denied;
     else if (!second && recovery.live_.reserved == 1) recovery.live_.spent_ = true;
     recovery.stopped_ = true;
-    if (status.ok() && (request.operation != MemoryOp::Recover || !supportsOperation(*plan.profile, request.operation)))
-        status = unsupported;
+    if (status.ok() && request.operation != MemoryOp::Recover) status = unsupported;
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!job.lease || !same(job.binding, source.binding) ||
                         job.connection != source.connection || !sameSource(source, prior.source) ||
@@ -1433,8 +1434,7 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
         result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
-    if (status.ok() && (request.operation != operation || !supportsOperation(*plan.profile, operation) ||
-                        plan.profile->controls != (history != nullptr)))
+    if (status.ok() && (request.operation != operation || plan.profile->controls != (history != nullptr)))
         status = unsupported;
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!same(job.binding, source.binding) || job.connection != source.connection ||
@@ -1561,7 +1561,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     if (plan.profile) read.erasedByte = plan.profile->erasedByte;
     const bool appropriate = controls ? request.operation == MemoryOp::ReadControls :
         request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate;
-    if (status.ok() && (!appropriate || !supportsOperation(*plan.profile, request.operation))) status = unsupported;
+    if (status.ok() && !appropriate) status = unsupported;
     if (status.ok()) status = checkBinding(read.source);
     if (status.ok() && (!same(job.binding, read.source.binding) || job.connection != read.source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;

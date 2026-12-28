@@ -19,7 +19,7 @@ supersede decisions when the design changes.
 | OWE-D011 | Accepted | Keep source, implementation, host tests, target builds, physical tests and independent-reader interoperability as distinct evidence. Claim conformance only for explicitly evidenced editions and features. |
 | OWE-D012 | Accepted | Use native CMake, core-only ESP-IDF component registration and PlatformIO package metadata. Consumers adopt exact reviewed revisions; builds do not download moving upstream dependencies. |
 | OWE-D013 | Accepted | Use MIT for original code and notes, with THYMOS/Jan attribution. Referenced documents retain their own terms; restricted standards and private consumer code stay outside this public repository. |
-| OWE-D014 | Accepted | Establish a tested CRC/ROM foundation before chip I/O. Delay public transport/driver API commitment until the first two exact profiles and failure traces demonstrate that it fits both. |
+| OWE-D014 | Accepted, portable API settled at [26](reports/prompt_26.md) | Establish a tested CRC/ROM foundation before chip I/O. The standard-speed transport and synchronous driver fit original DS2431 and DS24B33 in native success and fault traces. Rebuild clients for the appended selection fields. Qualification remains per backend and setup. |
 | OWE-D015 | Accepted; codec side owned by TEDS (OWE-D018) | Make TEDS capacity planning explicit: logical bit count, byte rounding, physical checksum/mapping overhead and free capacity are different quantities. Do not impose a universal 128/512-byte codec limit or claim a universal maximum from one sensor template. |
 | OWE-D016 | Recommended name; realized by OWE-D018 | Use TEDS for the future independent repository/package, namespace teds and optional OneWireEEPROM adapter target. The separate repository is not created by this documentation change. |
 | OWE-D017 | Accepted | Track GX2431D as an explicit GXCAS candidate. V7.3 minimum lifetime specifications justify evaluation; current full revision, timing, power and different footprint require separate qualification. Product component acceptance does not follow from a matching family code. |
@@ -47,7 +47,7 @@ hardware and make no claim of implementation or qualification. See the
 | OWE-D029 | Accepted | Report profile-specific erased-value evidence or unknown and the actual read evidence. The optional TEDS adapter compares reads and decides logical blank state. The product owner decides initialization. | [TEDS-D054][teds-p1]. An idle-high line, erased bytes and a blank image have different meanings. |
 | OWE-D030 | Accepted | Qualify only the exact OneWireEEPROM bench setup tested. TEDS and SensorCore own their workloads, fixtures and qualification. | [TEDS-D056][teds-p1] places adapter bench firmware in TEDS. A driver measurement alone cannot qualify a consumer. |
 | OWE-D031 | Accepted | Permit ROM inventory under ambiguity. Require an exact profile before memory access. Omit a common-subset memory read API. | [Profile contract](device-profile-contract.md). Shared family codes cannot establish opcode safety, capacity or read side effects. |
-| OWE-D032 | Accepted | Adopt `Status::Ok()`, `Status::Error(Err, const char* message, int32_t detail = 0)`, `ok()`, `is()` and a passive `SettingsSnapshot getSettings() const` by value. | [24Cxx][peer-status] and [MB85RC][peer-health] use this convention. [AT21CS11](prompts/CONVENTIONS.md#status-and-settings) derives the message internally and uses `snapshot()`. Verify against both target profiles before freezing at stage 26. |
+| OWE-D032 | Accepted | Adopt `Status::Ok()`, `Status::Error(Err, const char* message, int32_t detail = 0)`, `ok()`, `is()` and a passive `SettingsSnapshot getSettings() const` by value. | [24Cxx][peer-status] and [MB85RC][peer-health] use this convention. [AT21CS11](prompts/CONVENTIONS.md#status-and-settings) derives the message internally and uses `snapshot()`. The [two-profile client](../tests/core_client.cpp) checks the signatures, lifetime and absence of traffic. |
 
 [peer-grant]: https://github.com/janhavelka/TMP11x/blob/c34476c35cea26ea13027cfcaaef3bdaedc6ace0/docs/testing.md#L141-L160
 [peer-status]: https://github.com/janhavelka/24Cxx/blob/104dd7e3cd680a298f1118130307446060bab8ff/include/EEPROM24Cxx/Status.h#L108-L114
@@ -85,7 +85,7 @@ manufacturer limits from project policy. They grant no physical permissions.
 
 | ID | Status | Decision and basis |
 | --- | --- | --- |
-| OWE-D037 | Planned contract | Use [static profile selection](prompts/CONVENTIONS.md#static-profile-selection). Keep optional IDs stable and off by default. Compile-time inclusion, backend support, electrical qualification and authorization are independent. |
+| OWE-D037 | Baseline settled at [26](reports/prompt_26.md) | Use [static profile selection](prompts/CONVENTIONS.md#static-profile-selection). Both binds compare the client value with the immutable library registry. Keep optional IDs stable and off by default. Compile-time inclusion, backend support, electrical qualification and authorization are independent. |
 | OWE-D038 | Planned contract | Require [master conformance](prompts/ENGINEERING.md#master-conformance) before API settlement and repeat it for each actual backend and mode. Serialize shared masters. D023 and D033 require autonomous release. D035 needs its own pulse interface. |
 
 ## P4 assurance rules

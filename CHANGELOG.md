@@ -13,6 +13,9 @@ Embedded transports and hardware qualification remain planned.
 - Check the client's `ProfileSelection` at Bus and Driver bind. Rebuild
   existing clients for the appended configuration fields. The standard
   declarations and CRC and ROM helper signatures remain unchanged.
+- Align planning and access checks with the writer for empty edits on
+  read-only DS2431 parts. These requests return `Err::UnsupportedProfile`
+  without traffic.
 
 - Expose the standard-speed DS2431 and original DS24B33 registry through
   `compiledPart`, `matchesSelection` and `supportsOperation`. Host tests

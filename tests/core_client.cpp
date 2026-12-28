@@ -61,9 +61,8 @@ void registry() {
 constexpr unsigned probe = 1 + 8 + 64 * 3;
 constexpr unsigned frame(unsigned bytes) { return 2 * probe + 1 + 8 * (12 + bytes); }
 constexpr unsigned cap = 1200; // Microseconds per callback, including reset.
-constexpr unsigned interval = 4 * cap + 10 + 10011; // Arm, final, disarm contingency, completion.
 
-void bounds(const TransportBounds& b, unsigned commands, unsigned copies = 0) {
+void bounds(const TransportBounds& b, unsigned commands, unsigned copies = 0, unsigned interval = 0) {
     const auto ordinary = commands + 3; // acquire, route, unlock
     const auto us = ordinary * cap + copies * interval;
     CHECK(b.jobUs == us && b.blockingUs == us);
@@ -88,7 +87,8 @@ struct Client {
     Bus bus;
     Driver driver;
     MemorySource source{};
-    bool large;
+    const bool large;
+    const unsigned interval;
     unsigned width, capacity;
     Region data;
     std::uint8_t* image;
@@ -98,10 +98,13 @@ struct Client {
     std::uint64_t started{}, armedAt{};
     bool failSecond{};
 
-    Client(bool b, bool programming)
+    Client(ProfileId id, bool programming)
         : fake(time, upstream, programming ? Power::Continuous : Power::HostOnly),
-          large(b), width(b ? 32u : 8u), capacity(b ? 512u : 128u),
-          data{RegionKind::Ordinary, {0, capacity}}, image(b ? page.bytes.data() : row.bytes.data()) {
+          large(id == ProfileId::Ds24b33),
+          // Arm, final, disarm contingency, completion and autonomous cutoff.
+          interval(4 * cap + 10 + (id == ProfileId::Ds2431A1 ? 12511u : 10011u)),
+          width(large ? 32u : 8u), capacity(large ? 512u : 128u),
+          data{RegionKind::Ordinary, {0, capacity}}, image(large ? page.bytes.data() : row.bytes.data()) {
         port.maxRxBytes = port.maxTxBytes = 0;
         port.readBlock = nullptr;
         port.writeBlock = nullptr;
@@ -116,19 +119,18 @@ struct Client {
             circuit.sourceMinMv = 3600;
             circuit.sourceMaxMv = 5250;
             circuit.edge = {500, 1000};
-            circuit.releaseUs = 10011;
+            circuit.releaseUs = id == ProfileId::Ds2431A1 ? 12511u : 10011u;
             port.circuit = &circuit;
-            port.supply = CopySupply{2500, 2800, 5250, 0, 10006};
-            line = copyLine(circuit, b);
+            port.supply = CopySupply{2500, 2800, 5250, 0, circuit.releaseUs - 5};
+            line = copyLine(circuit, large);
         } else {
             CHECK(!port.supply && !port.arm && !port.finalSlot && !port.switched);
             line = searchLine(port);
         }
         port.envelope = &line;
-        const auto id = b ? ProfileId::Ds24b33 : ProfileId::Ds2431A2Plus;
-        const auto rom = b ? pageRom : rowRom;
+        const auto rom = large ? pageRom : rowRom;
         wire.devices[0] = {rom, true};
-        if (b) wire.devices[0].ds24b33 = &page;
+        if (large) wire.devices[0].ds24b33 = &page;
         else {
             wire.devices[0].image = &row;
             wire.devices[0].script = &script;
@@ -161,7 +163,8 @@ struct Client {
             CHECK(bus.binding().epoch == token.epoch && driver.isBound());
         }
         config.selection = baseline;
-        config.identity.profile = disabled;
+        config.identity.profile = config.window.participant = disabled;
+        CHECK(!resolveProfile(config.identity, config.rom));
         CHECK(driver.bind(bus, config).is(Err::UnsupportedProfile));
         CHECK(driver.estimateCheck(false, false, cost).ok());
         bounds(cost, probe);
@@ -235,8 +238,9 @@ struct Client {
     }
 };
 
-void captures(bool large) {
-    Client c(large, false);
+void captures(ProfileId id) {
+    Client c(id, false);
+    const auto large = c.large;
     const auto n = c.width;
     for (bool paired : {false, true}) {
         const auto op = paired ? MemoryOp::Corroborate : MemoryOp::Read;
@@ -262,7 +266,7 @@ void captures(bool large) {
             CHECK(!r.erasedByte && std::equal(c.image + span.offset, c.image + span.offset + span.length,
                                               c.bytes.begin()));
             c.checkTrace(p.bounds, commands, count * 3);
-            std::printf("%s %s %zu bytes: %u us\n", large ? "B33" : "2431",
+            std::printf("ID %u %s %zu bytes: %u us\n", static_cast<unsigned>(id),
                         paired ? "paired" : "raw", span.length, p.bounds.jobUs);
         }
         const auto empty = c.read(op, {c.capacity, 0});
@@ -281,11 +285,23 @@ void captures(bool large) {
     CHECK(c.driver.isCurrent(allHigh.source, allHigh.generation) && allHigh.result.transfer.txBytes == 14);
     CHECK(allHigh.result.validPrefix == c.capacity && allHigh.result.transfer.rxBytes == c.capacity);
     CHECK(std::all_of(c.bytes.begin(), c.bytes.begin() + c.capacity, [](auto b) { return b == 0xff; }));
+
+    // Break the fourth frame after one byte. Only the earlier pair can
+    // credit data. Never present its integrity as covering the failed unit.
+    const auto fourth = 2 + 3 * frame(n) + probe + 1 + 12 * 8;
+    c.fake.faults[0] = {fourth + 8, Fault::Fail};
+    const auto partial = c.read(MemoryOp::Corroborate, {n - 1, 2});
+    CHECK(partial.status().is(Err::Transport) && partial.result.validPrefix == 1);
+    CHECK(partial.result.failed && partial.result.failed->offset == 1 && partial.result.failed->length == 1);
+    CHECK(partial.result.transfer.txBytes == 55 && partial.result.transfer.rxBytes == 3 * n + 1);
+    CHECK(partial.acquisitions == 3 && partial.origin == ReadOrigin::Unknown && !partial.erasedByte);
+    CHECK(partial.integrity == ReadIntegrity::Corroborated && c.bytes[0] == 0xff && c.bytes[1] == 0xcc);
+    CHECK(c.driver.isCurrent(partial.source, partial.generation) && c.unlocks == 1);
 }
 
 enum class Loss { Short, Conflict, Absent, Replaced };
-void secondAcquisition(bool large, Loss loss) {
-    Client c(large, false);
+void secondAcquisition(ProfileId id, Loss loss) {
+    Client c(id, false);
     const auto n = c.width;
     // At the last TA2 slot of the second F0, replace the data or lose
     // participation. Otherwise interrupt after one complete received byte.
@@ -325,8 +341,30 @@ void secondAcquisition(bool large, Loss loss) {
     }
 }
 
-void conditional(bool large) {
-    Client c(large, true);
+void emptyEdit(ProfileId id) {
+    Client c(id, false);
+    const MemoryRequest req{c.source, MemoryOp::Edit, c.data, {c.capacity, 0}};
+    const MemoryGrant grant{c.source, MemoryOp::Edit, c.data};
+    const ControlCheck history{c.source, 1, c.row.controls, {0, 128}};
+    const auto expected = id == ProfileId::Ds2431Unmarked ? Err::UnsupportedProfile : Err::Ok;
+    MemoryPlan plan{};
+    c.resetTrace();
+    const auto before = c.activity();
+    const auto planned = planMemory(req, plan);
+    const auto storage = checkStorage(req, {});
+    const auto access = c.driver.checkAccess(req, grant);
+    const auto result = c.large ? c.driver.write(c.job({}), req, grant, {})
+                                : c.driver.write(c.job({}), req, grant, history, {});
+    CHECK(result.status().is(expected) && !result.wear() && !c.trace.total);
+    CHECK(plan.risk && !plan.risk->length && !plan.copies && !plan.workspaceBytes);
+    CHECK(planned.is(expected) && storage.is(expected) && access.is(expected));
+    if (expected == Err::UnsupportedProfile) CHECK(before == c.activity());
+}
+
+void conditional(ProfileId id) {
+    Client c(id, true);
+    const auto large = c.large;
+    const auto a1 = id == ProfileId::Ds2431A1;
     const auto n = c.width;
     MemoryRequest req{c.source, MemoryOp::Edit, c.data, {n - 1, 1}};
     MemoryGrant grant{c.source, MemoryOp::Edit, c.data, {}, 1};
@@ -356,12 +394,13 @@ void conditional(bool large) {
     CHECK(p.extent.offset == 0 && p.extent.length == n && p.risk && p.risk->length == n);
     CHECK(p.first.slice.offset == n - 1 && p.first.slice.length == 1 && p.first.alignment == n);
     CHECK(p.records == 1 && p.recordAlignment == alignof(UnitResult) && p.copies == 1);
-    CHECK(p.copy && p.copy->holdUs == (large ? 5000u : 10000u) && p.copy->loadUa == (large ? 2000u : 800u));
+    CHECK(p.copy && p.copy->holdUs == (large ? 5000u : a1 ? 12500u : 10000u));
+    CHECK(p.copy->loadUa == (large ? 2000u : 800u));
     CHECK(p.copy->offsetUs == (large ? 0u : 5u) && p.additional.has_value() == !large);
     CHECK(p.workspaceBytes == (large ? 101u : 37u) && p.acquisitions == frames);
     CHECK(p.commandsPerCall == commands);
-    bounds(p.bounds, commands, 1);
-    std::printf("%s conditional: %u us\n", large ? "B33" : "2431", p.bounds.jobUs);
+    bounds(p.bounds, commands, 1, c.interval);
+    std::printf("%s conditional: %u us\n", large ? "B33" : a1 ? "2431 A1" : "2431 A2+", p.bounds.jobUs);
     storage.workspaceBytes = p.workspaceBytes - 1;
     CHECK(run().status().is(Err::BufferTooSmall) && !c.trace.total);
     storage.workspaceBytes++;
@@ -401,7 +440,10 @@ void conditional(bool large) {
     c.failSecond = true;
     const auto failed = run();
     CHECK(failed.status().is(Err::Transport) && failed.status().detail == -7);
-    CHECK(failed.completed == 1 && failed.verified == 1 && failed.wear() == 2);
+    CHECK(failed.accepted == 2 && failed.completed == 1 && failed.verified == 1 && failed.wear() == 2);
+    CHECK(failed.confirmedCopies == 1 && failed.possibleCopies == 1 && !failed.skipped);
+    CHECK(failed.risk && failed.risk->offset == 0 && failed.risk->length == 2 * n);
+    CHECK(failed.failed && failed.failed->offset == n && failed.failed->length == n);
     CHECK(failed.uncertain && failed.uncertain->offset == n && failed.uncertain->length == n);
     CHECK(failed.transfer.cleanup && failed.transfer.cleanup->ok() && c.locks == 1 && c.unlocks == 1);
     CHECK(c.finals == 2 && c.completions == 2 && !c.fake.powered());
@@ -426,10 +468,11 @@ void conditional(bool large) {
 
 int main() {
     registry();
-    for (bool large : {false, true}) {
-        captures(large);
+    for (auto id : baseline.ids) {
+        emptyEdit(id);
+        captures(id);
         for (auto loss : {Loss::Short, Loss::Conflict, Loss::Absent, Loss::Replaced})
-            secondAcquisition(large, loss);
-        conditional(large);
+            secondAcquisition(id, loss);
+        if (id != ProfileId::Ds2431Unmarked) conditional(id);
     }
 }

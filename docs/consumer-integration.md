@@ -121,8 +121,11 @@ ordinary commands respectively. Add 14,821 µs per possible trigger for
 four callbacks, a 10 µs arm and a 10,011 µs autonomous release bound on
 the synthetic continuous supply. Reserve 37 or 101 scratch bytes and one
 aligned `UnitResult` in addition to the payload and full expected unit.
-DS2431 A1 needs a longer hold and its own calculation. Unmarked originals
-remain read-only. Whole-job limits include any additional owner calls,
+For a DS2431 marked A1, the 12,500 µs hold requires a longer supply
+window. The client's 12,511 µs release bound gives **4,884,521 µs** for
+the conditional edit. The read and target bounds stay the same for all
+three DS2431 declarations. Unmarked originals remain read-only.
+Whole-job limits include any additional owner calls,
 persistence, gaps and final checks.
 
 ## Reading a coherent image
@@ -152,7 +155,10 @@ one acquisition, `ReadOrigin::Targeted` and `driver.isCurrent` plus live
 owner checks. Return the prefix as the logical count. Physical RX includes
 repeated units on `Corroborate` and cannot serve as that count. A failed
 second acquisition never credits its unit. Integrity describes only an
-already credited prefix, even when a later unit or cleanup fails. Keep
+already credited prefix, even when a later unit or cleanup fails.
+For example, losing the fourth frame of a two-unit read leaves only the
+first slice corroborated if the source stays current. Participation on
+the failed frame is unknown. A lost source withdraws all credit. Keep
 the previous published image untouched on every failure. An empty driver
 range at capacity succeeds without observations. The TEDS snapshot loop
 requires nonempty input.
@@ -200,8 +206,12 @@ Keep controls and OTP outside ordinary requests. Reference the immutable
 original, approved and temporary bytes from the plan without copying
 whole images into each step.
 
-For an aligned 32-byte TEDS page at physical byte B, use the driver's
-[unit queries and single-unit calls](prompts/27_memory-convenience.md).
+For simulation, use `nextUnit` and submit exactly one unit's slice to
+`Driver::write` with the full preimage in `MemoryStorage::expected`.
+Use the overload taking `ControlCheck` on DS2431. The
+[planned single-unit calls](prompts/27_memory-convenience.md) add the
+crossing refusal. An aligned 32-byte TEDS page at chip byte B has the
+following footprint.
 
 | Exact profile | Full footprint for the supplied page |
 | --- | --- |

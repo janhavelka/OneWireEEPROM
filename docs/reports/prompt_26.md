@@ -3,24 +3,281 @@
 | Field | Value |
 | --- | --- |
 | Stage | 26 |
-| Status | PARTIAL |
-| Revision | b1855d13636848b7654c9c61f4142744fa6bc5be |
+| Status | COMPLETE |
+| Revision | 8cdd77d68b32916c681b2d6fbd931d6ada16aade |
 | Outputs | `audit-core`, `profile-selection` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-2026-12-28. AgentCore advanced from the completed stage 63 retry.
-Clean main at `b1855d1` matched origin/main. No alternative.
-Rechecked the [source record](prompt_63.md#source-identity).
+**2026-12-28. OWE-D014 passes for the native standard-speed contract.**
+Close [Q001](../open-questions.md) for original DS2431 and original
+DS24B33. The public API supports adapter simulation. No physical master,
+product, TEDS codec, reader or release is qualified.
+
+AgentCore started on clean main at `b1855d1` matching origin/main after
+the stage 63 retry. No alternative. Resumed the 32-path checkpoint above
+one commit ahead of the tracking ref, with no later changes or untracked
+work. Its builds lacked a completed review record. Reviewed the full
+diff, preserved matching inputs and repeated the local acceptance checks.
+
+### Tested inputs and handoff
+
+Results cover the checkpoint **plus the working repairs**. Excluding
+this report, index and progress, the 13 changed paths since `8cdd77d`
+have [stage 24 aggregate SHA-256](prompt_24.md#local-verification)
+`77f99f082d7858d693a0a46bdafe6c70b56c9bbbffe34bf625764d25bdfe2160`.
+All 34 paths since `b1855d1` give
+`2cd34435610ef168f1eecf92d0dd89537943488e126ce90473db16373be53ec6`.
+For native simulation use the checkpoint with these two replacement
+Git blobs from the reviewed diff, or the matching AgentCore commit.
+
+| File | Tested blob |
+| --- | --- |
+| [src/Memory.cpp](../../src/Memory.cpp) | `5aaf4d8c33b478a1d45757da8be1f39a69be41ec` |
+| [tests/core_client.cpp](../../tests/core_client.cpp) | `f5a00b38a0a799c5329414ab88d99f6ac4403f52` |
+
+- **audit-core** supplies this review, the [public client](../../tests/core_client.cpp),
+  [adapter contract and durations](../consumer-integration.md#bounded-operations)
+  and [reuse paths](../prompts/REUSE.md#memory-and-profiles).
+  Link `OneWireEEPROM` with checkout-only `fake_bus_support` from
+  [FakeBus.cpp](../../tests/support/FakeBus.cpp) and its header.
+  [TestLine.h](../../tests/support/TestLine.h) uses `LineTiming.h`
+  and `LineWorksheet.h`. Keep all four support headers with the fake.
+- **profile-selection** freezes [ProfileId and ProfileSelection](../../include/OneWireEEPROM/Profile.h),
+  [compiledPart and matchesSelection](../../src/Profile.cpp) and
+  `supportsOperation`. Two immutable entries list IDs 1–3 (A1, A2+,
+  unmarked) and 4 (B33), in order. ID 0 and 5–9 cannot select memory.
+  Unmarked permits reads and control inspection only. No fallback by
+  family, custom geometry, optional part, overdrive or raw copy.
+  Rebuild both sides for appended `BusConfig` and `Config` fields.
+  `Bus::bind` and `Driver::bind` compare the client value before
+  callbacks. `registry` and `Client` check a duplicate, test-only 250,
+  wrong speed, preserved binding and compound `begin`. The
+  [packed client](../../tests/package_client/main.cpp) also checks
+  missing, extra and reordered selections.
+
+Reopened the input prompts, reports and representative code and tests
+at the recorded revisions. Checked the integrated changes since each.
+
+| Input | Evidence retained or repeated |
+| --- | --- |
+| [13](prompt_13.md), [21](prompt_21.md) | Search and bus refusal cases still apply. Reran live authority, power, cancellation, driver health and DS2431 control, staging and programming tests against the later shared implementations. The 21 close at `8838910` changed records only. |
+| [22](prompt_22.md), [23](prompt_23.md) | Included `3085b32` alias, identity and address checks and `4945f2b` omitted RX repairs. Repeated page read, block and both scratchpad suites. |
+| [24](prompt_24.md), [25](prompt_25.md), [63](prompt_63.md) | Recomputed both 30-path, both 27-path and the 11- and 13-path digests through `106a07b`, `b3db81e` and `b1855d1`. All six matched. Reran the ordinary writer, recovery, cross-profile and conformance cases, including lost channel readback. The stage 25 operation check now runs in planning. |
+
+### Source and master review
+
+Checked the [registered originals](../first-profile-evidence.md#source-and-applicability)
+with PyMuPDF 1.27.2.2, matching hashes and 27 and 24 nonempty pages.
+Compared ADI's published text and revision histories. No later applicable
+command amendment found. Recomputed the inverted CRC16 bytes for
+[the edit at 0027h](../first-profile-evidence.md#ordinary-edit-at-0027)
+independently, starting at zero with the memory opcode.
+
+- [DS2431 Rev 16, May 2021](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
+  [source:DS2431], pp. 2–4 notes 19–21, 7–12 and 19–22.
+  Aligned row, E/S 07h, write CRC 49 49, read CRC 6E 1E.
+  Allow 5 µs after the final rising edge before the 12.5 ms A1 or
+  10 ms A2+ hold. Factory data undefined. Q018 excludes short staging.
+- [Original DS24B33 Rev 6, September 2024](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=10)
+  [source:DS24B33], pp. 2–4 notes 18–19, 8–13 and 20–22.
+  D026 selects a full page, E/S 1Fh, write CRC 9C 6F, no scratchpad
+  read CRC. Hold 5 ms from the last edge. F0 invalidates staging.
+  No guaranteed erased value. Q022 excludes legacy shortcuts.
+- Both require verified TA, flags and full echo before Copy, then
+  safe release, alternating completion and whole-unit comparison.
+  Project policy requires the first completion byte AA and D034
+  corroboration. D027 preparation programs even equal FF rows under
+  separate authority. D036 `recoverPage` preserves the old uncertainty
+  and admits one fresh attempt per call, at most two. In
+  [freshSecondCopy](../../tests/test_ds24b33_recovery.cpp) the owner
+  saves the mismatch and reserves the next attempt under one retained
+  master lease, with power off, upstream free and no traffic in the gap.
+  This models time for persistence without proving durable storage.
+
+Matched the six ADI extract hashes and Espressif 1.1.2 C source to the
+[63 source record](prompt_63.md#source-identity). Rechecked the
+[matrix](../master-mapping.md#callback-matrix) against both parts and
+[13](../master-conformance.md). All 28 rows, seven master columns,
+38 descriptor and 68 related fields, core anchors and 31 distinct case
+or suite names accounted for. The source reviewer also checked the 13
+SDK locators at each of the three pinned Git revisions.
+
+| Mandatory host check | Remaining backend condition |
+| --- | --- |
+| `candidateEdges`, `observations`, `sdkWaits`, `returnedStorage` | GPIO needs execution and edge margins. Pinned RMT misses legal presence pulses, its 2 µs read low fails both parts and waits lack a bounded handoff. UART requires actual clocks, echo, presence and drain proof. |
+| `search_conformance`, `bridgeFaults`, `bridgeStateLoss`, `resetScopes` | DS2482-100/800 need fresh status, guard and recovery margins. The -800 must verify channel selection. DS2484 needs admissible timing settings and readback. DS2480B defaults fail slot and recovery minima and its accelerator lacks per-bit evidence. |
+| `copy_limits`, `power_timer`, `lostHost`, `cross_profile` | Require an atomic final slot and autonomous cutoff. Host-ended assist and unproved pulses are refused. Q023 still bars switched zero-offset copies on hardware. No D035 high voltage path. Repeat both [conformance gates](../master-mapping.md#two-conformance-gates) for actual modes at 31–32 and 36–37. |
+
+### Public traces
+
+From the [umbrella](../../include/OneWireEEPROM/OneWireEEPROM.h),
+`Driver::read` enters `runRead`, checks plan, binding, grant and buffers,
+then opens one session. `readRange` uses `acquireRead` for raw data,
+`readEvidence` for pairs. Each frame runs `checkTarget`, fresh Match,
+`readFrame` and `confirmTarget`. A two-byte raw crossing takes 14 TX,
+2 RX, three resets and one acquisition. The paired crossing takes 56 TX,
+four complete units RX, two credited bytes. `finishSession` and `track`
+run once. The caller ends Driver before Bus. The snapshot survives end.
+
+`captures` and `secondAcquisition` distinguish valid FF from removal
+and idle high. Short RX, contradictory neighbor, absence and replacement
+credit zero on the first pair. A fourth-frame fault retains just the
+earlier byte with 55 TX and 3 × unit width + 1 RX. Last participation
+is unknown. Loss of source withdraws credit. Check primary status,
+cleanup and generations before using any image. Neither profile supplies
+blank state or permission to initialize. Keep these cases at 30 and 35.
+
+Both `Driver::write` overloads use `runWrite` and one `Session::writeRange`.
+`readPreimages` checks every expected whole unit before `writeUnit`
+can merge, skip or call `stageAndCopy`. `conditional` rejects a stale
+neighbor even for equal data, skips an equal corroborated unit with zero
+wear and verifies a changed unit via `verifyUnit`. Losing the second
+completion byte leaves two bytes accepted, one verified, one confirmed
+copy and one possible copy. The second full row or page remains uncertain.
+One unlock follows both releases. `summarizeWrite` derives totals from
+records. The simulator counters independently check dispatch and cleanup.
+
+### Sibling parity
+
+Rechecked [the source key and matrix](../peer-api.md#source-key) read-only.
+At A/E/M pins the trees have 97/186/62 files and 13/5/5 workflow jobs.
+Compared declarations, aliases, command tables, examples, tests and tools
+against the rows. The historical T scaffold has 75 files. Clean local
+heads A `2cdf531` and E `d298f17` differ from pins in guidance, changelog
+and audit files. M `d0df5e5` also changes wake timing, aliases, diagnostics,
+examples, tests and tools. Kept the pinned comparison. T `9cd8afe` is
+later than both template references. Checked the message-first factory
+and snapshot at T `0d5b1ab` separately.
+
+All **341** decisions have a producer and acceptance case (29 adopt,
+289 adapt, 23 omit). Compared with [1](prompt_1.md) at `b89d9b8`, eight
+rows were added for timeout, addressing, source filters and unsafe command
+paths. Two peer labels expanded and eight other rows changed. No feature
+was dropped or disposition reversed. Of these, 55 rows name only stages
+through 26, 90 also need later work and 196 are later only. Keep each
+later row and its named test open. Retain all omissions for implicit
+position and wrap, FRAM sleep, I²C speed, WP and ACK assumptions, secret
+dumps, token-only authorization, unverified writes, scratch relocation,
+implicit restore and continuation or recovery after faults. The
+[individual reasons](../peer-api.md#specific-omissions) still apply.
+
+The eleven rows naming 26 map to D032 signatures and passive lifetime in
+`Client`, registry, geometry and explicit selection in `registry` and
+`Client`, byte 128 and empty spans in `captures` and `emptyEdit`, D028
+wrong-target lockout in `conditional`, plus negative coverage, the external
+client, API documentation and CRC migration checks below. D032 follows
+E/M. A uses detail-only Error and `snapshot`. No peer API was imported.
+
+### Requirements and remaining gates
+
+| [Requirement](../requirements.md) | Evidence and scope |
+| --- | --- |
+| R001, R012 | Portable header checks, external client, `session_lifecycle`, `driver_claims`, `driver_recovery`, deadline and cleanup tests. Target resources remain open. |
+| R002, R009 | `crc_and_rom`, `search`, `target`, `selection`, `profiles` and the disabled ID cases. Owner supplies provenance and physical uniqueness. |
+| R003, R004 | `units`, `memory_bounds`, `memory_access`, both read/program suites, page sweep and slot estimates. |
+| R005, R006 | Both scratchpad suites, copy limits and timer tests above. Electrical measurements still required. |
+| R007, R008 | `conditional`, fault matrix, `ds2431_protection`, `ds24b33_recovery`, control and read-only traces. |
+| R010, R011 | Separate [adapter and owner](../consumer-integration.md#reading-a-coherent-image). TEDS `b4ef8dc` and local `fcae6da` agree on `ReadSource.h` and `readSnapshot` count and generation checks. Planning docs evolved. Stage 35 owns the packaged owner example. No product admission. |
+| R013, R014 | Editions, exclusions and parity above. Independent readers, platform builds, later peer cases and release approval stay separate. |
+
+### Local verification
+
+Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake/CTest 4.0.1.
+Fresh directories under ignored `build/p26-resume` (B below). Rebuilt
+and reran all three configurations after the shared fix. Used the strict
+[workflow](../../.github/workflows/ci.yml) flags for Release and Debug
+with `-fanalyzer`. For trap mode used Debug with Release warnings and
+`-fsanitize=undefined -fno-sanitize-recover=all -fsanitize-undefined-trap-on-error -fno-omit-frame-pointer`.
+
+~~~text
+cmake -G "MinGW Makefiles" -S . -B <dir> -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON -DCMAKE_CXX_EXTENSIONS=OFF -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=<config> -DCMAKE_CXX_FLAGS="<flags>"
+cmake --build <dir> --config <config> --parallel 2
+python -B scripts/run_host_tests.py <dir> -C <config>
+<dir>/rom_crc_example.exe
+<dir>/core_client.exe
+<dir>/cross_profile.exe --full
+~~~
+
+- PASS in `release`, `debug` and `trap`, 38/38 and 11,895 full matrix cases
+  each. Both examples and client checks ran with identical client output.
+  Release `cross_profile.exe` also passed 2,619 cases. Focused CTest 26/26.
+  Rebuilt the [24 sweep](prompt_24.md#local-verification) and
+  [63 edges](prompt_63.md#independent-local-checks) against Release.
+  PASS for 23,808 spans, 7,608 faults and 648,144 timing comparisons.
+- BLOCKED combined sanitizer runtime. MinGW failed to link `-lasan`
+  and `-lubsan` in the workflow configure. PASS compiling 50 objects
+  including the packed client with those sanitizer flags and `-c`.
+  `nm -u` showed ASan and aborting UBSan instrumentation on Memory,
+  core_client and cross_profile. Trap mode covers only runtime-free checks.
+- PASS for managed PlatformIO 6.1.19
+  `python -B scripts/check_package.py B/final-offline --offline`,
+  all 30 members and bytes. CLI mode in `B/final-cli` exited 1 on
+  temporary directory cleanup (Windows access denied). A request to
+  retry outside the sandbox failed. Independently ran `verify_archive`
+  on the CLI output. Both packs matched, content fingerprint
+  `6bf4d667b8355fb4e9478ebc3fcbcfc2677b854a21ba8bb8f0b2ee9d817f3d60`.
+  Keep the full CLI check open for a runner with writable temp storage.
+  No stage 29 archive identity claimed.
+- PASS building `B/final-offline/client` in `B/packed` with the Release
+  settings above and tests off in the library. CTest 1/1 and packed
+  ROM example passed. `ar t` and `nm -C --defined-only` confirmed nine
+  library objects, registry, planner, read, write and recovery, no fake.
+  Compiled `tests/core_client.cpp tests/support/FakeBus.cpp` separately
+  with `g++ -std=c++17 -O3 -DNDEBUG`, Release warnings, only the packed
+  include directory and `-Itests/support`, linking the packed library.
+  Its trace matched all native configurations.
+- PASS `python -B B/api-final/scripts/check_doxygen.py` in a fresh copy
+  of 37 matched inputs. Doxygen 1.13.2, 11 headers, 752 declarations,
+  three links and nine negatives. All five README C++ snippets compiled
+  against the extracted headers with caller declarations. A nonexistent
+  selection method, detail-only Error and duplicate library registry
+  each failed a separate `-fsyntax-only` control.
+- PASS `python -B scripts/test_check_promptset.py` (269 cases plus
+  host registration, source, inventory and package controls),
+  `python -B scripts/check_repository.py`, `python -B scripts/check_promptset.py`
+  with and without `--next`, working, staged and cumulative whitespace
+  checks from both bases. Local reference register empty. Source access
+  was checked separately above.
 
 ## Review
 
-D021 source and consumer reviews pending integration.
+Two independent read-only D021 sessions ran concurrently against
+`b1855d1..8cdd77d`. Both found the same discrepancy. The source reviewer
+derived selection, scratchpad, hold, CRC, D029 and D046 expectations from
+the originals. The consumer reviewer followed ownership, failure paths,
+replacement and accounting through cleanup and the isolated client.
+
+At offset 0 or 128 an empty edit on unmarked DS2431 passed planning,
+storage and access even though the writer refused it. Reproduced with
+`emptyEdit` against the checkpoint. Centralized `supportsOperation` in
+`planMemory` after footprint calculation, preserving known risk and
+entry-specific operation and history checks. No write had been enabled.
+This closes a previously uncovered combination. Earlier valid empty
+operations and nonempty refusals retain their results.
+
+Both reviewers repeated Release 38/38 and the full sweep after repair.
+The source probe confirmed zero traffic on refusal and six focused suites
+passed against the final client. The consumer's 904-case sweep compared
+planning, storage, grant, access and write for all four declarations.
+No remaining disagreement or mandatory portable gap. Retested the
+longer A1 interval and added the fourth-frame prefix check.
+
+Reproduced the interrupted session's host-runner fixture failure.
+It registered 38 tests but still expected 37. Corrected the passing
+count in `test_check_promptset.py`, keeping the missing-client negative.
+Rechecked the [complete assignment](../prompts/26_audit-core.md),
+integrated diff, tests and evidence after repairs.
 
 ## Next action
 
-Finish public client traces, reviews and local checks. Keep CI deferred.
+AgentCore owns the pending commit and synchronization. Stage 27 should
+reuse `conditional` and the stage 25 fault table for each helper and
+single-unit crossing refusal. See [handoffs](../prompts/HANDOFFS.md)
+for 30 and 35. Recheck optional selection at 64–65. Remote `native`,
+`native-debug`, `sanitizer`, `package` and `doxygen` NOT RUN under D052.
+Verify them at 38 and 61. Merge and release gates are unchanged.
 
 ## Evidence record
 
@@ -41,7 +298,16 @@ Finish public client traces, reviews and local checks. Keep CI deferred.
     {
       "reference": "Verified stage 63 source digests and prerequisite ledger at b1855d1",
       "result": "PASS"
-    }
+    },
+    {"reference": "Both D021 probes and core_client reproduced empty unsupported edit preflight mismatch on 8cdd77d", "result": "FAIL"},
+    {"reference": "Shared planMemory admission, both independent retests and four-profile client traces", "result": "PASS"},
+    {"reference": "B/release, debug and trap, 38 tests and 11895 full fault cases per build, examples and independent sweeps", "result": "PASS"},
+    {"reference": "MinGW combined ASan and UBSan link missing both runtime libraries", "result": "BLOCKED"},
+    {"reference": "PlatformIO CLI temporary directory cleanup on Windows", "result": "FAIL"},
+    {"reference": "Both archive outputs verified, offline isolated client and public simulator trace, Doxygen inventory and negatives", "result": "PASS"},
+    {"reference": "Checkpoint host runner fixture expected 37 after registration of 38", "result": "FAIL"},
+    {"reference": "Corrected host runner control, 269 prompt checks, repository, ledger and whitespace", "result": "PASS"},
+    {"reference": "D052 remote jobs, SDK, physical and independent reader evidence", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": null,

@@ -3,7 +3,8 @@
 Stage 1 • [OWE-R014](requirements.md) • [D019, D042 and D047](decisions.md) • [minimum inventory](prompts/PARITY.md)
 
 These rows describe acceptance targets. See the [stage reports](reports/index.md)
-for current evidence, including [binding, settings and health](reports/prompt_15.md).
+for current evidence, including [binding, settings and health](reports/prompt_15.md)
+and the [portable API review](reports/prompt_26.md#sibling-parity).
 A peer's result describes its own protocol. In particular, accepted bytes
 alone cannot tell a caller which EEPROM bytes survived a failed copy.
 
@@ -54,7 +55,7 @@ command owns coverage, complement and transmitted order.
 | --- | --- | --- |
 | crc8 | [romCrcValid](../src/RomId.cpp) compares CRC over seven bytes with the eighth | [crc_and_rom](../tests/test_crc_rom.cpp) checks prefixes, bit flips and 123456789 → A1. Reuse in 10 and 11. |
 | crc16 | [native tests](../tests/test_crc_rom.cpp) and, since stage 2, the [packed client](../tests/package_client/main.cpp) | Both check raw BB3D for the digits. Native tests also cover B001 complemented-frame residue, split seeds and corruption. Reuse in 18 and 23 with different coverage. |
-| [RomId and familyCode](../include/OneWireEEPROM/RomId.h) | [host example](../examples/host/rom_crc.cpp) and [packed client](../tests/package_client/main.cpp) also call romCrcValid. The client calls crc8 directly. | Preserve array of eight uint8_t, family first, six serial bytes least significant first, CRC last. Native tests cover family 02 and valid all-zero CRC without presence. At 26 check familyCode in a constant expression. Recompile both clients in 26 and 29. |
+| [RomId and familyCode](../include/OneWireEEPROM/RomId.h) | [host example](../examples/host/rom_crc.cpp) and [packed client](../tests/package_client/main.cpp) also call romCrcValid. The client calls crc8 directly. | Preserve array of eight uint8_t, family first, six serial bytes least significant first, CRC last. Native tests cover family 02 and valid all-zero CRC without presence. The [slot client](../tests/core_client.cpp) checks both families in constant expressions. Recompile all clients in 29. |
 
 ## Peer call traces
 
@@ -720,8 +721,9 @@ mutating diagnostics. Do not infer a feature from another peer's name.
 **Reverse check.** Resolve every peer cell through the source key, including
 B, H and Y, to its declaration or file and each owner through the
 [sequence](prompts/README.md) and [reuse guide](prompts/REUSE.md).
-Only the foundation and existing checkout, native and packaging paths have
-local implementation evidence here. No peer supplies Dallas copy authority,
+For the original profiles, [stage 26](reports/prompt_26.md#sibling-parity)
+maps the portable rows to host tests. Later producers retain the acceptance
+cases in each row. No peer supplies Dallas copy authority,
 owner persistence or TEDS decoding. Those requirements come from the local
 contracts. Keep SDK links, bench measurements and independent interoperability
 open separately.

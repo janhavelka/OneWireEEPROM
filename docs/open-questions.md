@@ -4,7 +4,7 @@ These items do not block the current foundation or independent implementation wo
 
 | ID | Choice or evidence | Next useful action |
 | --- | --- | --- |
-| OWE-Q001 | Final transport callback shapes and non-interruptible programming handoff. | Exercise both baseline parts and resolve every mandatory [master mapping](prompts/63_master-mapping.md) before settlement at 26. |
+| OWE-Q001 | Closed for the portable standard-speed API on 2026-12-28. | [Stage 26](reports/prompt_26.md) checked both profiles, the [callback matrix](master-mapping.md#callback-matrix) and bounded final-slot handoff through cleanup. Requalify each backend separately. Q002, Q010 and Q023 remain open. |
 | OWE-Q002 | Which exact board, cable and switched assist meet OWE-D023? | Measure far-end voltage and timing on the ESP32-S3 candidate, including worst-case load and caller stalls. Keep pins out of the core. |
 | OWE-Q003 | Referred to TEDS under TEDS-D056. | TEDS tracks normative access and template rights in its [acquisition and release gates](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/teds-standards-catalog.md#acquisition-and-release-gates). |
 | OWE-Q004 | Independent TEDS integration and release policy. | The [TEDS repository](https://github.com/janhavelka/TEDS) exists. Keep both cores independent and adopt a reviewed exact version when the optional adapter and required codecs are implemented and qualified. |
