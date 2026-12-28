@@ -222,6 +222,13 @@ def check_exports(base):
 def check_host_runner(base):
     base.mkdir()
     runner = [sys.executable, str(ROOT / "scripts/run_host_tests.py"), str(base)]
+
+    def check_run(tests, expected, *args):
+        (base / "CTestTestfile.cmake").write_text(tests, encoding="utf-8")
+        result = subprocess.run([*runner, *args], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if (result.returncode == 0) != expected.startswith("PASS") or expected not in result.stdout:
+            raise RuntimeError(f"expected {expected} for {tests}, got {result.stdout}")
+
     command = Path(shutil.which("cmake")).as_posix()
     suite = f'add_test(crc_and_rom "{command}" -E true)\n'
     other = f'add_test(status_results "{command}" -E true)\n'
@@ -314,10 +321,20 @@ def check_host_runner(base):
         (complete + "set_tests_properties(status_results PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
         (complete.replace(other, other.replace("-E true", "-E false")), "[HOST_CTEST]"),
     ):
-        (base / "CTestTestfile.cmake").write_text(tests, encoding="utf-8")
-        result = subprocess.run(runner, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if (result.returncode == 0) != expected.startswith("PASS") or expected not in result.stdout:
-            raise RuntimeError(f"expected {expected} for {tests}, got {result.stdout}")
+        check_run(tests, expected)
+
+    external = "".join(f'add_test(native_{name} "{command}" -E true)\n'
+                       for name in ("minimal", "dependencies", "slots", "faults"))
+    peers = external + f'add_test(native_peers "{command}" -E true)\n'
+    for mode, tests, expected in (
+        ("client", external, "PASS: 4 client tests executed"),
+        ("peers", peers, "PASS: 5 peers tests executed"),
+        ("peers", external, "[HOST_REQUIRED] native_peers"),
+        ("client", external.replace("native_faults", "other"), "[HOST_REQUIRED] native_faults"),
+        ("client", external.replace("native_dependencies", "other"), "[HOST_REQUIRED] native_dependencies"),
+        ("client", external + "set_tests_properties(native_faults PROPERTIES DISABLED TRUE)", "[HOST_SKIPPED]"),
+    ):
+        check_run(tests, expected, "--suite", mode)
     print("PASS: CTest discovery, failure, empty, missing, skipped and disabled suites")
 
 

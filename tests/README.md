@@ -38,6 +38,11 @@ dependencies. `native_slots` and `native_faults` link the separate stage 7
 fixture. The latter runs the full matrix in each external configuration.
 `--peers` copies pinned AT21CS11 and 24Cxx sources for the optional
 `native_peers` link check. It uses local Git objects and needs no downloads.
+The client makes an out-of-line query in each library so all three
+archives contribute code. Use [run_host_tests.py](../scripts/run_host_tests.py)
+with `--suite client` for the standalone GNU build or `--suite peers`
+for the coexistence build. The runner checks actual execution, including
+the dependency audit and full fault sweep, and rejects skipped tests.
 
 ## Mixed-line faults
 
@@ -70,7 +75,9 @@ one powered bit, safe release, AAh and two full readbacks. See the
   progress and cleanup after losing the final completion at byte 64.
 - `diagnostics` uses the same fault table for inventory, targeted checks,
   begin, initialize, probe, both recoveries and DS2431 control inspection.
-  Inventory checks both triplet preferences and returned directions.
+  Inventory checks triplet preferences, returned directions and completed
+  observations even when cleanup fails. `checkTraffic` compares the wire
+  prefix and byte counts in both the diagnostic and ordinary sweeps.
   `shortBlock` reports one byte in the second acquisition and then loses
   unlock. It checks the original protocol failure, separate cleanup detail
   and zero published prefix on both profiles.
@@ -104,8 +111,10 @@ one powered bit, safe release, AAh and two full readbacks. See the
   and one µA higher. Configuration changes require fresh limits.
 - `replacementAndReuse` binds a new responder in one claim slot, refreshes
   the surviving claim and interleaves an independent master. Both ports
-  use the same caller workspace in sequence. The returned read evidence
-  remains usable after the workspace is overwritten and goes out of scope.
+  use the same caller workspace in sequence. It checks guard bytes at
+  the planned boundaries and refuses a one-byte shortage before callbacks.
+  Read and write evidence survive overwriting and dropping the borrowed
+  buffers and unit record, then calling the driver again.
 
 ## DS2431 protection
 

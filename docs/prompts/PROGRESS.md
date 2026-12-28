@@ -9,7 +9,10 @@ The [stage 26 review](../reports/prompt_26.md#independent-checkpoint-review)
 settles the native standard-speed API for both original parts.
 [Stage 27](../reports/prompt_27.md#independent-checkpoint-review) verifies
 the memory helpers on both fakes, including physical ranges on refused
-scalar writes. Hardware qualification and its independent review remain open.
+scalar writes. [Stage 28](../reports/prompt_28.md#independent-review)
+verifies the external client, full callback sweeps and three-library link.
+Runtime sanitizer jobs, hardware qualification and its independent review
+remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

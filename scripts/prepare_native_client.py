@@ -42,7 +42,9 @@ def main():
     copy_tree_files(FIXTURES, ROOT / "tests/support", output / "support")
     if args.peers:
         for name, revision, paths in PEERS:
+            # Keep the pinned sources independent of checkout line endings.
             data = subprocess.check_output(["git", "-C", str(args.peers / name),
+                                            "-c", "core.autocrlf=false", "-c", "core.eol=lf",
                                             "archive", "--format=zip", revision, "--", *paths])
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 archive.extractall(output / name)

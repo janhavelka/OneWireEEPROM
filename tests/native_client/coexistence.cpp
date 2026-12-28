@@ -8,6 +8,8 @@ int main() {
     EEPROM24Cxx::EEPROM24Cxx i2c;
     onewireeeprom::Driver oneWire;
     const auto* part = onewireeeprom::compiledPart(0);
-    return !singleWire.isInitialized() && !i2c.isInitialized() &&
+    // Use an out-of-line query from each archive. The inline 24Cxx
+    // isInitialized() alone leaves the entire peer out of the link.
+    return !singleWire.isInitialized() && !i2c.settingsSnapshot().bound &&
            !oneWire.isInitialized() && part && part->count ? 0 : 1;
 }

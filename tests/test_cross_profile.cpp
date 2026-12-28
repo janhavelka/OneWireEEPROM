@@ -240,6 +240,25 @@ MemoryRead observe(Mixed& f, BusRequest job, Helper helper) {
     }
 }
 
+void checkTraffic(const Capture& log, const x::Path& path, const x::Case& c,
+                  std::size_t prefix, const Transfer& transfer) {
+    const bool refusal = c.fault == Fault::Fail;
+    CHECK(log.count > c.event && log.events[c.event].fault == c.fault);
+    log.prefix(path, prefix, refusal);
+    // Blocks report even a malformed count. Individual E/S bits count
+    // as one byte only on a consistent report for the last slot.
+    std::size_t tx{}, rx{};
+    for (std::size_t i = 0; i < prefix; ++i) {
+        const auto& step = path.calls[i];
+        if (i == c.event && refusal) break;
+        const bool excess = i == c.event && c.fault == Fault::Excess;
+        if (step.op == Op::Write) tx += step.count + unsigned(excess);
+        if (step.op == Op::Read) rx += step.count + unsigned(excess);
+        if (step.op == Op::Final && !excess) ++tx;
+    }
+    CHECK(transfer.txBytes == tx && transfer.rxBytes == rx);
+}
+
 void one(const x::Path& path, const x::Case& c, Helper helper) {
     static Capture log;
     Time time{};
@@ -314,21 +333,9 @@ void one(const x::Path& path, const x::Case& c, Helper helper) {
 
     CHECK(transfer.status().is(c.expected));
     if (refusal || c.fault == Fault::Interrupted) CHECK(transfer.status().detail == -7);
-    CHECK(log.count == f.trace.total && log.count > c.event && log.events[c.event].fault == c.fault);
+    CHECK(log.count == f.trace.total);
     const auto prefix = finishUnit ? path.size : c.event + 1;
-    log.prefix(path, prefix, refusal);
-    // Blocks report even a malformed count. Individual E/S bits count
-    // as one byte only on a consistent report for the last slot.
-    std::size_t tx{}, rx{};
-    for (std::size_t i = 0; i < prefix; ++i) {
-        const auto& step = path.calls[i];
-        if (i == c.event && refusal) break;
-        const bool excess = i == c.event && c.fault == Fault::Excess;
-        if (step.op == Op::Write) tx += step.count + unsigned(excess);
-        if (step.op == Op::Read) rx += step.count + unsigned(excess);
-        if (step.op == Op::Final && !excess) ++tx;
-    }
-    CHECK(transfer.txBytes == tx && transfer.rxBytes == rx);
+    checkTraffic(log, path, c, prefix, transfer);
     auto tail = prefix;
     const auto expect = [&](Op nextOp) {
         CHECK(tail < log.count && log.events[tail].op == nextOp);
@@ -415,7 +422,7 @@ std::size_t matrix(bool full) {
     return total;
 }
 
-Transfer diagnose(Mixed& f, x::Diagnostic entry) {
+Transfer diagnose(Mixed& f, x::Diagnostic entry, const x::Case& c) {
     auto& d = f.drivers[f.b];
     if (entry == x::Diagnostic::ReadControls) {
         f.request.operation = f.grant.operation = MemoryOp::ReadControls;
@@ -423,8 +430,9 @@ Transfer diagnose(Mixed& f, x::Diagnostic entry) {
         f.request.span = {0, 8};
         std::array<std::uint8_t, 8> scratch{};
         const auto result = d.readControls(f.job(), f.request, f.grant, scratch);
-        if (result.status().ok()) CHECK(result.raw == open && result.read.result.validPrefix == 8);
-        else if (!result.read.result.validPrefix) CHECK(result.raw == (std::array<std::uint8_t, 8>{}));
+        if (result.read.result.validPrefix)
+            CHECK(result.read.result.validPrefix == 8 && result.raw == open && result.read.acquisitions == 2);
+        else CHECK(!result.status().ok() && result.raw == (std::array<std::uint8_t, 8>{}));
         return result.read.result.transfer;
     }
     TransportBounds bounds{};
@@ -440,7 +448,10 @@ Transfer diagnose(Mixed& f, x::Diagnostic entry) {
         SearchCursor cursor{};
         RomObservation observations[2]{};
         const auto result = f.bus.search(job, cursor, observations, 2);
-        CHECK(!result.canResume && result.valid == result.stored);
+        // After acquire and route selection, only complete 66-callback
+        // passes yield observations. Unlock can still invalidate completion.
+        const auto passes = c.event < 2 ? 0u : (c.event - 2) / 66;
+        CHECK(!result.canResume && result.stored == passes && result.valid == result.stored);
         if (result.stored) CHECK(observations[0].status.ok() && observations[0].rom == x::rowRom);
         if (result.stored == 2) CHECK(observations[1].status.ok() && observations[1].rom == x::pageRom);
         CHECK(result.complete == result.transfer.status().ok());
@@ -476,24 +487,28 @@ std::size_t diagnostics(bool full) {
                 const auto cached = f.drivers[f.b].getSettings();
                 f.bridge.faults[0] = {c.event, c.fault, static_cast<std::size_t>(f.b)};
                 log.attach(f);
-                const auto result = diagnose(f, entry);
+                const auto result = diagnose(f, entry, c);
                 const auto op = path.calls[c.event].op;
                 const bool refusal = c.fault == Fault::Fail;
                 const bool openRefusal = op == Op::Acquire && refusal;
-                log.prefix(path, c.event + 1, refusal);
+                CHECK(log.count == f.trace.total);
+                checkTraffic(log, path, c, c.event + 1, result);
                 CHECK(result.status().is(c.expected));
                 if (refusal) CHECK(result.status().detail == -7);
                 CHECK(!f.copies() && !f.stages() && !f.bridge.armed() && !f.bridge.powered() && !upstream.lease);
                 CHECK(result.cleanup.has_value() == !openRefusal);
-                const auto* tail = log.events.data() + c.event + 1;
-                const auto* end = log.events.data() + log.count;
-                if (c.fault == Fault::None || openRefusal) CHECK(tail == end);
-                else {
-                    if (op != Op::Unlock) CHECK(tail < end);
-                    if (tail < end && tail->op == Op::Unlock) ++tail;
-                    if (tail < end && tail->op == Op::Quarantine) ++tail;
-                    CHECK(tail == end);
-                }
+                // A failed recovery keeps the reservation. A failed
+                // unlock also requires quarantine, never a second unlock.
+                const bool badUnlock = op == Op::Unlock && (refusal || c.fault == Fault::Excess);
+                const bool quarantine = op == Op::Recover || badUnlock;
+                const bool terminal = openRefusal || (op == Op::Unlock && !badUnlock);
+                CHECK(log.count == c.event + (terminal ? 1u : 2u));
+                if (!terminal && log.count > c.event + 1)
+                    CHECK(log.events[c.event + 1].op == (quarantine ? Op::Quarantine : Op::Unlock));
+                if (result.cleanup) CHECK(result.cleanup->ok() == !quarantine);
+                const auto master = f.port.master(f.port.context);
+                CHECK((master.assist == Assist::Uncertain) == quarantine);
+                CHECK((master.lease != nullptr) == (op == Op::Recover || (op == Op::Unlock && refusal)));
                 if (entry == x::Diagnostic::Probe) {
                     const auto after = f.drivers[f.b].getSettings();
                     CHECK(after.totalSuccess == cached.totalSuccess && after.totalFailures == cached.totalFailures &&
@@ -1428,6 +1443,7 @@ void replacementAndReuse(bool large) {
     first.select(large, MemoryOp::Read);
     peer.select(large, MemoryOp::Corroborate);
     const auto removed = first.request.source;
+    const auto kept = first.drivers[!large].getSettings().config.rom;
     const auto staleJob = first.job();
     first.replaceTarget();
     ++first.wire.owner.connection;
@@ -1469,7 +1485,7 @@ void replacementAndReuse(bool large) {
     auto& survivor = first.drivers[!large];
     CHECK(survivor.estimateCheck(false, false, check).ok());
     CHECK(survivor.initialize({job.binding, 2, {time.caller, check.jobUs}, check}).status().ok());
-    CHECK(first.bus.binding().epoch == removed.binding.epoch && survivor.getSettings().config.rom != removed.rom);
+    CHECK(first.bus.binding().epoch == removed.binding.epoch && survivor.getSettings().config.rom == kept);
     CHECK(replacement.getSettings().config.rom == installed.rom && installed.rom != removed.rom);
 
     // Reuse exactly the same caller memory across masters, then destroy it.
@@ -1477,24 +1493,68 @@ void replacementAndReuse(bool large) {
     MemoryRead saved{}, elsewhere{};
     std::uint32_t checksum{};
     {
-        std::array<std::uint8_t, 64> scratch{};
+        std::array<std::uint8_t, 66> scratch{};
+        scratch.fill(0xcc);
         std::uint8_t value{};
         const auto size = large ? 16u : 64u;
         MemoryPlan planned{};
+        const auto passive = [&] {
+            return first.trace.total + first.trace.clocks + first.trace.owners + first.trace.snapshots;
+        };
+        const auto before = passive();
+        const auto snapshot = survivor.getSettings();
+        CHECK(survivor.isBound() && survivor.isInitialized() && survivor.isOnline());
+        CHECK(survivor.isCurrent(first.request.source, snapshot.generation));
+        CHECK(survivor.estimateCheck(false, false, check).ok());
         CHECK(planMemory(first.request, planned).ok() && planned.workspaceBytes == size);
+        CHECK(passive() == before);
         job.deadline.startUs = time.caller;
-        saved = survivor.readByte(job, first.request, first.grant, value, {scratch.data(), size});
+        const auto shortRead = survivor.readByte(job, first.request, first.grant, value, {scratch.data() + 1, size - 1});
+        CHECK(shortRead.status().is(Err::BufferTooSmall) && !value && passive() == before);
+        saved = survivor.readByte(job, first.request, first.grant, value, {scratch.data() + 1, size});
         CHECK(saved.status().ok() && value == 7 && saved.result.validPrefix == 1);
+        CHECK(scratch.front() == 0xcc && scratch[size + 1] == 0xcc);
         scratch.fill(0xcc);
+        const auto otherSize = large ? 64u : 16u;
+        CHECK(planMemory(peer.request, planned).ok() && planned.workspaceBytes == otherSize);
         elsewhere = peer.drivers[large].crc32(peer.job(), peer.request, peer.grant, checksum,
-                                             {scratch.data(), large ? 64u : 16u});
+                                             {scratch.data() + 1, otherSize});
+        CHECK(scratch.front() == 0xcc && scratch[otherSize + 1] == 0xcc);
         scratch.fill(0x55);
         CHECK(elsewhere.status().ok() && checksum == 0x4c667a2e);
     }
-    CHECK(saved.status().ok() && saved.source.rom != removed.rom && saved.source.connection == 2);
+    CHECK(saved.status().ok() && saved.source.rom == kept && saved.source.connection == 2);
     CHECK(elsewhere.status().ok() && elsewhere.source.rom == removed.rom && elsewhere.source.connection == 1);
     CHECK(!first.copies() && !peer.copies() && !shared.lease);
     CHECK(survivor.probe({job.binding, 2, {time.caller, check.jobUs}, check}).status().ok());
+
+    // Drop the borrowed edit buffers and evidence, then reuse the driver.
+    // A summary must remain independent of both the slots and the next call.
+    peer.select(large);
+    WriteResult savedEdit{};
+    {
+        MemoryPlan plan{};
+        CHECK(planMemory(peer.request, plan).ok() && plan.records == 1);
+        const auto capacity = large ? 101u : 37u;
+        CHECK(plan.workspaceBytes == capacity);
+        std::array<std::uint8_t, 103> scratch{};
+        scratch.fill(0xcc);
+        std::uint8_t payload = 0xa5;
+        UnitResult record{};
+        MemoryStorage edit{&payload, 1, scratch.data() + 1, capacity, &record, 1};
+        savedEdit = peer.drivers[large].writeOnce(peer.job(), peer.request, peer.grant, edit,
+                                                  large ? nullptr : &peer.history);
+        CHECK(record.copy == CopyState::Confirmed && record.verify && record.verify->ok());
+        CHECK(scratch.front() == 0xcc && scratch[capacity + 1] == 0xcc);
+        record = {};
+        scratch.fill(0);
+        payload = 0;
+    }
+    peer.select(large, MemoryOp::Read);
+    CHECK(peer.read(peer.job()).status().ok() && peer.bytes[0] == 0xa5 && peer.copies() == 1);
+    CHECK(savedEdit.status().ok() && savedEdit.confirmedCopies == 1 && savedEdit.verified == 1 &&
+          spans(savedEdit.risk, 32, large ? 32u : 8u) && savedEdit.transfer.cleanup && savedEdit.transfer.cleanup->ok());
+    CHECK(!first.copies() && !shared.lease);
 }
 
 void bridgeConflict(bool b) {

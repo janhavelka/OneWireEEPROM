@@ -9,10 +9,11 @@ import xml.etree.ElementTree as ET
 from check_promptset import require, workspace
 
 
-def run_suites(build, config):
+def run_suites(build, config, suite="host"):
     build = build.resolve()
     require("HOST_BUILD", (build / "CTestTestfile.cmake").is_file(),
-            "configure the build with ONEWIRE_EEPROM_BUILD_TESTS=ON")
+            "configure the build with ONEWIRE_EEPROM_BUILD_TESTS=ON" if suite == "host"
+            else "configure the independent native client")
     # CTest can succeed for an entirely disabled or skipped suite. Inspect
     # fresh results from this invocation, never an old Testing/ log.
     with workspace(build) as temp:
@@ -26,7 +27,7 @@ def run_suites(build, config):
                and case.find("skipped") is None]
         require("HOST_EMPTY", ran, "zero tests executed")
         require("HOST_SKIPPED", len(ran) == len(cases), "disabled or skipped host test")
-        for name in ("crc_and_rom", "status_results", "transport_contract", "fake_bus", "fake_client",
+        required = ("crc_and_rom", "status_results", "transport_contract", "fake_bus", "fake_client",
                      "session_lifecycle", "worksheet", "timing", "reset", "transfers", "search",
                      "target", "selection", "copy_limits", "power_timer", "power",
                      "master_conformance", "search_conformance", "profiles", "units",
@@ -34,17 +35,24 @@ def run_suites(build, config):
                      "driver_health", "driver_claims", "driver_recovery",
                      "ds2431_read", "ds2431_evidence", "read_blocks", "ds2431_controls", "ds2431_scratchpad",
                      "ds2431_program", "ds2431_protection", "ds24b33_read", "ds24b33_scratchpad",
-                     "ds24b33_program", "ds24b33_recovery", "cross_profile", "core_client"):
+                     "ds24b33_program", "ds24b33_recovery", "cross_profile", "core_client")
+        if suite != "host":
+            required = ("native_minimal", "native_dependencies", "native_slots", "native_faults")
+            if suite == "peers":
+                required += ("native_peers",)
+        for name in required:
             require("HOST_REQUIRED", name in ran, f"{name} did not execute")
-        print(f"PASS: {len(ran)} host tests executed")
+        print(f"PASS: {len(ran)} {suite} tests executed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("-C", "--config", default="Release")
+    parser.add_argument("--suite", choices=("host", "client", "peers"), default="host",
+                        help="require the checkout, independent GNU client or client with copied peers")
     args = parser.parse_args()
     try:
-        run_suites(args.build, args.config)
+        run_suites(args.build, args.config, args.suite)
     except (OSError, ValueError, ET.ParseError) as error:
         parser.exit(1, f"ERROR: {error}\n")
