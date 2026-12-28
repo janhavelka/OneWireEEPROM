@@ -731,15 +731,15 @@ void bridgeConflict(bool b) {
     CHECK(f.write(fresh).verified == 1 && f.copies() == 1);
 }
 
-void bridgeStateLoss(bool b) {
+void bridgeStateLoss(bool b, Op interrupted) {
     const x::Path path{b ? ProfileId::Ds24b33 : a2, MemoryOp::Read};
     const auto end = path.calls.begin() + static_cast<std::ptrdiff_t>(path.size);
-    const auto payload = std::find_if(path.calls.begin(), end, [](const x::Step& step) {
-        return step.op == Op::Read;
+    const auto boundary = std::find_if(path.calls.begin(), end, [interrupted](const x::Step& step) {
+        return step.op == interrupted;
     });
-    CHECK(payload != end);
-    if (payload == end) return;
-    const auto ordinal = static_cast<std::size_t>(payload - path.calls.begin());
+    CHECK(boundary != end);
+    if (boundary == end) return;
+    const auto ordinal = static_cast<std::size_t>(boundary - path.calls.begin());
     Time time{};
     Upstream upstream{};
     Mixed f(time, upstream);
@@ -750,15 +750,25 @@ void bridgeStateLoss(bool b) {
     f.bridge.faults[0] = {ordinal, Fault::BridgeReset};
     const auto read = f.read(f.job());
     CHECK(read.status().is(Err::StaleBinding) && !read.result.validPrefix);
-    CHECK(read.result.transfer.rxBytes == 1 && read.result.transfer.cleanup &&
+    CHECK(read.result.transfer.rxBytes == boundary->count && read.result.transfer.cleanup &&
           !read.result.transfer.cleanup->ok());
     log.prefix(path, ordinal + 1);
     CHECK(log.count == ordinal + 1 && !f.stages() && !f.copies() && !upstream.lease);
-    auto peer = f.bridge.port(1);
+    const auto peer = f.bridge.port(1);
     const auto after = peer.master(peer.context);
     CHECK(after.generation == before.generation + 1 && !after.route && !after.apu && !after.speed);
     CHECK(after.assist == Assist::Uncertain && after.lease && after.lease == log.events[ordinal].leaseBefore);
     CHECK(after.reserved && after.reserved->channel == f.port.line.channel);
+
+    const auto peerLine = searchLine(peer);
+    auto peerPort = peer;
+    peerPort.envelope = &peerLine;
+    peerPort.callbackUs = f.port.callbackUs;
+    TransportBounds bounds{};
+    CHECK(estimate(peerPort, {}, bounds).ok());
+    Bus sibling;
+    CHECK(sibling.bind({peerPort}).is(Err::Busy));
+    CHECK(log.count == ordinal + 1 && !upstream.lease);
 }
 } // namespace
 
@@ -769,7 +779,8 @@ int main(int argc, char** argv) {
     for (bool reverse : {false, true}) {
         executor(reverse);
         bridgeConflict(reverse);
-        bridgeStateLoss(reverse);
+        bridgeStateLoss(reverse, Op::Select);
+        bridgeStateLoss(reverse, Op::Read);
     }
     for (bool b : {false, true}) {
         policies(b);

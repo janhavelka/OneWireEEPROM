@@ -23,6 +23,10 @@ stage 54 verdict in addition to the applicable backend review. Require
 64 for optional profiles, 65 for overdrive and both for an optional
 profile in overdrive. A scheduler suggestion alone grants no access.
 
+For [63](63_master-mapping.md), use the [seven-master matrix](../master-mapping.md#callback-matrix)
+and [rerun and observation handoff](../master-mapping.md#reruns-and-observation-handoff).
+The [stage report](../reports/prompt_63.md) records the source gate before API settlement.
+
 | Stage | Produced IDs | Usable output and boundary |
 | --- | --- | --- |
 | 1 | `ecosystem-core-audit`, `sibling-parity` | Map all sibling features to the plan and preserve the portable foundation. |

@@ -112,9 +112,14 @@ void candidateEdges() {
         uart.readSample = {13020, 13021};
         uart.slot = {86805, 86806};
         CHECK(uart.valid() && accepts(part, *line, uart));
-        // The F0 reset echo can miss a permitted 60–120 us pulse.
-        CHECK(!fits(&LineEnvelope::presenceSample, {52083, 52084}));
-        CHECK(!fits(&LineEnvelope::presenceSample, {156250, 156250}));
+        // The F0 reset echo can miss the latest, shortest allowed pulse.
+        const auto firstCentre = TimingWindow{52083, 52084};
+        const auto nextCentre = TimingWindow{156250, 156250};
+        const auto presenceStart = part.presenceDelay.maxNs;
+        const auto presenceEnd = presenceStart + part.presenceWidth.minNs;
+        CHECK(firstCentre.maxNs < presenceStart && presenceEnd < nextCentre.minNs);
+        CHECK(!fits(&LineEnvelope::presenceSample, firstCentre));
+        CHECK(!fits(&LineEnvelope::presenceSample, nextCentre));
         auto late = *line;
         late.sampleMarginNs = 15000 - uart.readSample.maxNs - line->propagationNs;
         CHECK(accepts(part, late, uart));
@@ -123,7 +128,9 @@ void candidateEdges() {
 
         // DS2482-100 Rev 11 and -800 Rev 6, standard AC limits.
         CHECK(fits(&LineEnvelope::resetLow, {570000, 630000}));
+        CHECK(fits(&LineEnvelope::presenceSample, {66500, 73500}));
         CHECK(fits(&LineEnvelope::writeZero, {60000, 68000}));
+        CHECK(fits(&LineEnvelope::writeOne, {7600, 8400}));
         CHECK(fits(&LineEnvelope::readLow, {7600, 8400}));
         CHECK(!fits(&LineEnvelope::readSample, {13300, 15000}));
 

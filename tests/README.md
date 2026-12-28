@@ -427,9 +427,9 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
   and cancellation. `unexpectedAssist` forces a misleading Off snapshot
   before finish. The next ordinary request must fail until recovery.
 - [cross_profile](test_cross_profile.cpp) uses `bridgeStateLoss` to
-  invalidate the shared master after an accepted read on either part.
-  The read retains the physical byte count, loses its valid prefix
-  and leaves the quarantined lease intact on both channels.
+  invalidate the shared master after channel selection or an accepted
+  read on either part. The read retains the physical byte count and
+  loses its valid prefix. The quarantined lease prevents sibling binding.
 
 ## Foundation vectors
 
