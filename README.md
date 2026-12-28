@@ -405,6 +405,36 @@ The last ordinary byte is 511. A read can replace the chip's target
 address and scratchpad even when the call fails. Discard prior staging.
 There is no payload CRC, erased-value guarantee or DS2431 control region.
 
+## Ordinary memory helpers
+
+The umbrella header includes `MemoryHelpers.h`. Use `readByte`,
+`readValue<ByteOrder::Little>` or `readValue<ByteOrder::Big>` with
+an ordinary `Read` or `Corroborate` request sized to the encoded value.
+`writeByte`, `updateByte` and `writeValue` use `Edit`. Use fixed-width
+integer types, `bool`, `float` for binary32 or `double` for binary64.
+Boolean writes store 0 or 1. Reads also accept other nonzero bytes as true.
+Byte, scalar and checksum outputs change only after successful cleanup.
+
+Plan `Corroborate` and grant access to the full touched units for
+`verify` and device `crc32`. Pass the planned scratch as `ReadWorkspace`.
+`verify` reports the first conclusive difference as an offset from the
+start of the request. Conflicting acquisitions give `Err::ConflictingReads`.
+Device CRC32 covers the requested bytes in ascending order. The pure buffer
+`crc32Update` takes the raw accumulator initialized to `0xffffffff`.
+Apply the final XOR with `0xffffffff` once after all chunks.
+
+`readOnce`, `verifyOnce` and `writeOnce` allow one programming unit.
+The boundary uses the physical address, including the partition origin.
+For conditional `writeOnce`, supply its complete immutable preimage in
+`MemoryStorage::expected`. The driver compares all bytes before an equal
+skip or staging. Pass DS2431 control history as the last argument to the
+write helpers. Original DS24B33 uses the default null history.
+
+`update` and `writeVerify` return the existing verified `WriteResult`
+and leave per-unit evidence in caller storage. `fill` and `fillVerify`
+use the same preflight and record sizes. Leave their payload fields empty.
+All edits reserve for every exposed unit, including an eventual equal skip.
+
 ## Writing original DS24B33 pages
 
 Use the four-argument `driver.write(job, request, grant, storage)` with

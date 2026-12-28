@@ -38,7 +38,7 @@ qualification and its independent review remain open.
 | [25](25_cross-profile-faults.md) | Exercise both profiles under bus and power faults | COMPLETE [report](../reports/prompt_25.md) |
 | [63](63_master-mapping.md) | Map the portable contract to real 1-Wire masters | COMPLETE [report](../reports/prompt_63.md) |
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | COMPLETE [report](../reports/prompt_26.md) |
-| [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | NOT_STARTED |
+| [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | COMPLETE [report](../reports/prompt_27.md) |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | NOT_STARTED |
 | [29](29_distribution.md) | Verify version and standalone package consumers | NOT_STARTED |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | NOT_STARTED |

@@ -127,6 +127,8 @@ struct Capture {
     std::size_t count{};
     Mixed* owner{};
     std::optional<std::size_t> corruptAfter{};
+    std::optional<std::size_t> expireAfter{};
+    std::uint32_t expiry{};
     void attach(Mixed& f) {
         count = 0;
         owner = &f;
@@ -140,6 +142,7 @@ struct Capture {
                 if (out.owner->b) out.owner->page.bytes[33] ^= 1;
                 else out.owner->row.bytes[33] ^= 1;
             }
+            if (out.expireAfter == e.sequence) out.owner->time.caller = out.expiry;
             if (e.fault == Fault::Replace) out.owner->replaceTarget();
         };
     }
@@ -161,16 +164,95 @@ struct Capture {
     }
 };
 
+void sameWireTrace(const Capture& a, const Capture& b) {
+    CHECK(a.count == b.count);
+    for (std::size_t n = 0; n < a.count && n < b.count; ++n) {
+        const auto& left = a.events[n];
+        const auto& right = b.events[n];
+        CHECK(left.op == right.op && left.argument == right.argument &&
+              left.transferred == right.transferred && left.data == right.data);
+    }
+}
+
 bool spans(std::optional<Range> actual, std::size_t start, std::size_t length) {
     return actual && actual->offset == start && actual->length == length;
 }
 
-void one(const x::Path& path, const x::Case& c) {
+enum class Helper {
+    Explicit, ReadOnce, ReadByte, ReadValue, Verify, VerifyOnce, Crc32,
+    Update, WriteVerify, WriteOnce, WriteByte, UpdateByte, WriteValue, Fill, FillVerify
+};
+
+WriteResult editWithHelper(Mixed& f, BusRequest job, Helper helper) {
+    auto& d = f.drivers[f.b];
+    const auto* history = f.b ? nullptr : &f.history;
+    auto storage = f.storage;
+    switch (helper) {
+    case Helper::Explicit: return f.write(job);
+    case Helper::Update: return d.update(job, f.request, f.grant, storage, history);
+    case Helper::WriteVerify: return d.writeVerify(job, f.request, f.grant, storage, history);
+    case Helper::WriteOnce: return d.writeOnce(job, f.request, f.grant, storage, history);
+    case Helper::WriteByte: return d.writeByte(job, f.request, f.grant, f.bytes[0], storage, history);
+    case Helper::UpdateByte: return d.updateByte(job, f.request, f.grant, f.bytes[0], storage, history);
+    case Helper::WriteValue:
+        return d.writeValue<ByteOrder::Big>(job, f.request, f.grant, f.bytes[0], storage, history);
+    case Helper::Fill:
+    case Helper::FillVerify:
+        storage.payload = nullptr;
+        storage.payloadBytes = 0;
+        return helper == Helper::Fill ? d.fill(job, f.request, f.grant, f.bytes[0], storage, history)
+                                      : d.fillVerify(job, f.request, f.grant, f.bytes[0], storage, history);
+    default: CHECK(false); return {};
+    }
+}
+
+MemoryRead observe(Mixed& f, BusRequest job, Helper helper) {
+    auto& d = f.drivers[f.b];
+    const ReadWorkspace scratch{f.workspace.data(), f.workspace.size()};
+    constexpr std::uint8_t expected = 7;
+    constexpr std::uint8_t sentinel = 0xa5;
+    f.bytes[0] = sentinel;
+    switch (helper) {
+    case Helper::Explicit: return f.read(job);
+    case Helper::ReadOnce:
+        return d.readOnce(job, f.request, f.grant, {f.bytes.data(), f.bytes.size(), scratch.data, scratch.capacity});
+    case Helper::ReadByte:
+    case Helper::ReadValue: {
+        const auto read = helper == Helper::ReadByte ? d.readByte(job, f.request, f.grant, f.bytes[0], scratch)
+            : d.readValue<ByteOrder::Big>(job, f.request, f.grant, f.bytes[0], scratch);
+        CHECK(f.bytes[0] == (read.status().ok() ? expected : sentinel));
+        return read;
+    }
+    case Helper::Verify:
+    case Helper::VerifyOnce: {
+        const auto verified = helper == Helper::Verify ? d.verify(job, f.request, f.grant, &expected, 1, scratch)
+            : d.verifyOnce(job, f.request, f.grant, &expected, 1, scratch);
+        CHECK(!verified.mismatch);
+        return verified.read;
+    }
+    case Helper::Crc32: {
+        std::uint32_t value = 0x12345678;
+        const auto read = d.crc32(job, f.request, f.grant, value, scratch);
+        CHECK(value == (read.status().ok() ? 0x4c667a2eu : 0x12345678u));
+        return read;
+    }
+    default: CHECK(false); return {};
+    }
+}
+
+void one(const x::Path& path, const x::Case& c, Helper helper) {
     static Capture log;
     Time time{};
     Upstream upstream{};
     Mixed f(time, upstream);
     f.select(path.page, path.operation);
+    std::array<std::uint8_t, 32> expected{};
+    if (helper == Helper::WriteOnce) {
+        const auto* data = path.page ? f.page.bytes.data() : f.row.bytes.data();
+        std::copy_n(data + 32, path.width, expected.data());
+        f.storage.expected = expected.data();
+        f.storage.expectedBytes = path.width;
+    }
     const auto initialRows = f.row.bytes;
     const auto initialPages = f.page.bytes;
     const bool success = c.fault == Fault::None;
@@ -196,7 +278,7 @@ void one(const x::Path& path, const x::Case& c) {
     const auto before = failures;
     Transfer transfer{};
     if (writing) {
-        const auto w = f.write(f.job());
+        const auto w = editWithHelper(f, f.job(), helper);
         transfer = w.transfer;
         CHECK(spans(w.risk, 32, path.width) && w.request.offset == 39 && w.request.length == 1);
         CHECK(w.wear() == unsigned(debit) && w.confirmedCopies == unsigned(confirmed));
@@ -222,11 +304,12 @@ void one(const x::Path& path, const x::Case& c) {
         }
         CHECK(w.status().is(c.expected));
     } else {
-        const auto r = f.read(f.job());
+        const auto r = observe(f, f.job(), helper);
         transfer = r.result.transfer;
         CHECK(r.status().is(c.expected) && !f.stages());
         CHECK(r.result.validPrefix == unsigned(unlock && !stale && !cancelled));
-        if (r.result.validPrefix) CHECK(f.bytes[0] == 7);
+        if (r.result.validPrefix && (helper == Helper::Explicit || helper == Helper::ReadOnce))
+            CHECK(f.bytes[0] == 7);
     }
 
     CHECK(transfer.status().is(c.expected));
@@ -299,8 +382,8 @@ void one(const x::Path& path, const x::Case& c) {
     }
     CHECK(f.row.bytes == rows && f.page.bytes == pages);
     if (failures != before) {
-        std::fprintf(stderr, "profile %u op %u phase %u event %zu callback %u fault %u disarm %u status %s cleanup %s total %zu\n",
-            unsigned(c.profile), unsigned(c.operation), unsigned(c.phase), c.event, unsigned(op), unsigned(c.fault),
+        std::fprintf(stderr, "helper %u profile %u op %u phase %u event %zu callback %u fault %u disarm %u status %s cleanup %s total %zu\n",
+            unsigned(helper), unsigned(c.profile), unsigned(c.operation), unsigned(c.phase), c.event, unsigned(op), unsigned(c.fault),
             unsigned(c.disarm), toString(transfer.status().code),
             transfer.cleanup ? toString(transfer.cleanup->code) : "none", log.count);
     }
@@ -308,18 +391,201 @@ void one(const x::Path& path, const x::Case& c) {
 
 std::size_t matrix(bool full) {
     std::size_t total{};
+    constexpr Helper readers[]{Helper::Explicit, Helper::ReadOnce, Helper::ReadByte, Helper::ReadValue};
+    constexpr Helper paired[]{Helper::Explicit, Helper::ReadOnce, Helper::ReadByte, Helper::ReadValue,
+                              Helper::Verify, Helper::VerifyOnce, Helper::Crc32};
+    constexpr Helper writers[]{Helper::Explicit, Helper::Update, Helper::WriteVerify, Helper::WriteOnce,
+                                Helper::WriteByte, Helper::UpdateByte, Helper::WriteValue, Helper::Fill, Helper::FillVerify};
     for (auto id : {a2, ProfileId::Ds24b33}) {
         for (auto op : {MemoryOp::Read, MemoryOp::Corroborate, MemoryOp::Edit}) {
             const x::Path path(id, op);
-            one(path, {id, op, x::Phase::Cleanup, path.size - 1, Fault::None, Err::Ok});
-            ++total;
-            x::cases(path, full, [&](const x::Case& c) {
-                one(path, c);
+            const auto sweep = [&](Helper helper) {
+                one(path, {id, op, x::Phase::Cleanup, path.size - 1, Fault::None, Err::Ok}, helper);
                 ++total;
-            });
+                x::cases(path, full, [&](const x::Case& c) {
+                    one(path, c, helper);
+                    ++total;
+                });
+            };
+            if (op == MemoryOp::Read) for (auto helper : readers) sweep(helper);
+            else if (op == MemoryOp::Corroborate) for (auto helper : paired) sweep(helper);
+            else for (auto helper : writers) sweep(helper);
         }
     }
     return total;
+}
+
+template<ByteOrder Order, class T, std::size_t N>
+void codec(const T& value, const std::array<std::uint8_t, N>& expected) {
+    std::array<std::uint8_t, N + 1> bytes{};
+    CHECK(encodeScalar<Order>(value, bytes.data() + 1).ok());
+    CHECK(std::equal(expected.begin(), expected.end(), bytes.begin() + 1));
+    T decoded{};
+    CHECK(decodeScalar<Order>(bytes.data() + 1, decoded).ok());
+    if constexpr (std::is_floating_point_v<T>) CHECK(std::memcmp(&value, &decoded, sizeof value) == 0);
+    else CHECK(decoded == value);
+}
+
+template<class T>
+void integerLimits() {
+    std::array<std::uint8_t, sizeof(T)> low{}, high{};
+    high.fill(0xff);
+    if constexpr (std::is_signed_v<T>) {
+        low.back() = 0x80;
+        high.back() = 0x7f;
+    }
+    codec<ByteOrder::Little>(std::numeric_limits<T>::min(), low);
+    codec<ByteOrder::Little>(std::numeric_limits<T>::max(), high);
+    std::reverse(low.begin(), low.end());
+    std::reverse(high.begin(), high.end());
+    codec<ByteOrder::Big>(std::numeric_limits<T>::min(), low);
+    codec<ByteOrder::Big>(std::numeric_limits<T>::max(), high);
+}
+
+constexpr std::array<std::uint8_t, 9> crcInput{'1','2','3','4','5','6','7','8','9'};
+void codecs() {
+    integerLimits<std::int8_t>(); integerLimits<std::uint8_t>();
+    integerLimits<std::int16_t>(); integerLimits<std::uint16_t>();
+    integerLimits<std::int32_t>(); integerLimits<std::uint32_t>();
+    integerLimits<std::int64_t>(); integerLimits<std::uint64_t>();
+    codec<ByteOrder::Little>(false, std::array<std::uint8_t, 1>{0});
+    codec<ByteOrder::Big>(true, std::array<std::uint8_t, 1>{1});
+    const std::uint8_t noncanonical = 0xee;
+    bool flag{};
+    CHECK(decodeScalar<ByteOrder::Little>(&noncanonical, flag).ok() && flag);
+    codec<ByteOrder::Big>(-0.0f, std::array<std::uint8_t, 4>{0x80,0,0,0});
+    codec<ByteOrder::Little>(std::numeric_limits<float>::infinity(), std::array<std::uint8_t, 4>{0,0,0x80,0x7f});
+    codec<ByteOrder::Little>(-0.0, std::array<std::uint8_t, 8>{0,0,0,0,0,0,0,0x80});
+    codec<ByteOrder::Big>(std::numeric_limits<double>::infinity(), std::array<std::uint8_t, 8>{0x7f,0xf0,0,0,0,0,0,0});
+    const std::uint32_t nan32 = 0x7fc12345;
+    const std::uint64_t nan64 = 0x7ff8123456789abc;
+    float single{};
+    double twice{};
+    std::memcpy(&single, &nan32, sizeof single);
+    std::memcpy(&twice, &nan64, sizeof twice);
+    codec<ByteOrder::Big>(single, std::array<std::uint8_t, 4>{0x7f,0xc1,0x23,0x45});
+    codec<ByteOrder::Little>(twice, std::array<std::uint8_t, 8>{0xbc,0x9a,0x78,0x56,0x34,0x12,0xf8,0x7f});
+    CHECK(crc32(nullptr, 0) == 0 && crc32(crcInput.data(), crcInput.size()) == 0xcbf43926u);
+    for (std::size_t n = 0; n <= crcInput.size(); ++n) {
+        const auto first = crc32Update(0xffffffffu, crcInput.data(), n);
+        const auto last = crc32Update(first, crcInput.data() + n, crcInput.size() - n);
+        CHECK((last ^ 0xffffffffu) == 0xcbf43926u);
+    }
+}
+
+void helperReads(bool b) {
+    constexpr auto frame = 136u;
+    const auto width = b ? 32u : 8u;
+    const auto capacity = b ? 512u : 128u;
+    for (auto origin : {0u, 3u}) {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        auto& d = f.drivers[b];
+        f.select(b, MemoryOp::Read, {width - origin - 1, 2});
+        f.request.region.physical = {origin, capacity - origin};
+        const auto buffer = ReadBuffer{f.bytes.data(), f.bytes.size()};
+        CHECK(d.readOnce(f.job(), f.request, f.grant, buffer).status().is(Err::InvalidArgument));
+        CHECK(f.trace.total == 0);
+        const auto raw = f.read(f.job());
+        CHECK(raw.status().ok() && raw.physical.offset == width - 1 && raw.result.validPrefix == 2);
+        CHECK(f.trace.total == frame + 3 && !f.copies());
+        f.select(b, MemoryOp::Read, {0, width + 1});
+        CHECK(d.readOnce(f.job(), f.request, f.grant, buffer).status().is(Err::InvalidArgument));
+        CHECK(!f.trace.total);
+    }
+    {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        auto& d = f.drivers[b];
+        if (b) std::copy(crcInput.begin(), crcInput.end(), f.page.bytes.begin() + width - 2);
+        else std::copy(crcInput.begin(), crcInput.end(), f.row.bytes.begin() + width - 2);
+        const ReadWorkspace scratch{f.workspace.data(), 2 * width};
+        for (auto at : {0u, capacity - 1}) {
+            std::uint8_t value = 0xee;
+            f.select(b, MemoryOp::Read, {at, 1});
+            CHECK(d.readByte(f.job(), f.request, f.grant, value).status().ok());
+            CHECK(value == at % width && f.trace.total == frame + 3);
+        }
+        std::uint32_t checksum = 1;
+        f.select(b, MemoryOp::Corroborate, {capacity, 0});
+        CHECK(d.crc32(f.job(), f.request, f.grant, checksum).status().ok() && !checksum);
+        CHECK(d.verifyOnce(f.job(), f.request, f.grant, nullptr, 0, {}).status().ok() && !f.trace.total);
+        f.select(b, MemoryOp::Read, {0, sizeof(long double)});
+        long double unsupportedValue = 7;
+        CHECK(d.readValue<ByteOrder::Little>(f.job(), f.request, f.grant, unsupportedValue)
+                  .status().is(Err::UnsupportedProfile) && unsupportedValue == 7 && !f.trace.total);
+
+        f.select(b, MemoryOp::Corroborate, {width - 2, crcInput.size()});
+        MemoryPlan plan{};
+        CHECK(planMemory(f.request, plan).ok() && plan.workspaceBytes == 2 * width && plan.acquisitions == 4);
+        CHECK(d.crc32(f.job(), f.request, f.grant, checksum, {scratch.data, scratch.capacity - 1})
+                  .status().is(Err::BufferTooSmall) && !checksum && !f.trace.total);
+        CHECK(d.verify(f.job(), f.request, f.grant, scratch.data, crcInput.size(), scratch)
+                  .status().is(Err::InvalidArgument) && !f.trace.total);
+        std::uint32_t overlappingOutput[16]{};
+        const ReadWorkspace overlapping{reinterpret_cast<std::uint8_t*>(overlappingOutput), sizeof overlappingOutput};
+        CHECK(d.crc32(f.job(), f.request, f.grant, overlappingOutput[0], overlapping)
+                  .status().is(Err::InvalidArgument) && !f.trace.total);
+        CHECK(d.verifyOnce(f.job(), f.request, f.grant, crcInput.data(), crcInput.size(), scratch)
+                  .status().is(Err::InvalidArgument) && !f.trace.total);
+        CHECK(d.crc32(f.job(), f.request, f.grant, checksum, scratch).status().ok());
+        CHECK(checksum == 0xcbf43926 && f.trace.total == 4 * frame + 3 &&
+              f.trace.total == plan.commandsPerCall + 3 && !f.copies());
+    }
+    for (bool expire : {false, true}) {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        f.select(b, MemoryOp::Corroborate, {width - 1, 2});
+        auto& d = f.drivers[b];
+        const auto job = f.job();
+        static Capture log;
+        log.attach(f);
+        const auto lastChunk = 2 + 2 * frame;
+        if (expire) {
+            log.expireAfter = lastChunk;
+            log.expiry = job.deadline.startUs + job.deadline.budgetUs;
+        } else f.bridge.faults[0] = {lastChunk + 2 * frame - 67, Fault::Fail};
+        std::uint32_t checksum = 0x12345678;
+        const auto crc = d.crc32(job, f.request, f.grant, checksum, {f.workspace.data(), 2 * width});
+        log.expireAfter.reset();
+        CHECK(crc.status().is(expire ? Err::Timeout : Err::Transport) && checksum == 0x12345678);
+        CHECK(!f.copies() && crc.acquisitions >= 2);
+        if (expire) {
+            // The first reset of the final unit exceeded its callback bound.
+            // Quarantine invalidates source evidence, even for the first unit.
+            CHECK(log.count == lastChunk + 2 && log.events[lastChunk].op == Op::Reset &&
+                  log.events[lastChunk + 1].op == Op::Quarantine);
+            CHECK(!crc.result.validPrefix && spans(crc.result.failed, 0, 2));
+        } else {
+            CHECK(crc.result.validPrefix == 1 && spans(crc.result.failed, 1, 1));
+            CHECK(log.events[log.count - 1].op == Op::Unlock);
+        }
+    }
+    for (bool conflict : {false, true}) {
+        static Capture rangeTrace, onceTrace;
+        for (bool once : {false, true}) {
+            Time time{};
+            Upstream shared{};
+            Mixed f(time, shared);
+            f.select(b, MemoryOp::Corroborate, {3, 2});
+            if (conflict) f.bridge.faults[0] = {2 + 2 * frame - 67, Fault::Flip, 1};
+            const std::uint8_t expected[]{3, 0xfe};
+            const ReadWorkspace scratch{f.workspace.data(), 2 * width};
+            auto& d = f.drivers[b];
+            (once ? onceTrace : rangeTrace).attach(f);
+            const auto checked = once ? d.verifyOnce(f.job(), f.request, f.grant, expected, 2, scratch)
+                                      : d.verify(f.job(), f.request, f.grant, expected, 2, scratch);
+            CHECK(checked.status().is(conflict ? Err::ConflictingReads : Err::VerifyMismatch));
+            CHECK(!f.copies() && !f.stages() && f.trace.total == 2 * frame + 3 && checked.read.acquisitions == 2);
+            if (conflict) CHECK(!checked.mismatch);
+            else CHECK(checked.mismatch && checked.mismatch->offset == 1 &&
+                       checked.mismatch->expected == 0xfe && checked.mismatch->actual == 4);
+        }
+        sameWireTrace(rangeTrace, onceTrace);
+    }
 }
 
 void policies(bool b) {
@@ -474,6 +740,174 @@ void crossingEdit(bool b) {
         else edited(rows);
         CHECK(f.row.bytes == rows && f.page.bytes == pages);
         CHECK(f.row.controls == open && !shared.lease);
+    }
+}
+
+template<ByteOrder Order>
+void typedEdit(bool b) {
+    Time time{};
+    Upstream shared{};
+    Mixed f(time, shared);
+    f.select(b, MemoryOp::Edit, {7, 2});
+    const auto job = f.job();
+    const auto* history = b ? nullptr : &f.history;
+    auto& d = f.drivers[b];
+    static Capture typed, raw;
+    typed.attach(f);
+    auto result = d.writeValue<Order>(job, f.request, f.grant, std::uint16_t{0x1234}, f.storage, history);
+    CHECK(result.status().ok() && result.verified == 2 && result.wear() == (b ? 1u : 2u));
+
+    Time peerTime{};
+    Upstream peerShared{};
+    Mixed peer(peerTime, peerShared);
+    peer.select(b, MemoryOp::Edit, {7, 2});
+    peer.bytes[0] = Order == ByteOrder::Little ? 0x34 : 0x12;
+    peer.bytes[1] = Order == ByteOrder::Little ? 0x12 : 0x34;
+    raw.attach(peer);
+    const auto ordinary = peer.write(peer.job());
+    CHECK(ordinary.status().ok() && result.transfer.txBytes == ordinary.transfer.txBytes &&
+          result.transfer.rxBytes == ordinary.transfer.rxBytes);
+    sameWireTrace(typed, raw);
+    CHECK(f.row.bytes == peer.row.bytes && f.page.bytes == peer.page.bytes);
+    CHECK((b ? f.page.bytes[7] : f.row.bytes[7]) == peer.bytes[0]);
+    CHECK((b ? f.page.bytes[8] : f.row.bytes[8]) == peer.bytes[1]);
+    f.select(b, MemoryOp::Read, {7, 2});
+    typed.attach(f);
+    std::uint16_t read{};
+    CHECK(d.readValue<Order>(f.job(), f.request, f.grant, read).status().ok() && read == 0x1234);
+    CHECK(typed.count == 139 && f.copies() == ordinary.wear());
+}
+
+void helperWrites(bool b) {
+    const auto width = b ? 32u : 8u;
+    const auto capacity = b ? 512u : 128u;
+    Time time{};
+    Upstream shared{};
+    Mixed f(time, shared);
+    auto& d = f.drivers[b];
+    const auto* history = b ? nullptr : &f.history;
+    for (auto origin : {0u, width}) {
+        f.select(b, MemoryOp::Edit, {width - 1, 2});
+        f.request.region.physical = {origin, capacity - origin};
+        const auto result = d.writeOnce(f.job(), f.request, f.grant, f.storage, history);
+        CHECK(result.status().is(Err::InvalidArgument) && spans(result.risk, origin, 2 * width) && !f.trace.total);
+    }
+    f.select(b, MemoryOp::Edit, {capacity, 0});
+    CHECK(d.writeOnce(f.job(), f.request, f.grant, {}, history).status().ok());
+    CHECK(d.fill(f.job(), f.request, f.grant, 0, {}, history).status().ok() && !f.trace.total);
+    f.select(b, MemoryOp::Edit, {0, sizeof(long double)});
+    CHECK(d.writeValue<ByteOrder::Big>(f.job(), f.request, f.grant, 3.0L, f.storage, history)
+              .status().is(Err::UnsupportedProfile) && !f.trace.total);
+    f.select(b, MemoryOp::Edit, {39, 1});
+    const auto job = f.job();
+    MemoryPlan plan{};
+    CHECK(planMemory(f.request, plan).ok());
+    auto storage = f.storage;
+    storage.workspaceBytes = plan.workspaceBytes;
+    storage.count = plan.records;
+    storage.payloadBytes = 1;
+    auto validate = [&](auto change, Err err) {
+        auto bad = storage;
+        change(bad);
+        CHECK(d.writeOnce(job, f.request, f.grant, bad, history).status().is(err) && !f.trace.total);
+    };
+    validate([](auto& v) { --v.workspaceBytes; }, Err::BufferTooSmall);
+    validate([](auto& v) { --v.count; }, Err::BufferTooSmall);
+    validate([](auto& v) { v.count = SIZE_MAX; }, Err::InvalidArgument);
+    validate([](auto& v) { v.workspaceBytes = SIZE_MAX; }, Err::InvalidArgument);
+    validate([](auto& v) { v.workspace = reinterpret_cast<std::uint8_t*>(v.records); }, Err::InvalidArgument);
+    validate([](auto& v) { v.records = reinterpret_cast<UnitResult*>(reinterpret_cast<std::uint8_t*>(v.records) + 1); },
+             Err::InvalidArgument);
+
+    std::array<std::uint8_t, 32> expected{};
+    for (std::size_t n = 0; n < expected.size(); ++n) expected[n] = static_cast<std::uint8_t>(n);
+    storage.expected = expected.data();
+    storage.expectedBytes = width;
+    validate([](auto& v) { --v.expectedBytes; }, Err::BufferTooSmall);
+    validate([](auto& v) { v.expected = v.workspace; }, Err::InvalidArgument);
+    auto* bytes = b ? f.page.bytes.data() : f.row.bytes.data();
+    for (auto at : {33u, 39u}) {
+        f.select(b);
+        const auto admitted = f.job(); // Owner planned against the immutable preimage above.
+        bytes[at] = 0xa5;
+        const auto changed = d.writeOnce(admitted, f.request, f.grant, storage, history);
+        CHECK(changed.status().is(Err::StalePreimage) && !changed.wear() && !changed.skipped && !f.stages());
+        CHECK(f.records[0].compare && f.records[0].compare->is(Err::StalePreimage) && !f.records[0].attempt);
+        bytes[at] = expected[at - 32];
+    }
+    f.select(b);
+    CHECK(d.writeOnce(f.job(), f.request, f.grant, storage, history).status().ok() && f.copies() == 1);
+    f.select(b);
+    const auto skip = editWithHelper(f, f.job(), Helper::UpdateByte);
+    CHECK(skip.status().ok() && skip.skipped == 1 && skip.verified == 1 && !skip.wear() && f.copies() == 1);
+    const auto count = f.trace.total;
+    f.select(b);
+    const auto change = d.updateByte(f.job(), f.request, f.grant, 0x55, f.storage, history);
+    CHECK(change.status().ok() && change.wear() == 1 && bytes[39] == 0x55 && f.trace.total > count);
+
+    // A cross-unit fill reaches exactly the requested edges and preserves both neighbors.
+    f.select(b, MemoryOp::Edit, {width - 1, 2});
+    const auto left = bytes[width - 2];
+    const auto right = bytes[width + 1];
+    const auto filled = editWithHelper(f, f.job(), Helper::FillVerify);
+    CHECK(filled.status().ok() && filled.wear() == 2 && filled.verified == 2);
+    CHECK(bytes[width - 1] == 0xa5 && bytes[width] == 0xa5 && bytes[width - 2] == left && bytes[width + 1] == right);
+    f.select(b, MemoryOp::Edit, {width - 1, 2});
+    f.bytes[1] = 0x92;
+    const auto mixed = editWithHelper(f, f.job(), Helper::Update);
+    CHECK(mixed.status().ok() && mixed.skipped == 1 && mixed.wear() == 1 && mixed.verified == 2);
+    CHECK(f.records[0].skipped && !f.records[0].attempt && f.records[1].attempt == AttemptKind::Ordinary);
+    if (!b) {
+        f.select(false, MemoryOp::Edit, {31, 2});
+        f.row.controls[1] = 0x55;
+        f.history.expected = f.row.controls;
+        const auto protectedFill = editWithHelper(f, f.job(), Helper::Fill);
+        CHECK(protectedFill.status().is(Err::Protected) && !protectedFill.wear() &&
+              !protectedFill.accepted && !protectedFill.verified);
+    }
+}
+
+void helperMutationFailures(bool b) {
+    const x::Path path(b ? ProfileId::Ds24b33 : a2, MemoryOp::Edit);
+    for (auto helper : {Helper::Update, Helper::WriteVerify, Helper::WriteOnce, Helper::WriteByte,
+                        Helper::UpdateByte, Helper::WriteValue, Helper::Fill, Helper::FillVerify}) {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        f.select(b);
+        static Capture log;
+        log.attach(f);
+        log.corruptAfter = path.trigger;
+        const auto result = editWithHelper(f, f.job(), helper);
+        log.corruptAfter.reset();
+        CHECK(result.status().is(Err::VerifyMismatch) && result.wear() == 1 && !result.verified);
+        CHECK(f.records[0].verify && f.records[0].verify->is(Err::VerifyMismatch));
+        CHECK(f.copies() == 1 && f.stages() == 1 && log.count == path.size);
+    }
+    for (auto helper : {Helper::Update, Helper::WriteVerify, Helper::Fill, Helper::FillVerify}) {
+        Time time{};
+        Upstream shared{};
+        Mixed f(time, shared);
+        const auto width = path.width;
+        f.select(b, MemoryOp::Edit, {width - 1, width + 2});
+        f.grant.copies = 3;
+        std::array<UnitResult, 3> records{};
+        std::array<std::uint8_t, 180> scratch{};
+        f.storage.workspace = scratch.data();
+        f.storage.workspaceBytes = scratch.size();
+        f.storage.records = records.data();
+        f.storage.count = records.size();
+        f.bytes.fill(0xa5);
+        constexpr auto frame = 136u;
+        const auto preimages = 2 + (b ? 6u : 8u) * frame;
+        const auto stride = b ? 362u : 363u;
+        const auto thirdCompletion = preimages + 2 * stride + (b ? 87u : 88u) + 2;
+        f.bridge.faults[0] = {thirdCompletion, Fault::Fail};
+        const auto result = editWithHelper(f, f.job(), helper);
+        CHECK(result.status().is(Err::Transport) && result.verified == width + 1 && result.wear() == 3);
+        CHECK(result.confirmedCopies == 2 && result.possibleCopies == 1 && spans(result.uncertain, 2 * width, width));
+        CHECK(records[0].attempt == AttemptKind::Ordinary && records[1].attempt == AttemptKind::Ordinary &&
+              records[2].attempt == AttemptKind::Ordinary);
     }
 }
 
@@ -799,6 +1233,7 @@ void bridgeStateLoss(bool b, Op interrupted, Fault fault = Fault::BridgeReset) {
 int main(int argc, char** argv) {
     const bool full = argc == 2 && std::strcmp(argv[1], "--full") == 0;
     if (!full && argc != 1) return 2;
+    codecs();
     const auto total = matrix(full);
     for (bool reverse : {false, true}) {
         executor(reverse);
@@ -808,6 +1243,11 @@ int main(int argc, char** argv) {
         bridgeStateLoss(reverse, Op::Read);
     }
     for (bool b : {false, true}) {
+        helperReads(b);
+        helperWrites(b);
+        typedEdit<ByteOrder::Little>(b);
+        typedEdit<ByteOrder::Big>(b);
+        helperMutationFailures(b);
         policies(b);
         crossingEdit(b);
         for (auto outcome : {Observation::Match, Observation::Conflict, Observation::Replacement}) {

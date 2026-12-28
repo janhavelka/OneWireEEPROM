@@ -366,9 +366,9 @@ Status checkBuffers(const Buffer (&buffers)[N]) noexcept {
 
 Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, MemoryStorage storage,
                     const MemoryGrant* grant = nullptr, const ControlCheck* history = nullptr,
-                    const Provision* provision = nullptr) noexcept {
+                    const Provision* provision = nullptr, bool omitPayload = false, Buffer output = {}) noexcept {
     const auto op = request.operation;
-    const auto payload = op == MemoryOp::Prepare || op == MemoryOp::Activate ||
+    const auto payload = omitPayload || op == MemoryOp::Prepare || op == MemoryOp::Activate ||
                          op == MemoryOp::ProtectPage || op == MemoryOp::LockCopies ? 0 : request.span.length;
     if (!payload && request.span.length && storage.payloadBytes) return invalid;
     const bool expected = storage.expected || storage.expectedBytes || op == MemoryOp::Recover;
@@ -390,7 +390,8 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
                            {provision ? &provision->permit : nullptr, provision ? sizeof(ProtectionPermit) : 0},
                            {provision ? provision->prior : nullptr, provision && provision->prior ? sizeof(Preparation) : 0},
                            {provision ? provision->permit.pageRevision : nullptr,
-                            provision && provision->permit.pageRevision ? sizeof(std::uint64_t) : 0}};
+                            provision && provision->permit.pageRevision ? sizeof(std::uint64_t) : 0},
+                           output};
     return checkBuffers(buffers);
 }
 
@@ -525,8 +526,15 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     return status;
 }
 
+struct ReadSink {
+    Buffer external{};
+    std::optional<Mismatch>* mismatch{};
+    std::uint32_t* checksum{};
+};
+
 namespace {
-Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, MemoryRead& read) noexcept {
+Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, MemoryRead& read,
+                 ReadSink* sink) noexcept {
     auto& result = read.result;
     const bool controls = plan.regionKind == RegionKind::Control;
     const bool paired = plan.acquisitions > 1;
@@ -538,11 +546,21 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         // The entire control row is the result. Ordinary reads must
         // instead hide corroborated neighbors outside the caller slice.
         auto* first = controls ? buffer.data : buffer.workspace;
-        const auto status = paired
+        auto status = paired
             ? session.readEvidence(*plan.profile, read, extent, first,
                                    controls ? buffer.workspace : first + extent.length)
             : session.acquireRead(*plan.profile, read, extent, buffer.data);
 
+        const auto* sliceBytes = paired ? first + (slice.offset - extent.offset) : buffer.data;
+        if (status.ok() && sink && sink->mismatch) {
+            const auto* expected = static_cast<const std::uint8_t*>(sink->external.data) + done;
+            const auto compared = std::mismatch(sliceBytes, sliceBytes + slice.length, expected);
+            if (compared.first != sliceBytes + slice.length) {
+                const auto offset = static_cast<std::size_t>(compared.first - sliceBytes);
+                *sink->mismatch = Mismatch{done + offset, *compared.second, *compared.first};
+                status = Status::Error(Err::VerifyMismatch, "Corroborated bytes differ from expected");
+            }
+        }
         // recordChunk expects just this slice's traffic. The session keeps
         // cumulative counts through the one terminal cleanup.
         auto observed = session.progress();
@@ -553,8 +571,10 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         const auto credited = result.recordChunk({done, slice.length}, expected, observed);
         if (!credited.ok()) return credited;
         if (!paired) break;
-        if (!controls)
-            std::copy_n(first + (slice.offset - extent.offset), slice.length, buffer.data + done);
+        if (sink && sink->checksum)
+            *sink->checksum = crc32Update(*sink->checksum, sliceBytes, slice.length);
+        else if (!controls && !(sink && sink->mismatch))
+            std::copy_n(sliceBytes, slice.length, buffer.data + done);
         read.integrity = ReadIntegrity::Corroborated;
         if (result.validPrefix == result.requested) break;
         const auto next = nextUnit(*plan.profile, {RegionKind::Ordinary, plan.extent},
@@ -656,9 +676,11 @@ std::size_t scratchpadAddress(const std::array<std::uint8_t, 3>& fields) noexcep
 } // namespace
 
 bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
-               std::uint8_t* intended) noexcept {
+               std::uint8_t* intended, std::optional<std::uint8_t> fillByte) noexcept {
     std::copy_n(preimage, unit.physical.length, intended);
-    std::copy_n(input, unit.slice.length, intended + (unit.slice.offset - unit.physical.offset));
+    auto* slice = intended + (unit.slice.offset - unit.physical.offset);
+    if (fillByte) std::fill_n(slice, unit.slice.length, *fillByte);
+    else std::copy_n(input, unit.slice.length, slice);
     return std::equal(preimage, preimage + unit.physical.length, intended);
 }
 
@@ -687,6 +709,7 @@ Status Session::prepareEdit(const MemoryRequest& request, const MemoryGrant& gra
         (Controls ? !plan.profile->controls || !plan.profile->writeImplemented
                   : plan.profile->id != ProfileId::Ds24b33)) return call.fail(unsupported);
     if (plan.workspaceBytes > prepared.workspace_.size()) return call.fail(invalid);
+    if (!input || inputBytes < request.span.length) return call.fail(invalid);
     MemoryStorage storage{input, inputBytes, prepared.workspace_.data(), prepared.workspace_.size()};
     const Buffer buffers[]{{input, inputBytes}, {storage.workspace, storage.workspaceBytes}};
     status = checkBuffers(buffers);
@@ -736,8 +759,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     auto status = checkScope(request, plan, grant, {});
     if (!status.ok()) return call.fail(status);
     // Empty plans have no control-row grant or staging sequence.
-    if (!request.span.length || (!provision && (!storage.payload || storage.payloadBytes < request.span.length)))
-        return call.fail(invalid);
+    if (!request.span.length) return call.fail(invalid);
     const auto entry = stamp();
     if (plan.profile->controls) {
         status = checkHistory(request, plan, history, entry.generation);
@@ -1050,7 +1072,8 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
 Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
                           const MemoryGrant& grant, const Unit& unit, Trigger trigger,
                           const std::uint8_t* preimage, const std::uint8_t* input,
-                          std::uint8_t* scratch, UnitResult& record, Provision* provision) noexcept {
+                          std::uint8_t* scratch, UnitResult& record, Provision* provision,
+                          std::optional<std::uint8_t> fillByte) noexcept {
     const auto row = unit.physical;
     auto* intended = scratch + row.length;
     call.request_.phase = ProtocolPhase::Compare;
@@ -1060,7 +1083,7 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
         record.write = status;
         return status;
     }
-    if (mergeUnit(preimage, unit, input, intended) && request.operation != MemoryOp::Prepare) {
+    if (mergeUnit(preimage, unit, input, intended, fillByte) && request.operation != MemoryOp::Prepare) {
         record.skipped = true;
         return Status::Ok();
     }
@@ -1099,7 +1122,7 @@ Status Session::verifyUnit(const Profile& profile, const MemorySource& source, U
 
 Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            const MemoryGrant& grant, const ControlCheck& history,
-                           MemoryStorage storage, Provision* provision) noexcept {
+                           MemoryStorage storage, Provision* provision, std::optional<std::uint8_t> fillByte) noexcept {
     if (!plan.profile || !plan.profile->writeImplemented) return call.fail(unsupported);
     if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
         plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
@@ -1135,10 +1158,10 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
         trigger.physical = unit.physical;
         auto& record = storage.records[trigger.charged + trigger.skipped];
         const auto* preimage = storage.workspace + (unit.physical.offset - plan.extent.offset);
-        const auto* input = request.operation == MemoryOp::Prepare ? erased.data() :
+        const auto* input = fillByte ? nullptr : request.operation == MemoryOp::Prepare ? erased.data() :
                             provision && provision->attempt() == AttemptKind::Protection ? &provision->code :
                             storage.payload + done;
-        status = writeUnit(request, plan, grant, unit, trigger, preimage, input, scratch, record, provision);
+        status = writeUnit(request, plan, grant, unit, trigger, preimage, input, scratch, record, provision, fillByte);
         call.completing_ = false;
         if (!status.ok()) return call.fail(status);
         if (call.cancelled_) return call.fail(Status::Error(Err::Cancelled, "Cancelled during copy"));
@@ -1160,6 +1183,41 @@ WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const Me
 WriteResult Driver::write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           MemoryStorage storage) noexcept {
     return runWrite(job, request, grant, nullptr, storage, nullptr).write;
+}
+
+WriteResult Driver::update(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           MemoryStorage storage, const ControlCheck* history) noexcept {
+    return history ? write(job, request, grant, *history, storage) : write(job, request, grant, storage);
+}
+
+WriteResult Driver::writeVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                MemoryStorage storage, const ControlCheck* history) noexcept {
+    return update(job, request, grant, storage, history);
+}
+
+WriteResult Driver::writeOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                              MemoryStorage storage, const ControlCheck* history) noexcept {
+    return runWrite(job, request, grant, history, storage, nullptr, true).write;
+}
+
+WriteResult Driver::writeByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                              std::uint8_t value, MemoryStorage storage, const ControlCheck* history) noexcept {
+    return writeValue<ByteOrder::Little>(job, request, grant, value, storage, history);
+}
+
+WriteResult Driver::updateByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                               std::uint8_t value, MemoryStorage storage, const ControlCheck* history) noexcept {
+    return writeByte(job, request, grant, value, storage, history);
+}
+
+WriteResult Driver::fill(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                         std::uint8_t value, MemoryStorage storage, const ControlCheck* history) noexcept {
+    return runWrite(job, request, grant, history, storage, nullptr, false, value).write;
+}
+
+WriteResult Driver::fillVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                               std::uint8_t value, MemoryStorage storage, const ControlCheck* history) noexcept {
+    return fill(job, request, grant, value, storage, history);
 }
 
 namespace {
@@ -1421,7 +1479,8 @@ Status checkProvision(const MemoryRequest& request, const MemoryPlan& plan,
 } // namespace
 
 ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                                   const ControlCheck* history, MemoryStorage storage, Provision* provision) noexcept {
+                                   const ControlCheck* history, MemoryStorage storage, Provision* provision,
+                                   bool once, std::optional<std::uint8_t> fillByte) noexcept {
     const auto controls = provision ? provision->history() : ControlCheck{};
     if (provision) history = &controls;
     MemoryPlan plan{};
@@ -1436,11 +1495,13 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
     if (status.ok() && (request.operation != operation || plan.profile->controls != (history != nullptr)))
         status = unsupported;
+    if (status.ok() && once) status = checkSingleUnit(*plan.profile, request.region, request.span);
     if (status.ok()) status = checkBinding(source);
     if (status.ok() && (!same(job.binding, source.binding) || job.connection != source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
-    if (status.ok()) status = checkStorage(request, plan, storage, &grant, history, provision);
+    if (status.ok() && fillByte && (storage.payload || storage.payloadBytes)) status = invalid;
+    if (status.ok()) status = checkStorage(request, plan, storage, &grant, history, provision, fillByte.has_value());
     if (status.ok() && history && request.span.length)
         status = checkHistory(request, plan, *history, settings_.generation);
     if (status.ok() && provision)
@@ -1471,7 +1532,8 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     status = session.openSession(*claim_.bus, job, wire, source.rom, settings_.generation, plan.copies);
     const auto entry = session.stamp();
     if (status.ok() && !isCurrent(source, entry.generation)) status = stale;
-    if (status.ok()) status = session.writeRange(request, plan, grant, history ? *history : controls, storage, provision);
+    if (status.ok())
+        status = session.writeRange(request, plan, grant, history ? *history : controls, storage, provision, fillByte);
     const auto transfer = session.finishSession(status);
     session.track(settings_, entry);
     if (session.sourceLost()) {
@@ -1544,8 +1606,54 @@ MemoryRead Driver::read(BusRequest job, const MemoryRequest& request, const Memo
     return runRead(job, request, grant, buffer, false);
 }
 
+MemoryRead Driver::readOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            ReadBuffer buffer) noexcept {
+    return runRead(job, request, grant, buffer, false, true);
+}
+
+MemoryRead Driver::readByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            std::uint8_t& value, ReadWorkspace workspace) noexcept {
+    return readValue<ByteOrder::Little>(job, request, grant, value, workspace);
+}
+
+MemoryRead Driver::readScalar(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                              ReadBuffer buffer, void* output, std::size_t outputBytes, bool supported) noexcept {
+    if (!supported || request.span.length != buffer.capacity)
+        return {{request.span.length, 0, {supported ? invalid : unsupported}}, request.source};
+    ReadSink sink{{output, outputBytes}};
+    return runRead(job, request, grant, buffer, false, false, &sink);
+}
+
+MemoryVerify Driver::verify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace) noexcept {
+    return runVerify(job, request, grant, expected, length, workspace, false);
+}
+
+MemoryVerify Driver::verifyOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace) noexcept {
+    return runVerify(job, request, grant, expected, length, workspace, true);
+}
+
+MemoryVerify Driver::runVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                               const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace,
+                               bool once) noexcept {
+    MemoryVerify result{};
+    ReadSink sink{{expected, length}, &result.mismatch};
+    result.read = runRead(job, request, grant, {nullptr, 0, workspace.data, workspace.capacity}, false, once, &sink);
+    return result;
+}
+
+MemoryRead Driver::crc32(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                         std::uint32_t& value, ReadWorkspace workspace) noexcept {
+    std::uint32_t state = 0xffffffffu;
+    ReadSink sink{{&value, sizeof value}, nullptr, &state};
+    const auto read = runRead(job, request, grant, {nullptr, 0, workspace.data, workspace.capacity}, false, false, &sink);
+    if (read.status().ok()) value = state ^ 0xffffffffu;
+    return read;
+}
+
 MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                           ReadBuffer buffer, bool controls) noexcept {
+                           ReadBuffer buffer, bool controls, bool once, ReadSink* sink) noexcept {
     MemoryRead read{};
     read.source = request.source;
     auto& result = read.result;
@@ -1562,12 +1670,21 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     const bool appropriate = controls ? request.operation == MemoryOp::ReadControls :
         request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate;
     if (status.ok() && !appropriate) status = unsupported;
+    const bool compare = sink && sink->mismatch;
+    const bool checksum = sink && sink->checksum;
+    if (status.ok() && (compare || checksum) && request.operation != MemoryOp::Corroborate) status = unsupported;
+    if (status.ok() && once) status = checkSingleUnit(*plan.profile, request.region, request.span);
     if (status.ok()) status = checkBinding(read.source);
     if (status.ok() && (!same(job.binding, read.source.binding) || job.connection != read.source.connection ||
                         job.lease.has_value() != request.borrowed)) status = stale;
     if (status.ok()) status = checkScope(request, plan, grant, {});
-    if (status.ok()) status = checkStorage(request, plan, {buffer.data, buffer.capacity,
-                                                          buffer.workspace, buffer.workspaceBytes}, &grant);
+    if (status.ok()) {
+        const auto* payload = compare ? sink->external.data : buffer.data;
+        const auto capacity = compare ? sink->external.length : buffer.capacity;
+        status = checkStorage(request, plan, {static_cast<const std::uint8_t*>(payload), capacity,
+                                               buffer.workspace, buffer.workspaceBytes}, &grant, nullptr, nullptr,
+                              checksum, sink && !compare ? sink->external : Buffer{});
+    }
     if (!status.ok() || !result.requested) {
         result.transfer.primary = status;
         return read;
@@ -1581,7 +1698,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     const auto entry = session.stamp();
     read.generation = entry.generation;
     if (status.ok() && !isCurrent(read.source, read.generation)) status = stale;
-    if (status.ok()) status = readRange(session, plan, buffer, read);
+    if (status.ok()) status = readRange(session, plan, buffer, read, sink);
     result.transfer = session.finishSession(status);
     session.track(settings_, entry);
 
@@ -1592,6 +1709,11 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
         read.origin = ReadOrigin::Unknown;
         read.integrity = ReadIntegrity::None;
         if (entry.binding.bus) result.failed = Range{0, result.requested};
+        if (compare) sink->mismatch->reset();
+    }
+    if (compare && *sink->mismatch) {
+        result.transfer.phase = ProtocolPhase::Compare;
+        result.transfer.index = (*sink->mismatch)->offset;
     }
     return read;
 }

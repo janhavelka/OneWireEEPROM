@@ -109,6 +109,12 @@ struct ReadBuffer {
     std::size_t workspaceBytes{}; ///< Available scratch bytes, as sized by planMemory.
 };
 
+/// Caller-owned scratch for corroborated helper reads. Keep it disjoint from other inputs and outputs.
+struct ReadWorkspace {
+    std::uint8_t* data{};   ///< Writable scratch, null for zero bytes.
+    std::size_t capacity{}; ///< Capacity from planMemory.
+};
+
 /// Participation evidence, independent of payload integrity.
 enum class ReadOrigin : std::uint8_t {
     Unknown, ///< No complete evidence for the acquisition or source lost.
@@ -136,6 +142,15 @@ struct MemoryRead {
 
     /// @return Success only after all requested bytes and successful cleanup.
     Status status() const noexcept { return result.status(); }
+};
+
+/// Evidence for an ordinary comparison, including the first differing requested byte when conclusive.
+struct MemoryVerify {
+    MemoryRead read{};                   ///< Whole-unit evidence and request-relative prefix by matching slice.
+    std::optional<Mismatch> mismatch{}; ///< Offset relative to the request start. Absent for conflicting reads.
+
+    /// @return Success only if every slice matches and cleanup succeeds.
+    Status status() const noexcept { return read.status(); }
 };
 
 /// Protection observations describe an extent. They never authorize a copy.

@@ -38,7 +38,7 @@ Status checkWindow(const Transport& port, const Profile& profile, OperatingWindo
 // Merge into disjoint storage after a successful whole-unit preimage.
 // True means unchanged. Preparation still forbids an equal skip.
 bool mergeUnit(const std::uint8_t* preimage, const Unit& unit, const std::uint8_t* input,
-               std::uint8_t* intended) noexcept;
+               std::uint8_t* intended, std::optional<std::uint8_t> fillByte = {}) noexcept;
 
 // Query outside a session. Latch unclaimed power without touching the wire.
 MasterState inspectIdleMaster(const Transport& port) noexcept;
@@ -156,7 +156,8 @@ struct Session {
     Status takeStagedPage(StagedPage& staged, Range page, Selection& selection,
                           std::array<std::uint8_t, 3>& fields) noexcept;
     Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
-                      const ControlCheck& history, MemoryStorage storage, Provision* provision) noexcept;
+                      const ControlCheck& history, MemoryStorage storage, Provision* provision,
+                      std::optional<std::uint8_t> fillByte) noexcept;
     Status recoverPage(const MemoryRequest& request, const MemoryPlan& plan, const RecoveryPermit& permit,
                        PageRecovery& recovery, MemoryStorage storage) noexcept;
     Transfer finishPage(Status status, PageRecovery& recovery, UnitResult& record) noexcept;
@@ -239,7 +240,7 @@ private:
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
                      const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record,
-                     Provision* provision) noexcept;
+                     Provision* provision, std::optional<std::uint8_t> fillByte) noexcept;
     Status stageAndCopy(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                         Trigger trigger, const std::uint8_t* intended, UnitResult& record,
                         AttemptKind kind) noexcept;

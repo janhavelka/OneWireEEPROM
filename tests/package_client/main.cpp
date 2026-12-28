@@ -4,6 +4,13 @@
 
 int main() {
     using namespace onewireeeprom;
+    constexpr std::array<std::uint8_t, 9> sample{'1','2','3','4','5','6','7','8','9'};
+    std::uint8_t encoded[2]{};
+    std::uint16_t decoded{};
+    if (crc32(sample.data(), sample.size()) != 0xcbf43926u ||
+        !encodeScalar<ByteOrder::Big>(std::uint16_t{0x1234}, encoded).ok() ||
+        encoded[0] != 0x12 || encoded[1] != 0x34 ||
+        !decodeScalar<ByteOrder::Big>(encoded, decoded).ok() || decoded != 0x1234) return 1;
     constexpr ProfileId defaults[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                    ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
@@ -48,6 +55,8 @@ int main() {
     static_assert(!std::is_copy_constructible_v<Bus> && !std::is_move_constructible_v<Bus>);
     static_assert(std::is_same_v<decltype(&Driver::getSettings), SettingsSnapshot (Driver::*)() const>);
     Driver device;
+    std::uint8_t sentinel = 0xff;
+    if (device.readByte({}, {}, {}, sentinel).status().ok() || sentinel != 0xff) return 1;
     const Driver& driver = device;
     const auto unavailable = device.read({}, {}, {}, {});
     if (unavailable.status().ok() || unavailable.origin != ReadOrigin::Unknown ||

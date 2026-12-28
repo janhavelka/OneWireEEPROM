@@ -5,6 +5,7 @@
 /// Synchronous targeted checks and passive diagnostics.
 
 #include "OneWireEEPROM/Config.h"
+#include "OneWireEEPROM/MemoryHelpers.h"
 
 namespace onewireeeprom {
 
@@ -90,6 +91,58 @@ struct Driver {
     /// inspect the valid prefix separately and discard any proposed snapshot.
     MemoryRead read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                     ReadBuffer buffer) noexcept;
+    /// @copydoc read
+    /// The nonempty request must fit one programming unit.
+    MemoryRead readOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                        ReadBuffer buffer) noexcept;
+    /// @param job Original deadline and reservation.
+    /// @param request Ordinary Read or Corroborate for one byte.
+    /// @param grant Current read authority for the full planned extent.
+    /// @param value Output byte published only after complete success.
+    /// @param workspace Scratch from planMemory.
+    /// @return Range evidence through cleanup.
+    MemoryRead readByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                        std::uint8_t& value, ReadWorkspace workspace = {}) noexcept;
+    /// @param job Original deadline and reservation.
+    /// @param request Ordinary Corroborate for the complete checksum range.
+    /// @param grant Current read authority for the full planned extent.
+    /// @param value Final CRC32 of the ascending requested bytes published only after complete success.
+    /// @param workspace Scratch from planMemory.
+    /// @return Range evidence through cleanup. A valid empty range yields zero without traffic.
+    MemoryRead crc32(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                     std::uint32_t& value, ReadWorkspace workspace = {}) noexcept;
+    /// @tparam Order Explicit storage byte order.
+    /// @tparam T Fixed-width integer, bool, float or double.
+    /// @param job Original deadline and reservation.
+    /// @param request Ordinary Read or Corroborate of exactly the encoded width.
+    /// @param grant Current authority for the full planned extent.
+    /// @param value Output published only after complete success.
+    /// @param workspace Scratch from planMemory.
+    /// @return Range read evidence, or passive refusal for unsupported representation or width.
+    template<ByteOrder Order, class T>
+    MemoryRead readValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                         T& value, ReadWorkspace workspace = {}) noexcept {
+        constexpr auto width = std::is_same_v<T, bool> ? 1u : sizeof(T);
+        std::array<std::uint8_t, width> bytes{};
+        const auto read = readScalar(job, request, grant, {bytes.data(), width, workspace.data, workspace.capacity},
+                                     &value, sizeof value, scalarEncodingSupported<T>());
+        if (read.status().ok()) decodeScalar<Order>(bytes.data(), value);
+        return read;
+    }
+
+    /// @param job Original deadline and reservation.
+    /// @param request Ordinary Corroborate for the complete comparison.
+    /// @param grant Read authority for all touched units.
+    /// @param expected Immutable bytes in request order.
+    /// @param length Capacity of expected in bytes.
+    /// @param workspace Disjoint scratch from planMemory.
+    /// @return Comparison through cleanup, with no programming.
+    MemoryVerify verify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                        const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace) noexcept;
+    /// @copydoc verify
+    /// The nonempty request must fit one programming unit.
+    MemoryVerify verifyOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace) noexcept;
     /// @param job Original deadline and limits for the whole plan, including all possible copies.
     /// @param request Ordinary Edit on an original DS2431 with known marking.
     /// @param grant Current permission for every exposed row, controls and copy budget.
@@ -111,6 +164,68 @@ struct Driver {
     /// A failed copy can leave all 32 bytes uncertain. Never retry automatically.
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       MemoryStorage storage) noexcept;
+    /// @param job Original deadline and reservation for the whole edit.
+    /// @param request Ordinary Edit covering the complete range.
+    /// @param grant Authority for all exposed units and any control read.
+    /// @param storage Scratch, optional expected image and records from planMemory. Supply the immutable payload as well.
+    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @return Verified edit including equal skips, copy attempts and readback results.
+    WriteResult update(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                       MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @copydoc update
+    WriteResult writeVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @copydoc update
+    /// The nonempty request must fit one programming unit. Set storage.expected and its capacity
+    /// to compare the entire immutable unit against the final corroborated preimage.
+    WriteResult writeOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                          MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @param job Original deadline and reservation for the whole edit.
+    /// @param request Ordinary Edit of exactly one byte.
+    /// @param grant Authority for all exposed units and any control read.
+    /// @param value Desired byte.
+    /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
+    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @return Verified edit including equal skips, copy attempts and readback results.
+    WriteResult writeByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                          std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @copydoc writeByte
+    WriteResult updateByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @param job Original deadline and reservation for the whole edit.
+    /// @param request Ordinary Edit covering the complete range.
+    /// @param grant Authority for all exposed units and any control read.
+    /// @param value Desired byte.
+    /// @param storage Scratch, optional expected image and records from planMemory. Leave the payload empty.
+    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @return Verified edit including equal skips, copy attempts and readback results.
+    WriteResult fill(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                     std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @copydoc fill
+    WriteResult fillVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
+    /// @tparam Order Explicit storage byte order.
+    /// @tparam T Fixed-width integer, bool, float or double.
+    /// @param job Original deadline and reservation.
+    /// @param request Ordinary Edit of exactly the encoded width.
+    /// @param grant Authority for all exposed units and any control read.
+    /// @param value Desired scalar.
+    /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
+    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @return Verified edit or passive refusal for an unsupported representation or width.
+    template<ByteOrder Order, class T>
+    WriteResult writeValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           const T& value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept {
+        constexpr auto width = std::is_same_v<T, bool> ? 1u : sizeof(T);
+        std::array<std::uint8_t, width> bytes{};
+        const auto status = encodeScalar<Order>(value, bytes.data());
+        if (!status.ok()) return {request.span, {}, {status}};
+        if (request.span.length != width)
+            return {request.span, {}, {Status::Error(Err::InvalidArgument, "Incorrect scalar width")}};
+        storage.payload = bytes.data();
+        storage.payloadBytes = width;
+        return update(job, request, grant, storage, history);
+    }
     /// @param job Whole-operation reservation and deadline.
     /// @param request Recover on the entire original DS24B33 page, with a bounded owner gap.
     /// @param permit Fresh authority and durable acknowledgements for this attempt.
@@ -201,9 +316,16 @@ private:
     mutable bool busy_{};
 
     MemoryRead runRead(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                       ReadBuffer buffer, bool controls) noexcept;
+                       ReadBuffer buffer, bool controls, bool once = false,
+                       struct ReadSink* sink = nullptr) noexcept;
+    MemoryRead readScalar(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                          ReadBuffer buffer, void* output, std::size_t outputBytes, bool supported) noexcept;
+    MemoryVerify runVerify(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                           const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace,
+                           bool once) noexcept;
     ProtectionResult runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
-                               const ControlCheck* history, MemoryStorage storage, struct Provision* provision) noexcept;
+                               const ControlCheck* history, MemoryStorage storage, struct Provision* provision,
+                               bool once = false, std::optional<std::uint8_t> fillByte = {}) noexcept;
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };

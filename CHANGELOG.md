@@ -10,6 +10,9 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add byte and explicit-endian typed access, one-unit operations,
+  comparisons, fill and CRC32 for ordinary memory on both initial profiles.
+  Update and verify aliases share the existing verified writer.
 - Check the client's `ProfileSelection` at Bus and Driver bind. Rebuild
   existing clients for the appended configuration fields. The standard
   declarations and CRC and ROM helper signatures remain unchanged.

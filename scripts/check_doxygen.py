@@ -105,7 +105,9 @@ MEMORY = {
     "ReadBuffer": "data capacity workspace workspaceBytes",
     "ReadOrigin": "Unknown Targeted",
     "ReadIntegrity": "None Corroborated",
+    "ReadWorkspace": "data capacity",
     "MemoryRead": "result source physical extent generation acquisitions origin integrity erasedByte status",
+    "MemoryVerify": "read mismatch status",
     "Protection": "Unknown NoControls Open Protected Emulated Locked",
     "UserField": "Unknown UserBytes ManufacturerId",
     "ControlCheck": "source generation expected ordinary",
@@ -137,6 +139,8 @@ DRIVER = {
                          "lastOkUs lastErrorUs"),
     "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write write recoverPage readControls end "
                "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
+               "readOnce readByte readValue verify verifyOnce crc32 update writeVerify writeOnce writeByte updateByte "
+               "fill fillVerify writeValue "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
@@ -161,6 +165,8 @@ def expected_declarations():
                       "compiledPart", "matchesSelection"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
                      "checkPreparation", "supportsOperation"],
+        "MemoryHelpers.h": ["ByteOrder", "ByteOrder::Little", "ByteOrder::Big", "checkSingleUnit",
+                            "crc32", "crc32Update", "scalarEncodingSupported", "encodeScalar", "decodeScalar"],
         "Crc.h": ["crc8", "crc16"],
         "RomId.h": ["RomId", "familyCode", "romCrcValid"],
         "Status.h": [],
@@ -240,7 +246,8 @@ def check_public_pages(output):
     expected_private.extend(("include/OneWireEEPROM/Bus.h", f"onewireeeprom::{name}::{field}")
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
-                            for name in ("claim_", "settings_", "busy_", "runRead", "runWrite", "checkBinding", "check"))
+                            for name in ("claim_", "settings_", "busy_", "runRead", "readScalar", "runVerify",
+                                         "runWrite", "checkBinding", "check"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::ProtectionPermit::" + name)
                             for name in ("Driver", "spent_"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::InterruptedPage::" + name)

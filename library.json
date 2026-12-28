@@ -52,6 +52,7 @@
       "include/OneWireEEPROM/Crc.h",
       "include/OneWireEEPROM/Driver.h",
       "include/OneWireEEPROM/Memory.h",
+      "include/OneWireEEPROM/MemoryHelpers.h",
       "include/OneWireEEPROM/OneWireEEPROM.h",
       "include/OneWireEEPROM/Profile.h",
       "include/OneWireEEPROM/RomId.h",
