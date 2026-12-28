@@ -15,7 +15,7 @@ from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECI
                              CheckError, available, check_revision, decode_json, git_commits,
                              report_instructions, validate, workspace)
 from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
-                              check_local_sources, check_portable_includes, check_production,
+                              check_local_sources, check_master_mapping, check_portable_includes, check_production,
                               check_safety_guidance, check_sources, check_teds_links, prose,
                               source_references, valid_version)
 
@@ -86,6 +86,18 @@ def check_exports(base):
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
     check_inventory(base)
+    check_master_mapping(base)
+    for name, old, new in (
+        ("docs/master-mapping.md", b"`ownerContext`", b"`context`"),
+        ("docs/master-mapping.md", b"| Pin and timer owner |", b"| |"),
+        ("include/OneWireEEPROM/Transport.h", b"struct Reply {", b"struct Reply {\n    bool extra{};"),
+        ("include/OneWireEEPROM/Types.h", b"struct Transfer {", b"struct Transfer {\n    bool extra{};"),
+    ):
+        path = base / name
+        original = path.read_bytes()
+        path.write_bytes(original.replace(old, new, 1))
+        must_fail("MASTER_MAPPING", check_master_mapping, base, detail="docs/master-mapping.md")
+        path.write_bytes(original)
     check_safety_guidance(base)
     guide = "docs/irreversible-operations.md"
     for name, old, new, code in (

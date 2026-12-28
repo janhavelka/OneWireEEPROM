@@ -47,6 +47,10 @@ void waveforms() {
     CHECK(!fits(1, 2, &Waveform::writeOneNs, 2000));
     CHECK(fits(1, 2, &Waveform::writeOneNs, 5000));
     CHECK(!fits(1, 2, &Waveform::writeOneNs, 5000, 1));
+    // AN126 command zero at 60 us. A single ns of early error
+    // distinguishes the DS2431-only case from original DS24B33.
+    CHECK(fits(1, 0, &Waveform::writeZeroNs, 60000, 1));
+    CHECK(!fits(2, 0, &Waveform::writeZeroNs, 60000, 1));
     CHECK(fits(2, 0, &Waveform::resetLowNs, 960000, 0, 3300, 10000));
     CHECK(!fits(2, 0, &Waveform::resetLowNs, 960000, 0, 3300, 9999));
     CHECK(!fits(2, 1, &Waveform::resetLowNs, 960000, 0, 3300, 10000));
@@ -125,6 +129,12 @@ void candidateEdges() {
         CHECK(accepts(part, late, uart));
         ++late.sampleMarginNs;
         CHECK(!accepts(part, late, uart));
+        // The zero frame leaves one stop bit. With 5 us recovery,
+        // the conservative independent endpoints leave 3680 ns to rise.
+        uart.riseNs = 3680;
+        CHECK(uart.valid() && accepts(part, *line, uart));
+        ++uart.riseNs;
+        CHECK(!uart.valid());
 
         // DS2482-100 Rev 11 and -800 Rev 6, standard AC limits.
         CHECK(fits(&LineEnvelope::resetLow, {570000, 630000}));
@@ -134,9 +144,19 @@ void candidateEdges() {
         CHECK(fits(&LineEnvelope::readLow, {7600, 8400}));
         CHECK(!fits(&LineEnvelope::readSample, {13300, 15000}));
 
-        // DS2484 Rev 3 Table 7 and DS2480B Fig. 6b.
+        // DS2484 Rev 3 Table 7. Isolate the *early* read limit with a
+        // synthetic read low, a 1 us rise and 550 ns total receiver guard.
+        auto adjusted = *control;
+        adjusted.readSample = {11400, 12600};
+        adjusted.readLow = {6000, 9850};
+        CHECK(adjusted.valid() && accepts(part, *line, adjusted));
+        ++adjusted.readLow.maxNs;
+        CHECK(adjusted.valid() && !accepts(part, *line, adjusted));
         CHECK(!fits(&LineEnvelope::resetLow, {475000, 525000}));
         CHECK(fits(&LineEnvelope::writeZero, {57000, 63000}) == (part.id == ds2431.id));
+
+        // DS2480B Fig. 6b and both bridges' short recovery cases.
+        CHECK(fits(&LineEnvelope::writeZero, {57000, 57000}) == (part.id == ds2431.id));
         CHECK(!fits(&LineEnvelope::slot, {60000, 60000}));
         for (auto idle : {4987u, 3000u}) {
             auto shortRecovery = *control;
@@ -144,6 +164,36 @@ void candidateEdges() {
             CHECK(!accepts(part, *line, shortRecovery));
         }
     }
+}
+
+// Synthetic budgets for the wait sites in the pinned SDKs. One tick
+// is 1 ms in the Arduino S2/S3 configurations. These are hypothetical
+// independent maxima, never a guarantee from passing a timeout to an API.
+void sdkWaits() {
+    const Dispatch reset{{}, nullptr, ProtocolPhase::Reset, 1100, 1100};
+    // GPIO mixed-line reset, 520 low and 480 high. Delayed return.
+    CHECK(fitsCallback(reset, {{520}, {480}, {100}}));
+    CHECK(!fitsCallback(reset, {{520}, {480}, {101}}));
+    // Raw UART reset takes ceil(10e6 / 9600) us. Include the baud
+    // transition and drain even if the frame itself completed.
+    CHECK(fitsCallback(reset, {{1042}, {38}, {20}}));
+    CHECK(!fitsCallback(reset, {{1042}, {39}, {20}}));
+    CHECK(!fitsCallback(reset, {{1042}, {std::nullopt}, {20}}));
+
+    const Dispatch read{{}, nullptr, ProtocolPhase::Read, 4200, 6200};
+    const WaitBound tick{1000, 1000};
+    const WaitBound exit{200};
+    // RMT wait-all applies its timeout to each outstanding transaction.
+    CHECK(fitsCallback(read, {{1000, 1000, 4}, exit}));
+    CHECK(!fitsCallback(read, {{1000, 1000, 5}, exit}));
+    CHECK(!fitsCallback(read, {{std::nullopt}, tick, exit})); // Blocking submit.
+    // Raw UART and DS2480B host RX take the mutex, then wait per fragment.
+    CHECK(fitsCallback(read, {tick, {1000, 1000, 3}, exit}));
+    CHECK(!fitsCallback(read, {tick, {1000, 1000, 4}, exit}));
+    // I2C lock, two command semaphore takes and completion event.
+    // Even one more tick for busy after NACK exceeds the job remainder.
+    CHECK(fitsCallback(read, {tick, {1000, 1000, 2}, tick, exit}));
+    CHECK(!fitsCallback(read, {tick, {1000, 1000, 2}, tick, tick, exit}));
 }
 
 void waitBounds() {
@@ -209,6 +259,7 @@ int main() {
     waveforms();
     sampleUncertainty();
     candidateEdges();
+    sdkWaits();
     waitBounds();
     returnedStorage();
     return failures ? 1 : 0;

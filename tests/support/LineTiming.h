@@ -49,6 +49,7 @@ inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const 
         e.startupUs < std::max(p.powerUpPulseUs, p.oscillatorUs) ||
         !fitsWindow(e.writeZero, p.writeZero) || !fitsWindow(e.writeOne, p.writeOne) ||
         !fitsWindow(e.readLow, p.readLow) || !p.minimumSlotNs || e.slot.minNs < p.minimumSlotNs ||
+        e.readSample.minNs < margin + e.riseNs + e.readLow.maxNs ||
         e.readSample.maxNs + margin > p.latestReadNs) return false;
     std::uint64_t next = actual.minimumMv;
     for (std::size_t i = 0; i < p.count; ++i) {
@@ -106,8 +107,7 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
     if (line.population > 1) e.presenceWidth.maxNs = e.presenceEndNs - e.presenceDelay.minNs;
     const auto margin = std::uint64_t{line.sampleMarginNs} + line.propagationNs;
     if (!e.valid() || e.presenceSample.minNs < margin + e.riseNs + e.presenceDelay.maxNs ||
-        e.presenceSample.maxNs + margin > std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.minNs ||
-        e.readSample.minNs < margin + e.riseNs + e.readLow.maxNs) return {};
+        e.presenceSample.maxNs + margin > std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.minNs) return {};
     return e;
 }
 

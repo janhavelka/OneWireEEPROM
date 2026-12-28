@@ -731,7 +731,7 @@ void bridgeConflict(bool b) {
     CHECK(f.write(fresh).verified == 1 && f.copies() == 1);
 }
 
-void bridgeStateLoss(bool b, Op interrupted) {
+void bridgeStateLoss(bool b, Op interrupted, Fault fault = Fault::BridgeReset) {
     const x::Path path{b ? ProfileId::Ds24b33 : a2, MemoryOp::Read};
     const auto end = path.calls.begin() + static_cast<std::ptrdiff_t>(path.size);
     const auto boundary = std::find_if(path.calls.begin(), end, [interrupted](const x::Step& step) {
@@ -747,9 +747,15 @@ void bridgeStateLoss(bool b, Op interrupted) {
     Capture log;
     log.attach(f);
     const auto before = f.port.master(f.port.context);
-    f.bridge.faults[0] = {ordinal, Fault::BridgeReset};
+    f.bridge.faults[0] = {ordinal, fault};
     const auto read = f.read(f.job());
-    CHECK(read.status().is(Err::StaleBinding) && !read.result.validPrefix);
+    const bool lost = fault == Fault::LostChannelReadback;
+    CHECK(read.status().is(lost ? Err::Timeout : Err::StaleBinding) && !read.result.validPrefix);
+    if (lost) {
+        const auto& select = log.events[ordinal];
+        CHECK(select.selectCode == 0xf0 && !select.readback && select.upstreamUs);
+        CHECK(select.reply.status.is(Err::Timeout) && read.result.transfer.phase == ProtocolPhase::Select);
+    }
     CHECK(read.result.transfer.rxBytes == boundary->count && read.result.transfer.cleanup &&
           !read.result.transfer.cleanup->ok());
     log.prefix(path, ordinal + 1);
@@ -769,6 +775,24 @@ void bridgeStateLoss(bool b, Op interrupted) {
     Bus sibling;
     CHECK(sibling.bind({peerPort}).is(Err::Busy));
     CHECK(log.count == ordinal + 1 && !upstream.lease);
+
+    // Reuse the retained key. No wire reset until recovery and fresh
+    // channel readback. The old driver generation must stay stale.
+    CHECK(estimate(f.port, {1, 0, 1, 0, {}, false, true}, bounds).ok());
+    CHECK(f.bus.recover({f.bus.binding(), 1, {time.caller, bounds.jobUs}, bounds}).status().ok());
+    const auto* recovery = &log.events[ordinal + 1];
+    CHECK(log.count == ordinal + 5 && recovery[0].op == Op::Recover &&
+          recovery[0].leaseBefore == after.lease && recovery[1].op == Op::Select &&
+          recovery[1].selectCode == 0xf0 && recovery[1].readback == 0xb8 &&
+          recovery[2].op == Op::Reset && recovery[3].op == Op::Unlock);
+    const auto restored = peer.master(peer.context);
+    CHECK(restored.generation == after.generation && restored.assist == Assist::Off &&
+          restored.route && restored.route->channel == 0 && restored.speed == WireSpeed::Standard &&
+          restored.apu == false && !restored.lease && !restored.reserved && !upstream.lease);
+    CHECK(f.drivers[b].state() == DriverState::Offline);
+    CHECK(f.read(f.job()).status().is(Err::Protected) && log.count == ordinal + 5);
+    f.select(!b, MemoryOp::Read);
+    CHECK(f.read(f.job()).status().is(Err::StaleBinding) && !f.trace.total);
 }
 } // namespace
 
@@ -780,6 +804,7 @@ int main(int argc, char** argv) {
         executor(reverse);
         bridgeConflict(reverse);
         bridgeStateLoss(reverse, Op::Select);
+        bridgeStateLoss(reverse, Op::Select, Fault::LostChannelReadback);
         bridgeStateLoss(reverse, Op::Read);
     }
     for (bool b : {false, true}) {

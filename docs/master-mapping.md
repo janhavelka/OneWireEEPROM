@@ -18,6 +18,11 @@ supply independent tests. Use the named test cases with both timing gates
 below. A fixed route still needs master and upstream arbitration if
 the physical resource is shared by other clients.
 
+Read each column with its [waveform and occupancy limits](#two-conformance-gates),
+[SDK wait sites](#sdk-source-and-access-record) and the shared
+[failure rules](#dispatch-completion-and-failures). All master-specific
+values from stage 13 remain conditional pending the seven source checks.
+
 | Descriptor fields or contract event | Core route and conformance case | GPIO bit-bang | RMT | Raw UART | DS2482-100 | DS2482-800 | DS2484 | DS2480B |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `line`, `context`, `ownerContext` | [openSession](../src/Bus.cpp#L129), `session_lifecycle` | Pin and timer owner | TX/RX pair and pin owner | UART and open-drain route owner | Dedicated bridge address and IO | One bridge, eight routes, channel-specific envelope | Dedicated bridge address and port | UART, bridge and IO owner |
@@ -46,10 +51,27 @@ the physical resource is shared by other clients.
 | `envelope`, `circuit` | [estimate](../src/Transport.cpp#L254), `waveforms`, `sampleUncertainty`, `copy_limits` | Pin/clock/load record, separate timed power | Clock/filters/refill/load record | Divider/echo/threshold/load record | Fixed slots and IO threshold/load record | Same per channel, all peers | Configured port extrema/load record | Host and wire timing separate; pulse/load record missing |
 | `TransportPlan`, `TransportBounds` | [estimate](../src/Transport.cpp#L254), `bounds`, `waitBounds` | Passive, include CPU exclusion and pin/timer lease | Passive, include queues and TX/RX lease | Passive, include UART and pin lease | Passive, include I²C per call and bridge through cleanup | Same, add route setup and keep sibling ports excluded | Same, include verified port settings | Passive, include upstream UART per call and bridge through cleanup |
 | `Dispatch`, `Reply`, `Transfer` | [command, block, finish](../src/Transport.cpp#L530), `qualifiedCallbacks`, `cross_profile` | Pin/edge completion | Request-tagged symbol completion | Request-tagged shift and echo | Fresh status after accepted I²C command | Same plus matching channel | Same plus matching port config | Matching command/response and proof of bridge completion |
-| Cancellation and late completion | [prepare, poweredBit](../src/Transport.cpp#L506), `queuedReads`, `returnedStorage`, `lostHost` | Release or finish timer | Abort/drain RX, TX, DMA and ISR | Stop/finish frame, fence FIFO and IRQ | Stop polling only when safe terminal evidence exists | Same, block siblings on lost state | Same, retire port settings on loss | Drain upstream response and prove wire idle; pulse stays independent |
+| Cancellation and late completion | [prepare, poweredBit](../src/Transport.cpp#L506), `queuedReads`, `returnedStorage`, `lostHost` | Release or finish timer | Abort/drain RX, TX, DMA and ISR | Stop/finish frame, fence FIFO and IRQ | Bound polling, quarantine on missing terminal evidence | Same, block siblings on lost state | Same, retire port settings on loss | Drain upstream response and prove wire idle, pulse stays independent |
 | Teardown | [Bus::end and finishSession](../src/Bus.cpp#L58), `session_lifecycle`, `lostReservation` | End after safe pin/timer release | End only after all request activity stopped | End only after UART and line quiescent | Idle, safe unlock, no outstanding I²C | All ports idle under the same master latch | Idle, safe unlock, no outstanding I²C | UART and bridge idle with confirmed power release |
 
 ## Dispatch, completion and failures
+
+The record inventory below applies to all seven columns. The
+[repository check](../scripts/check_repository.py) regenerates the
+descriptor and these lists from [Transport.h](../include/OneWireEEPROM/Transport.h)
+and [Types.h](../include/OneWireEEPROM/Types.h) and compares them in order.
+
+| Record | Fields in declaration order |
+| --- | --- |
+| `TransportPlan` | `calls`, `gapUs`, `commands`, `waitUs`, `copy`, `borrowed`, `recovery` |
+| `TransportBounds` | `jobUs`, `blockingUs`, `wire`, `master`, `cpu`, `upstream`, `power` |
+| `Occupancy` | `totalUs`, `longestUs` |
+| `OwnerState` | `connection`, `configuration`, `cancelled`, `authorized`, `envelopeId`, `poweredUs`, `exclusiveRom` |
+| `MasterState` | `identity`, `generation`, `lease`, `route`, `speed`, `apu`, `assist`, `reserved` |
+| `Dispatch` | `line`, `lease`, `phase`, `remainingUs`, `limitUs`, `envelope`, `circuit`, `supply`, `armId` |
+| `Reply` | `status`, `phase`, `count`, `copy`, `sample`, `bits`, `heldUs`, `index`, `idleNs`, `beforeResetNs`, `resetHighNs`, `resetLow`, `presenceDelay`, `presenceWidth`, `armId`, `floorUs`, `safeUs` |
+| `Triplet` | `first`, `complement`, `direction` |
+| `Transfer` | `primary`, `cleanup`, `phase`, `index`, `txBytes`, `rxBytes`, `txOverflow`, `rxOverflow` |
 
 Apply these rules to every matrix cell. The backend snapshots are bounded
 local reads. An occasional bridge status poll belongs to its modifying
@@ -69,23 +91,29 @@ index. Only reset and a read slot return a boolean sample. Only a
 complete triplet returns both samples and direction. Report guaranteed
 final `idleNs` even on failure. Reset also needs `beforeResetNs`
 and `resetHighNs`; give low, presence delay and width windows only
-when observed. An absent measurement never licenses an otherwise
-unqualified envelope. Only the powered callbacks use the ticket,
-`heldUs`, `floorUs` and `safeUs`, and only the final slot can report
-`Possible`. At the API boundary, `Transfer` preserves physical TX/RX
+when observed. Omit samples and triplet bits on any error. Follow the
+[phase, count and index rules](architecture.md#checked-callbacks) in
+[`checked`](../src/Transport.cpp#L187). Reserve `NoDevice` for validated
+absence above the backend. A reply with `Uncertain` is legal only for
+a possible final trigger. Echo the ticket throughout the power sequence.
+Only `complete` supplies `heldUs`, `floorUs` and `safeUs`, and only the
+final slot can report `Possible`. At the API boundary, `Transfer` preserves physical TX/RX
 counts and overflow separately from trusted read prefixes and verified
-writes. `Confirmed` comes from profile completion handling.
+writes. `Confirmed` comes from profile completion handling. An accepted
+write to a FIFO, bridge or driver queue cannot establish a completed
+wire byte. For a failed read, retain counts and discard that callback's
+data. Loss of the source also invalidates earlier read prefixes.
 
 | Observation | Evidence required at the callback boundary |
 | --- | --- |
 | Contention, cancellation, deadline before dispatch | No wire action. Preserve foreign ownership. Report `Busy`, `Cancelled` or `Timeout`; return zero completed units and the matching phase. Mandatory cleanup remains possible after job expiry under its independent cap. |
 | GPIO edge, RMT enqueue, UART FIFO acceptance, I²C command acceptance | Treat the first possible hardware action as dispatch. I²C ACK, UART TX-empty or a queued RMT transaction supplies acceptance evidence only. A timeout or NACK late in a multi-transfer exchange cannot erase earlier acceptance. Return `Transport` or `Timeout` with backend detail unless generation, evidence or line checks supply the primary cause first. |
 | Interrupted or partial transfer | Return only the proven completed prefix in slots or in whole LSB-first wire bytes as requested. Index identifies the first incomplete unit when known. A partial byte contributes zero bytes. Keep observed progress once. Failed receive data is unusable, and there is no fallback replay after dispatch. |
-| Missing samples, malformed result or stale completion | Preserve the phase and first cause. A nominal success with inconsistent counts, fields or request identity fails `Protocol`. A missing terminal hardware observation maps to transport error or deadline according to the actual failure. Drain or isolate the request and prove idle before release. |
+| Missing samples, malformed result or stale completion | The backend must reject stale request IDs before forming a reply. The core can check the phase, count, samples and effect, but has no ordinary request ID field. Report `Protocol` for conflicting evidence, `Transport` for a failed exchange or `Timeout` for missing status at the bound. Prove idle before release. |
 | Busy or low remains after timeout | Poll only up to the reserved abort and drain bound. A low short or malformed presence is `LineFault` and clean absence is a successful reset with false presence. An unproved pin release, bridge stop or residual queue prevents unlock. Refuse the backend if it cannot terminate independently of the caller and return storage safely. |
 | Reset or state loss after possible dispatch | `MasterState::invalidate` retires the bridge generation, route, APU and speed on every line and preserves the reservation. Return `StaleBinding` when this is the first cause. Keep verified counts and possible copy exposure. A wire reset retires just the wire selection. Independent release and idle proof under the right key precede configuration reinitialization and verification. |
 | Late or cancelled completion | Tag observations with request identity. Prove last access and stop of peripheral, DMA and callback before return. After possible final-slot dispatch preserve power even with cancellation, then report exposure and cleanup separately. A memory edit may finish the current unit's completion and verification under live authority after cancellation. It stops before the next unit. |
-| Cleanup loss | Latch `Uncertain` across the master, preserve the first error and attach cleanup separately. Keep the key and allocated context until explicit safe recovery. No traffic, channel change, power retrigger or teardown. A later passive `Off` or elapsed wall time alone cannot clear the latch. |
+| Cleanup loss | Latch `Uncertain` on the owned master, preserve the first error and attach cleanup separately. Retain the key and context through explicit safe recovery. Never change a foreign lease. If unlock already dropped the key, reacquire for recovery. No ordinary traffic, channel change, power retrigger or teardown. A later passive `Off` or elapsed wall time alone cannot clear the latch. |
 
 DS2482-800 channel write/readback pairs for channels 0 through 7
 are F0/B8, E1/B1, D2/AA, C3/A3, B4/9C, A5/95, 96/8E, 87/87,
@@ -107,6 +135,18 @@ the whole master and fail the current request. A fresh explicit recovery
 uses the new generation, still with the reserved route and key. A
 successful recovery can then select and read back the route. An ordinary
 operation starts with fresh binding and selection evidence.
+
+The [stage 7 fake](../tests/support/FakeBus.cpp) models channels 0 and 1.
+Before acceptance, `bridgeConflict` leaves the contending upstream lease
+untouched. A wrong readback in `bridgeFaults` retires the route. An
+accepted selection with no readback and no proof of retained configuration
+in `bridgeStateLoss` times out and invalidates the master. A reset after a
+valid selection or read instead first fails the generation check. All three
+losses require recovery under the original key, fresh route readback,
+then a separate wire reset and unlock. [Bus recovery](../src/Bus.cpp#L267)
+leaves the affected driver offline. Another driver with the old generation
+fails before acquisition. The remaining six channel codes await source
+verification and backend tests.
 
 For 78h, wait for the full three-slot command even though DIR updates
 at the second sample. Under [AN187](master-conformance.md#candidate-comparisons),
@@ -158,6 +198,18 @@ triplet status, and `bridgeStateLoss` checks selection and read completion
 against the shared generation. These fixtures encode required refusals
 for both original profiles. Actual SDK return traces belong to 31 and 32.
 
+For a read with effective low maximum `L`, loaded rise `R`, sample
+window `[a,b]` and combined propagation and receiver guard `G`, both
+originals require `L + R + G ≤ a` and `b + G ≤ 15`. The two DS2482
+windows require `R + G ≤ 4.9` **and** `G ≤ 0`. The DS2484 example
+requires `L + R + G ≤ 11.4` and `G ≤ 2.4`. With a synthetic 1 rise
+and 0.55 guard the latest low is 9.85. `candidateEdges` accepts this
+endpoint and rejects 9.851. Raw UART with the outward-rounded ideal
+endpoints needs `R + G ≤ 4.339`, `G ≤ 1.979` and a rise of at most
+3.680 for the zero frame with 5 recovery. Loaded recovery above 5
+reduces the last allowance one for one. The independent reset sample
+must meet `60 + R + G ≤ a` and `b + G ≤ 75`.
+
 For a budget use
 `T = sum(ceil(wait_i / tick_i) × tick_i × count_i) + execution + abort + drain + return`.
 Compare with both the original job time left and independent callback
@@ -170,7 +222,30 @@ unproved hardware busy or stop bound. Charge wire and master over the
 lease, CPU conservatively over the synchronous call, upstream for each
 bounded callback's upstream portion, and power from arm through safe idle.
 Upstream UART occupancy applies to DS2480B because it hosts a separate
-master; direct UART frames occupy the wire and local UART.
+master. Direct UART frames occupy the wire and local UART.
+
+Use [`estimateJob`](../src/Transport.cpp#L260) before dispatch. With
+callback cost `C`, count open and finish, one recover when requested,
+one select on a shared route unless already borrowed without recovery,
+each ordinary command and one callback for a nonzero wait. Charge
+one command per accelerated triplet or three on slots. Charge the full
+number of blocks or eight slots per byte. Add the rounded wait once.
+Each potential copy adds `4C + armUs + releaseUs` for arm, final,
+disputed disarm and complete including autonomous time. Count the
+seven preceding bit writes separately. Reject overflow or a job or
+observation gap reaching half of the 32-bit clock period. Apply the
+call cost to each call, add the gaps to the job and to borrowed leases,
+and exclude the two passive borrower checks from upstream use.
+Compare total and longest uninterrupted occupancy independently.
+
+For a qualified descriptor the [initial timing check](../src/Transport.cpp#L27)
+also requires `C × 1000` in ns to cover preceding idle plus maximum
+reset low, rise and reset high, the maximum slot (three for a triplet),
+and eight maximum slots per byte of the larger declared block. Those
+are lower bounds on the required callback budget. Add every host and
+upstream term not already covered. Require positive remaining time for
+ordinary work. [Mandatory cleanup](../src/Transport.cpp#L732) still runs
+after expiry under its independent limit and preserves the timeout.
 
 ## SDK source and access record
 
@@ -193,11 +268,48 @@ changes or the Arduino prebuilt library's exact build provenance.
 | Arduino 3.3.11 `esp32-hal-gpio.c` 109–197, `esp32-hal-misc.c` 204–228 | — | — | 55.03.311 platform family | Trace GPIO periman ownership and the timer-backed busy delay before assuming deterministic pin service. |
 | Arduino 3.3.11 `esp32-hal-rmt.c` 43–48, 340–435 and `HardwareSerial.cpp` 132–136, 581–590 | — | — | 55.03.311 platform family | Both mutex macros use `portMAX_DELAY`. RMT RX timeout returns from an event wait without proving the submitted buffer stopped. Serial write forwards to the UART HAL. Refuse these blocking wrapper paths without independent bounds. |
 
+For the same three Git objects, in the same column order, the wait
+sites below determine the compositions used in [`sdkWaits`](../tests/test_master_conformance.cpp).
+Repeated uses of a timeout need separate charges unless the SDK
+subtracts time already spent. Converting milliseconds to SDK ticks
+does not guarantee elapsed time at return. Bound tick phase, scheduling
+and return latency separately.
+
+| Path in the files above | 6.0.1 | 6.1.1 | 5.5.5 | Consequence |
+| --- | --- | --- | --- | --- |
+| RMT TX submit and wait-all | 528–536, 580–585 | 532–540, 584–589 | 536–544, 588–593 | Default submit can wait indefinitely. Multiply the completion wait by the maximum in-flight count. |
+| UART baud set/get | 376–415 | 489–528 | 373–412 | Drain both directions before changing baud. Verify the setting and clock source. On failure retire the configuration, reject delayed echoes, prove idle and reinitialize before traffic. |
+| UART TX-done, transmit and RX | 1554–1600, 1635–1664, 1735–1739 | 1652–1698, 1733–1762, 1833–1837 | 1492–1538, 1573–1602, 1673–1677 | TX-done subtracts elapsed ticks before the completion wait. The write path still uses indefinite waits. Charge RX mutex and each receive fragment separately. Apply this to both direct UART and DS2480B. |
+| I²C synchronous transaction and `s_i2c_send_commands` | 1003–1028, 675–719, 534–594 | 1018–1043, 679–723, 538–598 | 1011–1036, 683–725, 542–602 | The same timeout can recur for the bus lock, each command semaphore and the event. Include NACK busy polling through the tick beyond timeout and controller reset. Repeat for each transfer including status and readback. |
+
+Installed pioarduino 55.03.311 and core 3.3.11 match the package
+manifests. The S2 and S3 library `versions.txt` line 2 both identify
+IDF v5.5.5 `b774170ff46`. The two `sdkconfig` files show HAL locks
+enabled, RMT TX/RX cache safety and UART ISR in IRAM unset, and a
+1000 Hz tick (S2 lines 528, 1033–1040, 1086, 1655 and S3 lines 632,
+1761–1768, 1814, 2424). Handler placement alone cannot bound service
+through flash or clock changes.
+
+- `esp32-hal-uart.c` lines 122, 1704 and 1762–1777 add a blocking
+  lock and delegate to IDF. A write call provides no echo or shift proof.
+- `libraries/Wire/src/Wire.cpp` lines 423, 445–458 and 482–539 and
+  `esp32-hal-i2c-ng.c` lines 19, 237–275, 295–321 and 341–372 add
+  indefinite lock paths before IDF transmit, receive or combined transfer.
+  Refuse these paths without an independent bound even for a status read.
+
+The native cases use synthetic bounds. With 4200 µs left, four
+independently bounded 1 ms waits and 200 µs for exit fit. A fifth
+wait fails despite a local cap of 6200 µs. A 1100 µs reset cap leaves
+100 µs for GPIO overhead in the 520 + 480 control, or 58 µs after
+the ideal UART frame rounded up to 1042 µs. Neither control supplies a
+firmware timing guarantee.
+
 The [two original datasheets](first-profile-evidence.md#source-and-applicability)
 were available locally and matched the stage 3 byte digests.
 [AN187 v1.1 Tables 1–3](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
-[source:ADI-AN187] was checked in the checkpoint and stage 13. The seven master references
-in the waveform table use the editions and locators preserved by
+[source:ADI-AN187] was rechecked offline against the archived HTML.
+The seven master references in the waveform table use the
+[registered editions](references/sources.json) and locators preserved by
 [stage 13](master-conformance.md#candidate-comparisons). No local primary
 copies were located for AN126, ADI UART, the stated RMT component
 revision or the four bridge datasheets. Those seven new primary-source
@@ -265,13 +377,14 @@ admit any EPROM pulse.
 ## Reruns and observation handoff
 
 For 31 and 32 repeat `master_conformance` (`waveforms`,
-`sampleUncertainty`, `candidateEdges`, `waitBounds`, `returnedStorage`),
+`sampleUncertainty`, `candidateEdges`, `sdkWaits`, `waitBounds`, `returnedStorage`),
 `search_conformance`, `transport_contract` (`qualifiedCallbacks`,
 `shared`, `queuedReads`, `poweredTrace`, `lostReservation`),
 `fake_bus` (`bridgeFaults`, `resetScopes`, `transferFaults`),
 `power_timer` (`expired`, `lostHost`, `lateReturn`), `copy_limits`
-and `cross_profile --full` including `bridgeStateLoss` at channel selection
-and at the first returned memory byte, with sibling binding refused.
+and `cross_profile --full` including `bridgeStateLoss` before and after
+channel readback and at the first returned memory byte. Check sibling
+refusal, explicit recovery and rejection of the old generation.
 `lostHost` freezes caller time while the simulated hardware clock
 continues through cutoff and recovery, including lost bridge state.
 Repeat the two gates with actual callback captures for each implemented
@@ -284,8 +397,12 @@ omitted acceleration, power and other unproved optional operations.
 acceptance for the exact standard-speed read row. Match its linked
 binary, SDK/component revisions, target, settings, channel, line
 generation and exact profile with the [55 worksheet](prompts/55_bench-protocol.md).
-The review must link and repeat the two gates, with captures and
-bounds for admission, reset/presence, reads and command writes,
+Use the stage 31 or 32 producer row and revision from the review's
+`accepted` subset in 56's `uses` and name the matching review in `inputs`.
+Check the stage 33 shell, linked objects, interrupt placement, clock
+changes, flash stalls and SDK configuration on that target. The review
+must repeat the two gates with traces and bounds for admission,
+reset/presence, reads and command writes,
 search, failure drain, cancellation, recovery and safe teardown.
 Verify no reachable programming, lock, secret or restoration path in
 that run. The worksheet must define topology and silent peers, supply
@@ -296,5 +413,8 @@ capacitance, recovery, ambiguous identity, absent target with a peer,
 stale evidence and disagreeing reads in offline replay. Preserve trace
 coverage of boot, inventory and bracketed paired reads, and include the
 read-only soak, initial/final image comparison and workload margin in
-the later evidence. Reject a mismatch before observation. The accepted
+the later evidence. Freeze the stage 33 workload, duration, sample and
+heap limits and stop conditions in 55. Use its offline validator for
+the transcript and captures, including equipment uncertainty and
+missing or clipped intervals. Reject a mismatch before observation. The accepted
 row links, actual data and private permission belong to those stages.

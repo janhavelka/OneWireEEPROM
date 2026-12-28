@@ -858,6 +858,12 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
     case Op::Select: {
         // DS2482-800 Rev 6 p.12. Trust the readback, not the requested channel.
         e.selectCode = e.channel ? 0xe1 : 0xf0;
+        if (e.fault == Fault::LostChannelReadback) {
+            // The command reached the bridge. No reply proves the route
+            // or continued configuration, even on a previously used port.
+            invalidate();
+            return Status::Error(Err::Timeout, "Channel readback timed out");
+        }
         const auto selected = e.fault == Fault::WrongChannel ? 1u - e.channel : e.channel;
         e.readback = selected ? 0xb1 : 0xb8;
         if (e.readback != (e.channel ? 0xb1 : 0xb8)) {

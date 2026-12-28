@@ -114,6 +114,50 @@ def check_inventory(root):
             raise CheckError("CHECKOUT_FILE", f"missing required file: {name}")
 
 
+def check_master_mapping(root):
+    """Generate the stage 63 inventory from the public records and compare in order."""
+    guide = "docs/master-mapping.md"
+    text = prose((root / guide).read_text(encoding="utf-8"))
+    headers = root / "include/OneWireEEPROM"
+    transport = (headers / "Transport.h").read_text(encoding="utf-8")
+    types = (headers / "Types.h").read_text(encoding="utf-8")
+
+    def fields(name):
+        header = types if name == "Transfer" else transport
+        body = header.partition(f"struct {name} {{")[2].partition("\n};")[0]
+        result = []
+        for line in body.splitlines():
+            decl = line.partition("//")[0].strip()
+            if not decl or re.search(r"\) (?:const )?noexcept;$", decl):
+                continue
+            # These records use one value-initialized field per line.
+            field = re.fullmatch(r"[\w:<>* ]+\s(\w+)\{[^;]*\};", decl)
+            require("MASTER_MAPPING", field, f"{name}: review declaration {decl}")
+            result.append(f"`{field[1]}`")
+        require("MASTER_MAPPING", result, f"missing public record {name}")
+        return result
+
+    matrix = text.partition("## Callback matrix\n")[2].partition("\n## ")[0]
+    rows = [[cell.strip() for cell in line[1:-1].split("|")]
+            for line in matrix.splitlines() if line.startswith("|") and line.endswith("|")]
+    masters = ["GPIO bit-bang", "RMT", "Raw UART", "DS2482-100", "DS2482-800", "DS2484", "DS2480B"]
+    require("MASTER_MAPPING", rows and rows[0][2:] == masters, f"{guide}: master columns")
+    for row in rows[2:]:
+        require("MASTER_MAPPING", len(row) == 9 and all(row) and "../src/" in row[1] and "`" in row[1],
+                f"{guide}: missing route, case or master for {row[0]}")
+    inventory = [field for row in rows[2:] for field in row[0].split(", ")]
+    events = ["`TransportPlan`", "`TransportBounds`", "`Dispatch`", "`Reply`", "`Transfer`",
+              "Cancellation and late completion", "Teardown"]
+    require("MASTER_MAPPING", inventory == fields("Transport") + events,
+            f"{guide}: Transport fields or lifecycle rows differ from the descriptor")
+    records = ["TransportPlan", "TransportBounds", "Occupancy", "OwnerState", "MasterState",
+               "Dispatch", "Reply", "Triplet", "Transfer"]
+    lines = text.splitlines()
+    for name in records:
+        expected = f"| `{name}` | {', '.join(fields(name))} |"
+        require("MASTER_MAPPING", expected in lines, f"{guide}: expected {expected}")
+
+
 def check_safety_guidance(root):
     """Keep the shipped DS2431 warnings with the entry points they cover."""
     guide = "docs/irreversible-operations.md"
@@ -361,6 +405,7 @@ def main() -> int:
 
     try:
         check_safety_guidance(ROOT)
+        check_master_mapping(ROOT)
         check_portable_includes(ROOT)
         check_production(ROOT)
     except (CheckError, OSError, UnicodeError) as error:

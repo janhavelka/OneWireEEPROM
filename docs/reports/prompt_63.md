@@ -4,11 +4,68 @@
 | --- | --- |
 | Stage | 63 |
 | Status | BLOCKED |
-| Revision | 8671d9265dc3c4c1b187b86c1a2fd0b89552247d |
+| Revision | cf9f21f26416dbba8b85e41f7204fe740dc015fd |
 | Outputs | `master-mapping` |
 | Checks | BLOCKED |
 
 ## Evidence
+
+### Independent verification of cf9f21f
+
+2026-12-28. Reviewed `8671d92` and `cf9f21f` from `b3db81e`, all ten
+changed paths and the working repairs below. No later changes, dirty
+files or untracked work at entry. Found no unrelated or sensitive
+additions. Local main was two commits ahead of origin/main. AgentCore
+owns synchronization and Git writes. Stage 63 is the assigned software
+stage with no alternative. The [progress row](../prompts/PROGRESS.md)
+stays BLOCKED and `--next` reports no candidate. The eleven changed
+paths from `b3db81e` outside this report, index and progress have SHA-256
+`c02ed852725a7afe04807d0a7448cae536de617d44c2f20b7c3d70d534ba9e77`
+using the [stage 24 method](prompt_24.md#local-verification).
+
+- Rechecked [6](prompt_6.md) and [13](prompt_13.md) at `526cc25`.
+  The descriptor, results, `Search.cpp`, search replay, transport tests
+  and `MasterConformance.h` still match. Reviewed the subsequent private
+  transport changes listed below. Recomputed both 30-path digests for
+  [24](prompt_24.md) from `4945f2b` to `cc05b7c` and `106a07b`
+  (both include the `3c7efe3` repair), and both 27-path digests for
+  [25](prompt_25.md) at `933e46c` and `b3db81e`. All matched.
+  The stage 25 path table is unchanged. The new fake fault is opt-in.
+- PyMuPDF 1.27.2.2 matched both original digests and checked 27 and 24
+  nonempty pages. Rechecked DS2431 Rev 16 and original DS24B33 Rev 6
+  pp. 2–4 for standard reset, presence, slot, sampling and copy limits,
+  DS28E04-100 Rev 12/11 p. 3 for the voltage-dependent reset, and
+  archived AN187 v1.1 Tables 1–3 for search. Rechecked the exact IDF
+  Git objects, 13 original locators per revision and the additional
+  [wait sites and Arduino configuration](../master-mapping.md#sdk-source-and-access-record).
+  Local SDK, component and document caches did not supply the seven
+  listed primary inputs. No network lookup or live amendment check.
+- [`check_master_mapping`](../../scripts/check_repository.py) regenerates
+  38 descriptor fields and 68 fields across nine records. Checked all
+  28 rows, their core line links and 31 distinct case or suite names.
+  [Checker tests](../../scripts/test_check_promptset.py) remove a cell,
+  duplicate a field and add unmapped reply and transfer fields.
+  Rechecked the [backend handoff](../master-mapping.md#reruns-and-observation-handoff)
+  against 36, 37, 55 and 56. No consumer, package client, Doxygen input,
+  workflow or public API changed. Retain the earlier evidence for these scopes.
+
+### Independent local checks
+
+Windows x64, console Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest
+4.0.1. All paths below are under ignored `build/p63-audit`. Verified the
+prior `p63-cxx17` and `p63-resume` summaries separately.
+
+| Check on cf9f21f plus working changes | Result |
+| --- | --- |
+| Fresh configure and build | PASS. Repeated the command below with `build/p63-audit` and `-DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"`. Confirmed C++17, O3 and NDEBUG in `flags.make`. Built with `cmake --build build/p63-audit --config Release --parallel 3`. |
+| Release CTest | PASS. The seven earlier focused suites passed at entry. After repairs 9/9 including `worksheet` and `timing` in `focus.log`. `python -B scripts/run_host_tests.py build/p63-audit -C Release` passed 37/37 in `native.log`. |
+| `cross_profile.exe --full` and `rom_crc_example.exe` | PASS. 11,895 table cases plus controls and six bridge loss/recovery paths. See `full.log`. Offline example passed. |
+| Independent `edges.cpp` linked to `libOneWireEEPROM.a` with the same Release flags and `-Iinclude -Itests/support` | PASS. For both originals swept samples 6000–15001 ns against four release maxima, three rises and three guards. The independent interval from release plus rise plus guard through 15000 minus guard matched all 132,666 admissions and 515,478 refusals in `edges.log`. |
+| `python -B scripts/test_check_promptset.py` | PASS. 269 prompt cases plus repository, package and host registration checks in `metadata.log`. |
+| `python -B scripts/check_repository.py`, `python -B scripts/check_promptset.py` with and without `--next`, working, staged and cumulative `git diff --check` | PASS. No later prompt selected. |
+| Remote native, native-debug, sanitizer, package and doxygen | NOT RUN under D052. Merge and release gates unchanged. No target build, physical access, qualification or interoperability claim. |
+
+### Earlier checkpoint evidence
 
 2026-12-28. Resumed [63](../prompts/63_master-mapping.md) at `8671d92`,
 one commit ahead of the local tracking ref at `b3db81e`. Inspected the
@@ -109,17 +166,51 @@ descriptor admission because the fixture still used the default 5 µs
 cap with a full line envelope. The corrected test uses the mixed-line
 cap and checks successful passive estimation before requiring Busy.
 The failed run is retained in `build/p63-resume/before-fixture-fix.log`.
-The focused and full reruns passed. This software stage requires the
-AgentCore fresh review, which is pending.
+The focused and full reruns passed.
+
+### Independent review and repairs
+
+2026-12-28. Reread [63](../prompts/63_master-mapping.md) and the integrated
+change. Reviewed the sources and timing separately from the simulator,
+ownership and consumer paths. This is the fresh AgentCore review of a
+software stage. The following findings are resolved locally.
+
+- [`candidateEdges`](../../tests/test_master_conformance.cpp) used
+  [`accepts`](../../tests/support/LineTiming.h) directly. Only
+  `deriveEnvelope` applied the early read guard. Reproduced acceptance
+  of a 9851 ns low with a sample at 11400 ns, 1000 ns rise and 550 ns
+  margin on both originals in `before.log`. Moved that check into
+  `accepts` so both paths apply the same bound. The existing derived
+  envelope still requires it for every participant. Added independent
+  GPIO, UART, DS2484 and DS2480B endpoints and `sdkWaits` for repeated
+  waits and overrun. Both focused suites passed in `repair.log` and
+  `bounds.log`.
+- `BridgeReset` after a successful select did not exercise a missing
+  readback. [`FakeBus::transfer`](../../tests/support/FakeBus.cpp)
+  now models `LostChannelReadback` before returning a verified channel.
+  [`bridgeStateLoss`](../../tests/test_cross_profile.cpp) uses
+  `cross::Path`, checks that timeout wins over invalidation and follows
+  all three failures through sibling refusal, retained-key recovery,
+  fresh readback, reset and unlock. The first test expected stale binding
+  for the failed driver. `Session::track` marks it offline, so
+  `Driver::checkBinding` correctly returns Protected. The second driver
+  retains a stale generation. Both refuse without traffic.
+- Compared slot and accelerated search, disputed release and stalled
+  host traces against the stage 13 cases and stage 25 failures. No
+  change to previously reviewed driver behavior. The missing master
+  inputs prevent an affirmative source verdict. All candidate hardware
+  modes remain unadmitted.
 
 ## Next action
 
-Provide offline copies of ADI AN126, ADI UART, the pinned Espressif
-component, DS2482-100 Rev 11, DS2482-800 Rev 6, DS2484 Rev 3 and
-DS2480B April 2015. Verify the cited pages and line ranges directly,
-resolve the conditional portions and rerun affected native fixtures.
-Then obtain AgentCore fresh review. Stage 26 settlement stays gated
-here. Backend-specific target and physical evidence remain open.
+Resume with offline copies of the [registered sources](../references/sources.json)
+ADI AN126 (30 May 2002), ADI UART (10 September 2002), Espressif
+`onewire_bus` 1.1.2 at `6b172553fdd4021ac79210fece111dc1b7e75b29`,
+DS2482-100 Rev 11, DS2482-800 Rev 6, DS2484 Rev 3 and DS2480B
+April 2015. Inspect the cited pages and lines, reconcile the conditional
+values and commands, and repeat affected fixtures and review. Keep
+stage 26 settlement gated. Target and physical evidence remain open
+with their owning stages.
 
 ## Evidence record
 
@@ -133,11 +224,12 @@ here. Backend-specific target and physical evidence remain open.
   },
   "reopened": null,
   "evidence": [
-    {"reference": "docs/master-mapping.md, 38 descriptor fields in 28 matrix rows", "result": "PASS"},
-    {"reference": "build/p63-resume/native.log and full.log, strict C++17 Release 37/37 and 11895 full sweep cases", "result": "PASS"},
+    {"reference": "docs/master-mapping.md, 38 descriptor fields in 28 rows and 68 related fields", "result": "PASS"},
+    {"reference": "build/p63-audit/native.log and full.log, strict C++17 Release 37/37 and 11895 full sweep cases", "result": "PASS"},
+    {"reference": "Local timing and bridge retests of cf9f21f plus repairs, build/p63-audit/edges.log and focus.log", "result": "PASS"},
     {"reference": "Repository, promptset and 269 metadata regression checks", "result": "PASS"},
     {"reference": "Seven unavailable offline master source copies listed in Next action", "result": "BLOCKED"},
-    {"reference": "AgentCore fresh review and deferred remote CI", "result": "NOT RUN"}
+    {"reference": "Remote CI under D052 and backend-specific target and physical checks", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": null,

@@ -409,9 +409,13 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
 
 - [master_conformance](test_master_conformance.cpp) isolates invalid
   reset, write-one and read lows, sample uncertainty and silent peers.
-  `candidateEdges` substitutes bridge and UART extrema
-  into independent DS2431 and original DS24B33 timing envelopes. It
-  rejects an unchanged UART echo as sufficient presence evidence.
+  `candidateEdges` substitutes bridge and UART extrema into independent
+  DS2431 and original DS24B33 timing envelopes. It checks both ends of
+  the receiver sample window, loaded recovery and an unchanged reset
+  echo despite a valid presence pulse. `sdkWaits` checks synthetic
+  bounds for delayed GPIO return, baud changes, RMT queue depth,
+  fragmented UART RX and repeated I²C waits against the
+  [pinned SDK paths](../docs/master-mapping.md#sdk-source-and-access-record).
   [MasterConformance.h](support/MasterConformance.h) checks worst-case
   wait sums and post-return traces, including stale request IDs after
   buffer reuse. Missing stop evidence or a single late access fails.
@@ -426,10 +430,13 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
   `poweredTrace` checks a literal DS2431 A2 hold, a 1 µs truncation
   and cancellation. `unexpectedAssist` forces a misleading Off snapshot
   before finish. The next ordinary request must fail until recovery.
-- [cross_profile](test_cross_profile.cpp) uses `bridgeStateLoss` to
-  invalidate the shared master after channel selection or an accepted
-  read on either part. The read retains the physical byte count and
-  loses its valid prefix. The quarantined lease prevents sibling binding.
+- [cross_profile](test_cross_profile.cpp) uses `bridgeStateLoss` on
+  each part. `LostChannelReadback` times out after selection acceptance.
+  `BridgeReset` follows a verified selection or completed read. Check
+  the first cause, physical byte count, invalid prefix and refusal of
+  sibling binding. Recover under the retained key and verify the channel
+  before reset. Reject both the offline driver and the other driver's
+  stale generation without traffic.
 
 ## Foundation vectors
 
