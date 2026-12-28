@@ -114,5 +114,6 @@ Stages 36 and 37 independently repeat the [native cases](../tests/README.md#mast
 and both checks on the exact build, settings and declared population.
 Stage 63 must expand each row against the final descriptor, exact SDK
 sources and stage 25 fault table. Keep unsupported combinations disabled.
+See the [stage 63 matrix and rerun list](master-mapping.md).
 No master here supplies an admitted EPROM pulse. Hardware authorization,
 captures and acceptance remain with stages 55–59.

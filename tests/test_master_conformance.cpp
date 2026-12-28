@@ -85,6 +85,60 @@ void sampleUncertainty() {
     }
 }
 
+// Substitute guaranteed endpoints into a passing standard envelope. This
+// isolates each candidate's limiting edge from the other reasons to refuse
+// its waveform or SDK path. Durations are rounded outwards to nanoseconds.
+void candidateEdges() {
+    const Line route{&failures, 0, 1};
+    for (const auto& part : {ds2431, ds24b33}) {
+        const auto line = validateWorksheet(syntheticWorksheet(route, part.id));
+        CHECK(line);
+        if (!line) continue;
+        const auto control = deriveEnvelope(*line, nominal, {part});
+        CHECK(control);
+        if (!control) continue;
+        const auto fits = [&](TimingWindow LineEnvelope::*edge, TimingWindow extrema) {
+            auto tested = *control;
+            tested.*edge = extrema;
+            return tested.valid() && accepts(part, *line, tested);
+        };
+        // ADI UART Figs. 1–10. Ideal 8N1 frames, before baud, echo and
+        // threshold uncertainty. A late sampling guard can reject them.
+        auto uart = *control;
+        uart.resetLow = {520833, 520834};
+        uart.resetHighNs = 520833;
+        uart.writeZero = {78125, 78125};
+        uart.writeOne = uart.readLow = {8680, 8681};
+        uart.readSample = {13020, 13021};
+        uart.slot = {86805, 86806};
+        CHECK(uart.valid() && accepts(part, *line, uart));
+        // The F0 reset echo can miss a permitted 60–120 us pulse.
+        CHECK(!fits(&LineEnvelope::presenceSample, {52083, 52084}));
+        CHECK(!fits(&LineEnvelope::presenceSample, {156250, 156250}));
+        auto late = *line;
+        late.sampleMarginNs = 15000 - uart.readSample.maxNs - line->propagationNs;
+        CHECK(accepts(part, late, uart));
+        ++late.sampleMarginNs;
+        CHECK(!accepts(part, late, uart));
+
+        // DS2482-100 Rev 11 and -800 Rev 6, standard AC limits.
+        CHECK(fits(&LineEnvelope::resetLow, {570000, 630000}));
+        CHECK(fits(&LineEnvelope::writeZero, {60000, 68000}));
+        CHECK(fits(&LineEnvelope::readLow, {7600, 8400}));
+        CHECK(!fits(&LineEnvelope::readSample, {13300, 15000}));
+
+        // DS2484 Rev 3 Table 7 and DS2480B Fig. 6b.
+        CHECK(!fits(&LineEnvelope::resetLow, {475000, 525000}));
+        CHECK(fits(&LineEnvelope::writeZero, {57000, 63000}) == (part.id == ds2431.id));
+        CHECK(!fits(&LineEnvelope::slot, {60000, 60000}));
+        for (auto idle : {4987u, 3000u}) {
+            auto shortRecovery = *control;
+            shortRecovery.recoveryNs = idle;
+            CHECK(!accepts(part, *line, shortRecovery));
+        }
+    }
+}
+
 void waitBounds() {
     // Microseconds. Lock, two queued entries, TX, RX, hold, abort,
     // drain and release. A 2 us timer rounds 3 us up twice in the queue.
@@ -147,6 +201,7 @@ void returnedStorage() {
 int main() {
     waveforms();
     sampleUncertainty();
+    candidateEdges();
     waitBounds();
     returnedStorage();
     return failures ? 1 : 0;

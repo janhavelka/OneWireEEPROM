@@ -730,6 +730,36 @@ void bridgeConflict(bool b) {
     CHECK(!f.write(stale).status().ok() && !f.trace.total);
     CHECK(f.write(fresh).verified == 1 && f.copies() == 1);
 }
+
+void bridgeStateLoss(bool b) {
+    const x::Path path{b ? ProfileId::Ds24b33 : a2, MemoryOp::Read};
+    const auto end = path.calls.begin() + static_cast<std::ptrdiff_t>(path.size);
+    const auto payload = std::find_if(path.calls.begin(), end, [](const x::Step& step) {
+        return step.op == Op::Read;
+    });
+    CHECK(payload != end);
+    if (payload == end) return;
+    const auto ordinal = static_cast<std::size_t>(payload - path.calls.begin());
+    Time time{};
+    Upstream upstream{};
+    Mixed f(time, upstream);
+    f.select(b, MemoryOp::Read);
+    Capture log;
+    log.attach(f);
+    const auto before = f.port.master(f.port.context);
+    f.bridge.faults[0] = {ordinal, Fault::BridgeReset};
+    const auto read = f.read(f.job());
+    CHECK(read.status().is(Err::StaleBinding) && !read.result.validPrefix);
+    CHECK(read.result.transfer.rxBytes == 1 && read.result.transfer.cleanup &&
+          !read.result.transfer.cleanup->ok());
+    log.prefix(path, ordinal + 1);
+    CHECK(log.count == ordinal + 1 && !f.stages() && !f.copies() && !upstream.lease);
+    auto peer = f.bridge.port(1);
+    const auto after = peer.master(peer.context);
+    CHECK(after.generation == before.generation + 1 && !after.route && !after.apu && !after.speed);
+    CHECK(after.assist == Assist::Uncertain && after.lease && after.lease == log.events[ordinal].leaseBefore);
+    CHECK(after.reserved && after.reserved->channel == f.port.line.channel);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -739,6 +769,7 @@ int main(int argc, char** argv) {
     for (bool reverse : {false, true}) {
         executor(reverse);
         bridgeConflict(reverse);
+        bridgeStateLoss(reverse);
     }
     for (bool b : {false, true}) {
         policies(b);

@@ -409,6 +409,9 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
 
 - [master_conformance](test_master_conformance.cpp) isolates invalid
   reset, write-one and read lows, sample uncertainty and silent peers.
+  `candidateEdges` substitutes bridge and UART extrema
+  into independent DS2431 and original DS24B33 timing envelopes. It
+  rejects an unchanged UART echo as sufficient presence evidence.
   [MasterConformance.h](support/MasterConformance.h) checks worst-case
   wait sums and post-return traces, including stale request IDs after
   buffer reuse. Missing stop evidence or a single late access fails.
@@ -423,6 +426,10 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
   `poweredTrace` checks a literal DS2431 A2 hold, a 1 µs truncation
   and cancellation. `unexpectedAssist` forces a misleading Off snapshot
   before finish. The next ordinary request must fail until recovery.
+- [cross_profile](test_cross_profile.cpp) uses `bridgeStateLoss` to
+  invalidate the shared master after an accepted read on either part.
+  The read retains the physical byte count, loses its valid prefix
+  and leaves the quarantined lease intact on both channels.
 
 ## Foundation vectors
 
