@@ -143,11 +143,28 @@ void candidateEdges() {
         CHECK(fits(&LineEnvelope::writeOne, {7600, 8400}));
         CHECK(fits(&LineEnvelope::readLow, {7600, 8400}));
         CHECK(!fits(&LineEnvelope::readSample, {13300, 15000}));
+        // Independent extrema cannot guarantee the full low + rise +
+        // recovery in a tight block, even with a corrected sample.
+        auto fixed = *control;
+        fixed.writeZero = {60000, 68000};
+        fixed.slot = {65800, 72800};
+        CHECK(!fixed.valid());
 
-        // DS2484 Rev 3 Table 7. Isolate the *early* read limit with a
-        // synthetic read low, a 1 us rise and 550 ns total receiver guard.
+        // DS2484 Rev 3 Table 7. Codes 7, 6, 6, A at +/-5%, including
+        // independent slot bounds and the worst remaining reset high.
         auto adjusted = *control;
+        adjusted.resetLow = {551000, 609000};
+        adjusted.resetHighNs = 493000;
+        adjusted.presenceSample = {64600, 71400};
+        adjusted.writeOne = adjusted.readLow = {7600, 8400};
+        adjusted.writeZero = {60800, 67200};
+        adjusted.slot = {75287, 83213};
         adjusted.readSample = {11400, 12600};
+        CHECK(adjusted.valid() && accepts(part, *line, adjusted));
+        // Code 8 samples presence at 72 us nominal, as late as 75.6.
+        CHECK(!fits(&LineEnvelope::presenceSample, {68400, 75600}));
+        // Isolate the early read limit under a synthetic longer low,
+        // a 1 us rise and 550 ns total receiver guard.
         adjusted.readLow = {6000, 9850};
         CHECK(adjusted.valid() && accepts(part, *line, adjusted));
         ++adjusted.readLow.maxNs;
@@ -155,9 +172,21 @@ void candidateEdges() {
         CHECK(!fits(&LineEnvelope::resetLow, {475000, 525000}));
         CHECK(fits(&LineEnvelope::writeZero, {57000, 63000}) == (part.id == ds2431.id));
 
-        // DS2480B Fig. 6b and both bridges' short recovery cases.
+        // DS2480B Figs. 6a-c. Flexible mode shares data sample offset
+        // and write-zero recovery. Even the shortest read low is 8 us.
+        CHECK(fits(&LineEnvelope::resetLow, {512000, 512000}));
+        CHECK(fits(&LineEnvelope::presenceSample, {72000, 72000}));
+        CHECK(fits(&LineEnvelope::readSample, {11000, 11000}));
         CHECK(fits(&LineEnvelope::writeZero, {57000, 57000}) == (part.id == ds2431.id));
         CHECK(!fits(&LineEnvelope::slot, {60000, 60000}));
+        for (unsigned offset = 3000; offset <= 10000; offset += 1000) {
+            auto flex = *control;
+            flex.readLow = {8000, 8000};
+            flex.readSample = {8000 + offset, 8000 + offset};
+            const bool sampleFits = flex.valid() && accepts(part, *line, flex);
+            CHECK(sampleFits == (offset <= 6000)); // Includes the 550 ns guard.
+            CHECK(!sampleFits || 57000 + offset < part.minimumSlotNs);
+        }
         for (auto idle : {4987u, 3000u}) {
             auto shortRecovery = *control;
             shortRecovery.recoveryNs = idle;
@@ -187,6 +216,12 @@ void sdkWaits() {
     CHECK(fitsCallback(read, {{1000, 1000, 4}, exit}));
     CHECK(!fitsCallback(read, {{1000, 1000, 5}, exit}));
     CHECK(!fitsCallback(read, {{std::nullopt}, tick, exit})); // Blocking submit.
+    // Pinned RMT RX on S2: eight bytes per chunk, another full 1 s
+    // queue wait for byte nine. Isolate this cost with a bounded exit.
+    const Dispatch chunk{{}, nullptr, ProtocolPhase::Read, 1000200, 2000200};
+    CHECK(fitsCallback(chunk, {{1000000, 1000, 1}, exit}));
+    CHECK(!fitsCallback(chunk, {{1000000, 1000, 2}, exit}));
+    CHECK(!fitsCallback(read, {{50000, 1000, 4}, exit}));
     // Raw UART and DS2480B host RX take the mutex, then wait per fragment.
     CHECK(fitsCallback(read, {tick, {1000, 1000, 3}, exit}));
     CHECK(!fitsCallback(read, {tick, {1000, 1000, 4}, exit}));

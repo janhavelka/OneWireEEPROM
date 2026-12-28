@@ -20,8 +20,8 @@ the physical resource is shared by other clients.
 
 Read each column with its [waveform and occupancy limits](#two-conformance-gates),
 [SDK wait sites](#sdk-source-and-access-record) and the shared
-[failure rules](#dispatch-completion-and-failures). All master-specific
-values from stage 13 remain conditional pending the seven source checks.
+[failure rules](#dispatch-completion-and-failures). The [primary source review](#primary-source-review) fixes the comparison
+inputs. Every candidate still needs a qualified line and execution bounds.
 
 | Descriptor fields or contract event | Core route and conformance case | GPIO bit-bang | RMT | Raw UART | DS2482-100 | DS2482-800 | DS2484 | DS2480B |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -43,10 +43,10 @@ values from stage 13 remain conditional pending the seven source checks.
 | `shared`, `select` | [open](../src/Transport.cpp#L416), `shared`, `bridgeConflict` | Fixed pin, omit | Fixed pair and pin, omit | Fixed route, omit | Fixed channel, omit | C3h and exact channel readback under one lease | Fixed port, omit | Fixed IO route, omit |
 | `overdrive`, `speed` | [setSpeed](../src/Transport.cpp#L690), `resetScopes` | Separate timed waveform, disabled | Separate encoding, disabled | Baud and turnaround transition, disabled | 1WS config/readback, disabled | 1WS config/readback shared, disabled | 1WS and port timings, disabled | Speed control and response, disabled |
 | `activePullup`, `apu` | [setApu](../src/Transport.cpp#L701), `shared`, `resetScopes` | No intrinsic APU | No intrinsic APU | No intrinsic APU | Separate APU config/readback | APU shared, config/readback | APU config/readback bound to timing | Slew/shaping separate from pulse; configurable APU callback unsupported here |
-| `switched`, `autonomous`, `supply` | [estimate](../src/Transport.cpp#L254), `descriptors`, `copy_limits` | D023 timed bypass or proven continuous supply | Pinned API lacks powered handoff | No assist inferred from transmit | SPU/PIO host release insufficient | SPU host release insufficient | SPU host release insufficient | Finite pulse candidate requires independent proof; indefinite disabled |
-| `arm` | [poweredBit](../src/Transport.cpp#L783), `power_timer` `expired` | External edge sequencer, unique ticket | No supported arm | No supported arm | SPU configuration can arm next slot, disabled | Same, all ports excluded | Same, port excluded | Pulse-mode setup is conditional and disabled |
+| `switched`, `autonomous`, `supply` | [estimate](../src/Transport.cpp#L254), `descriptors`, `copy_limits` | D023 timed bypass or proven continuous supply | Pinned API lacks powered handoff | No assist inferred from transmit | SPU/PCTLZ host release insufficient | SPU host release insufficient | SPU host release insufficient | Finite pulse candidate requires independent proof; indefinite disabled |
+| `arm` | [poweredBit](../src/Transport.cpp#L783), `power_timer` `expired` | External edge sequencer, unique ticket | No supported arm | No supported arm | SPU before Single Bit or Write Byte, disabled | Same, all ports excluded | Same, port excluded | Reserve locally, no dummy pulse, disabled |
 | `disarm` | [cleanup](../src/Transport.cpp#L732), `refusedSlot`, `cross_profile` | Confirm unused timed arm cancelled | Unsupported | Unsupported | Verify SPU clear only with proven no trigger; disabled | Same | Same | Confirm no pending pulse/slot independently; disabled |
-| `finalSlot` | [finishPoweredSlot](../src/Bus.cpp#L242), `poweredTrace` | One reserved slot, autonomous edge-triggered hold | Unsupported | Unsupported | Next supported slot could trigger SPU; denied | Same | Same | Pulse priming with independently proved last-slot association required; disabled |
+| `finalSlot` | [finishPoweredSlot](../src/Bus.cpp#L242), `poweredTrace` | One reserved slot, autonomous edge-triggered hold | Unsupported | Unsupported | Next supported slot could trigger SPU; denied | Same | Same | Single Bit with pulse flag, association unproved, disabled |
 | `complete` | [poweredBit and cleanup](../src/Transport.cpp#L783), `lostHost`, `releaseFailures` | Confirm ticket, floor, hold, cutoff and idle | Unsupported | Unsupported | No autonomous SPU-release evidence | Same | Same | Finite pulse needs cutoff/settle observation; stop command insufficient |
 | `envelope`, `circuit` | [estimate](../src/Transport.cpp#L254), `waveforms`, `sampleUncertainty`, `copy_limits` | Pin/clock/load record, separate timed power | Clock/filters/refill/load record | Divider/echo/threshold/load record | Fixed slots and IO threshold/load record | Same per channel, all peers | Configured port extrema/load record | Host and wire timing separate; pulse/load record missing |
 | `TransportPlan`, `TransportBounds` | [estimate](../src/Transport.cpp#L254), `bounds`, `waitBounds` | Passive, include CPU exclusion and pin/timer lease | Passive, include queues and TX/RX lease | Passive, include UART and pin lease | Passive, include I²C per call and bridge through cleanup | Same, add route setup and keep sibling ports excluded | Same, include verified port settings | Passive, include upstream UART per call and bridge through cleanup |
@@ -123,7 +123,10 @@ commands. Serialize command/pointer/status transactions against other
 clients of that bridge. Release upstream occupancy between callbacks
 while retaining the master reservation. For the I²C parts, inspect fresh
 status when 1WB clears and read the appropriate pointer for received
-data. PPD is presence evidence and SD is short evidence for reset.
+data. Check SD first at reset. A short forces PPD low on both DS2482 parts,
+but can set **both** SD and PPD on DS2484 (status registers on pp. 8,
+9 and 9 respectively). Reject either short as `LineFault` with no sample.
+LL records one level and cannot establish the duration of final idle.
 Where the bridge cannot distinguish a malformed waveform, a pin held
 low after status, or a stale internal state, require independent
 observation or qualified bounds covering that condition.
@@ -145,8 +148,8 @@ valid selection or read instead first fails the generation check. All three
 losses require recovery under the original key, fresh route readback,
 then a separate wire reset and unlock. [Bus recovery](../src/Bus.cpp#L267)
 leaves the affected driver offline. Another driver with the old generation
-fails before acquisition. The remaining six channel codes await source
-verification and backend tests.
+fails before acquisition. All eight codes match p. 12. Exercise the six
+additional routes in a backend that implements them.
 
 For 78h, wait for the full three-slot command even though DIR updates
 at the second sample. Under [AN187](master-conformance.md#candidate-comparisons),
@@ -176,12 +179,12 @@ available only with at least 10 of preceding recovery and no DS2431 peer.
 | Candidate and primary locator | DS2431 A1 and A2+ waveform gate | Original DS24B33 waveform gate | Callback, occupancy and independent evidence |
 | --- | --- | --- | --- |
 | [AN126 GPIO, 30 May 2002, Tables 1–2 and Fig. 1](https://www.analog.com/en/resources/technical-articles/1wire-communication-through-software.html) [source:ADI-AN126] | 480 reset and 15 read sample leave zero lower and upper error budget respectively. Adjust waveform and include both fall and rise at the receiver. | Same, and nominal zero low 60 sits on the lower limit. | Sum owner/lease, dispatch, maximum low/sample/release, masking or scheduler delay, final recovery and stop. Charge the whole synchronous call to CPU. Need an independent cutoff for switched power and a bounded execution model for reads. |
-| [RMT 1.1.2, 6b17255, lines 94–98, 118–135, 241–244, 431–458, 488–496](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L94) [source:ESP-ONEWIRE-RMT] | 2 read low fails the 5 minimum irrespective of the command write-one. | Same, plus 2 write-one fails the 5 minimum during commands in a read. | Lines 313–318 and 373–503 in the stage 13 record already reject an indefinite mutex and fixed waits without bounds. Add refill and RX filter, clock changes, queue depth, TX/RX stop, ISR and DMA lifetimes to any redesigned path. A 500 reset also fails the DS28E04-100 comparison at or below 4.5 V. |
+| [RMT 1.1.2, 6b17255, lines 49–52, 102–155, 261–265, 473–508, 535–555](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L102) [source:ESP-ONEWIRE-RMT] | 2 read low fails the 5 minimum irrespective of the command write-one. | Same, plus 2 write-one fails the 5 minimum during commands in a read. | Lines 317–349 and 402–558 expose indefinite locks, fixed waits and no powered slot. Add refill and RX filter, clock changes, queue depth, TX/RX stop, ISR and DMA lifetimes to any redesigned path. A 500 reset also fails the DS28E04-100 comparison at or below 4.5 V. |
 | [ADI UART, 10 Sep 2002, Figs. 1–10](https://www.analog.com/en/resources/technical-articles/using-a-uart-to-implement-a-1wire-bus-master.html) [source:ADI-UART] | For ideal 8N1 at 9600, F0 gives 5 low and 5 high bit periods (520.833 each). At 115200, 00 gives 9 low periods (78.125), FF gives 1 (8.681), initial data centre 13.021, total slot 86.806. Nominal reset, slots and sample fit if all guard, recovery and presence bounds hold. | Same nominal check, including the 5 minimum for command write-one and read low. | Use actual TX and RX divider corners for each interval, with the RX start recognition delay. Nominal sample leaves less than 1.980 after rounding up to ns. A zero frame leaves at most 3.680 of nominal margin above 5 recovery before rise and error. The first reset data centre is still in the low part of F0. Decode the whole echo in tolerance and prove receiver presence and idle independently if echo is ambiguous. Charge baud switching, frame (10 bit periods at slowest baud per slot), FIFO/IRQ and abort/drain. SDK UART waits below fail admission until bounded. |
-| [DS2482-100 Rev 11 pp. 2–3, 6–9, 14](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=7) [source:DS2482-100] | Reset 570–630, presence sample 66.5–73.5, write/read low one 7.6–8.4, write zero 60–68, read sample 13.3–15, recovery 5–5.6. Latest sample leaves zero late guard and earliest recovery leaves zero margin for loaded rise if measured from release. | Same, with zero downward write-zero margin. | Sum upstream acquire, address/frame/STOP, bounded stretch, command and finite status polls, internal slots, data pointer/read and drain. Require fresh status plus independent receiver timing and safe release evidence. |
-| [DS2482-800 Rev 6 pp. 3–4, 6–10, 12, 15, 19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) [source:DS2482-800] | Same published standard extrema and late guard refusal. | Same limits and zero downward write-zero margin. | Same plus channel command/readback and shared lease. Test timeout between channel acceptance and readback and retire route on lost state. |
-| [DS2484 Rev 3 pp. 2–3, 6–10, 13 Table 7, 18](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2484.pdf#page=13) [source:DS2484] | With ±5%, 500 reset gives 475–525, 5.25 recovery gives 4.9875–5.5125. Both fail. Read sample 11.4–12.6 leaves at most 2.4 late guard and still needs an early rise check. | Same, and a 60 zero gives 57–63, failing B. A 57 low alone meets D. | Require settings readback, reset and recovery before any transfer. Before extra uncertainty a mixed-line reset setpoint must be in [480/0.95, 640/1.05], zero setpoint ≥60/0.95, recovery ≥5/0.95. Choose only actual discrete table settings when the complete envelope and sequential I²C wait proof are available. |
-| [DS2480B Apr 2015 pp. 7–10, 16–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2480B.pdf#page=9) [source:DS2480B] | Standard 60 slot and 3 recovery fail 65 and 5 respectively. | Same, plus 57 zero fails 60. | Count mode switches, escaped frames, bounded RX, shift and bridge execution. A fresh bridge reply with correct class and speed must correspond to this command. No ordinary read or pulse admitted from these settings. |
+| [DS2482-100 Rev 11 pp. 2–4, 6–14](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=7) [source:DS2482-100] | Reset 570–630, presence sample 66.5–73.5, write/read low one 7.6–8.4, write zero 60–68, read sample 13.3–15, recovery 5–5.6. Latest sample leaves zero late guard and earliest recovery leaves zero margin for loaded rise if measured from release. | Same, with zero downward write-zero margin. | Sum upstream acquire, address/frame/STOP, bounded stretch, command and finite status polls, internal slots, data pointer/read and drain. Require fresh status plus independent receiver timing and safe release evidence. |
+| [DS2482-800 Rev 6 pp. 3–5, 6–15, 19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) [source:DS2482-800] | Same published standard extrema and late guard refusal. | Same limits and zero downward write-zero margin. | Same plus channel command/readback and shared lease. Test timeout between channel acceptance and readback and retire route on lost state. |
+| [DS2484 Rev 3 pp. 2–4, 6–18, Table 7](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2484.pdf#page=13) [source:DS2484] | With ±5%, 500 reset gives 475–525, 5.25 recovery gives 4.9875–5.5125. Both fail. Read sample 11.4–12.6 leaves at most 2.4 late guard and still needs an early rise check. | Same, and a 60 zero gives 57–63, failing B. A 57 low alone meets D. | Require settings readback, reset and recovery before any transfer. Before extra uncertainty a mixed-line reset setpoint must be in [480/0.95, 640/1.05], zero setpoint ≥60/0.95, recovery ≥5/0.95. Choose only actual discrete table settings when the complete envelope and sequential I²C wait proof are available. |
+| [DS2480B Apr 2015 pp. 3–13, 16–22, 30–31](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2480B.pdf#page=9) [source:DS2480B] | Standard 60 slot and 3 recovery fail 65 and 5 respectively. | Same, plus 57 zero fails 60. | Count mode switches, escaped frames, bounded RX, shift and bridge execution. Correlate the response by command class. Reset does not echo the speed. No ordinary read or pulse admitted from these settings. |
 
 For DS2482-100 and DS2482-800, run the same extrema case independently
 against each profile. The matching numbers in the two published rows
@@ -201,10 +204,11 @@ for both original profiles. Actual SDK return traces belong to 31 and 32.
 For a read with effective low maximum `L`, loaded rise `R`, sample
 window `[a,b]` and combined propagation and receiver guard `G`, both
 originals require `L + R + G ≤ a` and `b + G ≤ 15`. The two DS2482
-windows require `R + G ≤ 4.9` **and** `G ≤ 0`. The DS2484 example
-requires `L + R + G ≤ 11.4` and `G ≤ 2.4`. With a synthetic 1 rise
-and 0.55 guard the latest low is 9.85. `candidateEdges` accepts this
-endpoint and rejects 9.851. Raw UART with the outward-rounded ideal
+windows require `R + G ≤ 4.9` **and** `G ≤ 0`. DS2484 has `L = 8.4`, so
+`R + G ≤ 3` and `G ≤ 2.4`. In a separate synthetic test with variable `L`,
+require `L + R + G ≤ 11.4`. With a 1 rise and 0.55 guard the latest low
+is 9.85. `candidateEdges` accepts this endpoint and rejects 9.851.
+Raw UART with the outward-rounded ideal
 endpoints needs `R + G ≤ 4.339`, `G ≤ 1.979` and a rise of at most
 3.680 for the zero frame with 5 recovery. Loaded recovery above 5
 reduces the last allowance one for one. The independent reset sample
@@ -246,6 +250,135 @@ are lower bounds on the required callback budget. Add every host and
 upstream term not already covered. Require positive remaining time for
 ordinary work. [Mandatory cleanup](../src/Transport.cpp#L732) still runs
 after expiry under its independent limit and preserves the timeout.
+
+## Primary source review
+
+The waveform table links the [registered originals](references/sources.json).
+See the [edition and digest record](reports/prompt_63.md#source-identity)
+for access details. The [slave limits](master-conformance.md#waveforms)
+come from the two original parts. [AN187 v1.1](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
+[source:ADI-AN187] Tables 1–3 and its 16 May 2003 correction supply the
+search reference. Times below are in µs unless specified.
+
+### Direct masters
+
+- **GPIO.** AN126 Tables 1–2 and Fig. 1 assume uninterrupted generation,
+  open drain and repeatable 1 µs delays. Standard low/high pairs are
+  6/64 for one, 60/10 for zero and 480/480 for reset. Read releases at
+  6, samples at 15 and ends at 70. Presence is sampled 70 after release.
+  The example adds no preceding reset idle. Prove that idle separately.
+  A candidate with the synthetic worksheet's 1 rise and 0.55 guard
+  already fails the read sample. Zero recovery needs rise plus loaded
+  idle within 10. Reset high has no shortening margin on a mixed line.
+- **RMT.** At 1 MHz the pinned file defines reset 500/480, zero 62/5
+  and one 2/65 (24–31, 49–52, 102–155). The zero leaves no rise margin
+  with 5 recovery. Both read paths send ones through the bit symbol or
+  LSB-first byte encoder (261–265, 473–508, 535–555). RX filters at
+  1 and stops on a long pulse at 980. Decoding compares captured low
+  duration with 15. It cannot certify a sample aperture or exact count
+  from an RX event alone (225–244). `onewire_rmt_check_presence_pulse`
+  (206–221) requires delay **above** 15 and width **above** 60 and
+  omits upper limits. A legal 15/61 or 16/60 can be missed. Never
+  translate line 419's `ESP_ERR_NOT_FOUND` directly to clean absence.
+- **RMT lifetime.** `onewire_new_bus_rmt` (246–350) allocates storage,
+  configures open drain differently across IDF 6, queues an initial
+  release and installs six methods without power control. TX depth
+  is four. The ISR sends to a one-entry RX queue without checking
+  delivery (165–173, 317–328). Reset and bit reads wait up to 1000 ms
+  by SDK parameter, as does each byte-read chunk. S2 uses up to eight
+  bytes per chunk, S3 submits one buffer with 48-symbol channel
+  memory. Bound refill service on long transfers. Writes pass 50 ms
+  to TX wait-all (402–558). All five paths first take a mutex with
+  `portMAX_DELAY`. A timeout and mutex release prove neither TX stop
+  on caller or stack data nor absence of a stale RX event. Require
+  request correlation, exact symbol counts, stop and drain before
+  reuse or destroying encoders and channels (362–396).
+- **UART.** Apply ADI Figs. 1–10 with a qualified open-drain interface,
+  RX observing the bus, one correlated 8N1 echo per frame and an
+  independent reset observer. For FF read clocks, require the qualified
+  first data sample and consistent subsequent levels. A later low after
+  release, missing echo, framing error or overrun invalidates the
+  affected byte. Compare writes against their echo. Preserve only
+  preceding complete bytes on an incomplete frame. Drain before each
+  divider change. The [baud calculation](#uart-sampling) bounds the
+  sample even when extra idle is allowed between frames.
+
+### I²C bridge execution
+
+Apply the command tables on DS2482-100 pp. 9–14, DS2482-800 pp. 10–15
+and 19, and DS2484 pp. 10–18 under the bridge reservation.
+
+1. After power-up allow 100 µs before I²C on the DS2482 parts and 2 ms
+   on DS2484, also 2 ms on DS2484 wake (electrical tables pp. 3–5).
+   Device Reset F0h ends wire activity and sets RST. It is required
+   after DS2484 power-up. Respect the 525 ns command maximum. Do this
+   setup with safe power before binding. During service an unexpected
+   RST invalidates the whole generation even when 1WB reads clear.
+   DS2482-800 reverts to IO0. DS2484 loses port settings. Its PDN
+   removes slave power even outside sleep (p. 7 Table 2). Invalidate
+   powered age on supply loss and recheck startup before any reset.
+2. With 1WB clear write D2h with upper nibble complementing the lower.
+   Read back the low nibble with high zero and require RST clear.
+   Keep bit 1 zero (PDN on DS2484), SPU clear and 1WS standard.
+   C3h selects a channel on the -800 but **adjusts a port parameter**
+   on DS2484. Verify all eight DS2484 port codes in order, including
+   both speeds, recovery and pull-up. E1h sets the read pointer.
+   Pointer values are F0h status, E1h data, C3h configuration, D2h
+   channel on -800 and B4h port configuration on DS2484.
+3. For an idle bridge, bound possible dispatch from the falling SCL
+   edge of the command ACK for B4h/96h, the parameter **MSB** for
+   87h/78h and data **LSB** for A5h. The latter three can start before
+   parameter ACK. Losing that ACK cannot establish non-dispatch.
+   Add up to 262.5 ns from that edge to wire start. Poll fresh status
+   with a finite bound. Require 1WB clear and no reset before taking
+   the sample or changing the pointer to fetch a byte. A failed data
+   fetch cannot supply a trusted byte even after eight proven clocks.
+
+Both DS2482 parts specify slot 65.8–72.8 and reset high 554.8–613.2.
+Conservative internal maxima rounded up from the specified SCL edges
+are 1244 for reset, 74 for one slot, 219 for triplet and 583 per byte.
+Budget all additional I²C work. The descriptor uses independent endpoints,
+so `65.8 < 68 + rise + 5` also rejects a tight block. This combines
+bounds conservatively. The timings share a generator (p. 4 note 5 and
+p. 5 note 15), so these extremes need not occur together. Even with
+correlation the 15 sample leaves no positive late guard. Observe the
+1 nF standard load guidance and use the tighter participant limits.
+
+For DS2484, `candidateEdges` uses Table 7 standard codes 7, 6, 6, A
+for reset, presence, zero and recovery. Applying ±5% to 580, 68, 64
+and 15.25 gives 551–609, 64.6–71.4, 60.8–67.2 and 14.4875–16.0125.
+Slot is zero plus recovery, 75.2875–83.2125. Reset spans twice the low,
+leaving at least `2 × 551 − 609 = 493` high even with independent
+bounds. The corresponding internal maxima are 1219, 84, 250 and 666.
+This is a passing **synthetic timing** control on both originals. Code 8
+for presence alone reaches 75.6 and fails. Require loaded rise, fall,
+short sampling (7.6–8.4 on all three bridges), clock and threshold
+checks again for any actual port. No I²C SDK path here passed both gates.
+
+### DS2480B execution
+
+Follow pp. 3–7, 11–13, 16–17, 22 and 31. After a confirmed master
+reset the first 9600-baud Reset byte calibrates without wire traffic
+or response. A subsequent standard C1h initiates reset. Track command,
+data (E1h) and check mode (E3h in data mode, doubled for literal E3h).
+Correlate one transaction at a time despite the one-byte buffer.
+On a framing fault or lost mode retire state before any mode-dependent
+byte. Verify parameter readback including baud. Require the exact reset
+class and revision, ignoring reserved bit 5. Low bits 00 indicate short,
+01 presence, 10 alarm and 11 absence. Reject short or unexpected alarm.
+Single Bit uses bit 4 for requested value and returns two equal low
+bits for the sample. Reject mismatches and stale replies.
+
+Nominal reset is 512 low and 584 high with short sample at 8 and
+presence sample at 72. A low short sample instead adds a 4096 wait
+before retesting. Reserve the alarm path too (p. 31 note 14 gives
+5130 for activity). Include host frames and response latency. Do not
+apply the device UART bit tolerance to the wire waveform. At standard
+speed read low is 8 and sample 11. Within a flexible-speed byte, zero
+low stays 57. Reaching slot 65 needs recovery at least 8. This same
+parameter offsets the read sample, making it at least 16 even at the
+shortest read low. Extra idle between individual commands requires
+separate proof and cannot repair B's zero low. No flexible mode admitted.
 
 ## SDK source and access record
 
@@ -304,20 +437,7 @@ wait fails despite a local cap of 6200 µs. A 1100 µs reset cap leaves
 the ideal UART frame rounded up to 1042 µs. Neither control supplies a
 firmware timing guarantee.
 
-The [two original datasheets](first-profile-evidence.md#source-and-applicability)
-were available locally and matched the stage 3 byte digests.
-[AN187 v1.1 Tables 1–3](https://www.analog.com/en/resources/app-notes/1wire-search-algorithm.html)
-[source:ADI-AN187] was rechecked offline against the archived HTML.
-The seven master references in the waveform table use the
-[registered editions](references/sources.json) and locators preserved by
-[stage 13](master-conformance.md#candidate-comparisons). No local primary
-copies were located for AN126, ADI UART, the stated RMT component
-revision or the four bridge datasheets. Those seven new primary-source
-rechecks remain open. The matrix treats their values and command
-interpretations as conditional on that verification. No selected
-backend firmware exists for this stage. In particular, pin mux,
-refill, clock, ISR masking, I²C transactions and Arduino linked-library
-assumptions still need exact build evidence.
+## UART sampling
 
 The nominal 9600-baud F0 echo has its first two post-release centres
 at 52.083 and 156.250 µs. A permitted 60–120 µs presence pulse falls
@@ -374,15 +494,34 @@ complete voltage-specific [D035](prompts/SILICON.md#add-only-programming)
 interface. A resistive `CopySupply` and a host stop command cannot
 admit any EPROM pulse.
 
+- DS2482-100 p. 7, DS2482-800 p. 8 and DS2484 p. 8 arm SPU immediately
+  before Single Bit or Write Byte. Verify it clear before ordinary work,
+  especially reset. The last slot can start a hold even if status is lost.
+  A subsequent wire command, SPU clear or Device Reset can end that hold,
+  all dependent on the host. Never issue traffic to establish release.
+  PCTLZ on the -100 tracks the hold. On DS2484, APU selection changes
+  the turn-on threshold. Neither supplies an autonomous deadline.
+- DS2480B pp. 6–8, 13 and 18–21 distinguish a pulse, automatic
+  after-byte operation and Single Bit with bit 1 set. The latter starts
+  assist at slot end and returns a second response on pulse completion.
+  It cannot by itself prove power from the required low-release edge.
+  Do not use the after-byte dummy pulses for arm or disarm. Table 4's
+  5 V duration codes 000–101 span 16.4–1048 ms. Exclude forbidden 110
+  and indefinite 111. F1h needs a live host. The separate 12 V option
+  supplies no D035 authorization, voltage envelope or exposure control.
+
 ## Reruns and observation handoff
 
-For 31 and 32 repeat `master_conformance` (`waveforms`,
+For 31 and 32 repeat all [matrix cases](#callback-matrix) including
+`session_lifecycle`, `transfers`, `master_conformance` (`waveforms`,
 `sampleUncertainty`, `candidateEdges`, `sdkWaits`, `waitBounds`, `returnedStorage`),
-`search_conformance`, `transport_contract` (`qualifiedCallbacks`,
-`shared`, `queuedReads`, `poweredTrace`, `lostReservation`),
+`reset` (`observations`, `failedReset`), `search_conformance`,
+`transport_contract` (`qualifiedCallbacks`, `shared`, `queuedReads`,
+`poweredTrace`, `lostReservation`, `searches`, `unexpectedAssist`),
 `fake_bus` (`bridgeFaults`, `resetScopes`, `transferFaults`),
-`power_timer` (`expired`, `lostHost`, `lateReturn`), `copy_limits`
-and `cross_profile --full` including `bridgeStateLoss` before and after
+`power_timer` (`expired`, `lostHost`, `lateReturn`), `power` (`releaseFailures`),
+`copy_limits` (`handoff`, `rawPulse`) and `cross_profile --full`
+including `bridgeConflict` and `bridgeStateLoss` before and after
 channel readback and at the first returned memory byte. Check sibling
 refusal, explicit recovery and rejection of the old generation.
 `lostHost` freezes caller time while the simulated hardware clock

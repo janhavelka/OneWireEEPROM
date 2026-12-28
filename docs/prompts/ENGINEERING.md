@@ -59,7 +59,7 @@ These are candidates for the contract. No row grants a capability.
 | Master | Evidence to map | Restriction |
 | --- | --- | --- |
 | GPIO bit-bang | [AN126, 30 May 2002, Tables 1–2 and Fig. 1](https://www.analog.com/en/resources/technical-articles/1wire-communication-through-software.html), reset, low, release and sample edges | Prove actual execution and interrupt bounds. Only the [D023 candidate](SILICON.md#programming-master) with separate timed assist enters the initial copy review. |
-| RMT | [Espressif 1.1.2, lines 22–49, 95–135, 313–318 and 373–503](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L22) | Check symbol timing, refill, mutex, queue and TX waits. No copy hook in that callback table. |
+| RMT | [Espressif 1.1.2, lines 24–52, 102–155, 206–244, 260–349 and 402–558](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L22) | Check symbol timing, refill, mutex, queue and TX waits. No copy hook in that callback table. |
 | UART | [ADI, 10 Sep 2002, Figs. 1–10](https://www.analog.com/en/resources/technical-articles/using-a-uart-to-implement-a-1wire-bus-master.html) | Bound baud error, echo decoding, framing faults and turnaround. No assist inferred from TX completion. |
 | DS2482-100 | [Rev 11 pp. 6–9](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=7) | Check configuration, status and triplet. External switch control alone lacks a release deadline. |
 | DS2482-800 | [Rev 6 pp. 6–10, 12, 19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) | Arbitrate one master and configuration across eight channels. Check channel readback before traffic. |
@@ -88,9 +88,9 @@ Apply two independent tests to every proposed operation.
    ranges inside every applicable [participant window](SILICON.md#reset-speed-and-startup-limits)
    before traffic. Include command writes during a read. Reject a nominal
    pass with one endpoint outside. Test each refusal independently.
-   The [pinned RMT component](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L95)
+   The [pinned RMT component](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L102)
    also uses the nominal 2 µs write-one low for bit and byte read clocks
-   (lines 95, 130–135, 242–243, 436–437, 453–454 and 493). At standard
+   (lines 102, 140–145, 261–265, 473–481, 493–501 and 545). At standard
    speed this misses the 5 µs minimum `tRL` of both
    [DS2431 Rev 16 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=3)
    and [original DS24B33 Rev 6 p. 3](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=3).

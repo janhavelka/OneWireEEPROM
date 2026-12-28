@@ -32,7 +32,7 @@ stable even where a later addition appears earlier in the sequence.
 | [23](23_ds24b33-scratchpad.md) | Verify DS24B33 scratchpad ranges and copy prerequisites | COMPLETE [report](../reports/prompt_23.md) |
 | [24](24_ds24b33-program.md) | Program and verify original DS24B33 pages | COMPLETE [report](../reports/prompt_24.md) |
 | [25](25_cross-profile-faults.md) | Exercise both profiles under bus and power faults | COMPLETE [report](../reports/prompt_25.md) |
-| [63](63_master-mapping.md) | Map the portable contract to real 1-Wire masters | BLOCKED [report](../reports/prompt_63.md) |
+| [63](63_master-mapping.md) | Map the portable contract to real 1-Wire masters | COMPLETE [report](../reports/prompt_63.md) |
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | NOT_STARTED |
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | NOT_STARTED |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | NOT_STARTED |

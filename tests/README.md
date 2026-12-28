@@ -412,7 +412,9 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
   `candidateEdges` substitutes bridge and UART extrema into independent
   DS2431 and original DS24B33 timing envelopes. It checks both ends of
   the receiver sample window, loaded recovery and an unchanged reset
-  echo despite a valid presence pulse. `sdkWaits` checks synthetic
+  echo despite a valid presence pulse. It includes a DS2484 Table 7
+  control and the DS2480B flexible offset conflict within a byte.
+  `sdkWaits` checks synthetic
   bounds for delayed GPIO return, baud changes, RMT queue depth,
   fragmented UART RX and repeated I²C waits against the
   [pinned SDK paths](../docs/master-mapping.md#sdk-source-and-access-record).
@@ -430,6 +432,10 @@ See the [source comparisons and callback traces](../docs/master-conformance.md).
   `poweredTrace` checks a literal DS2431 A2 hold, a 1 µs truncation
   and cancellation. `unexpectedAssist` forces a misleading Off snapshot
   before finish. The next ordinary request must fail until recovery.
+- [reset](test_reset.cpp) exercises `observations` with measured pulses
+  on both originals. Accept the inclusive 15 µs delay and 60 µs width
+  that the pinned RMT detector can miss. Reject a 59 µs width even
+  when the sample is low.
 - [cross_profile](test_cross_profile.cpp) uses `bridgeStateLoss` on
   each part. `LostChannelReadback` times out after selection acceptance.
   `BridgeReset` follows a verified selection or completed read. Check

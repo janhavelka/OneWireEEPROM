@@ -99,6 +99,28 @@ void admission() {
 }
 
 void observations() {
+    // RMT 1.1.2 lines 49-52 and 206-221 use strict thresholds. The
+    // originals include both endpoints. A short pulse can still cover
+    // the sample, so check the measured width independently.
+    for (const auto& part : {ds2431, ds24b33}) {
+        for (auto delay : {15000u, 16000u, 60000u}) {
+            for (auto width : {59000u, 60000u, 61000u}) {
+                Fixture f;
+                const auto line = validateWorksheet(syntheticWorksheet(f.port.line, part.id));
+                CHECK(line);
+                if (!line) continue;
+                f.envelope = deriveEnvelope(*line, nominal, {part}).value_or(LineEnvelope{});
+                f.wire.delay = {delay, delay};
+                f.wire.width = {width, width};
+                f.start();
+                const bool valid = width >= 60000;
+                CHECK(f.session.resetLine(f.present).is(valid ? Err::Ok : Err::LineFault));
+                CHECK(f.present == valid);
+                CHECK(f.session.finishSession().status().ok() == valid);
+                CHECK(f.trace.compare({Op::Acquire, Op::Select, Op::Reset, Op::Unlock}) == Difference::Match);
+            }
+        }
+    }
     for (bool valid : {false, true}) {
         Fixture f;
         const auto line = validateWorksheet(syntheticWorksheet(f.port.line, 1, 2));

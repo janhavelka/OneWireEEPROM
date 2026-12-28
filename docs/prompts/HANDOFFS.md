@@ -26,9 +26,10 @@ profile in overdrive. A scheduler suggestion alone grants no access.
 For [63](63_master-mapping.md), `check_master_mapping` compares the
 [seven-master matrix](../master-mapping.md#callback-matrix) and result
 inventory with the current headers. The [stage report](../reports/prompt_63.md)
-records the open source checks before API settlement. Keep the
+records the pinned source checks and conditional timing results for 26. Keep the
 [rerun list](../master-mapping.md#reruns-and-observation-handoff) for
-31 and 32, including `candidateEdges`, `sdkWaits` and `bridgeStateLoss`.
+31 and 32, including `observations`, `candidateEdges`, `sdkWaits` and
+`bridgeStateLoss`. No backend or physical mode is approved here.
 
 | Stage | Produced IDs | Usable output and boundary |
 | --- | --- | --- |

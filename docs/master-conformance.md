@@ -59,13 +59,13 @@ only. See `waveforms` and `sampleUncertainty` in
 ### Candidate comparisons
 
 Values below are µs unless marked otherwise. Each row still needs
-bounded contention, completion, cancellation and quiescence. Leave
-the SDK and configured firmware traces to stage 63.
+bounded contention, completion, cancellation and quiescence. Stage 63
+checks SDK sources. Stages 31 and 32 supply configured firmware traces.
 
 | Master and source | Slot or command evidence | Release and refusal |
 | --- | --- | --- |
 | GPIO, [AN126](https://www.analog.com/en/resources/technical-articles/1wire-communication-through-software.html), 30 May 2002, Tables 1–2 and Fig. 1 [source:ADI-AN126] | The standard example samples at 6 + 9 = 15. Reset 480 and write-zero 60 sit on lower limits for the mixed line. Positive two-sided error fails. Use two reads and a conditional write for search. | Bound pin release, critical sections and interrupt delay. Only the [D023 candidate](prompts/SILICON.md#programming-master) with separate timed bypass enters the initial switched review. |
-| RMT, [Espressif component 1.1.2](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L94) [source:ESP-ONEWIRE-RMT] | Lines 45–46, 94–98, 118–135, 241–244, 431–458 and 488–496. The 2 µs read low fails both parts, even with valid writes. The 2 µs write-one separately fails original B. Reset 500 fails the 4.5 V peer. | Lines 313–318 and 373–503. No powered slot hook. Reject indefinite mutex acquisition and fixed TX or RX waits without a proof for all chunks, queue service, abort and returned storage. |
+| RMT, [Espressif component 1.1.2](https://github.com/espressif/idf-extra-components/blob/6b172553fdd4021ac79210fece111dc1b7e75b29/onewire_bus/src/onewire_bus_impl_rmt.c#L102) [source:ESP-ONEWIRE-RMT] | Lines 49–52, 102–106, 126–145, 261–265, 473–481, 493–501 and 545. The 2 µs read low fails both parts, even with valid writes. The 2 µs write-one separately fails original B. Reset 500 fails the 4.5 V peer. | Lines 313–349 and 402–558. No powered slot hook. Reject indefinite mutex acquisition and fixed TX or RX waits without a proof for all chunks, queue service, abort and returned storage. |
 | Raw UART, [ADI UART](https://www.analog.com/en/resources/technical-articles/using-a-uart-to-implement-a-1wire-bus-master.html), 10 Sep 2002, Figs. 1–10 [source:ADI-UART] | Five bit periods at 9600 give 520.83 reset low. At 115200 a start bit takes 8.68 and the ideal first data centre is 13.02. Recompute with baud error, echo, line delay and the full frame. | Bound turnaround, FIFO and framing errors. Reject ambiguous presence, stale echoes and TX completion as proof of assist. |
 | [DS2482-100 Rev 11](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-100.pdf#page=7) pp. 2–3, 6–9, 14 [source:DS2482-100] | Read and write-one 7.6–8.4, sample 13.3–15, zero 60–68, recovery 5–5.6, reset 570–630 and presence sample 66.5–73.5. No late sample margin on either original. | Read back settings and bound busy polling. SPU and external switch control lack independent shutoff. |
 | [DS2482-800 Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2482-800.pdf#page=8) pp. 3–4, 6–10, 12, 15, 19 [source:DS2482-800] | Same standard bounds and margin refusal. Select and verify the channel before traffic. One reservation covers eight channels and the configuration. | A reset of the bridge retires every channel's route evidence. Reject SPU with host termination. |
@@ -112,8 +112,8 @@ check can force a blocked SDK call to return.
 
 Stages 36 and 37 independently repeat the [native cases](../tests/README.md#master-conformance)
 and both checks on the exact build, settings and declared population.
-Stage 63 must expand each row against the final descriptor, exact SDK
-sources and stage 25 fault table. Keep unsupported combinations disabled.
-See the [stage 63 matrix and rerun list](master-mapping.md).
+The [stage 63 mapping](master-mapping.md) expands these rows against the
+current descriptor, pinned SDKs and stage 25 fault table. Keep unsupported
+combinations disabled.
 No master here supplies an admitted EPROM pulse. Hardware authorization,
 captures and acceptance remain with stages 55–59.
