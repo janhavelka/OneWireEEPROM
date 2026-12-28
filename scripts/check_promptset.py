@@ -44,6 +44,8 @@ PROFILE_PARTS = {
 }
 EXTENSIONS = set(PROFILE_PARTS) | {45, 64, 65}
 CAMPAIGNS = {56, 57, 58}
+HIL_CASES = (56, 57, 58, 59)
+HIL = 67
 BACKENDS = {31, 32}
 SCOPE_PRODUCERS = EXTENSIONS | CAMPAIGNS | BACKENDS
 REVIEW_INPUTS = {36: {31}, 37: {32}, 38: BACKENDS, 39: BACKENDS, 44: {40, 41, 42, 43},
@@ -685,6 +687,14 @@ def deferred_ci(stages):
     return {stage["id"] for stage in stages if stage["kind"] == "ci" and stage.get("archived")}
 
 
+def pending_software(stages, status):
+    """Include blocked and downstream work even when no prompt can run now."""
+    return [s["id"] for s in stages
+            if not s.get("archived") and s["id"] not in HIL_CASES
+            and s["kind"] in {"software", "audit"}
+            and status[s["id"]] not in {"COMPLETE", "CLOSED"}]
+
+
 def requirement_label(stage):
     required = ", ".join(map(str, stage["depends_on"])) or "—"
     if "requires_any" in stage:
@@ -704,7 +714,10 @@ def check_stage(folder, stage, links):
     lines = text.splitlines()
     require("PROMPT_TITLE", lines and lines[0] == f"# {stage['id']} — {stage['title']}", f"{name}: title")
     require("PROMPT_PHASE", f"Phase: **{stage['phase']}**. Type: **{stage['kind']}**." in text, f"{name}: phase/type")
-    require("PROMPT_SECTIONS", tuple(s[3:] for s in lines if s.startswith("## ")) == SECTIONS, f"{name}: sections")
+    sections = SECTIONS
+    if stage["id"] in HIL_CASES or stage["id"] == HIL:
+        sections = (*SECTIONS[:2], "Run the frozen procedure", *SECTIONS[3:])
+    require("PROMPT_SECTIONS", tuple(s[3:] for s in lines if s.startswith("## ")) == sections, f"{name}: sections")
     require("PROMPT_REPORT_PATH", f"docs/reports/prompt_{stage['id']}.md" in text, f"{name}: missing report path")
     fields = {
         "Prerequisites": ", ".join(links[d] for d in stage["depends_on"]) or "None",
@@ -723,7 +736,7 @@ def check_stage(folder, stage, links):
     expected = "Resolved: " + ", ".join(links[d] for d in resolved) + "."
     require("PROMPT_RESOLVED", [s for s in lines if s.startswith("Resolved:")] ==
             ([expected] if resolved else []), f"{name}: resolved prerequisites")
-    parts = nonempty_sections(text, SECTIONS, name)
+    parts = nonempty_sections(text, sections, name)
     require("PROMPT_REPORT_OUTPUTS", fields["Produces"] in parts["Checkpoint and report"],
             f"{name}: checkpoint must list all declared outputs")
     objective = parts[SECTIONS[0]].strip()
@@ -732,6 +745,26 @@ def check_stage(folder, stage, links):
     require("PROMPT_REQUIREMENTS", description.strip() and sep and len(keys) == len(set(keys)) and
             all(re.fullmatch(REQUIREMENT, key) for key in keys), f"{name}: invalid requirements")
     return set(keys), " ".join(description.split())
+
+
+def evidence_order(manifest):
+    """Keep 56–59 before downstream claim reviews without dispatching them."""
+    prompts, cases = manifest.get("prompts"), manifest.get("hil_cases")
+    require("MANIFEST_STAGES", isinstance(prompts, list) and prompts, "missing or empty prompts array")
+    require("STAGE_OBJECT", all(isinstance(s, dict) for s in prompts), "invalid prompt")
+    require("HIL_CASES", isinstance(cases, list) and all(isinstance(s, dict) for s in cases)
+            and tuple(s.get("id") for s in cases) == HIL_CASES
+            and [s.get("kind") for s in cases] == ["physical"] * 3 + ["audit"]
+            and not any(s.get("id") in HIL_CASES for s in prompts),
+            "56–59 must occur exactly once inside the campaign")
+    ids = [s.get("id") for s in prompts]
+    require("HIL_ORDER", ids[-1] == HIL and [s.get("id") for s in prompts if s.get("kind") == "physical"] == [HIL]
+            and 66 in ids and prompts[ids.index(66)].get("kind") == "software"
+            and [s.get("depends_on") for s in cases] == [[63, 55, 66], [56], [54, 55, 66], [55, 66]]
+            and prompts[-1].get("depends_on") == [66] and prompts[-1].get("requires_any") == [36, 37],
+            "require software rehearsal 66 and a single final campaign 67")
+    split = ids.index(66) + 1
+    return prompts[:split] + cases + prompts[split:]
 
 
 def validate(root):
@@ -745,8 +778,7 @@ def validate(root):
             and manifest["version"] == 2, "expected SEQUENCE.json version 2")
     for key in ("scope", "execution_order", "state"):
         require("MANIFEST_FIELD", isinstance(manifest.get(key), str) and manifest[key].strip(), f"missing {key}")
-    stages = manifest.get("prompts")
-    require("MANIFEST_STAGES", isinstance(stages, list) and stages, "missing or empty prompts array")
+    stages = evidence_order(manifest)
     index = list(rows(shared["README"], r"[0-9]+"))
     handoffs = list(rows(shared["HANDOFFS"], r"[0-9]+"))
     progress = list(rows(shared["PROGRESS"], r"\[[0-9]+\]\(.+\)"))
@@ -828,6 +860,9 @@ def validate(root):
                     f"{n}: only the COMPLETE stage 4 audit may be archived outside CI")
 
     deferred = deferred_ci(stages)
+    if status[HIL] == "COMPLETE":
+        require("HIL_REVIEW", status[59] == "COMPLETE" and records[59]["accepted"],
+                "67: require independent review of accepted measurements")
     require("CI_SELECTION", not deferred or deferred == CI_STAGES,
             "defer or restore CI stages 38 and 61 together")
     require("REPORT_INDEX_ORDER", list(indexed) == [n for n in links if status[n] != "NOT_STARTED"],
@@ -867,7 +902,11 @@ def main():
         print("Remote CI deferred for development. Skipping archived stages 38 and 61.")
     if args.next:
         for stage in stages:
-            if stage.get("archived"):
+            if stage.get("archived") or stage["id"] in HIL_CASES:
+                continue
+            # The offline verdict must precede dispatch. Measurements can
+            # subsequently reopen 62 without invalidating the observations.
+            if stage["id"] == HIL and pending_software(stages, status):
                 continue
             if status[stage["id"]] in {"NOT_STARTED", "PARTIAL"} and available(stage, status):
                 print("Next candidate: docs/prompts/" + stage["file"])

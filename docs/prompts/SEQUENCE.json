@@ -1,7 +1,7 @@
 {
   "version": 2,
   "scope": "Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence",
-  "execution_order": "Use array order. Require every depends_on ID plus at least one requires_any ID if present. Stage 44 accepts completed or owner-retired dispositions for requires_resolved. Verify matching evidence. Keep blocked work open and continue independent stages.",
+  "execution_order": "Use array order. Require every depends_on ID plus at least one requires_any ID if present. Stage 44 accepts completed or owner-retired dispositions for requires_resolved. Verify matching evidence. Keep blocked work open and continue independent stages. Run 67 only as a separate attended campaign. Its hil_cases are evidence checkpoints, not queue entries.",
   "state": "See PROGRESS.md for stage status. This sequence extends the existing foundation.",
   "prompts": [
     {
@@ -1078,88 +1078,20 @@
       ]
     },
     {
-      "id": 56,
-      "file": "56_hil-observation.md",
-      "title": "Observe DS2431 and original DS24B33 without programming",
-      "phase": "Hardware qualification",
-      "kind": "physical",
-      "depends_on": [
-        63,
-        55
-      ],
-      "produces": [
-        "hil-observation"
-      ],
-      "consumes": [
-        "master-mapping",
-        "bench-protocol"
-      ],
-      "requires_any": [
-        36,
-        37
-      ]
-    },
-    {
-      "id": 57,
-      "file": "57_hil-programming.md",
-      "title": "Measure verified writes and safe recovery on scratch parts",
-      "phase": "Hardware qualification",
-      "kind": "physical",
-      "depends_on": [
-        56
-      ],
-      "produces": [
-        "hil-programming"
-      ],
-      "consumes": [
-        "hil-observation"
-      ],
-      "requires_any": [
-        36,
-        37
-      ]
-    },
-    {
-      "id": 58,
-      "file": "58_hil-extended.md",
-      "title": "Qualify additional profiles independently",
-      "phase": "Hardware qualification",
-      "kind": "physical",
-      "depends_on": [
-        54,
-        55
-      ],
-      "produces": [
-        "hil-extended"
-      ],
-      "consumes": [
-        "audit-extensions",
-        "bench-protocol"
-      ],
-      "requires_any": [
-        36,
-        37
-      ]
-    },
-    {
-      "id": 59,
-      "file": "59_audit-hardware.md",
-      "title": "Reconcile traces with advertised capabilities",
-      "phase": "Independent review",
-      "kind": "audit",
+      "id": 66,
+      "file": "66_hil-rehearsal.md",
+      "title": "Implement and rehearse the complete HIL campaign offline",
+      "phase": "Bench preparation",
+      "kind": "software",
       "depends_on": [
         55
       ],
       "produces": [
-        "audit-hardware"
+        "hil-rehearsal"
       ],
       "consumes": [
-        "bench-protocol"
-      ],
-      "requires_any": [
-        56,
-        57,
-        58
+        "bench-protocol",
+        "bench-runner"
       ]
     },
     {
@@ -1214,6 +1146,119 @@
         "baseline-review",
         "documentation",
         "sibling-parity"
+      ]
+    },
+    {
+      "id": 67,
+      "file": "67_hil.md",
+      "title": "Run the frozen HIL campaign and review the measurements",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        66
+      ],
+      "produces": [
+        "hil-campaign"
+      ],
+      "consumes": [
+        "hil-rehearsal"
+      ],
+      "requires_any": [
+        36,
+        37
+      ]
+    }
+  ],
+  "hil_cases": [
+    {
+      "id": 56,
+      "file": "56_hil-observation.md",
+      "title": "Observe DS2431 and original DS24B33 without programming",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        63,
+        55,
+        66
+      ],
+      "produces": [
+        "hil-observation"
+      ],
+      "consumes": [
+        "master-mapping",
+        "bench-protocol",
+        "hil-rehearsal"
+      ],
+      "requires_any": [
+        36,
+        37
+      ]
+    },
+    {
+      "id": 57,
+      "file": "57_hil-programming.md",
+      "title": "Measure verified writes and safe recovery on scratch parts",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        56
+      ],
+      "produces": [
+        "hil-programming"
+      ],
+      "consumes": [
+        "hil-observation"
+      ],
+      "requires_any": [
+        36,
+        37
+      ]
+    },
+    {
+      "id": 58,
+      "file": "58_hil-extended.md",
+      "title": "Qualify additional profiles independently",
+      "phase": "Hardware qualification",
+      "kind": "physical",
+      "depends_on": [
+        54,
+        55,
+        66
+      ],
+      "produces": [
+        "hil-extended"
+      ],
+      "consumes": [
+        "audit-extensions",
+        "bench-protocol",
+        "hil-rehearsal"
+      ],
+      "requires_any": [
+        36,
+        37
+      ]
+    },
+    {
+      "id": 59,
+      "file": "59_audit-hardware.md",
+      "title": "Reconcile traces with advertised capabilities",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        55,
+        66
+      ],
+      "produces": [
+        "audit-hardware"
+      ],
+      "consumes": [
+        "bench-protocol",
+        "hil-rehearsal"
+      ],
+      "requires_any": [
+        56,
+        57,
+        58
       ]
     }
   ]

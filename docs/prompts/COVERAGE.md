@@ -14,8 +14,11 @@
 | 64 | Integrate each optional profile into builds, examples, console, runner and packages |
 | 65 | Integrate overdrive for each supported profile and backend |
 | 54 | Review exact extensions and integrated modes independently before 58 |
-| 55–59 | Fixture protocol, read-only soak, authorized programming and trace review |
+| 55 | Fixture protocol, soak, electrical limits and trace replay |
+| 66 | Implement and rehearse the full campaign using fake hardware |
+| 56–59 | Evidence records inside 67 for observation, programming, extensions and independent review |
 | 60–62 | Documentation, CI and release readiness for the verified subset |
+| 67 | One attended campaign on the frozen build with independent evidence review |
 
 The packaged owner example is documented in 35. TEDS owns its optional adapter.
 A missing SDK, optional device or physical fixture leaves that claim open.

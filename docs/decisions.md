@@ -133,6 +133,12 @@ manufacturer limits from project policy. They grant no physical permissions.
 | --- | --- | --- |
 | OWE-D053 | Planned contract | Under D006, D028 and D031 keep [software claims](prompts/8_session-lifecycle.md) for a route and ROM separate from physical uniqueness and [operation authority](prompts/14_exact-profiles.md). A failed move preserves the old claim. Neither a claim nor matching generation numbers can transfer a grant. [Driver recovery](prompts/15_driver-lifecycle.md) keeps one reservation through safe release, targeted search and identity checks so a competing client cannot change the route between them. |
 
+## Hardware qualification
+
+| ID | Status | Decision |
+| --- | --- | --- |
+| OWE-D054 | Accepted | Finish runner development and negative tests in 33, 55 and [66](prompts/66_hil-rehearsal.md). Use one attended [campaign](prompts/67_hil.md) with 56–59 as per-case evidence and independent review records. Preserve separate operation grants and D044 scope checks. A failed trial returns to offline work before any retest. |
+
 ## Consequences
 
 There is no dependency on ADS1261, SensorCore, FieldCore or MachineCore. Those

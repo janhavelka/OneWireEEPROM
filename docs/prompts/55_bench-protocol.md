@@ -43,7 +43,8 @@ board-specific capability descriptions.
   with synthetic fixtures for a valid round trip and independent failures
   for clipping, identity mismatch, missing channels or intervals, stale
   boots or operations and timing margins lost to uncertainty. Hand off
-  the version, fixtures and validator command to 56–59.
+  the version, fixtures and validator command to [66](66_hil-rehearsal.md)
+  for offline integration before the cases in [67](67_hil.md).
 
 - Enforce [bench authorization](../verification.md#bench-authorization).
   Test the grant check offline before allowing a physical campaign.

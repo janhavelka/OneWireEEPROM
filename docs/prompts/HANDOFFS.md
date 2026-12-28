@@ -98,6 +98,7 @@ records the pinned source checks and conditional timing results for 26. Keep the
 | 65 | `overdrive-integration` | Connect the stage 45 transitions to each supported profile and backend without enabling other combinations. |
 | 54 | `audit-extensions` | Review every available extension against the portable core. Reopen this audit when an additional profile or capability becomes eligible. |
 | 55 | `bench-protocol` | Make qualification repeatable on a selected board, without selecting GPIOs or a fixture in the core. |
+| 66 | `hil-rehearsal` | Deliver one tested campaign command for every selected case, including admission, capture, replay, stop handling and reporting, before connecting a fixture. |
 | 56 | `hil-observation` | Measure read access for each available exact part and backend combination for independent review. |
 | 57 | `hil-programming` | Exercise maintenance writes on explicitly authorized replaceable hardware in an ordinary scratch region. |
 | 58 | `hil-extended` | Measure each optional part or mode for independent review of the exact profile and backend under test. |
@@ -105,6 +106,7 @@ records the pinned source checks and conditional timing results for 26. Keep the
 | 60 | `documentation` | Give a firmware author an accurate first-use path for the verified subset. |
 | 61 | `ci-final` | Check the exact combined revision including all currently enabled optional profiles. |
 | 62 | `final-independent-audit` | Close the engineering review for the actual subset and state what remains unqualified. |
+| 67 | `hil-campaign` | Run the rehearsed campaign once per frozen configuration and report the measurements, exclusions and independent verdicts without developing software on the bench. |
 
 Use the [structured evidence record](../reports/index.md#structured-evidence)
 to bind handoffs to exact revisions. Distribution at 29 supplies the

@@ -66,6 +66,10 @@ the exact remote commit.
 
 ## Bench authorization
 
+Use [the offline handoff](prompts/START_HERE.md#one-attended-campaign)
+before scheduling the single [HIL campaign](prompts/67_hil.md). The planner
+does not authorize an operation or prove a device is present.
+
 OWE-D022 requires a private owner grant before opening a device or bench.
 Bind it to a campaign, board and revision, physical units, wire route, all
 participants, firmware, permitted ranges and limits. Name the expiry and

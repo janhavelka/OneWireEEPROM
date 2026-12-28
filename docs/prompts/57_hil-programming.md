@@ -18,7 +18,11 @@ scratch region.
 Read the exact observation report and confirm programming permission, scratch extent, cycle
 budget, backup and power capability for each selected part.
 
-## Complete implementation work
+## Run the frozen procedure
+
+Use this case inside [67](67_hil.md). Run only the procedures and
+replays rehearsed in [66](66_hil-rehearsal.md). Return missing support
+to offline development and repeat rehearsal before a new measurement.
 
 - Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) qualify only this
   driver scratch operation, power path and fixture. No TEDS maintenance,
@@ -112,8 +116,8 @@ No measured margin on one speed qualifies another.
   thereafter. Restore and verify only with separate authority after
   unambiguous success. Compare with the last verified state before
   restoring the original bytes.
-- Use simulation for intentional corruption or power loss unless a separate destructive test
-  is explicitly authorized. Quarantine uncertain results for diagnosis. Avoid automatic replay
+- Keep intentional corruption and power loss in the offline rehearsal.
+  Quarantine uncertain results for diagnosis. Avoid automatic replay
   or implicit restoration after uncertainty.
 - Repeat the workload comparison during programming. Measure remote voltage and current
   throughout the final-slot handoff, powered interval and recovery. Confirm budget admission
@@ -123,15 +127,9 @@ No measured margin on one speed qualifies another.
 
 ## Verification and exit criteria
 
-Run the stage 33 host tests with the stage 7 fake transport. Replay the
-stage 55 synthetic captures offline. Reject a one-byte grant, a cross-page
-edit exceeding the last grant by one neighbor, insufficient reserve for
-a second recovery copy, 2.8 V before subtracting nonzero error, a hold short by one tick,
-an uncovered handoff and a late release. Reject a changed second read,
-lost completion despite equal bytes and restoration after uncertainty.
-Change a neighbor consistently in both final reads
-before restore without changing the binding. Require no skip, staging,
-copy or later dispatch and retain the backup.
+Verify that [66](66_hil-rehearsal.md) passed every scratch refusal,
+power threshold and interrupted restoration regression on this candidate.
+Never inject those negative cases on a specimen.
 
 Compare independent before, written and restored images and measured timing under stated
 conditions. Reject any neighbor change, unexplained result or missing capture. Never treat a

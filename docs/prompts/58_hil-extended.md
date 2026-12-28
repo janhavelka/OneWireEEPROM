@@ -1,10 +1,10 @@
 # 58 — Qualify additional profiles independently
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
-Prerequisites: [54](54_audit-extensions.md), [55](55_bench-protocol.md).
+Prerequisites: [54](54_audit-extensions.md), [55](55_bench-protocol.md), [66](66_hil-rehearsal.md).
 One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-extended`.
-Consumes: `audit-extensions`, `bench-protocol`.
+Consumes: `audit-extensions`, `bench-protocol`, `hil-rehearsal`.
 
 ## Objective and boundaries
 
@@ -18,7 +18,11 @@ and backend under test.
 Require the implemented profile or mode, its source, tests and review from 40–54, plus an applicable
 backend review. Inspect the specific board and permitted experiment.
 
-## Complete implementation work
+## Run the frozen procedure
+
+Use this case inside [67](67_hil.md). Run only the procedures and
+replays rehearsed in [66](66_hil-rehearsal.md). Return missing support
+to offline development and repeat rehearsal before a new measurement.
 
 - Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) keep a separate
   driver record per extension and setup. Do not import qualification
@@ -85,9 +89,8 @@ backend review. Inspect the specific board and permitted experiment.
 
 ## Verification and exit criteria
 
-Replay missing current bounds, speed or population changes, partial
-authority, corrupted integrity evidence, TMF hard reset and mixed 0Bh
-programming offline. No EPROM path may reuse a copy-power qualification.
+Check the [66](66_hil-rehearsal.md) extension refusal results for the
+tested candidate. No EPROM path may reuse a copy-power qualification.
 An unresolved prerequisite leaves that operation unqualified.
 
 Compare measured traces with profile-specific literal vectors. Record unsupported

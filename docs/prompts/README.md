@@ -2,10 +2,12 @@
 
 Portable 1-Wire memory drivers, DS2431 and original DS24B33 first, optional profiles and firmware evidence.
 
-Begin with [START_HERE.md](START_HERE.md). The 65 prompts follow the
-`prompts` array in [SEQUENCE.json](SEQUENCE.json). IDs are stable. Use the
-first eligible unfinished stage, preserving open evidence requirements.
-The table is a work plan. See [progress](PROGRESS.md) for execution status.
+Begin with [START_HERE.md](START_HERE.md). Dispatch the `prompts` array in
+[SEQUENCE.json](SEQUENCE.json). Keep [67](67_hil.md) for attended HIL.
+The table and [progress](PROGRESS.md) also retain 56–59 in evidence
+order, before the claims that cite them. These four `hil_cases` belong
+to 67 and never dispatch separately. Finish all software and rehearse
+the full plan in [66](66_hil-rehearsal.md) before bench access.
 
 Use the [reuse guide](REUSE.md) to find which stage introduces each shared
 function. Follow a read through 6–16, then compare the second profile at 22. Stage 26
@@ -105,10 +107,12 @@ completed report or an owner retirement for each extension. See the
 | 65 | [Integrate overdrive by exact profile and backend](65_overdrive-integration.md) | 26, 29, 30, 33, 45 + one of 31, 32 | software |
 | 54 | [Audit optional profiles and unresolved capabilities](54_audit-extensions.md) | 26 + one of 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 64, 65 | audit |
 | 55 | [Prepare the electrical qualification procedure](55_bench-protocol.md) | 33, 35 | software |
-| 56 | [Observe DS2431 and original DS24B33 without programming](56_hil-observation.md) | 63, 55 + one of 36, 37 | physical |
+| 66 | [Implement and rehearse the complete HIL campaign offline](66_hil-rehearsal.md) | 55 | software |
+| 56 | [Observe DS2431 and original DS24B33 without programming](56_hil-observation.md) | 63, 55, 66 + one of 36, 37 | physical |
 | 57 | [Measure verified writes and safe recovery on scratch parts](57_hil-programming.md) | 56 + one of 36, 37 | physical |
-| 58 | [Qualify additional profiles independently](58_hil-extended.md) | 54, 55 + one of 36, 37 | physical |
-| 59 | [Reconcile traces with advertised capabilities](59_audit-hardware.md) | 55 + one of 56, 57, 58 | audit |
+| 58 | [Qualify additional profiles independently](58_hil-extended.md) | 54, 55, 66 + one of 36, 37 | physical |
+| 59 | [Reconcile traces with advertised capabilities](59_audit-hardware.md) | 55, 66 + one of 56, 57, 58 | audit |
 | 60 | [Finish the integration guide and capability ledger](60_documentation.md) | 35 | software |
 | 61 | [Verify the integrated driver and distribution](61_ci-final.md) | 38, 60 | ci |
 | 62 | [Audit release readiness and remaining work](62_final-independent-audit.md) | 39, 60 | audit |
+| 67 | [Run the frozen HIL campaign and review the measurements](67_hil.md) | 66 + one of 36, 37 | physical |

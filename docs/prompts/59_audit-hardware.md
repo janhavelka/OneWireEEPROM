@@ -1,10 +1,10 @@
 # 59 — Reconcile traces with advertised capabilities
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
-Prerequisites: [55](55_bench-protocol.md).
+Prerequisites: [55](55_bench-protocol.md), [66](66_hil-rehearsal.md).
 One of: [56](56_hil-observation.md), [57](57_hil-programming.md), [58](58_hil-extended.md).
 Produces: `audit-hardware`.
-Consumes: `bench-protocol`.
+Consumes: `bench-protocol`, `hil-rehearsal`.
 
 ## Objective and boundaries
 
@@ -17,7 +17,11 @@ Review every completed physical campaign among 56, 57 and 58 for this revision a
 Reopen original captures, the stage 55 procedure and applicable results from 56–58. Review
 instrument settings and the signed-off experiment scope.
 
-## Complete implementation work
+## Run the frozen procedure
+
+Use this case inside [67](67_hil.md). Run only the procedures and
+replays rehearsed in [66](66_hil-rehearsal.md). Return missing support
+to offline development and repeat rehearsal before a new measurement.
 
 - Audit [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) across every
   campaign. Reject swapped driver and consumer traces or grants in offline

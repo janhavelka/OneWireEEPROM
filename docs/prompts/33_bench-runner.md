@@ -18,6 +18,10 @@ console grammar at its delivered revision.
 
 ## Complete implementation work
 
+Use [scripts/hil.py](../../scripts/hil.py) as the single campaign entry
+point. Preserve its hardware-free plan and software checks. Reuse this
+runner in [55](55_bench-protocol.md) and [66](66_hil-rehearsal.md).
+
 - Drive the stage 30 command and job protocol. Keep the runner's
   independent plan, admission and evidence checks. Avoid a second device
   dispatcher or an implementation of chip commands in the host tool.

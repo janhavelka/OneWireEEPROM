@@ -38,7 +38,7 @@ When [CI is deferred](VERIFICATION.md#development-with-ci-deferred), skip
 
 ## AgentCore
 
-Use one runner at a time. AgentCore 0.8.1 commits all working changes
+Use one runner at a time. AgentCore 0.10.2 commits all working changes
 after each session, even on interruption. Check for unrelated edits
 before starting. Select `docs/prompts` in **Run Prompts** and compare the
 first proposed task with `--next`, the reports and the actual prerequisites.
@@ -63,6 +63,10 @@ dispatch. The checker still verifies the report and every dependency.
 Remove the flag when [reopening](COMMON.md#checkpoint-and-resume-rules)
 stage 4. CI stages 38 and 61 have separate deferral rules.
 
+For unattended work select software and reviews through 62 in manifest
+order, including [66](66_hil-rehearsal.md) before 60. Exclude the last
+physical assignment. Reports 56–59 are evidence records inside 67.
+
 Work only on the assigned stage. Run the [local checks](VERIFICATION.md)
 and update the [report, index and progress](COMMON.md#checkpoint-and-resume-rules)
 together. Use a short `CHECKPOINT:` line for evidence paths and outstanding
@@ -85,7 +89,8 @@ COMMON.md, SEQUENCE.json, PROGRESS.md, HANDOFFS.md and REUSE.md in docs/prompts.
 Recheck blocked items and the actual predecessor artifacts before resuming.
 Before adding code, trace the existing function, caller and test. Extend
 that path where it fits. Hand off the actual symbols and regression tests.
-Skip archived entries. Execute eligible unfinished prompts in array order. Require all depends_on
+Skip archived entries and stop before physical work. Execute eligible
+unfinished prompts in array order. Require all depends_on
 entries and at least one requires_any entry when that list is present.
 For stage 44, require a completed report or owner retirement for every
 requires_resolved entry. Use only completed extensions as implementation inputs.
@@ -102,11 +107,24 @@ Do not tag, publish or delete the promptset.
 ## Finish the two original parts first
 
 Optional profiles do not block a release of the two original parts. For
-that scope select stages 1–25, 63, 26–39, 55–57 and 59–62 with at least
+that scope select stages 1–25, 63, 26–39, 55, 66 and 60–62 with at least
 one of the two backends and its review. Leave the other stages
 `NOT_STARTED`. `--next` always follows the full array and suggests 40
 after 39, so select these prompts explicitly. Any extension completed
 later reopens 62.
+
+## One attended campaign
+
+Run `python scripts/hil.py --plan` offline to list the evidence gates.
+`--check-software` also exits 2 while the offline handoff is pending.
+Finish every active software and audit stage, including blocked work.
+Only explicitly owner-retired options may be omitted.
+Neither option touches a port or establishes physical eligibility.
+The [rehearsal](66_hil-rehearsal.md) must deliver and test the attended
+mode before use. After a successful offline handoff, select only
+[67](67_hil.md) with the required [private grants](../verification.md#bench-authorization).
+Keep 56–59 in their original report slots for traceability. Reopen
+affected reviews and public claims when measurements change their inputs.
 
 ## Run one stage
 

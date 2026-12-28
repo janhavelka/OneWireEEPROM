@@ -1,10 +1,10 @@
 # 56 — Observe DS2431 and original DS24B33 without programming
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Hardware qualification**. Type: **physical**.
-Prerequisites: [63](63_master-mapping.md), [55](55_bench-protocol.md).
+Prerequisites: [63](63_master-mapping.md), [55](55_bench-protocol.md), [66](66_hil-rehearsal.md).
 One of: [36](36_audit-idf.md), [37](37_audit-arduino.md).
 Produces: `hil-observation`.
-Consumes: `master-mapping`, `bench-protocol`.
+Consumes: `master-mapping`, `bench-protocol`, `hil-rehearsal`.
 
 ## Objective and boundaries
 
@@ -19,7 +19,11 @@ Read the board worksheet, selected backend review from 36 or 37 and the original
 each physical specimen. Require an identified fixture and a reviewed linked binary before
 touching the bus.
 
-## Complete implementation work
+## Run the frozen procedure
+
+Use this case inside [67](67_hil.md). Run only the procedures and
+replays rehearsed in [66](66_hil-rehearsal.md). Return missing support
+to offline development and repeat rehearsal before a new measurement.
 
 - Under [OWE-D030](../consumer-integration.md#blank-state-and-bench-ownership) bind observations
   to this driver image, topology and read workload. Report TEDS adapter
@@ -74,9 +78,10 @@ touching the bus.
 
 ## Verification and exit criteria
 
-Replay a changed topology, excessive capacitance, insufficient recovery,
-an ambiguous profile and an absent target with a responding peer. Reject
-stale qualification and disagreeing reads. Keep negative cases offline.
+Check the stage 66 refusal results for changed topology, excessive
+capacitance, insufficient recovery, ambiguous profiles, disagreeing reads
+and an absent target with a responding peer. Never inject these conditions
+on the bench.
 
 Account for every command in the trace and prove there was no programming, lock or secret
 access. Report each missing part or backend separately and retain its qualification gap.

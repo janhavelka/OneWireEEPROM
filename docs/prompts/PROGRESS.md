@@ -65,6 +65,7 @@ stable even where a later addition appears earlier in the sequence.
 | [65](65_overdrive-integration.md) | Integrate overdrive by exact profile and backend | NOT_STARTED |
 | [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
 | [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | NOT_STARTED |
+| [66](66_hil-rehearsal.md) | Implement and rehearse the complete HIL campaign offline | NOT_STARTED |
 | [56](56_hil-observation.md) | Observe DS2431 and original DS24B33 without programming | NOT_STARTED |
 | [57](57_hil-programming.md) | Measure verified writes and safe recovery on scratch parts | NOT_STARTED |
 | [58](58_hil-extended.md) | Qualify additional profiles independently | NOT_STARTED |
@@ -72,3 +73,4 @@ stable even where a later addition appears earlier in the sequence.
 | [60](60_documentation.md) | Finish the integration guide and capability ledger | NOT_STARTED |
 | [61](61_ci-final.md) | Verify the integrated driver and distribution | NOT_STARTED |
 | [62](62_final-independent-audit.md) | Audit release readiness and remaining work | NOT_STARTED |
+| [67](67_hil.md) | Run the frozen HIL campaign and review the measurements | NOT_STARTED |

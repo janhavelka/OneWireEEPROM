@@ -51,7 +51,7 @@ REQUIRED = (
     "CLAUDE.md", "CONTRIBUTING.md", "START_HERE.md", "SECURITY.md", "Doxyfile",
     "docs/tooling-plan.md", "scripts/run_host_tests.py", "scripts/check_doxygen.py",
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml",
-    "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py",
+    "scripts/check_repository.py", "scripts/check_promptset.py", "scripts/check_package.py", "scripts/hil.py",
     "scripts/test_check_promptset.py", "tests/README.md", "tests/test_crc_rom.cpp",
     "tests/test_status_results.cpp", "tests/test_transport.cpp",
     "tests/support/FakeBus.h", "tests/support/FakeBus.cpp",

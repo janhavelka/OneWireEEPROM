@@ -11,8 +11,9 @@ import tarfile
 from unittest.mock import patch
 
 from check_package import validate_exports, verify_archive
-from check_promptset import (ARCHIVE_STAGES, CI_JOBS, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
-                             CheckError, available, check_revision, decode_json, git_commits,
+from hil import campaign_plan
+from check_promptset import (ARCHIVE_STAGES, CI_JOBS, HIL_CASES, REVIEW_INPUTS, SCOPED_DECISIONS, SCOPE_PRODUCERS,
+                             CheckError, available, check_revision, decode_json, evidence_order, git_commits,
                              report_instructions, validate, workspace)
 from check_repository import (REQUIRED, SOURCE_REGISTER, TEDS_LINKS, check_inventory, check_link,
                               check_local_sources, check_master_mapping, check_portable_includes, check_production,
@@ -478,7 +479,7 @@ def main():
         progress = folder / "PROGRESS.md"
         manifest = folder / "SEQUENCE.json"
         plan = json.loads(manifest.read_text(encoding="utf-8"))
-        stages = plan["prompts"]
+        stages = evidence_order(plan)
         # A fresh synthetic history has no standalone foundation audit yet.
         next(stage for stage in stages if stage["id"] == 4).pop("archived", None)
         original = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
@@ -615,6 +616,17 @@ def main():
 
         history({})
         run("initial state", candidate(first))
+        for mutate, code in (
+                (lambda m: m["hil_cases"].pop(), "HIL_CASES"),
+                (lambda m: m["hil_cases"].reverse(), "HIL_CASES"),
+                (lambda m: m["prompts"].insert(-1, m["hil_cases"][0]), "HIL_CASES"),
+                (lambda m: m["hil_cases"][0]["depends_on"].remove(66), "HIL_ORDER"),
+                (lambda m: m["prompts"][-1].update(kind="software"), "HIL_ORDER"),
+                (lambda m: m["prompts"][-1].update(depends_on=[55]), "HIL_ORDER")):
+            data = json.loads(original)
+            mutate(data)
+            reject(manifest, original, json.dumps(data), code)
+
         reuse = folder / "REUSE.md"
         reject(reuse, reuse.read_text(encoding="utf-8"), "\n", "SHARED_EMPTY", detail=reuse.name)
         reject(manifest, '"version":', '"version": 2, "version":', "JSON_DUPLICATE")
@@ -667,7 +679,7 @@ def main():
                        "resumeVerifiedWrite", "TypedMemory.h", "Doxyfile", "ESP_IDF.md", "SECURITY.md",
                        "IRREVERSIBLE_OPERATIONS.md", "generate_version.py", "RELEASE_CHECKLIST.md"):
             reject(parity, f"`{symbol}`", "", "PARITY_FEATURE", detail=symbol)
-        reject(parity, "| 33, 55, 56, 57, 58, 59 |", "| 55, 56, 57, 58, 59 |",
+        reject(parity, "| 33, 55, 66, 56, 57, 58, 59, 67 |", "| 55, 66, 56, 57, 58, 59, 67 |",
                "PARITY_FEATURE", detail="soak")
         reject(parity, "| adapt | 27, 34 |", "| omit | 27, 34 |", "PARITY_FEATURE", detail="fill")
         reject(parity, "`crc32Update`", "`fill` and `crc32Update`", "PARITY_FEATURE", detail="fill")
@@ -825,7 +837,7 @@ def main():
         run("defer foundation CI", candidate(by_id[39]))
         history(through(60))
         run("defer final CI after foundation CI ran", candidate(by_id[62]))
-        local = {**through(62), 38: "NOT_STARTED", 61: "NOT_STARTED"}
+        local = {**through(67), 38: "NOT_STARTED", 61: "NOT_STARTED"}
         history(local)
         run("deferred jobs remain open", "Next candidate: none. Unresolved stages: 38, 61")
         history(local, {62: {"verdict": "release-ready"}})
@@ -888,21 +900,53 @@ def main():
         scenario(64, [31, 32, 36, 37], 54)
         scenario(64, [31, 36], 65)
         scenario(64, [32, 37], 65)
-        scenario(55, [36, 37, 38], 60)
+        scenario(55, [36, 37, 38], 66)
+        scenario(66, [36, 37, 38], 60)
+        incomplete(56, [66])
         incomplete(56, [36, 37])
-        scenario(55, [36], 56)
-        scenario(56, [37], 57)
+
+        def case_after(last, blocked, expected):
+            states = through(last, blocked)
+            first_case = next(n for n in HIL_CASES if states[n] == "NOT_STARTED" and available(by_id[n], states))
+            if first_case != expected:
+                raise RuntimeError(f"case {expected} missing from campaign")
+            history(states)
+            run(f"case {expected} stays inside 67", candidate(by_id[60]))
+
+        case_after(66, [36], 56)
+        case_after(56, [37], 57)
         incomplete(57, [56])
         incomplete(58, [54])
         incomplete(58, [36, 37, 56, 57])
-        scenario(57, profiles + [64], 58)
-        scenario(57, [45, 46, 65], 58)
-        scenario(58, [56, 57], 59)
+        case_after(57, profiles + [64], 58)
+        case_after(57, [45, 46, 65], 58)
+        case_after(58, [56, 57], 59)
         scenario(61, [38, 61], 62)
-        complete = through(62)
+        offline = {**through(62), **dict.fromkeys(HIL_CASES, "NOT_STARTED")}
+        handoff = campaign_plan(stages, offline)
+        if not handoff["software_handoff"] or handoff["hardware_authorized"]:
+            raise RuntimeError("offline handoff must be separate from authorization")
+        observed, scratch, extended, review = handoff["cases"]
+        if (observed["missing_required"] or extended["missing_required"]
+                or scratch["missing_required"] != [56] or review["needs_one_of"] != [56, 57, 58]):
+            raise RuntimeError("campaign lost independent routes or the scratch observation gate")
+        for absent in ([66], [36, 37], [62], [54], [31]):
+            pending = {**offline, **dict.fromkeys(absent, "BLOCKED")}
+            plan = campaign_plan(stages, pending)
+            if plan["software_handoff"] or plan["pending_software"] != absent:
+                raise RuntimeError(f"premature software handoff without {absent}")
+        history({**offline, 62: "BLOCKED"})
+        run("no physical dispatch with an open software verdict", "Next candidate: none. Unresolved stages:")
+        history(offline)
+        run("one physical campaign after the offline review", candidate(by_id[67]))
+        history({**offline, 67: "COMPLETE"})
+        run("no campaign pass without review", code="HIL_REVIEW")
+        complete = through(67)
+        history(complete, {59: {"accepted": []}})
+        run("no qualification when all measurements refused", code="HIL_REVIEW")
         history(complete)
         run("all finished with a partial product verdict", "Next candidate: none. All stages complete")
-        history(through(62, retired=[41]))
+        history(through(67, retired=[41]))
         run("retired work stays distinct from complete work", "Next candidate: none. All stages complete or owner-retired")
         history(through(39, [38]), {39: {"verdict": "partial"}})
         run("partial baseline verdict while CI is blocked", candidate(by_id[40]))
@@ -943,7 +987,7 @@ def main():
                               57: {"uses": {f"57:{baseline_write}": {**mixed[56],
                                                                      f"31:{baseline_write}": "e" * 40}}}},
                 delivered=mixed)
-        run("unchanged rows keep their measured revision", candidate(by_id[58]))
+        run("unchanged rows keep their measured revision", candidate(by_id[60]))
         for unrelated, reference in (("e" * 40, "31: scope 31:"), ("d" * 40, "56: scope 56:")):
             def related(revision, within=None):
                 return within is None or revision != unrelated
@@ -1025,7 +1069,7 @@ def main():
             if missing:
                 run(f"optional overdrive lacks {missing}", code="ROW_INPUTS", detail="58:")
             else:
-                run("optional overdrive uses both integrations", candidate(by_id[59]))
+                run("optional overdrive uses both integrations", candidate(by_id[60]))
 
         # Stage 50 can demonstrate isolation at 64 but never supply a physical campaign.
         simulation = {64: integration(50, "ds2502/program")}
@@ -1091,7 +1135,7 @@ def main():
         run("both advertised backends covered", "Next candidate: none. All stages complete")
         history(complete, {**claims, 62: {"verdict": "release-ready"}})
         run("verified release candidate", "Next candidate: none. All stages complete")
-        history(through(62, [61]), {60: claims[60]})
+        history(through(67, [61]), {60: claims[60]})
         run("local audit can finish while CI is blocked", "Next candidate: none. Unresolved stages: 61")
         history(through(60), {60: claims[60], 37: {"accepted": []}})
         run("advertising a reviewed but rejected backend", code="CLAIM_AUDIT", detail="60:")
