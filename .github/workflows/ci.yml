@@ -34,6 +34,9 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      consumer: ${{ steps.identities.outputs.consumer }}
+      support: ${{ steps.identities.outputs.support }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +47,12 @@ jobs:
           build-tools/bin/python -m pip install --disable-pip-version-check platformio==6.1.19
       - name: Check packed files from a dirty copy
         run: build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package" --candidate "$GITHUB_SHA"
+      - name: Record Linux identities for checkout parity
+        id: identities
+        run: |
+          cd "$RUNNER_TEMP/package"
+          echo "consumer=$(sha256sum archive-identity.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "support=$(sha256sum test-support-identity.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Configure isolated C++17 client
         run: |
           cmake -S "$RUNNER_TEMP/package/client" -B build-client -DCMAKE_BUILD_TYPE=Release \
@@ -70,6 +79,31 @@ jobs:
         run: |
           build-tools/bin/python -m platformio pkg install --global --platform platformio/native@1.2.1 --tool platformio/tool-scons@4.40801.0
           build-tools/bin/python scripts/test_distribution.py "$RUNNER_TEMP/distribution-fixtures" --pio-cache "$HOME/.platformio"
+
+  package-windows:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Provision the pinned packer
+        run: |
+          python -m venv build-tools
+          build-tools/Scripts/python.exe -m pip install --disable-pip-version-check platformio==6.1.19
+      - name: Pack the same commit on Windows
+        run: build-tools/Scripts/python.exe scripts/check_package.py "$env:RUNNER_TEMP/package" --offline --candidate "$env:GITHUB_SHA"
+      - name: Compare both unpacked identities with Linux
+        env:
+          CONSUMER: ${{ needs.package.outputs.consumer }}
+          SUPPORT: ${{ needs.package.outputs.support }}
+        run: |
+          Set-Location "$env:RUNNER_TEMP/package"
+          if ((Get-FileHash archive-identity.json).Hash -ne $env:CONSUMER) { throw 'Consumer identity mismatch' }
+          if ((Get-FileHash test-support-identity.json).Hash -ne $env:SUPPORT) { throw 'Support identity mismatch' }
+      - name: Check Windows wrapper and isolated consumers
+        run: build-tools/Scripts/python.exe scripts/test_distribution.py "$env:RUNNER_TEMP/distribution-fixtures"
 
   native:
     runs-on: ubuntu-24.04

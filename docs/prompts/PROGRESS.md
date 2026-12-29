@@ -11,6 +11,8 @@ settles the native standard-speed API for both original parts.
 the memory helpers on both fakes, including physical ranges on refused
 scalar writes. [Stage 28](../reports/prompt_28.md#independent-review)
 verifies the external client, full callback sweeps and three-library link.
+[Stage 29](../reports/prompt_29.md) needs a new committed candidate
+for the repaired package and standalone client checks.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 

@@ -7,6 +7,10 @@
 #include "OneWireEEPROM/Transport.h"
 #include <array>
 
+#ifdef ONEWIRE_EEPROM_OVERDRIVE
+static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
+#endif
+
 namespace onewireeeprom {
 
 /// Stable owner declarations. A family code never selects an entry.

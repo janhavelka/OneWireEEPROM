@@ -1195,8 +1195,9 @@ def main():
             run(f"final matrix omits {job}", code="CI_TARGET_SCOPE", detail="61:")
             history(through(38), {38: {"ci": partial}})
             run(f"foundation matrix omits {job}", code="CI_TARGET_SCOPE", detail="38:")
-        history(through(61), {61: {"ci": {job: ci[job] for job in CI_JOBS - {"doxygen"}}}})
-        run("mandatory documentation job missing", code="CI_TERMINAL", detail="prompt_61.md")
+        for missing in ("doxygen", "package-windows"):
+            history(through(61), {61: {"ci": {job: ci[job] for job in CI_JOBS - {missing}}}})
+            run(f"mandatory {missing} job missing", code="CI_TERMINAL", detail="prompt_61.md")
         for result in ("pending", "cancelled"):
             jobs = {**ci, "native": {**ci["native"], "result": result}}
             history(complete, {**claims, 61: {"scope": advertised, "ci": jobs}})

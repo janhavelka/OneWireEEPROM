@@ -10,15 +10,17 @@ its full SHA. Build systems use the packaged identity without Git lookup.
 
 ## Pack a pinned checkout
 
-Select the exact local checkout before packing. From the tooling checkout,
-use console Python with PlatformIO Core 6.1.19 and choose a fresh output
-directory outside the source checkout. Replace the three placeholders below.
+Select the exact local checkout before packing. Use console Python with
+PlatformIO Core 6.1.19. Record the full lowercase SHA from `git rev-parse HEAD`
+in that checkout and read its version from `library.json`. From the tooling
+checkout, replace the three placeholders below. Choose a fresh output
+directory outside the source checkout.
 
 ~~~sh
 python scripts/check_package.py /path/to/pack --source /path/to/checkout --candidate FULL_CHECKOUT_SHA
 ~~~
 
-Use `--offline` to run the pinned archive filters without the CLI's online
+Append `--offline` to run the pinned archive filters without the CLI's online
 SPDX lookup. The script compares every selected input to the local commit
 and stages the SHA in `SourceRevision.h` only in the package tree. Omitting
 `--candidate` exercises a working copy and emits `unverified`.
@@ -26,45 +28,70 @@ and stages the SHA in `SourceRevision.h` only in the package tree. Omitting
 are independent inventories. The native support archive contains the reusable
 fake, its fixture client, the same MIT license, and its own version and source
 identity. The packer checks both inventories and bytes before extraction.
+It compares extracted bytes against Git and checks the checkout and index
+for changes before publishing the identity records.
 `archive-identity.json` and `test-support-identity.json` record fingerprints
-of sorted JSON member names and file digests.
+of sorted JSON member names and file digests. Retain both records for each
+candidate. `archive-sha256.json` covers the compressed files for transfer.
+Compression and timestamps can change those two transfer checksums on repack.
 
 ## Exercise an archive and its relocated install
 
-Supply the independently selected SHA to CMake. Build the extracted
-portable client alone first.
+From a clean directory containing just the resulting `pack/`, use a
+single-configuration generator. Keep checkout paths out of compiler and
+CMake search variables. Replace `FULL_CHECKOUT_SHA` and `MANIFEST_VERSION`
+throughout with the independently selected values. Build the extracted
+portable client alone first. The ROM example uses only published bytes.
 
 ~~~sh
-cmake -S pack/client -B direct -DCMAKE_BUILD_TYPE=Release -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA
+cmake -S pack/client -B direct -DCMAKE_BUILD_TYPE=Release -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA -DONEWIRE_TEST_EXPECTED_VERSION=MANIFEST_VERSION -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON
 cmake --build direct --parallel 2
 ctest --test-dir direct -V --no-tests=error
+./direct/OneWireEEPROM/rom_crc_example
 cmake --install direct --prefix prefix
-cmake -E rename prefix relocated
+cmake -E make_directory installed-client
+cmake -E copy pack/client/CMakeLists.txt pack/client/main.cpp pack/client/adapter.cpp installed-client
 ~~~
 
-Copy only `CMakeLists.txt`, `main.cpp`, and `adapter.cpp` from `pack/client`
-into `installed-client`. Replace `RELOCATED_PREFIX` and `EXTRACTED_TEST_SUPPORT`
-with absolute paths to the moved prefix and `pack/TestSupport`.
+Replace `ORIGINAL_PREFIX`, `RELOCATED_PREFIX` and `EXTRACTED_TEST_SUPPORT`
+with absolute paths to `prefix`, `relocated` and `pack/TestSupport`.
+Use separate build trees on either side of the move. The last build
+adds the adapter and the matching native fake.
 
 ~~~sh
-cmake -S installed-client -B installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=RELOCATED_PREFIX -DONEWIRE_TEST_PROVIDER=installed -DONEWIRE_TEST_MODE=composed -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA -DONEWIRE_TEST_SUPPORT_PATH=EXTRACTED_TEST_SUPPORT
+cmake -S installed-client -B original -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=ORIGINAL_PREFIX -DONEWIRE_TEST_PROVIDER=installed -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA -DONEWIRE_TEST_EXPECTED_VERSION=MANIFEST_VERSION
+cmake --build original --parallel 2
+ctest --test-dir original -V --no-tests=error
+cmake -E rename prefix relocated
+cmake -S installed-client -B installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=RELOCATED_PREFIX -DONEWIRE_TEST_PROVIDER=installed -DONEWIRE_TEST_MODE=composed -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA -DONEWIRE_TEST_EXPECTED_VERSION=MANIFEST_VERSION -DONEWIRE_TEST_SUPPORT_PATH=EXTRACTED_TEST_SUPPORT
 cmake --build installed --parallel 2
 ctest --test-dir installed -V --no-tests=error
 ~~~
 
 The test prints the full version and selected SHA. An application can read
 `OneWireEEPROM_VERSION` after `find_package(OneWireEEPROM CONFIG REQUIRED)`
-and link `OneWireEEPROM::OneWireEEPROM`. Use a versionless lookup for a
-prerelease because CMake package version arguments are numeric. Importing
+and link `OneWireEEPROM::OneWireEEPROM`. Sibling consumers must select the
+same installation. Use a versionless lookup for a prerelease because
+CMake package version arguments are numeric. The installed version file
+rejects numeric requests even after replacing a stable install. Importing
 and building an archive requires CMake and a C++17 compiler.
 
 ## Verify fixtures and source selection
 
 Run `python scripts/test_distribution.py /fresh/output` for two disposable
 commits built from the current consumer inputs. They differ only in a
-non-shipped marker. `--fixtures-only` prepares archives for a downstream
-review. `--pio-cache /local/core` runs the PlatformIO Git-reference client
-with cached Native 1.2.1 and SCons 4.40801.0. On Windows,
+non-shipped marker. For stages 34, 36 and 37 run it from each stage's
+checkout with `--fixtures-only` to prepare `a/`, `b/` and `repack-b/`.
+Each directory contains both archives and their identity records.
+Use GCC and a fresh output outside the checkout for the full suite.
+
+`--pio-cache /local/core` runs the PlatformIO Git-reference client
+with cached Native 1.2.1 and SCons 4.40801.0. It uses `git+file` with a
+full commit pin. If local Git transport is unavailable, adding
+`--pio-worktree` selects that pin in a detached disposable checkout and
+uses PlatformIO's `symlink://` dependency. Report which path ran. Both
+check the installed HEAD, retained exclusions, compile inputs and client
+output with default flags and with `ONEWIRE_EEPROM_OVERDRIVE=0`. On Windows,
 `scripts\pio.cmd` selects the first managed PlatformIO installation that
 reports 6.1.19. Fixture results are separate from candidate qualification.
 
@@ -73,6 +100,9 @@ Explicitly disabling overdrive retains the baseline inventory. An enabled
 overdrive request is rejected until its producer supplies an implementation.
 CMake and root ESP-IDF registration use
 [OneWireEEPROMSources.cmake](../cmake/OneWireEEPROMSources.cmake).
+The portable translation units in `src/` are `Bus.cpp`, `Crc.cpp`,
+`Driver.cpp`, `Memory.cpp`, `Profile.cpp`, `RomId.cpp`, `Search.cpp`,
+`Transport.cpp`, `Types.cpp` and `Version.cpp`.
 A local component can include that list and register it with the public
 headers. PlatformIO source filters use the same inventory when Git
 installation ignores the export filter. Stages 31 and 32 own the SDK links.

@@ -182,7 +182,7 @@ job reopens its producer and every dependent stage.
 | 25 | Cross-profile faults under ASan and UBSan in `sanitizer` |
 | 26 | Native two-profile consumer, registry and selection checks |
 | 28 | Strict Release external consumer and `native-debug` tests, GCC analysis and sanitizer client coverage |
-| 29 | Consumer and native test-support archives, version and standalone clients in `package` and applicable package jobs |
+| 29 | Consumer and native test-support archives, version and standalone clients in `package`. Compare both identities in `package-windows` and exercise the Windows wrapper. |
 | 30 | CLI and its deterministic parser regressions in native and sanitizer jobs |
 | 31 | ESP-IDF jobs with structural checks and per-target sizes |
 | 32 | PlatformIO/Arduino jobs with structural checks and per-target sizes |

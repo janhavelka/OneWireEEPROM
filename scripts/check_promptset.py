@@ -56,7 +56,7 @@ SCOPED_DECISIONS = set(CLAIM_AUDIT.values()) | {44}
 SCOPE_KEY = re.compile(r"[1-9][0-9]*:[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*")
 ARCHIVE_STAGES = {29, 34, 35, 61, 62}
 CI_STAGES = {38, 61}
-CI_JOBS = {"native", "native-debug", "sanitizer", "package", "runner", "doxygen"}
+CI_JOBS = {"native", "native-debug", "sanitizer", "package", "package-windows", "runner", "doxygen"}
 PARITY_REVIEWS = {4, 26, 39, 62}
 
 

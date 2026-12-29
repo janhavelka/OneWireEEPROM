@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: MIT
-#if defined(ONEWIRE_EEPROM_OVERDRIVE) && ONEWIRE_EEPROM_OVERDRIVE != 0
-#error "OneWireEEPROM overdrive is unavailable"
-#endif
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>

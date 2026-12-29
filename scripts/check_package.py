@@ -129,7 +129,10 @@ def check_distribution_text(root):
                                               "Permission is hereby granted", "WITHOUT WARRANTY")):
         raise CheckError("PACKAGE_LICENSE", "missing MIT notice or attribution")
     for name in sorted(CONSUMER_FILES | (SUPPORT_FILES - {SUPPORT_IDENTITY})):
-        text = (root / name).read_text(encoding="utf-8")
+        path = root / name
+        if not path.is_file() or path.resolve() != root.resolve() / name:
+            raise CheckError("PACKAGE_FILE", f"unsafe or missing package input: {name}")
+        text = path.read_text(encoding="utf-8")
         if re.search(r"(?i)(?:\b[a-z]:[/\\]|/(?:home|Users)/|file://)", text):
             raise CheckError("PACKAGE_PATH", f"{name}: private or absolute path")
         if not name.endswith(".md"):
@@ -181,7 +184,7 @@ def git(root, *args):
     env = os.environ.copy()
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"):
         env.pop(name, None)
-    return subprocess.check_output(["git", "--no-optional-locks", "-C", str(root), *args],
+    return subprocess.check_output(["git", "--no-optional-locks", "--no-replace-objects", "-C", str(root), *args],
                                    stderr=subprocess.PIPE, env=env)
 
 
@@ -214,11 +217,15 @@ def verify_candidate(root, candidate):
         selected = CONSUMER_FILES | (SUPPORT_FILES - {SUPPORT_IDENTITY}) | {"Doxyfile"}
         if "idf_component.yml" in blobs or (root / "idf_component.yml").exists():
             selected.add("idf_component.yml")
+        reviewed = {}
         for name in sorted(selected):
             path = root / name
-            if (name not in blobs or not path.is_file() or path.resolve() != root / name
-                    or path.read_bytes() != git(root, "cat-file", "blob", blobs[name])):
+            if name in blobs:
+                reviewed[name] = git(root, "cat-file", "blob", blobs[name])
+            if (not path.is_file() or path.resolve() != root / name
+                    or path.read_bytes() != reviewed.get(name)):
                 raise CheckError("SOURCE_INPUT", f"candidate byte mismatch or missing tracked input: {name}")
+        return reviewed
     except subprocess.CalledProcessError as error:
         raise CheckError("SOURCE_CANDIDATE", "could not read local candidate objects") from error
 
@@ -308,16 +315,29 @@ def pack_archives(output, offline, root, candidate):
     return identity, test_support, package["version"], version
 
 
+def check_extracted_candidate(output, reviewed, candidate):
+    """Compare both payloads with Git even if a temporary edit was undone during packing."""
+    version = decode_json(reviewed["library.json"].decode("utf-8"))["version"]
+    reviewed[REVISION] = reviewed[REVISION].replace(b'"unverified"', f'"{candidate}"'.encode("ascii"))
+    reviewed[SUPPORT_IDENTITY] = (
+        f'set(onewire_test_version "{version}")\n'
+        f'set(onewire_test_revision "{candidate}")\n').encode("ascii")
+    for directory, names in (("client/OneWireEEPROM", CONSUMER_FILES), ("TestSupport", SUPPORT_FILES)):
+        for name in sorted(names):
+            if (output / directory / name).read_bytes() != reviewed[name]:
+                raise CheckError("SOURCE_INPUT", f"extracted candidate mismatch: {directory}/{name}")
+
+
 def prepare_client(output, offline, root=ROOT, candidate=None):
     root = root.resolve()
-    before = None
-    if candidate is not None:
-        verify_candidate(root, candidate)
-        before = repository_snapshot(root)
+    before = repository_snapshot(root) if candidate is not None else None
+    reviewed = verify_candidate(root, candidate) if candidate is not None else None
     output.mkdir(parents=True)
     try:
         try:
             identity, support, version, packer = pack_archives(output, offline, root, candidate)
+            if reviewed is not None:
+                check_extracted_candidate(output, reviewed, candidate)
         finally:
             if before is not None and before != repository_snapshot(root):
                 raise CheckError("SOURCE_DRIFT", "repository changed during candidate packaging")

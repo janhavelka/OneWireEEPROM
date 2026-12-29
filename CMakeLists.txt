@@ -46,12 +46,17 @@ else()
     install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/OneWireEEPROM")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfig.cmake" DESTINATION "${package_dir}")
     install(EXPORT OneWireEEPROMTargets NAMESPACE OneWireEEPROM:: DESTINATION "${package_dir}")
-    # CMake version requests are numeric. A prerelease cannot satisfy one.
-    if(NOT onewireeeprom_manifest_version MATCHES "-")
-        write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfigVersion.cmake"
+    set(version_file "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfigVersion.cmake")
+    if(onewireeeprom_manifest_version MATCHES "-")
+        # Replace any stable version file left by an earlier install in this prefix.
+        file(WRITE "${version_file}"
+            "set(PACKAGE_VERSION \"${onewireeeprom_manifest_version}\")\n"
+            "set(PACKAGE_VERSION_COMPATIBLE FALSE)\nset(PACKAGE_VERSION_EXACT FALSE)\n")
+    else()
+        write_basic_package_version_file("${version_file}"
             VERSION "${onewireeeprom_manifest_version}" COMPATIBILITY ExactVersion)
-        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfigVersion.cmake" DESTINATION "${package_dir}")
     endif()
+    install(FILES "${version_file}" DESTINATION "${package_dir}")
 
     option(ONEWIRE_EEPROM_BUILD_TESTS "Build portable foundation tests" OFF)
     option(ONEWIRE_EEPROM_BUILD_EXAMPLES "Build host examples" OFF)
