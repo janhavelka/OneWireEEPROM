@@ -53,7 +53,7 @@ remain open.
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
-| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | NOT_STARTED |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |

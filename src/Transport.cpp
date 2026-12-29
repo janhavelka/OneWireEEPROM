@@ -563,7 +563,7 @@ Status TransportCall::command(Reply reply, std::size_t count, bool sampled, bool
         else if (count && report.ok() &&
                  (reply.sample == false || (received && !(received[count - 1] & 0x80u))))
             lastLow = e.readSample.minNs;
-        minimum = std::max(1u, minimumWireUs(e, request_.phase, reply, count, lastLow));
+        minimum = std::max<std::uint32_t>(1, minimumWireUs(e, request_.phase, reply, count, lastLow));
     }
     const auto elapsed = clockStatus(minimum);
     if (!elapsed.ok() && request_.envelope && minimum) unsafe_ = true;

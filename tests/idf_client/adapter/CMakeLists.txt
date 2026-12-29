@@ -1,0 +1,1 @@
+idf_component_register(SRCS adapter.cpp PRIV_REQUIRES OneWireEEPROM)

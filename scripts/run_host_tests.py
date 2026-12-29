@@ -36,7 +36,7 @@ def run_suites(build, config, suite="host"):
                      "ds2431_read", "ds2431_evidence", "read_blocks", "ds2431_controls", "ds2431_scratchpad",
                      "ds2431_program", "ds2431_protection", "ds24b33_read", "ds24b33_scratchpad",
                      "ds24b33_program", "ds24b33_recovery", "cross_profile", "core_client",
-                     "console", "console_fuzz")
+                     "console", "console_fuzz", "idf_transport")
         if suite != "host":
             required = ("native_minimal", "native_dependencies", "native_slots", "native_faults")
             if suite == "peers":
