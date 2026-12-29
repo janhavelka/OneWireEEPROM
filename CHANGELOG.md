@@ -8,13 +8,15 @@ All notable changes are documented here. The format follows
 
 <!-- Development version: 0.1.0-dev.1 -->
 
-Embedded transports and hardware qualification remain planned.
+Hardware qualification remains open.
 
 ### Added
 
+- Add a separate ESP-IDF GPIO master and a passive-by-default UART
+  shell. Copy needs an independent external sequencer and board evidence.
 - Add a bounded console and parser-free jobs in `examples/common`.
   The checkout includes fake-only host replay, parser regressions and
-  conditional maintenance tests. Firmware bindings remain planned.
+  conditional maintenance tests.
 - Package the portable library for direct and installed CMake consumers.
   Expose the manifest version and the verified source revision of an archive.
 

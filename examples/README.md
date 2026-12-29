@@ -14,7 +14,6 @@ The host uses only simulated devices. It starts without maintenance
 authority. The [console contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/CLI_CONTRACT.md)
 defines the frame, capabilities and owner callbacks.
 
-ESP-IDF and PlatformIO/Arduino hardware examples are planned after the transport
-and initial chip profiles exist. Each example must own its bus, pins, power
-capabilities and exact dependency versions. Example wiring is never a default
-inside the portable library.
+The [ESP-IDF shell](../docs/esp-idf.md) starts without wire pins or grants.
+Override the board hook only for a reviewed application configuration.
+The PlatformIO/Arduino example remains planned.

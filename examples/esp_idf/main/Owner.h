@@ -111,6 +111,11 @@ struct Owner {
         return setup.telemetry && setup.telemetry(setup.board.context, sample);
     }
     Hooks hooks(bool (*heap)(void*, HeapStats&)) {
+        if (!bus.binding().epoch) {
+            Hooks passive{};
+            passive.heap = heap;
+            return passive;
+        }
         return {this, route, target, observe, nullptr, nullptr, stop, telemetry, heap,
                 nullptr, {this, admit, current, release, clock}};
     }

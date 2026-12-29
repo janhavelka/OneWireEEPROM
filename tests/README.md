@@ -3,6 +3,19 @@
 The native suites exercise CRC and ROM helpers, results,
 transport callbacks and simulated memory operations. They open no hardware.
 
+## ESP-IDF
+
+[idf_transport](test_idf.cpp) runs the shipped master and example owner.
+The [register model](support/IdfRegisters.h) substitutes only the SDK
+calls for the GPIO translation unit. It checks masking and release under
+counter faults. Synthetic frames cover both original profiles through
+the public driver. The independent timer fixture checks cutoff without
+host service, failed disarm, lost replies and retained ownership.
+[Artifact controls](../scripts/test_check_idf.py) challenge the target
+checker. Run them with Python and repeat the [packed target
+builds](../docs/tooling-plan.md#separate-target-and-physical-evidence)
+before making a link claim. No test establishes physical timing.
+
 ## Shared console
 
 The [console test](test_console.cpp) drives the same compiled catalogue,

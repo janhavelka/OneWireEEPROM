@@ -62,9 +62,10 @@ client. The stage report separates local execution from sanitizer coverage.
 and the [slot client](../tests/core_client.cpp) against passive bounds.
 [Stage 28](reports/prompt_28.md) records independent native builds, the
 ordinary and diagnostic fault sweeps, peer coexistence and host resource sizes.
-Physical reads and programming, TEDS, embedded target builds and
-external interoperability remain unverified. Check CI results for
-the exact remote commit.
+[Stage 31](reports/prompt_31.md) separates ESP-IDF host simulations
+and local links from exact candidate and board evidence. Physical reads,
+programming, TEDS and external interoperability remain unverified.
+Check CI results for the exact remote commit.
 
 ## Bench authorization
 

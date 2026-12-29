@@ -40,6 +40,8 @@ Status Master::begin(const Board& board, Platform platform) {
         const auto& sw = *board.bypass;
         if (!platform.supportsBypass || sw.pin < 0 || sw.pin == board.data || sw.pin == board.detect ||
             !sw.safe || !sw.reserve || !sw.cancel || !sw.trigger || !sw.drain ||
+            sw.circuit.sourceMinMv > 3300 || sw.circuit.sourceMaxMv < 3300 ||
+            sw.circuit.handoffLimitUs() || !sw.circuit.armUs || !sw.circuit.releaseUs ||
             !sw.circuit.switched || !sw.circuit.guaranteed || sw.circuit.line.master != this ||
             sw.circuit.line.channel || sw.circuit.line.configuration != board.configuration ||
             sw.circuit.envelopeId != board.envelopeId || !sw.safe(board.context)) return power;
@@ -103,7 +105,7 @@ bool Master::owns(const Dispatch& d) const {
 Reply Master::acquire(void* context, const Dispatch& d) {
     auto& m = self(context);
     if (!m.route(d)) return {stale, d.phase};
-    if (!budget(d)) return {timeout, d.phase};
+    if (budget(d) < 10) return {timeout, d.phase};
     if (m.state_.lease) return {busy, d.phase};
     m.state_.lease = d.lease;
     m.state_.reserved = d.line;
@@ -125,12 +127,14 @@ Reply Master::pulse(const Dispatch& d, Pulse kind) {
     const bool idle = kind == Pulse::Idle;
     if (state_.assist != Assist::Off && !(idle && state_.assist == Assist::Uncertain))
         return {busy, d.phase};
-    if (budget(d) < (resetSlot ? 1100u : 150u)) return {timeout, d.phase};
+    const auto required = resetSlot ? 1100u : 150u;
+    if (budget(d) < required) return {timeout, d.phase};
     const auto start = now(this);
     if (board_.bypass && !board_.bypass->safe(board_.context)) {
         quarantine(this);
         return {power, d.phase};
     }
+    if (now(this) - start > budget(d) - required) return {timeout, d.phase};
     const auto observed = platform_.pulse(board_, kind);
     Reply r{Status::Ok(), d.phase};
     if (!observed.idle || !observed.timely) {
@@ -160,7 +164,7 @@ Reply Master::write(void* c, const Dispatch& d, bool bit) {
 Reply Master::wait(void* c, const Dispatch& d, std::uint32_t us) {
     auto& m = self(c);
     if (!m.owns(d) || m.state_.assist != Assist::Off) return {stale, d.phase};
-    if (budget(d) <= us) return {timeout, d.phase};
+    if (budget(d) <= us || budget(d) - us < 10) return {timeout, d.phase};
     const auto start = now(c);
     // Bound a stopped owner clock as well. A healthy clock advances by
     // at least one microsecond in 1024 successive clock observations.
@@ -217,7 +221,7 @@ Reply Master::finalSlot(void* c, const Dispatch& d) {
     const auto& sw = *m.board_.bypass;
     Reply result{timeout, d.phase};
     result.armId = m.ticket_;
-    if (!budget(d) || now(c) - m.armedAt_ >= sw.circuit.armUs) return result;
+    if (budget(d) < 150 || now(c) - m.armedAt_ >= sw.circuit.armUs) return result;
     // Even a lost response may have started the hardware sequencer.
     m.state_.assist = Assist::Active;
     result.status = sw.trigger(m.board_.context, m.ticket_);

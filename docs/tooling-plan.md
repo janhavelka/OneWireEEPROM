@@ -85,7 +85,7 @@ Each producer adds the tests with its feature. These are future checks.
 | 25, 26, 28 | Run cross-profile faults under sanitizers, then the two-profile public client and strict external Release, analysis and sanitizer builds. Challenge allocation and logging in the portable core. |
 | 29 | [library.json](../library.json) supplies the full version to [generate_version.py](../scripts/generate_version.py). The [distribution suite](../scripts/test_distribution.py) checks sync/check/set/bump, the generated headers, stale metadata and the compiled revision of isolated clients. Keep the candidate requirement in the [stage report](reports/prompt_29.md) separate from the fixtures. |
 | 30, 34, 35 | Share command parsing, output, counters and diagnostics in examples/common as E shares Eeprom24CxxCli and M shares DiagnosticCore. Test transcripts, malformed input, packaged identity and the external owner example. Keep pins, power switches, transports and scheduling in board-local configuration and startup, following TMP1x2 BoardConfig and A's separate shells. No CLI, board defaults or memory access today. |
-| 31, 32 | Add separate opt-in IDF and Arduino jobs below. Follow TMP11x scripts/pio.cmd for the managed PLATFORMIO_CORE_DIR or user-profile fallback. Test missing installation and exit propagation. No wrapper, platformio.ini, managed component manifest or backend here yet. |
+| 31, 32 | The IDF matrix checks the extracted component and example. Stage 32 owns the separate Arduino job. The PlatformIO wrapper checks the managed or user installation and propagates failures. |
 | 33, 55 | No serial runner or capture schema yet. Test framing, timeout, soak, correlation, flash dry run and replay offline in runner CI. Use E/M runner precedents without granting hardware access. |
 | 40–43, 45–53, 64–65 | Add enabled and disabled selection builds, applicable target variants and stage 49 redirection fuzz tests. |
 | 38, 60–62 | Reconcile producer jobs at 38 and 61. At 60 recompile every documented example and check versions. Challenge release claims at 62 against exact jobs and archive fingerprints. |
@@ -94,13 +94,18 @@ Each producer adds the tests with its feature. These are future checks.
 
 The other CMake branch passes the same list to `idf_component_register`
 with public include/ and C++17 on COMPONENT_LIB. PlatformIO selects src/
-and include/. Neither path has a target result here. Apply the
+and include/. Apply the
 [SDK pins and structural checks](prompts/VERIFICATION.md#backend-builds)
 to extracted packages with exactly one core and the selected backend.
 
-- Stage 31 uses ESP-IDF 6.0.1 and 6.1.1 on S3 first, then S2 and P4
-  where supported. Track S31, absent from v6.0.1, separately. Check default and PM
-  configurations, maps, sections, symbols and sizes. Stage 36 repeats them.
+- [Stage 31](reports/prompt_31.md) uses ESP-IDF 6.0.1 and 6.1.1 on S3
+  first, then S2 and P4. S31 requires 6.1.1. With the matching SDK
+  environment active and a fresh [offline archive](distribution.md),
+  run `python scripts/check_idf.py PACK OUT --sdk 6.1.1 --target esp32s3`.
+  Pass `--candidate SHA` for the exact archive. Use fresh directories per
+  target. Windows can pass `--generator "MinGW Makefiles"`. Inspect the
+  default and PM repeat digests, maps, symbols, configurations and sizes
+  in OUT. Stage 36 independently repeats them.
 - Stage 32 uses PlatformIO Core 6.1.19 and pioarduino 55.03.311
   (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and esp32-s2-saola-1.
   Verify actual SDK configuration, linked provider and size at 37.

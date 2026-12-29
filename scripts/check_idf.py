@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Build and inspect extracted ESP-IDF clients. Never invokes a device tool."""
+import argparse
+import collections
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = {"6.0.1": "8c19b156084a0753687347cca1f5355782893533",
+        "6.1.1": "051e4c4eb20346e043cdd47bc388fde75ff8af63"}
+CLOCKS = {"esp32s3": 160, "esp32s2": 160, "esp32p4": 400, "esp32s31": 320}
+CLIENTS = ("direct", "shared", "absent", "optin", "custom")
+CORE = "Bus Crc Driver Memory Profile RomId Search Transport Types Version".split()
+ADAPTER = ["Master", "Gpio"]
+
+
+def require(condition, code, detail):
+    if not condition:
+        raise ValueError(f"[IDF_{code}] {detail}")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def read(path):
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def capture(*args):
+    return subprocess.check_output(args, text=True, encoding="utf-8", errors="replace")
+
+
+def verify_sdk(sdk, target):
+    idf = Path(os.environ["IDF_PATH"]).resolve()
+    require(sdk != "6.0.1" or target != "esp32s31", "TARGET", target)
+    require(capture("git", "-C", idf, "rev-parse", "HEAD").strip() == PINS[sdk], "SDK", idf)
+    require(not capture("git", "-C", idf, "status", "--porcelain", "--untracked-files=no",
+                        "--ignore-submodules=none"), "SDK", "modified tracked SDK inputs")
+    for line in capture("git", "-C", idf, "ls-tree", "-r", "HEAD").splitlines():
+        if line.startswith("160000 "):
+            entry, path = line.split("\t")
+            require((idf / path / ".git").exists() and
+                    capture("git", "-C", idf / path, "rev-parse", "HEAD").strip() == entry.split()[2],
+                    "SDK", f"missing or wrong submodule {path}")
+    return idf
+
+
+def configuration(cfg, target, pm):
+    freq = CLOCKS[target]
+    if target == "esp32p4" and cfg.get("ESP32P4_SELECTS_REV_LESS_V3"):
+        freq = 360
+    expected = {"IDF_TARGET": target, "PM_ENABLE": pm, "APP_REPRODUCIBLE_BUILD": True,
+                "ESP_DEFAULT_CPU_FREQ_MHZ": freq, "FREERTOS_HZ": 1000,
+                "ESP_MAIN_TASK_STACK_SIZE": 16384, "COMPILER_OPTIMIZATION_PERF": True,
+                "GPIO_CTRL_FUNC_IN_IRAM": True, "ESP_TIMER_INTERRUPT_LEVEL": 1,
+                "ESP_TIMER_IN_IRAM": True, "ESP_CONSOLE_UART_NUM": 0,
+                "ESP_CONSOLE_UART_DEFAULT": True, "LOG_DEFAULT_LEVEL_NONE": True}
+    if target != "esp32s2":
+        expected["ESP_CONSOLE_SECONDARY_NONE"] = True
+    if target in ("esp32p4", "esp32s31"):
+        expected["HAL_GPIO_USE_ROM_IMPL"] = False
+        expected["SOC_INT_CLIC_SUPPORTED"] = True
+    for key, value in expected.items():
+        require(cfg.get(key) == value, "CONFIG", f"{key} expected {value}, got {cfg.get(key)}")
+    return expected
+
+
+def providers(entries, link, root, mode):
+    custom = mode == "custom"
+    gpio = mode in ("example", "optin", "custom")
+    core = mode != "absent"
+    sources = {}
+    if core:
+        sources.update({name: root / "src" / (name + ".cpp") for name in CORE})
+    if gpio:
+        sources.update({name: root / "backends/esp32/idf" / (name + ".cpp") for name in ADAPTER})
+    if mode == "example":
+        sources.update({name: root / "examples/common" / (name + ".cpp")
+                        for name in ("Console", "Protocol", "Job")})
+        sources["main"] = root / "examples/esp_idf/main/main.cpp"
+    seen = collections.Counter()
+    for entry in entries:
+        path = Path(entry["file"]).resolve()
+        name = path.stem
+        command = entry["command"].replace("\\", "/")
+        if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents):
+            require(sources.get(name) == path, "SOURCE", path)
+            require("-O2" in command.split(), "OPT", path)
+            if custom:
+                require("-DONEWIRE_EEPROM_OVERDRIVE=0" in command.split(), "OPTION", path)
+            seen[name] += 1
+        for directory in ("include", "src", "backends", "examples"):
+            require(f"{ROOT.as_posix()}/{directory}" not in command, "CHECKOUT", path)
+    for name in sources:
+        require(seen[name] == 1, "COUNT", f"{name}.cpp x {seen[name]}")
+    for names, selected, component in ((CORE, core, "OneWireEEPROM"), (ADAPTER, gpio, "idf")):
+        expected = "board_memory" if custom else component
+        archives = set(re.findall(r"([\w.-]+)\.a\((?:" + "|".join(names) + r")\.cpp\.obj\)", link))
+        require(archives == ({"lib" + expected} if selected else set()), "MAP", component)
+    if mode == "shared":
+        require("libadapter.a(adapter.cpp.obj)" in link, "MAP", "adapter")
+    return gpio
+
+
+def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
+    # No external helper or data dependency in the cycle window. The only
+    # non-local relocation allowed is the SDK's absolute GPIO register block.
+    require(re.search(r"\bF\s+\.iram1\.\d+\s+\w+\s+owe_gpio_window$", obj, re.M),
+            "OBJECT", "owe_gpio_window")
+    require(re.search(r"\bF\s+\.iram0\.text\s+\w+\s+owe_gpio_window$", symbols, re.M),
+            "SECTION", "owe_gpio_window")
+    area = ""
+    require("RELOCATION RECORDS FOR [.iram1." in relocs, "RELOCS", "owe_gpio_window")
+    for line in relocs.splitlines():
+        if line.startswith("RELOCATION RECORDS"):
+            area = line.split("[")[1].split("]")[0]
+        if area.startswith(".iram1.") and re.match(r"^[0-9a-f]+\s+R_", line):
+            ref = line.split()[2].split("+")[0]
+            local = ref.startswith(".iram1.") or ref in ("GPIO", "*ABS*")
+            if not xtensa and ref.startswith(".L"):
+                local = bool(re.search(r"\.iram1\.\d+\s+\w+\s+" + re.escape(ref) + "$", obj, re.M))
+            require(local, "DATA", ref)
+    require("<owe_gpio_window>:" in instructions and
+            not re.search(r"\s(?:call\w*|jalr?|j[r])\s", instructions), "CALLEE", "owe_gpio_window")
+    require(re.search(r"ccount" if xtensa else r"(?:rdcycle|mcycle|cycle)", instructions),
+            "CYCLE", "counter missing")
+    if xtensa:
+        require(re.search(r"\brsil\s+\w+,\s*3\b", obj) and "_xtos_set_intlevel" in obj,
+                "MASK", "Xtensa interrupt level or restore")
+        section = re.search(r"\.iram0\.text\s+([0-9a-f]+)\s+([0-9a-f]+)", symbols)
+        require(section, "IRAM", "missing IRAM extent")
+        size, start = (int(value, 16) for value in section.groups())
+        for address in re.findall(r"\bl32r\s+\w+,\s*([0-9a-f]+)", instructions):
+            require(start <= int(address, 16) < start + size, "LITERAL", address)
+    else:
+        for name in ("xPortSetInterruptMaskFromISR", "vPortClearInterruptMaskFromISR"):
+            require(name in obj and name in symbols, "MASK", name)
+    for name in ("esp_pm_lock_acquire", "esp_pm_lock_release"):
+        require((name in obj) == pm and (not pm or name in symbols), "PM", name)
+    for name in ("esp_intr_alloc", "gpio_install_isr_service", "rmt_new_", "xQueue", "xSemaphore"):
+        require(name not in obj, "ISR", name)
+
+
+def size_record(headers):
+    sizes = dict.fromkeys(("text", "rodata", "data", "bss"), 0)
+    # Match the actual allocated sections. Exclude alignment holes,
+    # noinit, reserved RTC ranges and dummy address-space mappings.
+    for name, count, flags in re.findall(r"^\s*\d+ +(\S+) +([0-9a-f]+) +[^\n]+\n +([^\n]+)", headers, re.M):
+        if "ALLOC" not in flags or re.search(r"dummy|noinit|reserved|text_end", name):
+            continue
+        category = ("text" if "CODE" in flags else "bss" if "CONTENTS" not in flags else
+                    "rodata" if "READONLY" in flags or "rodata" in name else "data")
+        sizes[category] += int(count, 16)
+    require(all(sizes.values()), "SIZE", sizes)
+    return sizes
+
+
+def inspect(build, root, sdk, target, pm, mode, idf, log_name="log"):
+    meta = json.loads(read(build / "project_description.json"))
+    version = json.loads(read(root / "library.json"))["version"]
+    require(meta["target"] == target and meta["project_version"] == version and
+            Path(meta["idf_path"]).resolve() == idf, "PROJECT", build)
+    cfg = configuration(json.loads(read(build / "config/sdkconfig.json")), target, pm)
+    log = read(build / log_name)
+    ignored = re.search(r"^.*(?:unknown kconfig|not visible|unrecognized (?:symbol|option)|"
+                        r"unknown symbol|ignored assignment).*$", log, re.I | re.M)
+    require(not ignored, "CONFIG", ignored[0] if ignored else "")
+    elf = build / meta["app_elf"]
+    binary = build / meta["app_bin"]
+    link = elf.with_suffix(".map")
+    commands = json.loads(read(build / "compile_commands.json"))
+    gpio = providers(commands, read(link), root, mode)
+    xtensa = target in ("esp32s2", "esp32s3")
+    prefix = f"xtensa-{target}-elf-" if xtensa else "riscv32-esp-elf-"
+    dump = prefix + "objdump"
+    if not xtensa:
+        # Select the actual ISA. The Windows generic dispatcher launches
+        # another copy of readelf, which is not available in all build hosts.
+        attributes = capture(prefix + "readelf", "-A", elf)
+        isa = re.search(r"xespv2p[12]", attributes)
+        require(isa, "ISA", target)
+        dump = shutil.which(dump + "-" + isa[0]) or dump
+    symbols = capture(dump, "-htC", elf)
+    (build / "symbols.txt").write_text(symbols, encoding="utf-8")
+    selected = mode != "absent"
+    for name in ("compiledPart", "sourceRevision", "version"):
+        count = symbols.count("onewireeeprom::" + name + "(")
+        require(count == int(selected), "SYMBOL", f"{name} x {count}")
+    require(("onewireeeprom::idf::" in symbols) == gpio, "SYMBOL", "GPIO backend")
+    revision = re.search(r'SOURCE_REVISION\[\] = "(\w+)"', read(root / "include/OneWireEEPROM/SourceRevision.h"))[1]
+    if selected:
+        require(revision.encode() + b"\0" in binary.read_bytes(), "REVISION", revision)
+    if gpio:
+        for name in ("Master::begin", "Master::reset", "Master::write", "Master::read", "Master::recover",
+                     "Master::arm", "Master::disarm", "Master::finalSlot", "Master::complete", "gpioPlatform"):
+            require(f"onewireeeprom::idf::{name}(" in symbols, "SYMBOL", name)
+        objects = list((build / "esp-idf").rglob("Gpio.cpp.obj"))
+        require(len(objects) == 1, "OBJECT", objects)
+        obj = capture(dump, "-tdr", "--special-syms", objects[0])
+        relocs = capture(dump, "-r", objects[0])
+        window = capture(dump, "-d", "--disassemble=owe_gpio_window", elf)
+        (build / "gpio.txt").write_text(obj + relocs + window, encoding="utf-8")
+        inspect_gpio(obj, relocs, symbols, window, pm, xtensa)
+    record = dict(target=target, mode=mode, sdk=PINS[sdk], revision=revision, configuration=cfg,
+                  objdump=Path(dump).name, version=version,
+                  compiler=capture(prefix + "g++", "--version").splitlines()[0],
+                  profiles=[1, 2, 3, 4] if selected else [], size=size_record(symbols),
+                  image_bytes=binary.stat().st_size,
+                  sha256={p.name: digest(p) for p in (elf, link, binary, Path(meta["config_file"]))})
+    (build / "record.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    print("PASS", sdk, target, mode, "pm" if pm else "default", record["image_bytes"], digest(binary))
+    return digest(binary)
+
+
+def build_app(root, output, target, pm, mode, generator):
+    example = root / "examples/esp_idf"
+    source = example
+    options = []
+    if os.name == "nt" and target == "esp32p4":
+        dump = shutil.which("riscv32-esp-elf-objdump-xespv2p1")
+        require(dump, "ISA", target)
+        options.append("-DCMAKE_OBJDUMP:FILEPATH=" + Path(dump).as_posix())
+    if mode != "example":
+        source = root.parent / "idf_client"
+        if not source.exists():
+            shutil.copytree(ROOT / "tests/idf_client", source)
+            for name in ("main", "adapter"):
+                shutil.copyfile(root.parent / (name + ".cpp"), source / name / (name + ".cpp"))
+        options.append("-DMODE=" + mode)
+    output.mkdir(parents=True)
+    defaults = (example / "sdkconfig.defaults").as_posix()
+    if pm:
+        (output / "pm").write_text("CONFIG_PM_ENABLE=y\n", encoding="ascii")
+        defaults += ";" + (output / "pm").as_posix()
+    with (output / "log").open("w", encoding="utf-8") as log:
+        for command in (["cmake", "-G", generator, "-S", source, "-B", output, "-DIDF_TARGET=" + target,
+                         "-DPYTHON=" + sys.executable, "-DSDKCONFIG=" + (output / "sdkconfig").as_posix(),
+                         "-DSDKCONFIG_DEFAULTS=" + defaults, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *options],
+                        ["cmake", "--build", output, "--target", "app", "--parallel", "4"]):
+            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--target", choices=CLOCKS, required=True)
+    parser.add_argument("--sdk", choices=PINS, required=True)
+    parser.add_argument("--generator", default="Ninja")
+    parser.add_argument("--candidate")
+    args = parser.parse_args()
+    os.environ.update(IDF_COMPONENT_MANAGER="0", IDF_SKIP_CHECK_SUBMODULES="1")
+    idf = verify_sdk(args.sdk, args.target)
+    root = args.archive.resolve() / "client/OneWireEEPROM"
+    if args.candidate:
+        identity = json.loads(read(args.archive / "archive-identity.json"))
+        require(identity["candidate"] == args.candidate and
+                f'"{args.candidate}"' in read(root / "include/OneWireEEPROM/SourceRevision.h"),
+                "CANDIDATE", args.candidate)
+    out = args.out.resolve()
+
+    def run(name, pm=False, mode="example"):
+        build_app(root, out / name, args.target, pm, mode, args.generator)
+        return inspect(out / name, root, args.sdk, args.target, pm, mode, idf)
+
+    for label, pm in (("default", False), ("pm", True)):
+        require(run(label, pm) == run(label + "-repeat", pm), "REPRODUCE", label)
+    for mode in CLIENTS if args.target == "esp32s3" else ("direct", "optin"):
+        run(mode, mode=mode)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ERROR: {error}")

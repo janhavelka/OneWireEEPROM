@@ -15,6 +15,18 @@ from test_check_promptset import must_fail
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path("build/doxygen")
 VERSION = "1.13.2"
+IDF_HEADER = "backends/esp32/idf/include/OneWireIdf.h"
+IDF_STRUCTS = {
+    "Bypass": "pin circuit supply safe reserve cancel trigger drain",
+    "Board": ("data detect detectHigh context owner clock errorNs riseNs recoveryNs startupUs "
+              "configuration envelopeId frequencyLock bypass"),
+    "Observation": "sample idle timely",
+    "Platform": "begin end pulse detect supportsBypass",
+    "Master": "Master Master operator= begin end transport connector",
+}
+IDF_PRIVATE = ("board_ platform_ state_ envelope_ port_ active_ ticket_ armedAt_ self snapshot now "
+               "quarantine acquire unlock recover reset read write wait arm disarm finalSlot complete "
+               "route owns pulse")
 STRUCTS = {
     "Status": "code detail msg ok is Ok Error",
     "Range": "offset length",
@@ -189,28 +201,34 @@ def expected_declarations():
         for name, fields in declarations.items():
             headers[header].append(name)
             headers[header].extend(f"{name}::{field}" for field in fields.split())
-    return [("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
-            for header, names in headers.items() for name in names]
+    adapter = ["gpioPlatform"]
+    for kind, fields in (IDF_STRUCTS | {"Pulse": "Reset Read Zero One Idle"}).items():
+        adapter.append(kind)
+        adapter.extend(f"{kind}::{field}" for field in fields.split())
+    return ([("include/OneWireEEPROM/" + header, "onewireeeprom::" + name)
+             for header, names in headers.items() for name in names] +
+            [(IDF_HEADER, "onewireeeprom::idf::" + name) for name in adapter])
 
 
 def check_public_pages(output):
     xml = output / "xml"
     html = output / "html"
     home = (html / "index.html").read_text(encoding="utf-8")
-    headers = sorted(name for name in CONSUMER_FILES if name.startswith("include/"))
+    headers = sorted(name for name in CONSUMER_FILES if "include" in Path(name).parts)
     files = []
     members = []
     private = []
     linked = set()
     structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | CONFIG | DRIVER
+    expected_types = {"onewireeeprom::" + s for s in structs} | {"onewireeeprom::idf::" + s for s in IDF_STRUCTS}
     for entry in ET.parse(xml / "index.xml").findall("compound"):
         kind = entry.get("kind")
         if kind == "dir":
             continue
         name = entry.findtext("name")
         require("DOC_COMPOUND", kind in {"file", "page"} or
-                (kind == "struct" and name in {"onewireeeprom::" + s for s in structs}) or
-                (kind == "namespace" and name == "onewireeeprom"),
+                (kind == "struct" and name in expected_types) or
+                (kind == "namespace" and name in {"onewireeeprom", "onewireeeprom::idf"}),
                 f"unexpected public {kind} {name}")
         ref = entry.attrib["refid"]
         node = ET.parse(xml / f"{ref}.xml").find("compounddef")
@@ -220,7 +238,7 @@ def check_public_pages(output):
                 linked.add(source)
             continue
         if kind == "file":
-            if not source.startswith("include/"):
+            if "include" not in Path(source).parts:
                 continue
             files.append(source)
         if kind == "struct":
@@ -257,9 +275,10 @@ def check_public_pages(output):
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::PageRecovery::" + name)
                             for name in ("Driver Session original_ live_ stopped_ firstId_ selection_ gapUs_ endedUs_ "
                                          "lease_ continuity_ records_ mismatch_ arms_").split())
+    expected_private.extend((IDF_HEADER, "onewireeeprom::idf::Master::" + s) for s in IDF_PRIVATE.split())
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
-    for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md"):
+    for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md", "docs/esp-idf.md"):
         require("DOC_LINK", page in linked, f"missing generated link to {page}")
     print(f"PASS: {len(headers)} headers, {len(members)} declarations, example, security and protection links")
 

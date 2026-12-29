@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Host-only register model for the synchronous Gpio.cpp boundary.
+#define CONFIG_PM_ENABLE 1
+#define CONFIG_IDF_TARGET_ESP32S3 1
+#define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 160
+#define IRAM_ATTR
+#define FORCE_INLINE_ATTR inline
+#define GPIO_IS_VALID_OUTPUT_GPIO(pin) ((pin) >= 0 && (pin) < GPIO_NUM_MAX)
+#define GPIO_IS_VALID_GPIO(pin) GPIO_IS_VALID_OUTPUT_GPIO(pin)
+
+using gpio_num_t = int;
+using esp_pm_lock_handle_t = void*;
+constexpr int ESP_OK = 0, GPIO_NUM_MAX = 49;
+inline int GPIO;
+struct RegisterModel {
+    int mhz{160}, acquire{}, release{}, locks{}, depth{};
+    unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
+    bool released{true}, failed{}, hint{};
+};
+inline RegisterModel regs;
+
+inline int esp_pm_lock_acquire(void*) {
+    if (!regs.acquire) ++regs.locks;
+    return regs.acquire;
+}
+inline int esp_pm_lock_release(void*) {
+    if (!regs.release) --regs.locks;
+    return regs.release;
+}
+inline int esp_clk_cpu_freq() { return regs.mhz * 1000000; }
+inline bool gpio_get_level(int) { return regs.hint; }
+inline unsigned portSET_INTERRUPT_MASK_FROM_ISR() {
+    ++regs.masked;
+    return static_cast<unsigned>(regs.depth++);
+}
+inline void portCLEAR_INTERRUPT_MASK_FROM_ISR(unsigned level) {
+    ++regs.restored;
+    if (--regs.depth != static_cast<int>(level)) regs.failed = true;
+}
+inline unsigned esp_cpu_get_cycle_count() {
+    if (regs.counter != regs.stallAt) ++regs.counter;
+    return regs.counter;
+}
+inline bool gpio_ll_get_level(const int*, unsigned) {
+    if (regs.depth != 1) regs.failed = true;
+    ++regs.reads;
+    return regs.released;
+}
+inline void gpio_ll_set_level(int*, unsigned, int level) {
+    if (regs.depth != 1) regs.failed = true;
+    ++regs.writes;
+    regs.released = level != 0;
+    (level ? regs.high : regs.low) = regs.counter;
+}

@@ -17,6 +17,8 @@ and relocated clients.
 [Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verifies
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
+[Stage 31](../reports/prompt_31.md) adds the ESP-IDF component and
+offline checks. Firmware identity awaits the runner's candidate commit.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 

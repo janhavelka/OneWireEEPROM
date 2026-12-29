@@ -24,7 +24,9 @@ Status closePins(const Board& board) {
 Status openPins(const Board& board) {
     // Mux, output latch high, open drain, input enable, interrupt disable
     // and external pull-up are board-owned preconditions.
-    if (!GPIO_IS_VALID_OUTPUT_GPIO(board.data) ||
+    if (board.data >= GPIO_NUM_MAX || board.detect >= GPIO_NUM_MAX ||
+        (board.bypass && board.bypass->pin >= GPIO_NUM_MAX) ||
+        !GPIO_IS_VALID_OUTPUT_GPIO(board.data) ||
         (board.bypass && !GPIO_IS_VALID_OUTPUT_GPIO(board.bypass->pin)) ||
         (board.detect >= 0 && !GPIO_IS_VALID_GPIO(board.detect)))
         return Status::Error(Err::InvalidArgument, "GPIO number");
@@ -48,7 +50,12 @@ FORCE_INLINE_ATTR unsigned cycles() { return esp_cpu_get_cycle_count(); }
 
 FORCE_INLINE_ATTR bool until(unsigned start, unsigned us) {
     const auto target = us * MHz;
-    while (cycles() - start < target) {}
+    // At least one cycle per observation. Never strand the open drain
+    // if a diagnostic or an unsupported CPU stops the counter.
+    auto polls = target;
+    while (cycles() - start < target) {
+        if (!--polls) return false;
+    }
     return cycles() - start <= target + MHz;
 }
 

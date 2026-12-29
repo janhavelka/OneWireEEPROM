@@ -28,6 +28,13 @@ component. Register both lists once, expose their respective include
 directories and use the adapter's private SDK dependencies. Keep the two
 provider strategies exclusive.
 
+Use the shipped defaults including the P4 and S31 suffixes. On these
+two targets require `CONFIG_HAL_GPIO_USE_ROM_IMPL=n` for direct register
+access. Reject a build with external calls in the cycle window.
+On Windows the same commands can use `-G "MinGW Makefiles"` instead
+of Ninja. For a PM build append a second defaults file containing
+`CONFIG_PM_ENABLE=y` via `SDKCONFIG_DEFAULTS` in a fresh build tree.
+
 ## Owner and console
 
 [Board.h](../examples/esp_idf/main/Board.h) declares the application
@@ -42,6 +49,19 @@ pull-up and interrupts disabled. Disable internal pulls. Exclude board
 straps, flash, PSRAM, console and other reserved pins. A separate input
 may supply either polarity of connector hint. A hint never selects a ROM.
 Use explicit probe for presence. Schedule debounce outside the master.
+
+Provide a strong `onewireeeprom::example::configureBoard(Setup&)`
+in the application. Only return true after setup succeeds. The hooks
+run in the main task. `Board::clock` counts wrapping microseconds.
+`Board::owner` must report current authorization, configuration,
+connection, worksheet, powered interval and a unique or isolated ROM.
+`Setup::allow` checks each requested observation and supplies the exact
+memory grant. The example uses port 0 and backend 1. Its operation
+mask allows raw, corroborated and control reads within the selected
+profile. Keep maintenance disabled. For diagnostics with no board,
+send `1 0 1 version` followed by LF. Use the returned session in
+subsequent requests. Confirm the heap pool and loss counters before
+relying on a trace. Discard a session with gaps or truncation.
 
 Keep startup passive. Check protocol 1 version and source identity, then
 the approved route and current authority before any observation.
@@ -76,6 +96,21 @@ A failed idle check quarantines the lease. Explicit recovery checks
 idle before the driver's reset. Preserve the lease while recovery is
 unconfirmed.
 
+The CPU cycle counter must run continuously. IRQ masking covers only
+the synchronous window, up to 1032 µs plus execution error for reset.
+No GPIO, timer or RMT ISR is installed. Budget the delayed tick and
+other pending interrupts before the next dispatch. Inside the window,
+bound each interval at the receiver, including time between counter
+reads and register access. Cycle checks detect overruns but cannot
+establish that board guarantee. Outside it require uncontended owner
+callbacks, PM setup and teardown under exclusive control, at least
+one clock increment per 1024 polls and at most 10 µs for a lease
+update or delay exit. Reserve 1100 µs for reset, 150 µs for a slot
+or idle check and the balance of 1500 µs for checks, preemption and
+return. Add explicit delay and autonomous hold separately. Do not bind
+if any bound is unknown. Refuse an unreviewed bus population even
+when the selected ROM alone fits.
+
 A separate ESP32-S3 3.3 V PFET circuit requires a reviewed autonomous
 sequencer with timed arm expiry, final low, atomic release and bypass,
 mandatory hold, independent cutoff and positive idle evidence. A task
@@ -84,3 +119,11 @@ Supply a stationary `Bypass` only with these guarantees. Original
 DS24B33 switched programming is barred before staging by the missing
 handoff limit. The distributed example has no bypass or maintenance
 authority. Programming requires separate review and physical qualification.
+The sequencer must reject expired tickets itself. Its reserve callback
+takes the requested bit and timer interval in microseconds. The trigger
+returns at final release. Drain must retain the full hold even on a lost
+reply and return a cleanup reply with the same ticket, latest floor
+attainment, guaranteed hold and latest safe idle. The portable check
+includes the 5 µs DS2431 offset, latest rise, timer error, recovery and
+10 ms (A2+) or 12.5 ms (A1) programming. Missing marking, supply,
+cutoff or trustworthy completion keeps programming unavailable.

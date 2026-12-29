@@ -1,63 +1,93 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+/// @file
+/// Borrowed standard-speed GPIO master for ESP-IDF.
 #include <OneWireEEPROM/OneWireEEPROM.h>
 
+/// ESP-IDF platform bindings with application-owned electrical limits.
 namespace onewireeeprom::idf {
 
-// Optional external sequencer. It owns the final low, atomic handoff,
-// arm expiry, hold and cutoff even if the host stops executing. All
-// functions are bounded, synchronous and return evidence for this ID.
+/// Optional external sequencer. It owns the final low, atomic handoff,
+/// arm expiry, hold and cutoff even if the host stops executing. All
+/// functions are bounded, synchronous and return evidence for this ID.
 struct Bypass {
-    int pin{-1};
-    CopyCircuit circuit{};
-    CopySupply supply{};
-    bool (*safe)(void*){};
-    Status (*reserve)(void*, std::uint64_t, bool, std::uint32_t){};
-    Status (*cancel)(void*, std::uint64_t){};
-    Status (*trigger)(void*, std::uint64_t){};
-    Reply (*drain)(void*, std::uint64_t){};
+    int pin{-1}; ///< Dedicated sequencer control pad.
+    CopyCircuit circuit{}; ///< Immutable board and line evidence.
+    CopySupply supply{}; ///< Guaranteed electrical and timer limits.
+    bool (*safe)(void*) = nullptr; ///< Positive cutoff, idle and disarm evidence.
+    Status (*reserve)(void*, std::uint64_t, bool, std::uint32_t) = nullptr; ///< Arm ticket, bit and timed interval.
+    Status (*cancel)(void*, std::uint64_t) = nullptr; ///< Retire an unused ticket.
+    Status (*trigger)(void*, std::uint64_t) = nullptr; ///< Start final slot and return at release.
+    Reply (*drain)(void*, std::uint64_t) = nullptr; ///< Confirm hold and safe recovery for this ticket.
 };
 
-// All pins, setup, serialization and authority belong to the application.
-// Keep the master, clock, board and owner context alive through end().
+/// All pins, setup, serialization and authority belong to the application.
+/// Keep the master, clock, board and owner context alive through end().
 struct Board {
-    int data{-1}, detect{-1};
-    bool detectHigh{};
-    void* context{};
-    OwnerQuery owner{};
-    ClockQuery clock{};
-    // A qualified owner excludes competing peripheral, flash and clock
-    // activity and bounds combined edge and sample uncertainty (see guide).
-    std::uint32_t errorNs{}, riseNs{}, recoveryNs{}, startupUs{};
-    std::uint64_t configuration{}, envelopeId{};
-    // Borrow an exclusive ESP_PM_CPU_FREQ_MAX handle in PM builds.
-    void* frequencyLock{};
-    const Bypass* bypass{};
+    int data{-1}; ///< Released, input-enabled open drain.
+    int detect{-1}; ///< Optional input, negative one disables detection.
+    bool detectHigh{}; ///< Level indicating connector presence.
+    void* context{}; ///< Borrowed board state.
+    OwnerQuery owner{}; ///< Live authority, startup and identity.
+    ClockQuery clock{}; ///< Wrapping microsecond clock.
+    std::uint32_t errorNs{}; ///< Combined bound for each receiver interval.
+    std::uint32_t riseNs{}; ///< Worst receiver rise time.
+    std::uint32_t recoveryNs{}; ///< Required high interval for the whole population.
+    std::uint32_t startupUs{}; ///< Required powered interval before use.
+    std::uint64_t configuration{}; ///< Nonzero configuration identity.
+    std::uint64_t envelopeId{}; ///< Nonzero worksheet identity.
+    void* frequencyLock{}; ///< Exclusive ESP_PM_CPU_FREQ_MAX handle for PM builds.
+    const Bypass* bypass{}; ///< Absent by default, prohibits programming.
 };
 
-enum class Pulse { Reset, Read, Zero, One, Idle };
+/// One synchronous wire action.
+enum class Pulse {
+    Reset, ///< Reset and presence.
+    Read, ///< Read one bit.
+    Zero, ///< Write zero.
+    One, ///< Write one.
+    Idle ///< Check idle without a reset.
+};
+/// Evidence after release.
 struct Observation {
-    bool sample{}, idle{}, timely{};
+    bool sample{}; ///< Physical level at sample time.
+    bool idle{}; ///< Line returned high.
+    bool timely{}; ///< All cycle guards passed.
 };
 
-// Synchronous platform boundary. Never receives a payload or a caller buffer.
+/// Synchronous platform boundary. Never receives a payload or a caller buffer.
 struct Platform {
-    Status (*begin)(const Board&);
-    Status (*end)(const Board&);
-    Observation (*pulse)(const Board&, Pulse);
-    std::optional<bool> (*detect)(const Board&);
-    bool supportsBypass{};
+    Status (*begin)(const Board&); ///< Validate pads and acquire clock.
+    Status (*end)(const Board&); ///< Release clock.
+    Observation (*pulse)(const Board&, Pulse); ///< Execute one bounded action.
+    std::optional<bool> (*detect)(const Board&); ///< Raw level or unavailable.
+    bool supportsBypass{}; ///< Only S3 may opt in.
 };
+/// Use the pinned SDK GPIO implementation.
+/// @return Synchronous GPIO callbacks.
 Platform gpioPlatform();
 
+/// Stationary master for one serialized owner and one line.
 struct Master {
+    /// Construct an inactive master.
     Master() = default;
+    /// Identity cannot be copied.
     Master(const Master&) = delete;
+    /// Reservations cannot be transferred.
     Master& operator=(const Master&) = delete;
+    /// Validate the application contract without driving the line.
+    /// @return Setup status.
     Status begin(const Board&, Platform);
+    /// Release resources only after safe shutdown.
+    /// @return Shutdown status, retaining ownership on failure.
     Status end();
+    /// Borrow the active callback descriptor.
+    /// @return Callbacks valid until end().
     Transport transport() const { return port_; }
+    /// Read the logical connector hint. Disabled yields an empty value.
+    /// @param present Logical presence on a successful enabled read.
+    /// @return Transport error on detector failure.
     Status connector(std::optional<bool>& present) const;
 
 private:

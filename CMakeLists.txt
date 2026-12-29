@@ -93,9 +93,17 @@ else()
         add_test(NAME console COMMAND console_tests)
         add_test(NAME console_fuzz COMMAND console_tests --fuzz)
         set_tests_properties(console console_fuzz PROPERTIES TIMEOUT 30)
-        add_executable(idf_transport tests/test_idf.cpp backends/esp32/idf/Master.cpp)
+        # Compile the actual SDK boundary against a deterministic register
+        # model. The substitute includes are private to this host test.
+        set(idf_stub "${CMAKE_CURRENT_BINARY_DIR}/idf-stub")
+        foreach(header IN ITEMS driver/gpio.h esp_cpu.h esp_pm.h esp_private/esp_clk.h
+                                freertos/FreeRTOS.h hal/gpio_ll.h soc/gpio_struct.h)
+            file(GENERATE OUTPUT "${idf_stub}/${header}" CONTENT "#include <IdfRegisters.h>\n")
+        endforeach()
+        add_executable(idf_transport tests/test_idf.cpp backends/esp32/idf/Master.cpp
+            backends/esp32/idf/Gpio.cpp)
         target_include_directories(idf_transport PRIVATE backends/esp32/idf/include
-            examples/esp_idf/main tests/support)
+            examples/esp_idf/main tests/support "${idf_stub}")
         target_link_libraries(idf_transport PRIVATE shared_console)
         add_test(NAME idf_transport COMMAND idf_transport)
         set_tests_properties(idf_transport PROPERTIES TIMEOUT 30)

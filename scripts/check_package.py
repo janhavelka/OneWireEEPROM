@@ -28,6 +28,8 @@ CONSUMER_FILES = {
     "docs/esp-idf.md", "backends/esp32/idf/CMakeLists.txt", "backends/esp32/idf/Sources.cmake",
     "backends/esp32/idf/include/OneWireIdf.h", "backends/esp32/idf/Gpio.cpp", "backends/esp32/idf/Master.cpp",
     "examples/esp_idf/CMakeLists.txt", "examples/esp_idf/sdkconfig.defaults",
+    "examples/esp_idf/sdkconfig.defaults.esp32p4", "examples/esp_idf/sdkconfig.defaults.esp32s31",
+    "examples/esp_idf/sdkconfig.defaults.esp32s3",
     "examples/esp_idf/main/CMakeLists.txt", "examples/esp_idf/main/Board.h",
     "examples/esp_idf/main/Owner.h", "examples/esp_idf/main/main.cpp",
     "include/OneWireEEPROM/Crc.h", "include/OneWireEEPROM/OneWireEEPROM.h",

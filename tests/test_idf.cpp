@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "Owner.h"
 #include "MasterConformance.h"
+#include "TestLine.h"
+#include "IdfRegisters.h"
 
 #include <cstdio>
 #include <cstring>
@@ -17,9 +19,15 @@ int failures{};
 constexpr RomId rom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 struct Fixture {
     std::uint32_t time{}, pulses{}, position{}, tick{};
+    std::uint32_t resets{}, lastSlot{}, cancelAt{};
+    bool expireLock{};
     OwnerState live{1, 1, false, true, 7, 5000, rom};
     std::optional<bool> detect{};
     bool late{}, cancelled{}, failed{}, shutdownFailure{};
+    bool armed{}, active{}, cancelArm{}, failedDisarm{}, failedDrain{}, lostTrigger{};
+    std::uint64_t ticket{};
+    std::uint32_t due{}, duration{};
+    unsigned triggers{}, drains{}, cancels{};
     unsigned opened{}, closed{};
     Owner owner{};
     static Fixture& self(void* c) { return *static_cast<Fixture*>(c); }
@@ -27,6 +35,10 @@ struct Fixture {
     static std::uint32_t clock(void* c) {
         auto& f = self(c);
         f.time += f.tick;
+        if (f.expireLock && f.owner.port.master(f.owner.port.context).lease) {
+            f.expireLock = false;
+            f.time += 1501;
+        }
         return f.time;
     }
     static Status start(const Board& b) { ++self(b.context).opened; return Status::Ok(); }
@@ -41,10 +53,26 @@ struct Fixture {
         auto& f = self(b.context);
         ++f.pulses;
         f.time += f.late ? 1501u : kind == Pulse::Reset ? 1032u : 85u;
-        if (f.cancelled) f.live.cancelled = true;
-        if (kind == Pulse::Reset) f.position = 0;
+        f.lastSlot = f.time;
+        if (f.cancelled || f.cancelAt == f.pulses) f.live.cancelled = true;
+        if (kind == Pulse::Reset) {
+            ++f.resets;
+            f.position = 0;
+        }
         if (kind == Pulse::Reset || kind == Pulse::Idle) return {false, !f.failed, true};
         const auto n = f.position++;
+        const auto& id = f.owner.setup.target.rom;
+        if (f.resets == 3) {
+            // After initialize and the leading target check, expect Match,
+            // Read Memory at 0x11, and two bytes returned LSB first.
+            const std::uint8_t frame[]{0x55, id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7],
+                                       0xf0, 0x11, 0, 0x3c, 0xa5};
+            CHECK(n < 8 * sizeof frame);
+            if (n >= 8 * sizeof frame) return {};
+            const bool bit = (frame[n / 8] & (1u << (n % 8))) != 0;
+            CHECK(kind == (n >= 96 ? Pulse::Read : bit ? Pulse::One : Pulse::Zero));
+            return {bit, true, true};
+        }
         if (n < 8) {
             CHECK(kind == (n < 4 ? Pulse::Zero : Pulse::One)); // F0h
             return {true, true, true};
@@ -52,7 +80,7 @@ struct Fixture {
         const unsigned bit = (n - 8) / 3;
         CHECK(bit < 64);
         if (bit >= 64) return {};
-        const bool value = (rom[bit / 8] & (1u << (bit % 8))) != 0;
+        const bool value = (id[bit / 8] & (1u << (bit % 8))) != 0;
         const auto phase = (n - 8) % 3;
         CHECK(kind == (phase == 2 ? (value ? Pulse::One : Pulse::Zero) : Pulse::Read));
         return {phase == 1 ? !value : value, true, true};
@@ -68,13 +96,114 @@ struct Fixture {
         owner.setup.allow = allow;
         owner.setup.boot = owner.setup.session = 1;
     }
-    Status begin() { return owner.start({start, stop, pulse, hint}); }
+    Status begin(bool supports = false) { return owner.start({start, stop, pulse, hint, supports}); }
+    // Independent one-shot. The owner need not poll or request release.
+    void advance(std::uint32_t us) {
+        time += us;
+        if (time >= due) active = armed = false;
+    }
+    static bool safe(void* c) { return !self(c).armed && !self(c).active; }
+    static Status arm(void* c, std::uint64_t id, bool bit, std::uint32_t us) {
+        auto& f = self(c);
+        CHECK(safe(c) && id > f.ticket && !bit && us == 10007);
+        f.ticket = id;
+        f.armed = true;
+        f.due = f.time + 100;
+        f.duration = us;
+        if (f.cancelArm) f.live.cancelled = true;
+        return Status::Ok();
+    }
+    static Status cancel(void* c, std::uint64_t id) {
+        auto& f = self(c);
+        CHECK(id == f.ticket && !f.active);
+        ++f.cancels;
+        if (f.failedDisarm) return Status::Error(Err::Transport, "Disarm failed");
+        f.armed = false;
+        return Status::Ok();
+    }
+    static Status fire(void* c, std::uint64_t id) {
+        auto& f = self(c);
+        CHECK(id == f.ticket && f.armed && !f.active);
+        ++f.triggers;
+        f.time += 65;
+        f.armed = false;
+        f.active = true;
+        f.due = f.time + f.duration;
+        return f.lostTrigger ? Status::Error(Err::Timeout, "Lost acknowledgment") : Status::Ok();
+    }
+    static onewireeeprom::Reply drain(void* c, std::uint64_t id) {
+        auto& f = self(c);
+        ++f.drains;
+        CHECK(f.ticket == id);
+        if (f.time < f.due + 5) f.advance(f.due + 5 - f.time);
+        onewireeeprom::Reply r{Status::Ok(), ProtocolPhase::Cleanup};
+        r.armId = id;
+        r.heldUs = f.duration;
+        r.safeUs = f.duration + 5;
+        r.floorUs = 3;
+        if (f.failedDrain || !f.triggers) r.status = Status::Error(Err::Transport, "Missing hold");
+        return r;
+    }
+    void sequencer(Bypass& sw) {
+        auto circuit = test::syntheticCircuit({&owner.master, 0, 1});
+        circuit.edge = {500, 1000};
+        circuit.armUs = 100;
+        circuit.switchMilliOhm = 150;
+        circuit.sourceUa = 3000;
+        circuit.timerErrorUs = 1;
+        circuit.releaseUs = 10013;
+        sw = {6, circuit, {3000, 2800, 5250, 3, 10007}, safe, arm, cancel, fire, drain};
+        owner.setup.board.bypass = &sw;
+    }
     BusRequest request() {
         TransportBounds bounds{};
         CHECK(owner.bus.estimateSearch(1, false, bounds).ok());
         return {owner.bus.binding(), 1, {time, bounds.jobUs}, bounds};
     }
 };
+
+void registers() {
+    Fixture f;
+    auto& board = f.owner.setup.board;
+    const auto platform = gpioPlatform();
+    CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+    board.frequencyLock = &f;
+    board.data = GPIO_NUM_MAX;
+    CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+    board.data = 4;
+    regs.acquire = 1;
+    CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
+    regs.acquire = 0;
+    regs.mhz = 80;
+    CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
+    regs.mhz = 160;
+    CHECK(f.owner.start(platform).ok() && regs.locks == 1 && !regs.writes);
+    for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
+        const auto count = regs.writes;
+        const auto observed = platform.pulse(board, action);
+        CHECK(observed.timely && observed.idle && !regs.failed && !regs.depth);
+        CHECK(regs.masked == regs.restored && regs.released);
+        if (action == Pulse::Idle) CHECK(regs.writes == count);
+        else {
+            const auto low = action == Pulse::Reset ? 520u : action == Pulse::Zero ? 65u : 7u;
+            CHECK(regs.writes == count + 2 && regs.high - regs.low >= low * 160);
+            CHECK(regs.high - regs.low <= low * 160 + 2);
+        }
+    }
+    // Stop the counter inside the pre-reset guard, low, sample, recovery
+    // and terminal wait respectively. Every path restores the prior mask.
+    for (unsigned point : {6u, 13u, 550u, 900u, 1030u}) {
+        regs.counter = 0;
+        regs.stallAt = point * 160;
+        const auto observed = platform.pulse(board, Pulse::Reset);
+        CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
+        CHECK(regs.masked == regs.restored);
+    }
+    regs.release = 1;
+    CHECK(Owner::stop(&f.owner, {}).is(Err::Transport) && regs.locks == 1);
+    regs.release = 0;
+    CHECK(f.owner.master.end().ok() && !regs.locks);
+}
 
 void routing() {
     Fixture f;
@@ -100,6 +229,38 @@ void routing() {
     CHECK(Owner::stop(&f.owner, {}).ok() && f.closed == 1);
     const Dispatch retired{port.line, &f, ProtocolPhase::Select, 1500, 1500};
     CHECK(port.acquire(port.context, retired).status.is(Err::StaleBinding));
+}
+
+void memory() {
+    for (bool page : {false, true}) for (bool cancel : {false, true}) {
+        Fixture f;
+        auto& o = f.owner;
+        if (page) {
+            constexpr auto part = ProfileId::Ds24b33;
+            o.setup.target = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {part, 1}, {7, part, 2800, 5250, -40, 85}, true};
+            f.live.exclusiveRom = o.setup.target.rom;
+        }
+        CHECK(f.begin().ok());
+        CHECK(o.driver.initialize(f.request()).status().ok());
+        Target target{};
+        CHECK(Owner::target(&o, 0, o.setup.target.rom, target));
+        MemoryRequest request{target.source, MemoryOp::Read, target.ordinary, {17, 2}};
+        MemoryPlan plan{};
+        CHECK(planMemory(request, plan).ok());
+        std::uint8_t data[2]{};
+        if (cancel) f.cancelAt = 2 * 201 + 1 + 96 + 9;
+        const auto read = o.driver.read({o.bus.binding(), 1, {f.time, plan.bounds.jobUs}, plan.bounds},
+            request, {target.source, request.operation, target.ordinary}, {data, 2});
+        if (cancel) {
+            CHECK(read.result.status().is(Err::Cancelled) && f.pulses == f.cancelAt);
+            CHECK(!read.result.validPrefix);
+        } else {
+            CHECK(read.result.status().ok() && f.pulses == 3 * 201 + 113);
+            CHECK(data[0] == 0x3c && data[1] == 0xa5);
+        }
+        CHECK(f.lastSlot == f.time && !o.port.master(o.port.context).lease);
+        CHECK(Owner::stop(&o, {}).ok());
+    }
 }
 
 void detection() {
@@ -132,8 +293,15 @@ void limits() {
     Fixture f;
     CHECK(f.begin().ok());
     auto& p = f.owner.port;
+    f.expireLock = true;
+    SearchCursor expired{};
+    RomObservation unused{};
+    CHECK(f.owner.bus.search(f.request(), expired, &unused, 1).transfer.status().is(Err::Timeout));
+    CHECK(!f.expireLock && !p.master(p.context).lease && !f.pulses);
     Dispatch d{p.line, &f, ProtocolPhase::Select, 0, p.callbackUs, p.envelope};
     CHECK(p.acquire(p.context, d).status.is(Err::Timeout));
+    d.remainingUs = 9;
+    CHECK(p.acquire(p.context, d).status.is(Err::Timeout) && !p.master(p.context).lease);
     d.remainingUs = d.limitUs;
     CHECK(p.acquire(p.context, d).status.ok());
     CHECK(p.acquire(p.context, d).status.is(Err::Busy));
@@ -156,6 +324,10 @@ void limits() {
     CHECK(p.wait(p.context, d, 4).status.is(Err::Timeout));
     f.tick = 1;
     CHECK(p.wait(p.context, d, 4).status.ok());
+    f.tick = 30;
+    d.limitUs = 20;
+    CHECK(p.wait(p.context, d, 4).status.is(Err::Timeout));
+    d.limitUs = p.callbackUs;
     f.tick = 0;
     CHECK(p.unlock(p.context, d).status.ok());
     f.cancelled = true;
@@ -166,8 +338,80 @@ void limits() {
     CHECK(result.transfer.status().is(Err::Cancelled));
     CHECK(!p.master(p.context).lease && f.time - start == 1032);
     // The slot engine has no DMA or retained payload, even on cancellation.
-    const test::Activity stopped{1, f.time, f.time};
+    const test::Activity stopped{1, f.lastSlot, f.lastSlot};
     CHECK(test::quiescent(d, {1, start, f.time, stopped, {1, start, start}, stopped}));
+}
+
+void assist() {
+    constexpr TransportPlan plan{1, 0, 0, 0, CopyRequirement{800, 2800, 5250, 5, 10000}};
+    constexpr TransportPlan page{1, 0, 0, 0, CopyRequirement{2000, 2800, 5250, 0, 5000}};
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        Fixture f;
+        Bypass sw{};
+        f.sequencer(sw);
+        CHECK(f.begin().is(Err::PowerUnavailable));
+        sw.pin = 4;
+        CHECK(f.begin(true).is(Err::PowerUnavailable) && !f.opened);
+        sw.pin = 6;
+        sw.drain = nullptr;
+        CHECK(f.begin(true).is(Err::PowerUnavailable));
+        sw.drain = Fixture::drain;
+        CHECK(f.begin(true).ok());
+        auto& p = f.owner.port;
+        TransportBounds bounds{};
+        CHECK(estimate(p, page, bounds).is(Err::PowerUnavailable) && !f.ticket && !f.pulses);
+        CHECK(estimate(p, plan, bounds).ok());
+        TransportCall call;
+        CHECK(call.open(p, plan, bounds, {f.time, bounds.jobUs}, 1, &f).ok());
+        f.cancelArm = scenario == 1 || scenario == 2;
+        f.failedDisarm = scenario == 2;
+        f.failedDrain = scenario == 3;
+        f.lostTrigger = scenario == 4;
+        const auto status = call.poweredBit(false);
+        const auto result = call.finish();
+        CHECK(status.ok() == (scenario == 0) && result.status().ok() == (scenario == 0));
+        CHECK(f.cancels == unsigned(f.cancelArm) && f.triggers == unsigned(!f.cancelArm));
+        CHECK(f.drains == unsigned(scenario != 1) && Fixture::safe(&f));
+        CHECK((call.effect() == CopyState::Unsent) == (scenario == 1));
+        const auto state = p.master(p.context);
+        CHECK(bool(state.lease) == (f.failedDisarm || f.failedDrain));
+        if (state.lease) {
+            CHECK(state.assist == Assist::Uncertain);
+            Dispatch d{p.line, &f, ProtocolPhase::Select, 1500, 1500, p.envelope};
+            CHECK(p.reset(p.context, d).status.is(Err::Busy) && !f.pulses);
+            CHECK(p.recover(p.context, d).status.ok() && p.unlock(p.context, d).status.ok());
+        }
+        CHECK(Owner::stop(&f.owner, {}).ok());
+    }
+}
+
+void stalledCaller() {
+    Fixture f;
+    Bypass sw{};
+    f.sequencer(sw);
+    CHECK(f.begin(true).ok());
+    auto& p = f.owner.port;
+    Dispatch d{p.line, &f, ProtocolPhase::Select, 1500, 1500, p.envelope, p.circuit, &*p.supply};
+    CHECK(p.acquire(p.context, d).status.ok());
+    d.phase = ProtocolPhase::Copy;
+    d.armId = p.arm(p.context, d, false, 10007).armId;
+    CHECK(f.armed && !f.active && d.armId);
+    CHECK(p.writeBit(p.context, d, true).status.is(Err::Busy));
+    f.advance(100);
+    CHECK(!f.armed && p.finalSlot(p.context, d).status.is(Err::Timeout) && !f.triggers);
+    CHECK(p.disarm(p.context, d).status.ok());
+    const auto fresh = p.arm(p.context, d, false, 10007);
+    CHECK(p.finalSlot(p.context, d).status.is(Err::StaleBinding) && !f.triggers);
+    d.armId = fresh.armId;
+    CHECK(p.finalSlot(p.context, d).status.ok() && f.active);
+    f.advance(10006);
+    CHECK(f.active && p.reset(p.context, d).status.is(Err::Busy));
+    f.advance(1);
+    CHECK(!f.active && !f.pulses && p.unlock(p.context, d).status.is(Err::Busy));
+    d.remainingUs = 0;
+    d.phase = ProtocolPhase::Cleanup;
+    CHECK(p.complete(p.context, d).status.ok() && p.unlock(p.context, d).status.ok());
+    CHECK(Owner::stop(&f.owner, {}).ok());
 }
 
 struct Output {
@@ -184,6 +428,8 @@ struct Output {
 
 void shell() {
     Fixture f;
+    const auto passive = f.owner.hooks(nullptr);
+    CHECK(!passive.route && !passive.observe && !passive.job.now);
     CHECK(f.begin().ok());
     Console console({version(), sourceRevision(), 1, 1, "idf-test"}, f.owner.hooks(nullptr));
     console.setRxObservable(true);
@@ -196,13 +442,31 @@ void shell() {
     console.receiveLoss();
     CHECK(!console.enqueue("", 20000));
     CHECK(console.stats().overflow == 1 && console.stats().lost == 20000 && !f.pulses);
+    auto heap = [](void*, HeapStats& stats) {
+        stats = {"internal8", 4096, 3072, 1024};
+        return true;
+    };
+    Console session({version(), sourceRevision(), 1, 1, "idf-test"}, f.owner.hooks(heap));
+    out = {};
+    for (const auto line : {"1 0 1 version\n", "1 1 2 heap\n", "1 1 3 select 0 2d01020304050657\n",
+                            "1 1 4 probe\n"}) {
+        for (char c : std::string_view(line)) session.feed(static_cast<std::uint8_t>(c), f.time);
+        while (session.stats().queued) session.drain(Output::append, &out, f.time);
+    }
+    CHECK(std::strstr(out.text.data(), "\"internal8\",4096,3072,1024"));
+    CHECK(std::strstr(out.text.data(), "\"target_responded\":1") && f.pulses == 201);
+    CHECK(Owner::stop(&f.owner, {}).ok());
 }
 } // namespace
 
 int main() {
+    registers();
     routing();
+    memory();
     detection();
     limits();
+    assist();
+    stalledCaller();
     shell();
     return failures ? 1 : 0;
 }

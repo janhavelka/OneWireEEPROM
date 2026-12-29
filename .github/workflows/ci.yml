@@ -105,6 +105,61 @@ jobs:
       - name: Check Windows wrapper and isolated consumers
         run: build-tools/Scripts/python.exe scripts/test_distribution.py "$env:RUNNER_TEMP/distribution-fixtures"
 
+  idf:
+    name: idf/${{ matrix.sdk }}/${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["6.0.1", "6.1.1"]
+        target: [esp32s3, esp32s2, esp32p4, esp32s31]
+        exclude:
+          - sdk: "6.0.1"
+            target: esp32s31
+        include:
+          - sdk: "6.0.1"
+            revision: 8c19b156084a0753687347cca1f5355782893533
+          - sdk: "6.1.1"
+            revision: 051e4c4eb20346e043cdd47bc388fde75ff8af63
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Extract the exact consumer archive
+        run: |
+          python3 -m venv build-tools
+          build-tools/bin/python -m pip install --disable-pip-version-check platformio==6.1.19
+          build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package" --offline --candidate "$GITHUB_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: espressif/esp-idf
+          ref: ${{ matrix.revision }}
+          path: build-sdk
+          submodules: recursive
+          persist-credentials: false
+      - name: Provision tools from the pinned SDK before building
+        run: build-sdk/install.sh "${{ matrix.target }}"
+      - name: Link twice and inspect offline components
+        run: |
+          source build-sdk/export.sh
+          python scripts/check_idf.py "$RUNNER_TEMP/package" "$RUNNER_TEMP/records" \
+            --sdk "${{ matrix.sdk }}" --target "${{ matrix.target }}" --candidate "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: idf-${{ matrix.sdk }}-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/records/*/log
+            ${{ runner.temp }}/records/*/*.txt
+            ${{ runner.temp }}/records/*/*.json
+            ${{ runner.temp }}/records/*/config/sdkconfig.json
+            ${{ runner.temp }}/records/*/sdkconfig
+            ${{ runner.temp }}/records/*/owe_*.map
+            ${{ runner.temp }}/records/*/owe_*.elf
+            ${{ runner.temp }}/records/*/owe_*.bin
+
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -123,6 +178,7 @@ jobs:
         run: |
           python3 scripts/check_repository.py
           python3 scripts/test_check_promptset.py
+          python3 scripts/test_check_idf.py
           git diff --check
       - name: Configure native foundation
         run: >-
