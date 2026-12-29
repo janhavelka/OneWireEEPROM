@@ -16,7 +16,11 @@ longer A1 interval and refuses DS24B33 before staging. The independent
 timer fixture checks cutoff without host service, failed disarm, lost
 replies and retained ownership.
 [Artifact controls](../scripts/test_check_idf.py) challenge the target
-checker. Run them with Python and repeat the [packed target
+checker. Each core-only `direct` build compiles the packaged
+`src/Transport.cpp`. The linker can discard unused wire code, so the
+checker verifies the architecture and `TransportCall::command` definition
+in the object and saves the symbols in `transport.txt`. Run the controls
+with Python and repeat the [packed target
 builds](../docs/tooling-plan.md#separate-target-and-physical-evidence)
 before making a link claim. No test establishes physical timing.
 

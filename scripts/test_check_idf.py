@@ -3,7 +3,8 @@
 from pathlib import Path
 import unittest
 
-from check_idf import ADAPTER, CORE, configuration, inspect_example, inspect_gpio, providers, size_record
+from check_idf import (ADAPTER, CORE, configuration, inspect_example, inspect_gpio,
+                       inspect_transport, providers, size_record)
 
 
 class Artifacts(unittest.TestCase):
@@ -41,6 +42,26 @@ class Artifacts(unittest.TestCase):
             providers(sources + sources[:1], link, root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_SOURCE.*Bus.cpp"):
             providers([dict(file="src/Bus.cpp", command="g++ -O2")], link, root, "optin")
+
+    def test_core_transport(self):
+        root = Path("build/fixture/OneWireEEPROM").resolve()
+        entries = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2")
+                   for name in CORE]
+        link = "libOneWireEEPROM.a(Version.cpp.obj)"
+        self.assertFalse(providers(entries, link, root, "direct"))
+        with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Transport.cpp"):
+            providers([e for e in entries if not e["file"].endswith("Transport.cpp")], link, root, "direct")
+
+        symbol = "00000000 g     F .text.command 0000047e onewireeeprom::TransportCall::command(Reply)\n"
+        for arch, xtensa in (("xtensa", True), ("riscv:rv32", False)):
+            header = f"architecture: {arch}, flags 0x00000011:\n"
+            inspect_transport(header + symbol, xtensa)
+            with self.assertRaisesRegex(ValueError, "IDF_ISA.*Transport.cpp"):
+                inspect_transport(header + symbol, not xtensa)
+            for bad in ("", symbol.replace(" g ", " l "), symbol.replace("command(", "other(")):
+                with self.subTest(arch=arch, bad=bad), self.assertRaisesRegex(
+                        ValueError, "IDF_SYMBOL.*TransportCall::command"):
+                    inspect_transport(header + bad, xtensa)
 
     def test_window(self):
         obj = ("0 g F .iram1.0 10 owe_gpio_window\nrsil a3, 3\n_xtos_set_intlevel\n"

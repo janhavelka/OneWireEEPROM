@@ -110,6 +110,16 @@ def providers(entries, link, root, mode):
     return gpio
 
 
+def inspect_transport(obj, xtensa):
+    # The direct client can discard unused wire code at link time. Check
+    # the compiled core itself on each ABI, before section garbage collection.
+    arch = "xtensa" if xtensa else "riscv:rv32"
+    require(f"architecture: {arch}," in obj, "ISA", f"Transport.cpp expected {arch}")
+    require(re.search(r"^[0-9a-f]+\s+g\s+F\s+\.text\S*\s+[0-9a-f]+\s+"
+                      r"onewireeeprom::TransportCall::command\(", obj, re.M),
+            "SYMBOL", "TransportCall::command in Transport.cpp")
+
+
 def inspect_example(symbols):
     # A local helper such as poweredBit's lambda cannot stand in for its
     # public entry point. The distributed app must retain the weak hook.
@@ -220,6 +230,12 @@ def inspect(build, root, sdk, target, pm, mode, idf, log_name="log"):
     revision = re.search(r'SOURCE_REVISION\[\] = "(\w+)"', read(root / "include/OneWireEEPROM/SourceRevision.h"))[1]
     if selected:
         require(revision.encode() + b"\0" in binary.read_bytes(), "REVISION", revision)
+    if mode == "direct":
+        objects = list((build / "esp-idf").rglob("Transport.cpp.obj"))
+        require(len(objects) == 1, "OBJECT", f"Transport.cpp: {objects}")
+        transport = capture(dump, "-ftC", objects[0])
+        (build / "transport.txt").write_text(transport, encoding="utf-8")
+        inspect_transport(transport, xtensa)
     if mode == "example":
         inspect_example(symbols)
     if gpio:

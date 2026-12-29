@@ -4,20 +4,119 @@
 | --- | --- |
 | Stage | 31 |
 | Status | COMPLETE |
-| Revision | 4aace81c24657ba0acb4dc36d63e54da86534d73 |
+| Revision | 9edb9e96b3d82ff840e6bcc796683b5e41458b6b |
 | Outputs | `idf-backend` |
 | Checks | PASS |
 
 ## Evidence
 
-2026-12-29. The full change starts at reviewed `7f6d12c`. Resumed on
-clean `main` at `4aace81`, two local commits ahead of cached `origin/main`.
-Checked the full diff, the changes since `10701de` and the empty diff
-and untracked list at the second checkpoint. AgentCore owns Git writes
-and synchronization. The working changes extend checks, tests and records.
-All firmware sources and shipped files are from the committed candidate
-in the table. The previous working builds used `unverified` and the
-earlier archive in `build/p31/e` had a null candidate.
+2026-12-29. Reviewed from `7f6d12c` through checkpoints `10701de`,
+`4aace81` and `954776b`. The only subsequent change at clean
+`main` / cached `origin/main` was the expanded prompt from `c07d530`.
+The revision above identifies the checkout and package used for the
+new core checks. The working diff adds artifact checks, tests and
+documentation. AgentCore owns Git writes and synchronization.
+
+The [48 build records](idf-31.csv) and all 64 capability rows remain
+at **`4aace81c24657ba0acb4dc36d63e54da86534d73`**. No backend image,
+review or measurement is transferred to a later revision. Historical
+`build/k*` and `build/p31` paths below refer to the private archive
+listed in `build/README.txt`. Earlier unverified builds and the null
+candidate in `build/p31/e` supply no image identity.
+
+### ESP transport regression
+
+The original [command](../../src/Transport.cpp#L566) at
+`7f6d12cc2bf8db0d82a8481890545d3e8dbc18c2` passed `1u` and the
+`std::uint32_t` result of `minimumWireUs` to `std::max`. GCC rejected
+line 566 with `no matching function for call to 'max(unsigned int, uint32_t)'`
+and deduced conflicting types `unsigned int` and `long unsigned int`.
+The only source difference is the explicit `std::max<std::uint32_t>(1, …)`
+introduced in `10701de`. The one-microsecond floor and the full rounded
+duration reach `clockStatus`. The corrected file has SHA-256
+`b5761c804ef2b3719c1bc75677707db3fbf47e1861c062b99309ef880e4db450`.
+
+Each row below covers the real translation unit with checkout and
+unpacked package headers. Each compiler is Espressif GCC 15.2.0
+(`esp-15.2.0_20251204`) from the matching SDK. Each pair used the same
+compiler and options for both sources.
+
+| Target | Compiler driver | SDKs | Original | Corrected |
+| --- | --- | --- | --- | --- |
+| ESP32-S3 | `xtensa-esp32s3-elf-g++` | 6.0.1, 6.1.1 | deduction error | PASS |
+| ESP32-S2 | `xtensa-esp32s2-elf-g++` | 6.0.1, 6.1.1 | deduction error | PASS |
+| ESP32-P4 | `riscv32-esp-elf-g++` | 6.0.1, 6.1.1 | deduction error | PASS |
+| ESP32-S31 | `riscv32-esp-elf-g++` | 6.1.1 only | deduction error | PASS |
+
+Save the bytes from `git show 7f6d12c:src/Transport.cpp` in a separate
+build directory. For each root compile it first, then that root's
+`src/Transport.cpp`, with `-std=c++17 -O2 -fno-exceptions -fno-rtti -IROOT/include -IROOT/src -c`
+and separate output objects. Repeated with the direct client's generated
+`compile_commands.json` flags, including its target response file,
+specs and `-std=gnu++26`. Selected the matching include root and added
+its private `src` for the detached source. Both passes gave 14 expected
+failures and 14 successes apiece. See `build/r31/repro2.log`,
+`idf-flags.log` and per-case command and diagnostic logs under `build/r31`.
+
+[check_idf.py](../../scripts/check_idf.py) requires exactly one packaged
+`Transport.cpp` in the direct build. `inspect_transport` checks the target
+architecture and global definition of `TransportCall::command` in the
+object with `objdump -ftC`. The minimal client can discard this code at
+link time. Each job retains `transport.txt`. The [controls](../../scripts/test_check_idf.py)
+reject a missing compile input, wrong architecture and missing, local or
+unrelated functions.
+
+### Resume checks at 9edb9e9
+
+New outputs are under ignored `build/r31`. Retained the earlier
+independent client and distribution fixture results for unchanged inputs.
+
+- `python scripts/check_package.py build/r31/pack --offline --candidate 9edb9e96b3d82ff840e6bcc796683b5e41458b6b`
+  passed with PlatformIO 6.1.19. Against the [previous extracts](#local-verification)
+  only the generated source and test-support revision fields changed.
+  Member fingerprints match. The new contents SHA-256 values are
+  `8d7ee5480d054b74b61a60ada966772c426c7824fb0c856b5ba25edc061acbdf`
+  for the 57 consumer files and
+  `74560e3f710a31ef911641e89addb4583e4103c8fe9cd315d1507b0aca47ce4c`
+  for the eight support files.
+- The private ZIP matched the SHA-256 in its README. `validate.py`
+  checked all 5,589 manifest hashes, both tarballs, extracted sources,
+  configuration, providers, sizes, all 192 CSV hashes and 14 repeat pairs
+  (`archive.log`). `review.py` reapplied the checker to the seven direct
+  transport objects and 37 GPIO objects and ELFs, including interrupt
+  masks, PM and cycle windows (`review.log`). Rechecked SDK pins and
+  submodules, the SDK locators below, the RMT digest and the seven job
+  combinations against the 56 read and eight S3 program routes.
+- `python build/r31/direct.py` ran `verify_sdk`, candidate checks,
+  `build_app` and `inspect` on all seven direct clients with MinGW
+  Makefiles. Fresh trees regenerated the missing compiler response files.
+  All linked with one core and no backend. Repeated inspection with the
+  new checker. See `direct.log`, `inspect.log`, `compare.log` and
+  `<SDK><target>/record.json` (e.g. `611p4`). Configuration hashes and
+  every size matched the corresponding direct rows. The new images
+  embed the full revision above and have distinct digests.
+- Rebuilt the read tests at `10701de` and the assist tests at `4aace81`
+  from separate Git snapshots. `ctest -R "^(transport_contract|idf_transport)$"`
+  passed 2/2 on each (`checkpoints.log`). At `9edb9e9` repeated the
+  native commands below using four build workers. Release and Debug with
+  GCC analysis each passed 41/41, ROM and process replay. The Release
+  sweep passed 94,591 ordinary and 5,574 diagnostic cases
+  (`Release.log`, `Debug.log`). `qualifiedCallbacks` exercises the full
+  825 µs reset and 600 µs byte bounds and one-tick shortfalls.
+- Direct, composed and relocated packed clients passed 1/1, 2/2 and
+  2/2 respectively, including the separate fake and packed ROM example
+  (`packed.log`, `installed.log`). The retained UART model passed four
+  frames against the new package (`uart.log`). Doxygen 1.13.2 passed
+  15 headers, 835 declarations and negative controls (`doxy.log`).
+  MinGW still lacks both sanitizer runtimes (`address-probe.log`,
+  `undefined-probe.log`).
+- `python scripts/test_check_idf.py` passed seven groups. For each real
+  direct dump, selecting the other architecture or removing the command
+  name failed with `IDF_ISA` or `IDF_SYMBOL`, respectively. Repeated the
+  repository, promptset and whitespace checks below, also checking from
+  `954776b`. All 67 stages, 282 regressions, inventory and host controls,
+  2,867 local link targets and three JSON files passed (`regressions.log`,
+  `final.log`). Remote URLs were outside the offline check.
 
 ### Inputs and checkpoints
 
@@ -122,8 +221,8 @@ Stage 31 leaves the structured archive field null under the index rules.
 | Consumer | 57 | `ca762ce70db0cc248c8c9e0921eb6718fb1468dfd85d0ba246b131ae1a5aadf2` | `658cab3d6a6ecd3fabdebfc22c327b4aa92c7358bb1009943f4e4b81458063a3` |
 | Test support | 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `a3c687196f3e308e727c8d7cbdc19a035dda5795eb2cd54427353a05b912aff6` |
 
-Commands below use the repository root and `K=build/k`. The ignored
-outputs under `build` are retained locally for review.
+The following checks at `4aace81` and its checkpoint diff used the
+repository root and `K=build/k`. Paths refer to the archived records.
 
 | Check | Result and location |
 | --- | --- |
@@ -205,7 +304,7 @@ Each delta below is opt-in minus direct in bytes with identical
 
 ### Capability ledger
 
-The 64 entries under `scope` below use the tested revision for both
+The 64 entries under `scope` below use `4aace81` for both
 transitions. The callback review and host cases above establish **code
 path bounded** under the board contract. The two `example` records with
 the matching `setup` in [idf-31.csv](idf-31.csv) establish **target
@@ -275,7 +374,7 @@ Merge and release gates still apply.
 AgentCore owns the pending Git changes and synchronization. Stage 36
 takes the exact images and rows above after 33 supplies offline replay.
 Repeat [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
-from the candidate package. For any later revision follow
+from the `4aace81` package. For any later revision follow
 [OWE-D050](../prompts/VERIFICATION.md#ci-ownership) before carrying
 evidence forward. The embedded revision changes the image.
 
@@ -295,6 +394,10 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
   },
   "reopened": null,
   "evidence": [
+    {"reference": "build/r31/repro2.log and idf-flags.log, original ESP deduction error and corrected checkout and package on seven SDK and target pairs", "result": "PASS"},
+    {"reference": "build/r31/inspect.log and compare.log, seven core-only links and TransportCall::command objects at 9edb9e9", "result": "PASS"},
+    {"reference": "build/r31/archive.log and review.log, private archive and 4aace81 object, ELF, package and ledger checks", "result": "PASS"},
+    {"reference": "build/r31/checkpoints.log, Release.log, Debug.log, installed.log, uart.log and doxy.log, native and packed retests", "result": "PASS"},
     {"reference": "build/k/host.log, host-final.log and debug-tests.log, 41 native cases per build, full sweep and replay", "result": "PASS"},
     {"reference": "build/k/archive-identity.json, test-support-identity.json, packed clients, independent.log and uart-model/output.log", "result": "PASS"},
     {"reference": "build/k/doxy.log, final-idf-tests.log and final-regressions.log, API and negative controls", "result": "PASS"},

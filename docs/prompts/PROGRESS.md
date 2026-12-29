@@ -18,8 +18,10 @@ and relocated clients.
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
 [Stage 31](../reports/prompt_31.md) adds the ESP-IDF GPIO component,
-passive console and [candidate build records](../reports/idf-31.csv).
-The standalone builds use no assigned wire pins. Stage 36 owns review.
+passive console and [build records](../reports/idf-31.csv) at `4aace81`.
+The [core regression](../reports/prompt_31.md#esp-transport-regression)
+verifies the checkout and package at `9edb9e9` on Xtensa and RISC-V.
+The images have no assigned wire pins. Stage 36 owns backend review.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
