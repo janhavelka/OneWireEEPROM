@@ -31,7 +31,7 @@ struct ConsoleFake {
     ReadImage row{};
     CopyScript script{};
     Ds24b33Image pages[2]{};
-    std::array<demo::JobUnit, 8> privateSteps{};
+    std::array<demo::JobUnit, 9> privateSteps{};
     std::size_t privateCount{};
     std::array<std::uint8_t, 128> backup{};
     std::array<std::uint8_t, 8> latest{};
@@ -106,9 +106,7 @@ struct ConsoleFake {
     bool route(std::uint32_t port, demo::Route& route) {
         if (port > 1 || !buses[port].binding().epoch) return false;
         auto& current = wire(port).owner;
-        TransportBounds recovery{};
-        estimate(ports[port], {1, 0, 1, 0, {}, false, true}, recovery);
-        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, recovery, 15};
+        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, 15};
         return true;
     }
 
@@ -133,13 +131,14 @@ struct ConsoleFake {
             wire(selected.port).owner.exclusiveRom = request->source.rom;
             grant = {request->source, request->operation, request->region};
         }
-        ++stats.values[0];
+        count(0);
         return Status::Ok();
     }
 
     demo::Hooks hooks() {
         return {this, routeHook, targetHook, readHook, maintenanceHook, configureHook, shutdownHook,
-                telemetryHook, heapHook, campaignHook, {this, admitHook, currentHook, releaseHook, clockHook}};
+                telemetryHook, heapHook, campaignHook, {this, admitHook, currentHook, releaseHook, clockHook},
+                previewHook};
     }
 
     void authorize(demo::CommandId command, std::uint64_t sequence) {
@@ -202,13 +201,25 @@ struct ConsoleFake {
         return true;
     }
 
+    void count(std::size_t index, std::uint64_t delta = 1) {
+        auto& value = stats.values[index];
+        if (delta >= UINT64_MAX - value) {
+            value = UINT64_MAX;
+            stats.saturated = true;
+        } else value += delta;
+    }
+
     void observeEvent(const Event& e) {
-        if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) ++stats.values[1];
-        if (e.op == Op::Read && e.mode == Wire::Mode::ReadMemory) ++stats.values[2];
-        if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) ++stats.values[3];
-        if (e.op == Op::Write) stats.values[4] += e.transferred;
-        if (e.op == Op::Read) stats.values[5] += e.transferred;
-        if (!e.reply.status.ok()) ++stats.values[6];
+        if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) count(1);
+        if (e.op == Op::Read && e.mode == Wire::Mode::ReadMemory) count(2);
+        if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) {
+            count(3);
+            if (e.transferred) count(4); // Eighth slot completes the authorization byte.
+        }
+        if (e.op == Op::Write) count(4, e.transferred);
+        if (e.op == Op::Read) count(5, e.transferred);
+        if (!e.reply.status.ok()) count(6);
+        count(7, e.end - e.start);
     }
 
 private:
@@ -241,8 +252,15 @@ private:
         f.history = {m.target.source, m.target.route.master, ConsoleControls, {0, 128}};
         spec.controls = &f.history;
         std::copy_n(f.privateSteps.begin(), f.privateCount, units);
-        ++f.stats.values[0];
+        f.count(0);
         return Status::Ok();
+    }
+    static const demo::JobUnit* previewHook(void* c, const demo::Target& target, demo::CommandId command,
+                                            std::size_t& count) {
+        const auto& f = self(c);
+        if (command != f.admittedCommand || target.route.port || target.source.rom != ConsoleRow) return nullptr;
+        count = f.privateCount;
+        return f.privateSteps.data();
     }
     static Status configureHook(void* c, const demo::Target& target, demo::Settings settings) {
         auto& f = self(c);
@@ -280,7 +298,6 @@ private:
     }
     static bool telemetryHook(void* c, demo::XferStats& result) {
         result = self(c).stats;
-        result.values[7] = self(c).time.us;
         return self(c).observed;
     }
     static bool heapHook(void* c, demo::HeapStats& heap) {
@@ -297,8 +314,9 @@ private:
         const auto& owner = f.wire(port).owner;
         if (owner.connection != spec.source.connection || owner.configuration != spec.source.route.configuration)
             return Status::Error(Err::StaleBinding, "Fixture target changed");
-        if (f.cancellation) return Status::Error(Err::Cancelled, "Fixture cancelled");
-        return f.live ? Status::Ok() : Status::Error(Err::Protected, "Fixture authority revoked");
+        if (f.cancellation || owner.cancelled) return Status::Error(Err::Cancelled, "Fixture cancelled");
+        return f.live && owner.authorized ? Status::Ok() :
+            Status::Error(Err::Protected, "Fixture authority revoked");
     }
     static Status releaseHook(void* c, const BorrowedLease& lease) { return self(c).release(lease); }
     static std::uint32_t clockHook(void* c) { return self(c).time.caller; }
@@ -326,7 +344,17 @@ private:
         if (state.assist != Assist::Off || state.lease != &keys[n])
             return Status::Error(Err::Uncertain, "Fixture retains lease");
         const Dispatch call{ports[n].line, &keys[n], ProtocolPhase::Cleanup, 0, ports[n].callbackUs};
-        return ports[n].unlock(ports[n].context, call).status;
+        const auto status = ports[n].unlock(ports[n].context, call).status;
+        if (!status.ok()) return status;
+        // The borrowed driver call cannot see changes during the owner's
+        // final callback. Do not certify a checksum across a replacement.
+        const auto& owner = wire(n).owner;
+        const auto after = ports[n].master(ports[n].context);
+        if (owner.connection != lease.connection || owner.configuration != ports[n].line.configuration ||
+            after.generation != lease.generation || after.lease || after.assist != Assist::Off)
+            return Status::Error(Err::StaleBinding, "Fixture changed at release");
+        if (owner.cancelled || cancellation) return Status::Error(Err::Cancelled, "Fixture cancelled");
+        return owner.authorized && live ? Status::Ok() : Status::Error(Err::Protected, "Fixture authority revoked");
     }
 };
 

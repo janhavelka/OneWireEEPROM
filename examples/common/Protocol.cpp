@@ -10,6 +10,7 @@ constexpr Command commands[]{
     {CommandId::Help,"help","?","common","[topic|command]",0,1,Risk::Passive},
     {CommandId::Version,"version","ver","common","",0,0,Risk::Passive},
     {CommandId::Status,"status","info progress","common","",0,0,Risk::Passive},
+    {CommandId::Diag,"diag","","common","",0,0,Risk::Passive},
     {CommandId::Last,"last","error result","common","",0,0,Risk::Passive},
     {CommandId::Profile,"profile","profiles","common","",0,0,Risk::Passive},
     {CommandId::Discover,"discover","scan","routing","port",1,1,Risk::Observe},
@@ -31,6 +32,7 @@ constexpr Command commands[]{
     {CommandId::Watch,"watch","sample","read","target offset length rounds interval_us",7,7,Risk::Observe},
     {CommandId::Protection,"protection","protect_info","read","target",3,3,Risk::Observe},
     {CommandId::Lock,"lock","lock_info security-locked","read","target",3,3,Risk::Observe},
+    {CommandId::Preview,"preview","","maintenance","command",1,1,Risk::Passive},
     {CommandId::Update,"update","write write-page writebyte wverify uverify","maintenance",
      "target ticket connection config master",7,7,Risk::Maintenance},
     {CommandId::Fill,"fill","fill_verify fillverify","maintenance","target ticket connection config master",7,7,Risk::Maintenance},
@@ -203,7 +205,7 @@ void emitResult(Record& out, BuildIdentity build, Request request, const Reply& 
     if (!emitted) out.add("null");
     out.add(",\"request_accepted\":%u,\"port\":%u,\"backend\":%u,\"speed\":%u,\"connection\":%llu,"
             "\"configuration\":%llu,\"master\":%llu,\"epoch\":%llu,\"profile\":%u,\"rom\":",
-            unsigned(reply.requestAccepted), t.route.port, t.route.backend, static_cast<unsigned>(t.route.speed),
+            unsigned(reply.requestAccepted), unsigned(t.route.port), unsigned(t.route.backend), static_cast<unsigned>(t.route.speed),
             static_cast<unsigned long long>(t.route.connection), static_cast<unsigned long long>(t.route.configuration),
             static_cast<unsigned long long>(t.route.master), static_cast<unsigned long long>(t.source.binding.epoch),
             static_cast<unsigned>(t.source.identity.profile));
@@ -221,7 +223,7 @@ void emitResult(Record& out, BuildIdentity build, Request request, const Reply& 
             "\"accepted\":%zu,\"completed\":%zu,\"verified\":%zu,\"skipped\":%zu,"
             "\"confirmed\":%zu,\"possible\":%zu,\"requested\":",
             r.transfer.txBytes, r.transfer.rxBytes, unsigned(r.transfer.txOverflow), unsigned(r.transfer.rxOverflow),
-            r.steps, r.bytes, r.acquisitions, r.rawBytes, r.corroboratedBytes, r.reads, r.edits, r.restores, r.elapsedUs,
+            r.steps, r.bytes, r.acquisitions, r.rawBytes, r.corroboratedBytes, r.reads, r.edits, r.restores, unsigned(r.elapsedUs),
             r.accepted, r.completed, r.verified, r.skipped, r.confirmed, r.possible);
     range(out, reply.requested);
     out.add(",\"exposed\":"); range(out, reply.exposed);
@@ -231,14 +233,14 @@ void emitResult(Record& out, BuildIdentity build, Request request, const Reply& 
     if (r.mismatch) out.add("[%zu,%u,%u]", r.mismatch->offset, unsigned(r.mismatch->expected), unsigned(r.mismatch->actual));
     else out.add("null");
     out.add(",\"crc32\":");
-    if (r.crc) out.add("\"%08x\"", *r.crc); else out.add("null");
+    if (r.crc) out.add("\"%08x\"", unsigned(*r.crc)); else out.add("null");
     out.add(",\"edit_status\":"); status(out, r.editOutcome);
     out.add(",\"restore_status\":"); status(out, r.restoreOutcome);
     out.add(",\"backup_retained\":%u,\"step_evidence\":[", unsigned(r.backupRetained));
     for (std::size_t i = 0; i < reply.count && reply.evidence; ++i) {
         const auto& step = reply.evidence[i];
         out.add("%s[%u,%u,%zu,%zu,%zu,%u]", i ? "," : "", static_cast<unsigned>(reply.units[i].action),
-                step.elapsedUs, step.tx, step.rx, step.acquisitions, static_cast<unsigned>(step.status.code));
+                unsigned(step.elapsedUs), step.tx, step.rx, step.acquisitions, static_cast<unsigned>(step.status.code));
     }
     out.add("]");
     out.add(",\"units\":[");

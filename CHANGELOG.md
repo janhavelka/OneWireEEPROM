@@ -12,6 +12,9 @@ Embedded transports and hardware qualification remain planned.
 
 ### Added
 
+- Add a bounded console and parser-free jobs in `examples/common`.
+  The checkout includes fake-only host replay, parser regressions and
+  conditional maintenance tests. Firmware bindings remain planned.
 - Package the portable library for direct and installed CMake consumers.
   Expose the manifest version and the verified source revision of an archive.
 

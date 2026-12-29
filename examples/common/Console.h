@@ -16,7 +16,7 @@ enum class CommandId {
     Help, Version, Status, Last, Profile, Discover, Select, Probe, Init, Recover, Shutdown,
     Settings, Set, Read, Text, Find, Strings, Verify, Crc, Selftest, Stress, Watch, Protection, Lock,
     Update, Fill, Scratch, TypedDemo, Suite, TransferDemo, Mixed, Benchmark, Restore,
-    Job, XferStats, XferAssert, XferReset, Console, Heap, Color, Verbose
+    Job, XferStats, XferAssert, XferReset, Console, Heap, Color, Verbose, Diag, Preview
 };
 enum class Risk { Passive, Control, Observe, Maintenance };
 struct Command {
@@ -62,7 +62,6 @@ struct Route {
     std::uint32_t port{}, backend{};
     WireSpeed speed{};
     std::uint64_t connection{}, configuration{}, master{};
-    TransportBounds recovery{};
     unsigned operations{}; // Backend capability mask using MemoryOp bit positions.
     std::optional<bool> connector{};
 };
@@ -123,6 +122,8 @@ struct Hooks {
     bool (*heap)(void*, HeapStats&){};
     bool (*campaign)(void*){};
     JobOwner job{};
+    // Passive plan inspection. No grant, payload or reservation is exposed.
+    const JobUnit* (*preview)(void*, const Target&, CommandId, std::size_t& count){};
 };
 
 struct Record {
@@ -167,6 +168,9 @@ private:
     void dispatch(Request, const Command&, const Arguments&, std::uint32_t);
     void publish(Request, Reply, const Record* fields = nullptr);
     void terminal();
+    void advance(std::uint32_t nowUs, bool dispatch);
+    void consoleStats(Record&) const;
+    Status transfers(Record&, CommandId, const Arguments&);
     void handshake(Record&) const;
     bool selected(Target&) const;
     Status initializeJob(Request, const Command&, const Arguments&, const Target&, std::uint32_t, Reply&);
@@ -185,6 +189,7 @@ private:
     bool negotiated_{}, selected_{}, emitted_{true};
     bool retired_{};
     std::uint64_t sequence_{};
+    std::uint64_t lastSequence_{};
     Target target_{};
     Reply pending_{}, last_{};
     Request pendingRequest_{};

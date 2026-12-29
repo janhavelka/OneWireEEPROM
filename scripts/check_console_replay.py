@@ -16,7 +16,15 @@ def run(executable, lines, *args):
 def records(transcript, sequences):
     if "\x1b" in transcript:
         raise ValueError("ANSI in machine output")
-    rows = [json.loads(line) for line in transcript.splitlines()]
+
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("duplicate terminal field")
+        return dict(pairs)
+
+    rows = [json.loads(line, object_pairs_hook=unique) for line in transcript.splitlines()]
+    if any(row.get("truncated") for row in rows) or not transcript.endswith("\n"):
+        raise ValueError("incomplete terminal record")
     if sorted(row["sequence"] for row in rows) != sequences:
         raise ValueError(f"wrong terminal record IDs: {[row['sequence'] for row in rows]}")
     if any((row["protocol"], row["boot"], row["session"]) != (1, 21, 1) for row in rows):
@@ -45,10 +53,31 @@ def check(executable):
         raise ValueError("unexpected compiled profile or route capabilities")
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
-    if rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or rows[7]["acquisitions"] != 32:
+    if (rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or
+            rows[7]["acquisitions"] != 32 or rows[7]["health_success_percent"] != 100):
         raise ValueError("incomplete selftest evidence")
     if rows[9]["status"] != "InvalidArgument" or rows[10]["status"] != "Protected" or rows[11]["telemetry"][3]:
         raise ValueError("read-only replay admitted a mutation")
+    paced = records(run(executable, [
+        *startup, "1 1 4 watch 2 0 1 0 1 2 300000", "1 1 5 job take 4", "1 1 6 last",
+        "1 1 7 xfer_stats", "1 1 8 diag", "1 1 9 select 1 2301020304050628",
+        "1 1 10 init", "1 1 11 text 4 0 1 0 512",
+    ]), list(range(1, 12)))
+    if paced[4]["rounds"] != 2 or paced[4]["elapsed_us"] < 300000 or paced[6]["result_sequence"] != 4:
+        raise ValueError("missing paced result")
+    if (paced[7]["telemetry"] != paced[8]["telemetry"] or
+            paced[7]["telemetry"][:7] != [2, 9, 4, 0, 57, 32, 0]):
+        raise ValueError("physical counts changed during passive diagnostics")
+    if paced[11]["text"] != "".join(map(chr, range(256))) * 2:
+        raise ValueError("escaped output did not preserve the complete image")
+    preview = records(run(executable, [
+        *startup, "1 1 4 preview write", "1 1 5 xfer_stats", "1 1 6 write 2 0 1 19 1 1 1",
+        "1 1 7 xfer_stats",
+    ], "--fake-plan", "update", "6"), list(range(1, 8)))
+    if (preview[4]["plan"] != [[3, 0, 1], [2, 0, 1]] or preview[5]["telemetry"][3] or
+            preview[6]["confirmed"] != 1 or preview[7]["telemetry"][3] != 1 or
+            preview[7]["telemetry"][4] - preview[5]["telemetry"][4] != preview[6]["tx"]):
+        raise ValueError("preview or completed authorization byte counted incorrectly")
     for command, copies, skipped in (
         ("scratch", 1, 0), ("fill", 1, 0), ("typed_demo", 1, 0), ("rw_suite", 3, 8),
         ("xfer_demo", 2, 0), ("stress_mix", 2, 8), ("randbench", 2, 0),

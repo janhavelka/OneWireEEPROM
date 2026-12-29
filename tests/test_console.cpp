@@ -107,6 +107,7 @@ struct Harness {
 void diagnostics() {
     Harness h;
     h.start();
+    h.command("last"); CHECK(h.has("\"status\":\"Protocol\"") && h.has("\"result_sequence\":null"));
     h.command("help maintenance");
     CHECK(h.has("rw_suite") && !h.has("\x1b"));
     h.command("status"); CHECK(h.has("\"health_success_percent\":null"));
@@ -123,6 +124,11 @@ void diagnostics() {
     h.command("xfer_reset"); CHECK(h.has("Protected"));
     h.f.campaign = false;
     h.command("xfer_reset"); CHECK(h.has("\"status\":\"Ok\""));
+    h.f.time.advance(1000);
+    h.command("xfer_assert 1 0 0 0 0 0 0 0 0"); CHECK(h.has("\"status\":\"Ok\""));
+    ++h.f.stats.epoch;
+    h.command("xfer_assert 2 0 0 0 0 0 0 0 0"); CHECK(h.has("\"status\":\"Protocol\""));
+    h.command("xfer_reset"); CHECK(h.has("\"status\":\"Ok\""));
     h.f.console.receiveLoss();
     h.input("1 1 90 discover 0\n");
     h.command("console"); CHECK(h.has("\"console\":[1,") && h.f.console.stats().overflow == 1);
@@ -134,6 +140,10 @@ void diagnostics() {
     h.select();
     auto calls = h.f.wireCalls();
     h.command("status"); CHECK(h.has("\"geometry\":[128,32,8]") && h.has("\"health_success_percent\":100"));
+    h.command("diag");
+    CHECK(h.has("\"rom_crc_valid\":1") && h.has("\"family\":45") && h.has("\"serial\":\"010203040506\"") &&
+          h.has("\"console\":[1,") && h.has("\"telemetry\":[") && h.has("\"health_success\":1") &&
+          h.has("\"startup_us\":2000") && h.f.wireCalls() == calls);
     h.command("lock 2 0 1 on"); CHECK(h.has("InvalidArgument") && h.f.wireCalls() == calls);
     h.command("crc 5 0 1 0 8"); CHECK(h.has("UnsupportedProfile") && h.f.wireCalls() == calls);
     h.command("crc 2 1 1 0 8"); CHECK(h.has("UnsupportedProfile") && h.f.wireCalls() == calls);
@@ -143,7 +153,8 @@ void diagnostics() {
     h.command("selftest 2 0 1");
     const auto id = h.seq;
     h.finish();
-    CHECK(h.has("\"crc32\":\"24650d57\"") && h.has("\"bytes\":128") && h.has("\"acquisitions\":32"));
+    CHECK(h.has("\"crc32\":\"24650d57\"") && h.has("\"bytes\":128") && h.has("\"acquisitions\":32") &&
+          h.has("\"health_success_percent\":100") && h.has("\"health_failures\":0"));
     h.take(id);
     h.command("read 2 0 1 7 2"); const auto read = h.seq;
     h.finish(); CHECK(h.has("\"data\":\"0708\"") && h.has("\"steps\":2"));
@@ -200,6 +211,15 @@ void pacing() {
     h.finish();
     CHECK(h.has("\"rounds\":3") && h.has("\"acquisitions\":6"));
     h.take(watch);
+    h.command("watch 2 0 1 0 1 2 300000"); const auto delayed = h.seq;
+    h.f.time.advance(500000); // A late first poll must not compress the next interval.
+    h.poll();
+    CHECK(h.f.console.job().result().steps == 1);
+    h.poll();
+    CHECK(h.f.console.job().result().steps == 1);
+    h.f.time.advance(300000);
+    h.finish(); CHECK(h.has("\"rounds\":2"));
+    h.take(delayed);
     h.command("stress 2 0 1 7 2 2 100"); const auto stress = h.seq;
     h.finish(); CHECK(h.has("\"rounds\":2") && h.has("\"acquisitions\":8"));
     h.take(stress);
@@ -229,7 +249,29 @@ void pacing() {
     h.text.clear();
     h.input("1 1 600 probe\n"); h.drain(); CHECK(h.has("StaleBinding"));
     h.command("version", 0); CHECK(h.has("\"session\":2"));
+    h.command("last", 2); CHECK(h.has("\"result_sequence\":null") && !h.has("\"status\":\"Ok\""));
     CHECK(!h.f.script.copies && !h.f.pages[0].copies && !h.f.pages[1].copies);
+}
+
+void pausedAuthority() {
+    Harness h;
+    h.start(); h.select(); h.command("job auto 0");
+    CHECK(h.f.prepareDemo(CommandId::Update, h.seq + 1));
+    h.editCommand("write");
+    const auto id = h.seq;
+    h.f.speed = WireSpeed::Overdrive;
+    h.jobCommand("step", id);
+    CHECK(h.has("StaleBinding") && h.f.console.job().state() == Job::State::Terminal &&
+          !h.f.script.stages && !h.f.script.copies);
+    h.take(id);
+    h.f.speed = WireSpeed::Standard;
+    h.command("watch 2 0 1 0 1 2 100");
+    h.input("1 1 18446744073709551615 status\n");
+    h.drain();
+    CHECK(!h.f.first.powered() && h.f.console.job().state() != Job::State::Active);
+    h.f.console.reconnect(2, h.f.time.caller);
+    h.command("version", 0); CHECK(h.has("\"session\":2"));
+    h.command("read 2 0 1 0 1", 2); CHECK(h.has("StaleBinding"));
 }
 
 void deniedAliases() {
@@ -262,6 +304,8 @@ void deniedAliases() {
 void maintenance(bool lost, bool restoreDrift = true) {
     Harness h;
     h.start(); h.select(); h.command("job auto 0");
+    // In one drift case the requested byte alone is already equal.
+    if (!lost && restoreDrift) h.f.desired[1] = h.f.backup[8];
     h.f.privateSteps[0] = {{0, 1}, UnitAction::Edit, {h.f.desired.data(), 1}, {h.f.backup.data(), 8}};
     h.f.privateSteps[1] = {{8, 1}, UnitAction::Edit, {h.f.desired.data() + 1, 1}, {h.f.backup.data() + 8, 8}};
     h.f.privateCount = 2;
@@ -318,11 +362,21 @@ void approvedDemos() {
         Harness h;
         h.start(); h.select();
         const auto* command = findCommand(name);
-        CHECK(command && h.f.prepareDemo(command->id, h.seq + 1));
+        CHECK(command && h.f.prepareDemo(command->id, h.seq + 2));
+        const auto traffic = h.f.wireCalls();
+        Record preview{};
+        preview.add("preview %s", name);
+        h.command({preview.data.data(), preview.size});
+        CHECK(h.has("\"plan\":[[") && h.f.permit && h.f.wireCalls() == traffic);
+        const auto counters = h.f.stats.values;
         h.editCommand(name);
         const auto id = h.seq;
         h.finish();
         CHECK(h.has("\"status\":\"Ok\"") && h.has("\"backup_retained\":1") && h.f.script.copies >= 1);
+        const auto& result = h.f.console.job().result();
+        CHECK(h.f.stats.values[3] - counters[3] == result.confirmed);
+        CHECK(h.f.stats.values[4] - counters[4] == result.transfer.txBytes);
+        CHECK(h.f.stats.values[5] - counters[5] == result.transfer.rxBytes);
         const bool tail = command->id == CommandId::Suite || command->id == CommandId::Benchmark;
         const auto unaffected = tail ? 120 : 128;
         CHECK(std::equal(h.f.row.bytes.begin() + 8, h.f.row.bytes.begin() + unaffected, h.f.backup.begin() + 8));
@@ -348,9 +402,137 @@ void deniedPlan() {
     h.editCommand("typed_demo");
     CHECK(h.has("OutOfRange") && h.f.console.job().state() == Job::State::Idle && h.f.wireCalls() == traffic);
     CHECK(!h.f.script.stages && !h.f.script.copies);
+    CHECK(h.f.prepareDemo(CommandId::Mixed, h.seq + 1));
+    --h.f.copiesReserved; // Reserve even the step expected to skip.
+    h.editCommand("stress_mix");
+    CHECK(h.has("Protected") && h.f.wireCalls() == traffic);
+    CHECK(h.f.prepareDemo(CommandId::Mixed, h.seq + 1));
+    h.f.latest[7] ^= 1;
+    h.editCommand("stress_mix");
+    CHECK(h.has("Protected") && h.f.wireCalls() == traffic);
+}
+
+void failClosingSearch(void* context, const Event& event) {
+    auto& f = *static_cast<ConsoleFake*>(context);
+    f.observeEvent(event);
+    if (event.op == Op::Read && event.mode == Wire::Mode::ReadMemory)
+        f.first.faults[0] = {event.sequence + 1, Fault::Fail};
+}
+
+void changeNeighbor(void* context, const Event& event) {
+    auto& f = *static_cast<ConsoleFake*>(context);
+    f.observeEvent(event);
+    if (event.op == Op::Read && event.mode == Wire::Mode::ReadMemory && f.row.frames == 1) {
+        f.row.bytes[7] ^= 1;
+        f.row.bytes[15] ^= 1;
+    }
+}
+
+void interruptAndFailRelease(void* context) {
+    auto& f = *static_cast<ConsoleFake*>(context);
+    f.first.faults[0] = {f.first.trace.total + 1, Fault::Partial, 1, Err::Timeout};
+    f.first.faults[1] = {f.first.trace.total + 2, Fault::BackendFull};
+}
+
+template<Fault failure>
+void failSelftestRelease(void* context, const Event& event) {
+    auto& f = *static_cast<ConsoleFake*>(context);
+    f.observeEvent(event);
+    if (f.row.frames == 32 && event.op == Op::Triplet && event.mode == Wire::Mode::Selected)
+        f.first.faults[0] = {event.sequence + 1, failure};
+}
+
+void acquisitionFailures() {
+    // A complete raw response without the closing search has no valid prefix.
+    {
+        Harness h;
+        h.start(); h.select();
+        CHECK(h.f.prepareDemo(CommandId::Scratch, h.seq + 1));
+        h.f.first.trace.observe = failClosingSearch;
+        h.editCommand("scratch");
+        h.finish();
+        CHECK(h.has("\"primary\":[\"Transport\",-7]") && h.has("\"tx\":13,\"rx\":8") &&
+              h.has("\"raw_bytes\":0") && h.has("\"acquisitions\":0") && h.has("\"failed\":[0,8]") &&
+              !h.f.script.stages && !h.f.script.copies);
+    }
+    // Conflict outside the requested slice is inconclusive, even if the
+    // requested byte also differs from the literal comparison.
+    for (const auto* command : {"verify 2 0 1 8 1 ff", "stress 2 0 1 8 1 3 100", "selftest 2 0 1"}) {
+        Harness h;
+        h.start(); h.select();
+        h.f.first.trace.observe = changeNeighbor;
+        h.command(command);
+        h.finish();
+        CHECK(h.has("ConflictingReads") && h.has("\"mismatch\":null") && h.has("\"steps\":1") &&
+              h.has("\"acquisitions\":2") && h.has("\"corroborated_bytes\":0") && h.has("\"crc32\":null") &&
+              h.has("\"rom\":\"2d01020304050657\"") && h.has("\"configuration\":1") &&
+              !h.f.script.stages && !h.f.script.copies);
+    }
+}
+
+void interruptedFill() {
+    Harness h;
+    h.start(); h.select();
+    h.command("set 600000000 512 3"); h.select();
+    h.f.filled.fill(0xa5);
+    std::copy(h.f.filled.begin(), h.f.filled.end(), h.f.row.bytes.begin() + 32);
+    h.f.backup = h.f.row.bytes;
+    h.f.privateCount = h.f.copiesReserved = 9;
+    for (std::size_t n = 0; n < h.f.privateCount; ++n) {
+        const std::size_t size = n == 0 ? 7 : n == 8 ? 2 : 8;
+        h.f.privateSteps[n] = {{n ? 8 * n : 1, size}, UnitAction::Edit,
+                               {h.f.filled.data(), size}, {h.f.backup.data() + n * 8, 8}};
+    }
+    h.f.authorize(CommandId::Fill, h.seq + 1);
+    h.command("fill 2 0 1 19 2 2 1");
+    CHECK(h.f.console.job().state() == Job::State::Active);
+    for (unsigned i = 0; i < 8; ++i) h.poll();
+    CHECK(h.f.script.copies == 7 && h.f.console.job().result().skipped == 8);
+    h.f.first.executor = &h.f;
+    h.f.first.duringHold = interruptAndFailRelease;
+    h.finish();
+    // The final unlock is the owner's release on this borrowed path.
+    CHECK(h.has("\"verified\":63,\"skipped\":8,\"confirmed\":7,\"possible\":1") &&
+          h.has("\"failed\":[64,8],\"uncertain\":[64,8]") && h.has("\"backup_retained\":1") &&
+          h.has("\"primary\":[\"Timeout\",-7]") && h.has("\"cleanup\":[\"Ok\",0]") &&
+          h.has("\"release\":[\"BufferTooSmall\",-17]"));
+    CHECK(h.f.script.stages == 8 && h.f.script.copies == 8 && !h.f.first.powered());
+}
+
+void limitsAndRecovery() {
+    Harness h;
+    h.start(); h.select();
+    h.command("set 120000000 1 5");
+    h.select();
+    const auto traffic = h.f.wireCalls();
+    for (const auto* command : {"selftest 2 0 1", "lock 2 0 1", "watch 2 0 1 0 1 2 100", "crc 2 0 1 0 2"}) {
+        h.command(command); CHECK(h.has("InvalidArgument") && h.f.wireCalls() == traffic);
+    }
+    CHECK(h.f.prepareDemo(CommandId::Update, h.seq + 1));
+    h.command("write 2 0 1 19 2 2 1");
+    CHECK(h.has("InvalidArgument") && h.f.wireCalls() == traffic);
+    h.command("probe"); CHECK(h.has("\"target_responded\":1"));
+    h.f.stats.values[4] = UINT64_MAX - 1;
+    h.command("recover"); CHECK(h.has("\"status\":\"Ok\"") && !h.f.script.stages);
+    const auto recovered = h.f.wireCalls();
+    h.command("xfer_stats"); CHECK(h.has("\"counter_saturated\":1,\"telemetry\":null"));
+    h.command("probe"); CHECK(h.has("StaleBinding") && h.f.wireCalls() == recovered);
 }
 
 void pressureAndShortRead() {
+    {
+        Harness h;
+        h.start(); h.select();
+        h.command("read 2 0 1 0 8");
+        CHECK(h.f.console.enqueue(blocked.data(), blocked.size()));
+        h.f.console.poll(h.f.time.caller);
+        CHECK(h.f.console.job().state() == Job::State::Terminal);
+        h.f.console.reconnect(2, h.f.time.caller);
+        h.drain();
+        CHECK(h.text.empty() && h.f.console.stats().lost == blocked.size());
+        h.command("version", 0); CHECK(h.has("\"session\":2") && !h.has("0001020304050607"));
+        h.command("last", 2); CHECK(h.has("\"result_sequence\":null"));
+    }
     {
         Harness h;
         h.start(); h.select();
@@ -393,6 +575,24 @@ void pressureAndShortRead() {
         h.command("selftest 2 0 1");
         h.finish();
         CHECK(h.has("Protocol") && h.has("\"crc32\":null") && h.has("\"corroborated_bytes\":0"));
+    }
+    {
+        Harness h;
+        h.start(); h.select();
+        h.command("selftest 2 0 1");
+        h.f.first.trace.observe = failSelftestRelease<Fault::BackendFull>;
+        h.finish();
+        CHECK(h.has("\"release\":[\"BufferTooSmall\",-17]") && h.has("\"corroborated_bytes\":128") &&
+              h.has("\"crc32\":null"));
+    }
+    {
+        Harness h;
+        h.start(); h.select();
+        h.command("selftest 2 0 1");
+        h.f.first.trace.observe = failSelftestRelease<Fault::Replace>;
+        h.finish();
+        CHECK(h.f.wire(0).owner.connection == 2 && h.has("\"connection\":1") &&
+              h.has("\"status\":\"StaleBinding\"") && h.has("\"crc32\":null"));
     }
 }
 
@@ -441,6 +641,12 @@ void parserFree() {
     CHECK(stepJob(job, 91, h.f.time.caller) && value == 3);
     CHECK(job.take(91, retained) && retained.bytes == 2 && retained.rawBytes == 1 &&
           retained.corroboratedBytes == 1);
+    // Admission must catch cross-step aliasing before a read replaces
+    // the supposedly immutable expectation of a subsequent comparison.
+    const JobUnit alias[]{{{3, 1}, UnitAction::Read}, {{3, 1}, UnitAction::Verify, {&value, 1}}};
+    spec.units = alias;
+    const auto before = h.f.wireCalls();
+    CHECK(job.start(spec, h.f.hooks().job).is(Err::InvalidArgument) && h.f.wireCalls() == before);
     h.command("set 20000000 64 5"); CHECK(h.has("\"status\":\"Ok\""));
     h.command("select 0 2d01020304050657"); CHECK(h.has("\"configuration\":2"));
     h.command("read 2 0 1 0 1"); CHECK(h.has("StaleBinding"));
@@ -501,12 +707,16 @@ int main(int argc, char** argv) {
         diagnostics();
         disabledMode();
         pacing();
+        pausedAuthority();
         deniedAliases();
         maintenance(false);
         maintenance(false, false);
         maintenance(true);
         approvedDemos();
         deniedPlan();
+        acquisitionFailures();
+        interruptedFill();
+        limitsAndRecovery();
         pressureAndShortRead();
         parserFree();
     }

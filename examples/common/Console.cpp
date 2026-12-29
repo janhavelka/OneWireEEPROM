@@ -63,6 +63,25 @@ bool equalRoute(const Route& a, const Route& b) {
            a.operations == b.operations;
 }
 
+bool validTarget(const Target& target, std::uint32_t port, RomId rom) {
+    const auto& route = target.route;
+    const auto& source = target.source;
+    return route.port == port && source.rom == rom && route.bus && route.bus == source.binding.bus &&
+           route.bus->binding().epoch == source.binding.epoch && route.connection == source.connection &&
+           route.configuration == source.route.configuration && route.master;
+}
+
+void health(Record& out, const SettingsSnapshot& snapshot) {
+    out.add(",\"state\":%u,\"last_status\":\"%s\",\"last_error\":\"%s\","
+            "\"health_success\":%u,\"health_failures\":%u,\"health_success_percent\":",
+            static_cast<unsigned>(snapshot.state), toString(snapshot.lastStatus.code),
+            toString(snapshot.lastError.code), unsigned(snapshot.totalSuccess), unsigned(snapshot.totalFailures));
+    const auto tracked = static_cast<std::uint64_t>(snapshot.totalSuccess) + snapshot.totalFailures;
+    if (!tracked || snapshot.totalSuccess == UINT32_MAX || snapshot.totalFailures == UINT32_MAX)
+        out.add("null");
+    else out.add("%u", static_cast<unsigned>(100 * static_cast<std::uint64_t>(snapshot.totalSuccess) / tracked));
+}
+
 bool exact(const Target& target, const Arguments& args) {
     std::uint64_t tuple[3]{};
     return argsNumbers(args, 0, tuple, 3) && tuple[0] == static_cast<unsigned>(target.source.identity.profile) &&
@@ -179,6 +198,8 @@ void Console::disconnect(std::uint32_t now) {
         retired_ = true;
         job_.cancel(job_.id());
         stepJob(job_, job_.id(), now, false);
+        // A new connection cannot receive data authorized in the old session.
+        emitted_ = true;
     }
 }
 
@@ -186,6 +207,7 @@ void Console::reconnect(std::uint64_t session, std::uint32_t now) {
     if (session <= build_.session) return;
     disconnect(now);
     sequence_ = 0;
+    lastSequence_ = 0;
     last_ = {};
     build_.session = session;
     stats_.connected = true;
@@ -200,11 +222,18 @@ void Console::publish(Request request, Reply reply, const Record* extra) {
     else {
         record_.add("[%llu] %s", static_cast<unsigned long long>(request.sequence), toString(reply.outcome.status().code));
         if (verbose_) record_.add(" tx=%zu rx=%zu", reply.outcome.transfer.txBytes, reply.outcome.transfer.rxBytes);
-        if (reply.outcome.crc) record_.add(" crc32=%08x", *reply.outcome.crc);
+        if (reply.outcome.crc) record_.add(" crc32=%08x", unsigned(*reply.outcome.crc));
         if (reply.outcome.acquisitions) record_.add(" acquisitions=%zu", reply.outcome.acquisitions);
         if (reply.outcome.confirmed || reply.outcome.possible)
             record_.add(" copies=%zu confirmed/%zu possible", reply.outcome.confirmed, reply.outcome.possible);
         if (reply.outcome.mismatch) record_.add(" mismatch_at=%zu", reply.outcome.mismatch->offset);
+        if (reply.outcome.steps || reply.outcome.reads)
+            record_.add(" steps=%zu bytes=%zu elapsed_us=%u", reply.outcome.steps, reply.outcome.bytes,
+                        unsigned(reply.outcome.elapsedUs));
+        if (reply.outcome.backupRetained)
+            record_.add(" backup=retained verified=%zu skipped=%zu", reply.outcome.verified, reply.outcome.skipped);
+        if (reply.outcome.uncertain)
+            record_.add(" uncertain=[%zu,%zu]", reply.outcome.uncertain->offset, reply.outcome.uncertain->length);
         record_.add("\n");
         if (reply.command == CommandId::Version && reply.outcome.status().ok())
             record_.add("%s %s %s\n", build_.build, build_.version, build_.revision);
@@ -265,6 +294,17 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
     }
     sequence_ = request.sequence;
     request.session = build_.session;
+    if (sequence_ == UINT64_MAX) {
+        // No sequence remains to control or collect a job. Retire the
+        // binding and stop at this safe boundary, before any dispatch.
+        negotiated_ = selected_ = false;
+        if (job_.cancel(job_.id())) stepJob(job_, job_.id(), now, false);
+        reply.requestAccepted = false;
+        reply.outcome.transfer.primary = stale;
+        publish(request, reply);
+        terminal();
+        return;
+    }
     Arguments operands{};
     operands.count = args.count - commandIndex - 1;
     for (std::size_t i = 0; i < operands.count; ++i) operands.values[i] = args.values[commandIndex + 1 + i];
@@ -281,10 +321,20 @@ bool Console::selected(Target& target) const {
     if (!selected_) return false;
     target = target_;
     Target current{};
-    return hooks_.target && hooks_.target(hooks_.context, target_.route.port, target_.source.rom, current) &&
+    Route route{};
+    if (!hooks_.target || !hooks_.target(hooks_.context, target_.route.port, target_.source.rom, current) ||
+        !hooks_.route || !hooks_.route(hooks_.context, target_.route.port, route) ||
+        !equalRoute(route, current.route) ||
+        !validTarget(current, target_.route.port, target_.source.rom)) return false;
+    target.route.connector = route.connector;
+    const auto& a = target_.source.window;
+    const auto& b = current.source.window;
+    return a.envelopeId == b.envelopeId && a.participant == b.participant &&
+           a.minimumMv == b.minimumMv && a.maximumMv == b.maximumMv &&
+           a.minimumC == b.minimumC && a.maximumC == b.maximumC &&
+           current.source.route.master == target_.source.route.master &&
+           current.source.route.channel == target_.source.route.channel &&
            equalRoute(target_.route, current.route) && current.driver == target_.driver &&
-           current.source.rom == target_.source.rom && current.source.connection == target_.source.connection &&
-           current.source.binding.bus == target_.source.binding.bus &&
            current.source.binding.epoch == target_.source.binding.epoch &&
            current.source.identity.profile == target_.source.identity.profile &&
            current.source.identity.provenance == target_.source.identity.provenance &&
@@ -295,13 +345,13 @@ bool Console::selected(Target& target) const {
 }
 
 void Console::handshake(Record& out) const {
-    out.add(",\"max_line\":%zu,\"max_job_bytes\":%zu,\"max_units\":%zu,\"ports\":[",
-            MaxLine, MaxJobBytes, MaxJobUnits);
+    out.add(",\"max_line\":%zu,\"max_job_bytes\":%zu,\"max_units\":%zu,\"limit\":%u,\"ports\":[",
+            MaxLine, MaxJobBytes, MaxJobUnits, unsigned(settings_.limit));
     bool first = true;
     for (std::uint32_t index = 0; hooks_.route && index < 8; ++index) {
         Route route{};
-        if (!hooks_.route(hooks_.context, index, route)) continue;
-        out.add("%s[%u,%u,%u,%u]", first ? "" : ",", route.port, route.backend, static_cast<unsigned>(route.speed),
+        if (!hooks_.route(hooks_.context, index, route) || route.port != index || !route.bus) continue;
+        out.add("%s[%u,%u,%u,%u]", first ? "" : ",", unsigned(route.port), unsigned(route.backend), static_cast<unsigned>(route.speed),
                 route.operations);
         first = false;
     }
@@ -327,7 +377,7 @@ bool Console::jobControl(const Arguments& args, std::uint32_t now) {
     if (args.values[0] == "auto" && value <= 1) { automatic_ = value != 0; return true; }
     if (value != job_.id() || !value || retired_) return false;
     if (args.values[0] == "step" && job_.state() == Job::State::Active) {
-        stepJob(job_, value, now);
+        advance(now, true);
         return true;
     }
     if (args.values[0] == "cancel" && job_.cancel(value)) {
@@ -350,6 +400,8 @@ void Console::terminal() {
         pending_.count = pending_.outcome.steps;
         fields_.size = 0;
         fields_.valid = true;
+        if (pending_.command == CommandId::Selftest)
+            health(fields_, pending_.target.driver->getSettings());
         if (pending_.outcome.status().ok()) {
             const auto bytes = pending_.outcome.bytes;
             if (pending_.command == CommandId::Read) { pending_.data = data_.data(); pending_.dataSize = bytes; }
@@ -393,6 +445,7 @@ void Console::terminal() {
         publish(pendingRequest_, pending_, &fields_);
         if (!retired_) {
             last_ = pending_;
+            lastSequence_ = pendingRequest_.sequence;
             last_.data = nullptr;
             last_.records = nullptr;
             last_.evidence = nullptr;
@@ -407,8 +460,14 @@ void Console::terminal() {
     }
 }
 
+void Console::advance(std::uint32_t now, bool dispatch) {
+    Target current{};
+    const auto binding = selected(current) ? Status::Ok() : stale;
+    stepJob(job_, job_.id(), now, dispatch, binding);
+}
+
 void Console::poll(std::uint32_t now) {
-    if (job_.state() == Job::State::Active) stepJob(job_, job_.id(), now, automatic_);
+    if (job_.state() == Job::State::Active) advance(now, automatic_);
     terminal();
 }
 
@@ -454,7 +513,10 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
         spec.reservedCopies = approved.reservedCopies;
         spec.backupVerified = approved.backupVerified;
         bool edits = false;
+        std::size_t remainingBytes = settings_.limit;
         for (std::size_t i = 0; i < spec.count; ++i) {
+            if (units_[i].span.length > remainingBytes) return invalid;
+            remainingBytes -= units_[i].span.length;
             const auto action = units_[i].action;
             if (command.id == CommandId::Restore && action != UnitAction::Restore) return denied;
             if (command.id != CommandId::Restore && action == UnitAction::Restore) return denied;
@@ -468,13 +530,14 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
         std::uint64_t offset{}, length = profile->capacity, rounds = 1, interval{};
         if (command.id == CommandId::Selftest) {
             if (target.ordinary.physical.offset || target.ordinary.physical.length != length) return denied;
+            if (length > settings_.limit) return invalid;
             spec.checksum = true;
         } else if (!number(args.values[3], offset, MaxJobBytes) ||
                    !number(args.values[4], length, settings_.limit) || !length) return invalid;
         if (command.id == CommandId::Watch || command.id == CommandId::Stress) {
             if (!number(args.values[5], rounds, MaxJobUnits) || !rounds ||
                 !number(args.values[6], interval, 0x7fffffffu) || !interval ||
-                rounds * length > MaxJobBytes) return invalid;
+                rounds * length > settings_.limit) return invalid;
         }
         const auto span = Range{static_cast<std::size_t>(offset), static_cast<std::size_t>(length)};
         const bool verify = command.id == CommandId::Verify;
@@ -490,9 +553,6 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
         if (!planned.ok()) return planned;
         reply.requested = plan.physical;
         reply.exposed = plan.extent;
-        if (!hooks_.observe) return denied;
-        const auto permitted = hooks_.observe(hooks_.context, request, command.id, target.route, &read, spec.paired);
-        if (!permitted.ok()) return permitted;
         for (std::size_t n = 0; n < span.length;) {
             Unit part{};
             const auto status = nextUnit(*profile, target.ordinary, span.offset + n, span.length - n,
@@ -510,6 +570,9 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
             ++spec.count;
         }
         spec.intervalUs = static_cast<std::uint32_t>(interval);
+        if (!hooks_.observe) return denied;
+        const auto permitted = hooks_.observe(hooks_.context, request, command.id, target.route, &read, spec.paired);
+        if (!permitted.ok()) return permitted;
     }
     const auto status = job_.start(spec, hooks_.job);
     if (!status.ok()) return status;
@@ -520,6 +583,52 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
     pendingRequest_ = request;
     emitted_ = false;
     return Status::Ok();
+}
+
+void Console::consoleStats(Record& out) const {
+    out.add(",\"console\":[%u,%llu,%llu,", unsigned(stats_.connected),
+            static_cast<unsigned long long>(stats_.rx), static_cast<unsigned long long>(stats_.tx));
+    if (stats_.rxObservable) out.add("%llu", static_cast<unsigned long long>(stats_.overflow));
+    else out.add("null");
+    out.add(",%llu,%llu,%llu,%zu,%zu],\"rejected_lines\":%llu", static_cast<unsigned long long>(stats_.lost),
+            static_cast<unsigned long long>(stats_.timeouts), static_cast<unsigned long long>(stats_.truncated),
+            stats_.queued, stats_.high, static_cast<unsigned long long>(stats_.rejectedLines));
+}
+
+Status Console::transfers(Record& out, CommandId command, const Arguments& args) {
+    Status status{};
+    XferStats sample{};
+    if (!hooks_.telemetry || !hooks_.telemetry(hooks_.context, sample) || !sample.epoch) {
+        out.add(",\"telemetry\":null");
+        if (command != CommandId::XferStats) status = unavailable;
+        return status;
+    }
+    if (command == CommandId::XferReset) {
+        if (!hooks_.campaign || hooks_.campaign(hooks_.context) || sample.saturated) status = denied;
+        else baseline_ = sample;
+        return status;
+    }
+    bool valid = !sample.saturated && (!baseline_.epoch || baseline_.epoch == sample.epoch);
+    for (std::size_t i = 0; i < sample.values.size(); ++i)
+        valid &= sample.values[i] >= baseline_.values[i];
+    out.add(",\"counter_epoch\":%llu,\"counter_saturated\":%u,\"telemetry\":",
+            static_cast<unsigned long long>(sample.epoch), unsigned(sample.saturated));
+    if (!valid) { out.add("null"); if (command == CommandId::XferAssert) status = unavailable; return status; }
+    out.add("[");
+    for (std::size_t i = 0; i < sample.values.size(); ++i) {
+        sample.values[i] -= baseline_.values[i];
+        out.add("%s%llu", i ? "," : "", static_cast<unsigned long long>(sample.values[i]));
+    }
+    out.add("]");
+    if (command == CommandId::XferAssert) {
+        std::uint64_t epoch{};
+        std::array<std::uint64_t, 8> expected{};
+        if (!number(args.values[0], epoch) || !argsNumbers(args, 1, expected.data(), expected.size()))
+            status = invalid;
+        else if (epoch != sample.epoch) status = stale;
+        else if (expected != sample.values) status = Status::Error(Err::VerifyMismatch, "Counter assertion");
+    }
+    return status;
 }
 
 void Console::dispatch(Request request, const Command& cmd, const Arguments& args, std::uint32_t now) {
@@ -541,28 +650,55 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
         showHelp(out, style_, args.count ? args.values[0] : std::string_view{}, isSelected ? &reply.target : nullptr);
         break;
     case CommandId::Last: {
+        if (!lastSequence_) {
+            out.add(",\"result_sequence\":null");
+            status = unavailable;
+            break;
+        }
+        out.add(",\"result_sequence\":%llu", static_cast<unsigned long long>(lastSequence_));
         reply = last_;
         reply.command = cmd.id;
         break;
     }
-    case CommandId::Status: case CommandId::Settings: {
+    case CommandId::Preview: {
+        const auto* plan = findCommand(args.values[0]);
+        if (!plan || plan->risk != Risk::Maintenance) { status = invalid; break; }
+        if (!isSelected) { status = stale; break; }
+        std::size_t count{};
+        const auto* units = hooks_.preview ?
+            hooks_.preview(hooks_.context, reply.target, plan->id, count) : nullptr;
+        if (!units || !count || count > MaxJobUnits) { status = unavailable; break; }
+        out.add(",\"preview\":\"%s\",\"plan\":[", plan->name.data());
+        for (std::size_t i = 0; i < count; ++i)
+            out.add("%s[%u,%zu,%zu]", i ? "," : "", static_cast<unsigned>(units[i].action),
+                    units[i].span.offset, units[i].span.length);
+        out.add("]");
+        break;
+    }
+    case CommandId::Status: case CommandId::Settings: case CommandId::Diag: {
         const auto snapshot = isSelected && reply.target.driver ? reply.target.driver->getSettings() : SettingsSnapshot{};
-        out.add(",\"bound\":%u,\"initialized\":%u,\"state\":%u,\"last_status\":\"%s\","
-                "\"last_error\":\"%s\",\"health_success\":%u,\"health_failures\":%u,\"job\":%llu,"
+        health(out, snapshot);
+        out.add(",\"bound\":%u,\"initialized\":%u,\"job\":%llu,"
                 "\"progress\":%zu,\"deadline_us\":%u,\"limit\":%u,\"offline_threshold\":%u,"
                 "\"staged_deadline_us\":%u,\"staged_limit\":%u,\"staged_offline_threshold\":%u",
-                unsigned(snapshot.available), unsigned(snapshot.initialized), static_cast<unsigned>(snapshot.state),
-                toString(snapshot.lastStatus.code), toString(snapshot.lastError.code),
-                snapshot.totalSuccess, snapshot.totalFailures, static_cast<unsigned long long>(job_.id()),
-                job_.result().steps, settings_.deadlineUs, unsigned(settings_.limit), unsigned(settings_.offlineThreshold),
-                staged_.deadlineUs, unsigned(staged_.limit), unsigned(staged_.offlineThreshold));
-        const auto tracked = static_cast<std::uint64_t>(snapshot.totalSuccess) + snapshot.totalFailures;
-        out.add(",\"health_success_percent\":");
-        if (!tracked || snapshot.totalSuccess == UINT32_MAX || snapshot.totalFailures == UINT32_MAX)
-            out.add("null");
-        else out.add("%u", static_cast<unsigned>(100 * static_cast<std::uint64_t>(snapshot.totalSuccess) / tracked));
-        if (const auto* p = resolveProfile(reply.target.source.identity, reply.target.source.rom))
+                unsigned(snapshot.available), unsigned(snapshot.initialized), static_cast<unsigned long long>(job_.id()),
+                job_.result().steps, unsigned(settings_.deadlineUs), unsigned(settings_.limit), unsigned(settings_.offlineThreshold),
+                unsigned(staged_.deadlineUs), unsigned(staged_.limit), unsigned(staged_.offlineThreshold));
+        if (cmd.id == CommandId::Diag) {
+            consoleStats(out);
+            status = transfers(out, CommandId::XferStats, args);
+        }
+        const auto& rom = reply.target.source.rom;
+        if (isSelected) {
+            out.add(",\"family\":%u,\"serial\":\"", unsigned(rom[0]));
+            out.hex(rom.data() + 1, 6);
+            out.add("\",\"rom_crc_valid\":%u", unsigned(romCrcValid(rom)));
+        }
+        if (const auto* p = resolveProfile(reply.target.source.identity, rom)) {
             out.add(",\"geometry\":[%zu,%zu,%zu]", p->capacity, p->pageBytes, p->unitBytes);
+            out.add(",\"startup_us\":%u,\"copy_hold_us\":", unsigned(p->startupUs));
+            if (p->copy) out.add("%u", unsigned(p->copy->holdUs)); else out.add("null");
+        }
         out.add(",\"connector\":");
         if (route.connector) out.add("%u", unsigned(*route.connector)); else out.add("null");
         out.add(",\"observed_present\":");
@@ -581,9 +717,12 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     case CommandId::Select: {
         std::uint64_t port{};
         RomId rom{};
+        Route listed{};
         if (!number(args.values[0], port, 7) || !romNumber(args.values[1], rom) || !hooks_.target ||
+            !hooks_.route || !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), listed) ||
             !hooks_.target(hooks_.context, static_cast<std::uint32_t>(port), rom, reply.target) ||
-            reply.target.source.rom != rom) { status = invalid; break; }
+            !validTarget(reply.target, static_cast<std::uint32_t>(port), rom) ||
+            !equalRoute(listed, route)) { status = invalid; break; }
         selected_ = true;
         target_ = reply.target;
         break;
@@ -593,19 +732,20 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             std::uint64_t port{};
             reply.target = {};
             if (!number(args.values[0], port, 7) || !hooks_.route ||
-                !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), route)) { status = invalid; break; }
+                !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), route) ||
+                route.port != port) { status = invalid; break; }
         } else if (!isSelected) { status = stale; break; }
         if (route.speed != WireSpeed::Standard) { status = unsupported; break; }
         if (!route.bus || !hooks_.observe) { status = denied; break; }
-        if (cmd.id == CommandId::Init && (!reply.target.driver ||
+        if (cmd.id != CommandId::Discover && (!reply.target.driver ||
             !resolveProfile(reply.target.source.identity, reply.target.source.rom))) { status = unsupported; break; }
         MemoryGrant unused{};
         status = hooks_.observe(hooks_.context, request, cmd.id, route, nullptr, unused);
         if (!status.ok()) break;
         constexpr std::size_t capacity = 8;
-        auto bounds = route.recovery;
-        if (cmd.id != CommandId::Recover)
-            status = route.bus->estimateSearch(cmd.id == CommandId::Discover ? capacity : 1, false, bounds);
+        TransportBounds bounds{};
+        status = cmd.id == CommandId::Discover ? route.bus->estimateSearch(capacity, false, bounds) :
+            reply.target.driver->estimateCheck(cmd.id == CommandId::Recover, false, bounds);
         if (!status.ok()) break;
         if (!bounds.jobUs || bounds.jobUs > settings_.deadlineUs) { status = Status::Error(Err::Timeout, "Admission"); break; }
         const BusRequest call{route.bus->binding(), route.connection, {now, settings_.deadlineUs}, bounds};
@@ -623,11 +763,11 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             }
             out.add("]");
         } else if (cmd.id == CommandId::Recover) {
-            reply.outcome.transfer = route.bus->recover(call);
+            reply.outcome.transfer = reply.target.driver->recover(call);
             selected_ = false;
         } else if (cmd.id == CommandId::Init) reply.outcome.transfer = reply.target.driver->initialize(call);
         else {
-            reply.outcome.transfer = route.bus->checkTarget(call, reply.target.source.rom);
+            reply.outcome.transfer = reply.target.driver->probe(call);
             out.add(",\"target_responded\":%u", unsigned(reply.outcome.status().ok()));
         }
         break;
@@ -646,6 +786,7 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
         if (crc && (!number(args.values[3], offset, MaxJobBytes) ||
             !number(args.values[4], length, settings_.limit) || !length)) { status = invalid; break; }
         if (!crc && !profile->controls) { status = unsupported; break; }
+        if (!crc && settings_.limit < 8) { status = invalid; break; }
         const auto& source = reply.target.source;
         if (!reply.target.driver->isCurrent(source, route.master)) { status = stale; break; }
         const MemoryRequest read{source, crc ? MemoryOp::Corroborate : MemoryOp::ReadControls,
@@ -696,49 +837,10 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
         else out.add(",\"heap\":[\"%s\",%zu,%zu,%zu]", heap.pool, heap.free, heap.minimum, heap.largest);
         break;
     }
-    case CommandId::Console:
-        out.add(",\"console\":[%u,%llu,%llu,", unsigned(stats_.connected),
-                static_cast<unsigned long long>(stats_.rx), static_cast<unsigned long long>(stats_.tx));
-        if (stats_.rxObservable) out.add("%llu", static_cast<unsigned long long>(stats_.overflow));
-        else out.add("null");
-        out.add(",%llu,%llu,%llu,%zu,%zu],\"rejected_lines\":%llu", static_cast<unsigned long long>(stats_.lost),
-                static_cast<unsigned long long>(stats_.timeouts), static_cast<unsigned long long>(stats_.truncated),
-                stats_.queued, stats_.high, static_cast<unsigned long long>(stats_.rejectedLines));
+    case CommandId::Console: consoleStats(out); break;
+    case CommandId::XferStats: case CommandId::XferAssert: case CommandId::XferReset:
+        status = transfers(out, cmd.id, args);
         break;
-    case CommandId::XferStats: case CommandId::XferAssert: case CommandId::XferReset: {
-        XferStats sample{};
-        if (!hooks_.telemetry || !hooks_.telemetry(hooks_.context, sample) || !sample.epoch) {
-            out.add(",\"telemetry\":null");
-            if (cmd.id != CommandId::XferStats) status = unavailable;
-            break;
-        }
-        if (cmd.id == CommandId::XferReset) {
-            if (!hooks_.campaign || hooks_.campaign(hooks_.context) || sample.saturated) status = denied;
-            else baseline_ = sample;
-            break;
-        }
-        bool valid = !sample.saturated && (!baseline_.epoch || baseline_.epoch == sample.epoch);
-        for (std::size_t i = 0; i < sample.values.size(); ++i)
-            valid &= sample.values[i] >= baseline_.values[i];
-        out.add(",\"counter_epoch\":%llu,\"counter_saturated\":%u,\"telemetry\":",
-                static_cast<unsigned long long>(sample.epoch), unsigned(sample.saturated));
-        if (!valid) { out.add("null"); if (cmd.id == CommandId::XferAssert) status = unavailable; break; }
-        out.add("[");
-        for (std::size_t i = 0; i < sample.values.size(); ++i) {
-            sample.values[i] -= baseline_.values[i];
-            out.add("%s%llu", i ? "," : "", static_cast<unsigned long long>(sample.values[i]));
-        }
-        out.add("]");
-        if (cmd.id == CommandId::XferAssert) {
-            std::uint64_t epoch{};
-            std::array<std::uint64_t, 8> expected{};
-            if (!number(args.values[0], epoch) || !argsNumbers(args, 1, expected.data(), expected.size()))
-                status = invalid;
-            else if (epoch != sample.epoch) status = stale;
-            else if (expected != sample.values) status = Status::Error(Err::VerifyMismatch, "Counter assertion");
-        }
-        break;
-    }
     default:
         status = isSelected ? initializeJob(request, cmd, args, reply.target, now, reply) : stale;
         if (status.ok()) return; // Terminal record belongs to the accepted job.
@@ -747,7 +849,10 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     if (cmd.risk == Risk::Observe && hooks_.job.now)
         reply.outcome.elapsedUs = hooks_.job.now(hooks_.job.context) - now;
     publish(request, reply, &out);
-    if (idle && (cmd.risk == Risk::Observe || cmd.risk == Risk::Maintenance)) last_ = reply;
+    if (idle && (cmd.risk == Risk::Observe || cmd.risk == Risk::Maintenance)) {
+        last_ = reply;
+        lastSequence_ = request.sequence;
+    }
     if (cmd.id == CommandId::Job) terminal();
 }
 

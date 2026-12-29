@@ -4,18 +4,20 @@
 | --- | --- |
 | Stage | 30 |
 | Status | COMPLETE |
-| Revision | 2ca18b41c0e29414fb6a29caa5978cec815998c1 |
+| Revision | 217a83233e8b99f36f47c6dc468ade7c81d0ea32 |
 | Outputs | `shared-console` |
 | Checks | PASS |
 
 ## Evidence
 
-The verified candidate is the working diff on checkpoint `2ca18b4`.
-The full stage diff starts at reviewed stage 29 commit `5441421`.
+The reviewed tree is checkpoint `217a832` plus the uncommitted repairs
+below. The full diff starts at stage 29 commit `5441421` and includes
+both `2ca18b4` and `217a832`. AgentCore owns Git writes.
 Stage 29 supplies the version and package inputs. Stages 26 and 27
 supply the registry and the public read, verify, CRC32 and conditional
 write calls. The checkout had no later changes or untracked work at
-resume. Local logs are under ignored `build/stage30/`.
+resume. Review logs are under ignored `build/p30-audit/`. The producer's
+earlier logs remain under `build/stage30/`.
 
 | Artifact | Contract and caller |
 | --- | --- |
@@ -55,21 +57,36 @@ The shared example sources are included in the developer-selected
 consumer archive inventory and stay outside the portable library target
 and PlatformIO's automatic source tree.
 
-### Local checks
+### Local verification
 
-Windows x86-64, MinGW-w64 GCC 15.1.0, CMake and CTest 4.0.1, and
-console CPython 3.12.10. Both native builds use strict ISO C++17 with
-conversion and sign-conversion warnings as errors, without exceptions
-or RTTI. Debug adds GCC `-fanalyzer`.
+Used Windows x86-64, MinGW-w64 GCC 15.1.0, CMake and CTest 4.0.1,
+console CPython 3.12.10 and PlatformIO Core 6.1.19. Earlier
+`build/stage30/resume-final-*.log` and `resume-mode-*.log` describe the
+producer checkout. The following results under `build/p30-audit/`
+supersede them for the repaired code.
 
-| Check | Result and retained evidence in `build/stage30/` |
+For each of `release`, `debug` and `trap`, set `DIR` to the corresponding
+build directory. Use `Release` for the first configuration and `Debug`
+for both others. Set `FLAGS` to
+`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti`.
+Append `-fanalyzer` for `debug`. Append
+`-fsanitize=undefined -fsanitize-undefined-trap-on-error -fno-sanitize-recover=all -fno-omit-frame-pointer`
+for `trap`.
+
+~~~sh
+cmake -S . -B DIR -G "MinGW Makefiles" -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_EXTENSIONS=OFF -DCMAKE_BUILD_TYPE=CONFIG "-DCMAKE_CXX_FLAGS=FLAGS"
+cmake --build DIR --config CONFIG --parallel 2
+python scripts/run_host_tests.py DIR -C CONFIG
+python scripts/check_console_replay.py DIR/console_host.exe
+~~~
+
+| Check | Result and evidence |
 | --- | --- |
-| Checkout Release and analyzer Debug | `cmake --build`, `python scripts/run_host_tests.py` and `python scripts/check_console_replay.py` passed. Each build ran 40 tests, including the console and parser sweep. The Release offline ROM example passed. See `resume-final-release.log` and `resume-final-debug.log`. |
-| UBSan trap Debug | `cmake --build`, all 40 host tests and process replay passed with `-fsanitize=undefined -fsanitize-undefined-trap-on-error -fno-sanitize-recover=all`. See `resume-final-trap.log`. |
-| Final disabled-mode guard | Rebuilt `console_tests` and `console_host` and reran both registered console tests and process replay in all three configurations. See `resume-mode-release.log`, `resume-mode-debug.log` and `resume-mode-trap.log`. The guard affects only the console targets. The other native results above carry forward. |
-| Runtime sanitizers | Separate ASan and UBSan instrumentation compiled the job, console, host and test objects in `resume-asan-objects.log` and `resume-ubsan-objects.log`. The MinGW link logs `asan-final.log` and `ubsan-final.log` show missing `libasan` and `libubsan`. The current toolchain still lacks both libraries. Runtime checks are BLOCKED locally. Run the existing `sanitizer` job when CI verification resumes. |
-| Offline package and checkout | `python scripts/check_package.py --offline` with PlatformIO 6.1.19 checked 42 consumer members and eight test-support members. The archive-only client passed 1/1 test, and the extracted console sources passed strict C++17 syntax checks against archive headers. See `resume-mode-pack.log`. Online PlatformIO manifest validation was NOT RUN under the offline scope. Promptset, 282 metadata and resume checks, repository and whitespace checks passed in `resume-metadata.log` and `resume-final-checks.log`. |
-| API docs | Retained the [reviewed stage 29 result](prompt_29.md) for 14 public headers and 786 declarations in `build/p29-review/api.log`. The public inputs and Doxygen checker are identical to the inputs at `12335b1`. |
+| Native builds | `release.log`, `debug.log`, `trap.log` each passed 40/40 tests and compiled replay. `build/p30-audit/release/rom_crc_example.exe` passed. Analyzer coverage includes the core, fake, console, host and tests. |
+| Final owner check | After the last fake unlock and drift regressions and the `Job.h` contract comment, rebuilt `console_tests` and `console_host` in all three trees. Ran `ctest --test-dir DIR -C CONFIG -R '^console' --output-on-failure --no-tests=error` and the same replay. All passed in `final-release.log`, `final-debug.log` and `final-trap.log`. No other executable uses those inputs. |
+| Separate instrumentation | `address.log` and `undefined.log` show six objects each compiled with `g++ -std=c++17 FLAGS -g -fsanitize=NAME -fno-sanitize-recover=all -fno-omit-frame-pointer -Iinclude -Iexamples/common -Itests/support -c`. Both links remain BLOCKED locally by missing MinGW `libasan` and `libubsan`. Runtime coverage needs the registered Linux sanitizer job when CI resumes. |
+| Offline archives | PlatformIO console Python ran `scripts/check_package.py OUT --offline` outside the checkout with a fresh destination. `final-pack.log` records 42 consumer and eight support members, the isolated Release client from `OUT/client` (1/1 test) and strict syntax checks on the three extracted example sources. `final-isolated.log` records compiled host replay, console tests and `--fuzz` against the extracted example, library and fake with only the four fixture and replay inputs copied separately. This working-copy check leaves source identity unverified. Online manifest validation was NOT RUN. |
+| Documentation and metadata | `python scripts/check_doxygen.py` passed in a fresh copy of the 50 inputs with Doxygen 1.13.2, 14 public headers and 786 declarations in `final-api.log`. `python scripts/test_check_promptset.py` passed 282 regressions including required console test registration in `metadata.log`. `checks.log` records the plan, repository and whitespace checks. |
 
 ## Review
 
@@ -84,8 +101,53 @@ and test string formatting. Named callbacks and bounded fixture buffers
 passed the same warnings-as-errors build. During resume, a short-read
 regression showed that the next selftest must explicitly reinitialize the
 driver after the injected protocol fault. The test now verifies that
-transition. Stage 30 is a software producer. The separate AgentCore
-review follows this handoff. No independent review result is claimed here.
+transition.
+
+### Independent checkpoint review
+
+Reread stage 30, the console contract, the stage 26 and 27 handoffs and
+the [peer command matrix](../peer-api.md#console-and-example-matrix).
+Checked the peer files at the revisions above read-only. Traced
+`Job::start` through `planMemory`, `Driver::checkAccess` and
+`checkStorage` to the single-unit calls in `src/Memory.cpp` and the
+original callers in `tests/core_client.cpp` and `tests/test_cross_profile.cpp`.
+The portable implementation is unchanged. This is a software producer
+review. The subsequent audit stages retain their independent scopes.
+
+- `before-tests.log` records failing regressions on the checkpoint.
+  Switching a paused fake to an unsupported speed still allowed an edit.
+  `Console::advance` now rechecks the listed route, target, operating
+  window and generations for both manual and automatic polling.
+  `stepJob` also rechecks the remaining budget after the owner callback.
+  `pausedAuthority` covers the mode change and sequence exhaustion.
+  `parserFree` rejects a read output overlapping a later comparison
+  before lease acquisition. Admission checks every step's immutable
+  inputs against mutable storage and control history against the chip.
+- `before.txt` records a missing terminal record for a slow watch,
+  false success from an empty `last`, missing selftest health and elapsed
+  transfer totals changing during passive polling. The simulator advances
+  to the next eligible step and drains the whole record. Late starts
+  preserve minimum spacing. `last` identifies the original sequence
+  or reports unavailable. An old session's undelivered data is discarded.
+  The fake accumulates callback time and counts the final authorization
+  slot as a completed TX byte. `diagnostics`, `pacing`, `limitsAndRecovery`
+  and process replay cover these paths, transfer saturation, target
+  recovery, the active byte cap and JSON round trips of all byte values.
+- Added passive `diag` and owner plan `preview`, decoded configured ROM
+  fields and timing. `approvedDemos` checks that previews consume no
+  authority or traffic. `deniedPlan` tests insufficient reservations and
+  an inconsistent repeat expectation. `acquisitionFailures` checks an
+  unconfirmed raw prefix and conflicting neighbors. A complete image
+  with failed release yields no CRC in `pressureAndShortRead`.
+  The additional `unlock-before.log` regression reproduced a replacement
+  during the owner's final unlock. `ConsoleFake::release` now validates
+  identity, authority and master state at that boundary. The terminal
+  record retains the old connection, reports stale binding and omits the CRC.
+  `interruptedFill` retains 63 verified bytes, eight skipped bytes,
+  seven confirmed copies and an uncertain final unit at offset 64.
+  It reports the original timeout separately from the owner's failed
+  unlock. Four injected-fault callbacks triggered GCC analyzer warnings
+  in lambda conversion. Named functions passed without suppressions.
 
 ## Next action
 
@@ -106,12 +168,12 @@ remote CI evidence remain open. Remote `native`, `native-debug`,
   },
   "reopened": null,
   "evidence": [
-    {"reference": "build/stage30/resume-final-release.log, resume-final-debug.log and resume-final-trap.log, 40 tests per checkout build and process replay before the final route guard", "result": "PASS"},
-    {"reference": "build/stage30/resume-mode-release.log, resume-mode-debug.log and resume-mode-trap.log, console and fuzz tests and replay with the final route guard", "result": "PASS"},
-    {"reference": "build/stage30/resume-asan-objects.log and resume-ubsan-objects.log, separate instrumentation compilation", "result": "PASS"},
-    {"reference": "build/stage30/resume-mode-pack.log, resume-metadata.log and resume-final-checks.log, offline package, archive-only client and repository checks", "result": "PASS"},
-    {"reference": "build/p29-review/api.log and unchanged Doxygen inputs", "result": "PASS"},
-    {"reference": "build/stage30/asan-final.log and ubsan-final.log, missing MinGW sanitizer runtimes", "result": "BLOCKED"},
+    {"reference": "build/p30-audit/release.log, debug.log and trap.log, 40 host tests and process replay per build", "result": "PASS"},
+    {"reference": "build/p30-audit/final-release.log, final-debug.log and final-trap.log, console and fuzz tests and compiled replay after final owner checks", "result": "PASS"},
+    {"reference": "build/p30-audit/final-pack.log and final-isolated.log, offline archives, isolated client and extracted console with fake support", "result": "PASS"},
+    {"reference": "build/p30-audit/final-api.log, metadata.log and checks.log, documentation, plan, repository and whitespace", "result": "PASS"},
+    {"reference": "build/p30-audit/address.log and undefined.log, separate instrumentation compilation", "result": "PASS"},
+    {"reference": "build/p30-audit/address.log and undefined.log, missing MinGW libasan and libubsan runtimes", "result": "BLOCKED"},
     {"reference": "Online PlatformIO manifest validation, offline execution only", "result": "NOT RUN"},
     {"reference": "Remote native, native-debug, sanitizer, package and package-windows under OWE-D052", "result": "NOT RUN"}
   ],

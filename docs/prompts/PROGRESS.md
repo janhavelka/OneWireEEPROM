@@ -14,8 +14,9 @@ verifies the external client, full callback sweeps and three-library link.
 [Stage 29](../reports/prompt_29.md#committed-candidate) verifies the
 consumer and separate fake archives at `12335b1`, including standalone
 and relocated clients.
-[Stage 30](../reports/prompt_30.md) verifies the shared console and bounded
-jobs through native fake-bus tests and process replay.
+[Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verifies
+the shared console on host fakes, including paused authority, retained
+copy evidence, paced replies and replay from the extracted examples.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 

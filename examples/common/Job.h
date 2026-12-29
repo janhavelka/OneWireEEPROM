@@ -53,6 +53,7 @@ struct JobSpec {
 
 // The serialized owner retains storage, durable backup, reservations and
 // authorization. Release must never unlock an unsafe or disputed master.
+// Include final identity and authority checks in the release status.
 struct JobOwner {
     void* context{};
     Status (*admit)(void*, const JobSpec&, const TransportBounds&, BorrowedLease&){};
@@ -93,9 +94,11 @@ struct Job {
     std::uint64_t id() const { return state_ == State::Idle ? 0 : spec_.id; }
     const JobResult& result() const { return result_; }
     const BorrowedLease& lease() const { return lease_; }
+    // Time to the next dispatch opportunity. Owners still poll for revocation.
+    std::uint32_t waitUs(std::uint32_t nowUs) const;
 
 private:
-    friend bool stepJob(Job&, std::uint64_t, std::uint32_t, bool);
+    friend bool stepJob(Job&, std::uint64_t, std::uint32_t, bool, Status);
     void finish(Status, std::uint32_t);
     JobSpec spec_{};
     JobOwner owner_{};
@@ -105,11 +108,14 @@ private:
     State state_{};
     bool cancelled_{};
     std::size_t outputBytes_{};
+    std::uint32_t lastStartUs_{};
     std::uint32_t crc_{0xffffffffu};
 };
 
 // At most one synchronous unit. A stale ID is a no-op, including for a
 // terminal job. All buffers and the same lease remain with the owner.
-bool stepJob(Job&, std::uint64_t id, std::uint32_t nowUs, bool dispatch = true);
+// The caller can report a lost outer binding even while dispatch is paused.
+bool stepJob(Job&, std::uint64_t id, std::uint32_t nowUs, bool dispatch = true,
+             Status binding = Status::Ok());
 
 } // namespace onewireeeprom::example

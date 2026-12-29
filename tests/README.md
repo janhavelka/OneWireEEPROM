@@ -19,6 +19,11 @@ on a second master. Read tests compare literal CRCs, counts and framing.
 Maintenance uses a separate owner plan with synthetic durable backup
 evidence. The tests dispute a completion, withhold TX, pause and revoke
 a job, and change a neighbor between independently verified unit steps.
+`acquisitionFailures` checks the closing search and conflicting reads.
+`interruptedFill` keeps the skipped middle unit, the verified prefix and
+the final copy and release faults distinct. `pausedAuthority` changes the
+mode before a manual step. `pressureAndShortRead` also tests session
+retirement with undelivered data and checksum suppression on release failure.
 The [wire protocol](../docs/prompts/CLI_CONTRACT.md#protocol-1-grammar)
 defines the stable fields for stage 33.
 

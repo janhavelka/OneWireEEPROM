@@ -154,8 +154,11 @@ prefix. ROMs are 16 hexadecimal digits in wire byte order with valid
 CRC. The first frame can use session zero with `version`. It returns
 the session for subsequent frames. Sequences increase strictly through
 the session, including control and rejected commands with valid envelopes.
-Use a fresh session after the largest sequence. A reconnect retires the
-old request and requires negotiation again.
+Sequence zero is invalid. The largest unsigned 64-bit sequence is
+reserved for exhaustion. It is rejected, cancels remaining work at a
+safe boundary and requires a higher session and a new handshake. A
+reconnect retires the old request and its queued or undelivered output.
+The host must treat a lost mutating reply as unresolved.
 
 The [compiled catalogue](../../examples/common/Protocol.cpp) fixes the
 aliases, arities and risk used by parsing, help and dispatch. Its machine
@@ -168,15 +171,16 @@ sequences. ANSI is available only for human output.
 
 | Commands | Arguments and effect |
 | --- | --- |
-| `help`, `version`, `profile`, `status`, `last`, `settings` | `help [topic-or-command]`. The others take no operands. All are passive. |
+| `help`, `version`, `profile`, `status`, `last`, `settings`, `diag` | `help [topic-or-command]`. The others take no operands. All are passive. `diag` includes status, console and transfer snapshots. |
+| `preview` | `command` names a maintenance entry. Show the selected owner's proposed steps without payloads, reservation, grant or traffic. |
 | `discover`, `select` | `discover port` inventories up to eight ROM observations. `select port rom` chooses an owner-listed route and ROM without traffic. Port IDs are 0–7. |
 | `probe`, `init`, `recover`, `shutdown` | No operands. Use the selected route. Recovery uses the fresh owner admission and retires the selection. Shutdown is an explicit owner action. |
-| `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The owner applies the change and retires the binding. |
+| `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The byte limit covers the sum of all requested steps, including repeats, verification and the whole selftest. Control queries require eight bytes. The owner applies the change and retires the binding. |
 | `read`, `text`, `crc` | `target offset length`. The console uses corroborated data. `crc` calls the stage 27 range helper. Read returns hex. Text returns a JSON-escaped ASCII representation. |
 | `verify`, `find` | Append `expected_hex` or `hex_pattern` to `target offset length`. Verify compares each requested slice. Find returns the first matching chip offset. |
 | `strings` | `target offset length`. Report chip offsets and lengths of printable ASCII runs of at least four bytes, including runs across adjacent slices. |
 | `selftest`, `protection`, `lock` | `target` only. Selftest reads the whole ordinary region. The control queries report decoded protection or unsupported and accept no setter. |
-| `stress`, `watch` | `target offset length rounds interval_us`. Both counts and intervals are positive. Stress traverses approved programming-unit slices. Watch repeats one slice within a unit. A job admits at most 64 steps and 512 total requested bytes, including repeats. |
+| `stress`, `watch` | `target offset length rounds interval_us`. Counts are positive. The interval of 1–2³¹−1 µs is the minimum between consecutive step starts, even after a late poll. Stress traverses approved programming-unit slices. Watch repeats one slice within a unit. A job admits at most 64 steps and 512 total requested bytes, including repeats. |
 | `update`, `fill`, `scratch`, `typed_demo`, `rw_suite`, `xfer_demo`, `stress_mix`, `randbench`, `restore` | `target ticket connection configuration master`. The owner must provide a private immutable plan keyed by the exact frame, target and finite reservation. The ticket alone grants nothing. Restoration uses a separate command, reservation and plan. |
 | `job` | `auto 0\|1`, `step id`, `cancel id` or `take id`. Stage at most one unit per step. A terminal result blocks new jobs until the matching take. The step/cancel/take acknowledgement has its own sequence. |
 | `xfer_stats`, `xfer_assert`, `xfer_reset` | Stats and reset take no operands. Compare `epoch calls probes reads copies tx rx failures elapsed_us` exactly. Reset saves an idle local baseline outside campaigns. |
@@ -202,7 +206,7 @@ spelling. Route fields are `port`, `backend`, `speed`, `rom`, `profile`,
 `epoch`, `connection`, `configuration` and `master`. A resolved request
 records the selected generations even if authority subsequently expires.
 
-- Handshake and profile replies include `max_line`, `max_job_bytes`,
+- Handshake and profile replies include `max_line`, `max_job_bytes`, active `limit`,
   `max_units`, `ports` and `profiles`. Port rows are
   `[port,backend,speed,operations]`. Profile rows are
   `[profile,speed,operations,capacity,unit_bytes]`. Intersect the two
@@ -229,11 +233,24 @@ records the selected generations even if authority subsequently expires.
   admitted owner backup. Maintenance `requested` and `exposed` are
   bounding spans of the admitted edits and may include gaps between units.
   `rounds` counts read sweeps in which every step succeeded.
-- `status` and `settings` include the cached `last_status` and
+- `last` returns the last operation summary with its original
+  `result_sequence` in the current session. A missing result gives
+  `Protocol` and null. `preview` names the canonical operation in
+  `preview` and lists `plan` rows as `[action,relative_offset,length]`.
+  An unavailable plan gives `Protocol`.
+- `status`, `settings`, `diag` and terminal selftest jobs include the cached `last_status` and
   `last_error`, plus `health_success` and `health_failures` as logical
   call counts. `health_success_percent` is a whole percent rounded down,
   or null before a tracked call or after either health counter saturates.
-- `telemetry` is the positional array in `xfer_assert` or null.
+  Selected status snapshots decode the configured `family`, six-byte
+  wire-order `serial` and `rom_crc_valid` separately from
+  `observed_present`. Profile timing uses `startup_us` and
+  `copy_hold_us`. An unavailable copy interval gives null.
+- `telemetry` contains the eight values after the epoch in
+  `xfer_assert`, or null. The fake counts admitted requests, Search
+  ROM commands, memory read blocks, triggered copies, actual TX and
+  RX bytes, failed callbacks and accumulated callback microseconds.
+  Polling gaps and terminal output do not advance transfer time.
   `counter_epoch` and `counter_saturated` qualify it. `console`
   returns `[connected,rx_bytes,tx_bytes,rx_overflow,dropped_tx,write_timeouts,format_truncations,queued,high_water]`.
   Null overflow means receive losses are unobservable. `rejected_lines`
@@ -250,3 +267,12 @@ replay. The example uses ticket 19, session 1 and the DS2431 on port 0.
 The application remains responsible for actual admission, durability,
 safe lease release and clocks. It must observe telemetry loss separately
 from device failures.
+
+Keep the owner and its immovable driver, buffers, step descriptions,
+payloads, expected images and control evidence alive through result
+collection. Mutable outputs must be disjoint from every step's inputs.
+Use the same clock for input, polling, `JobOwner::now` and the transport.
+Poll even while manual advancement is disabled or TX is blocked. The
+owner must keep validating each reservation, including the time needed
+to finish and release safely. The native replay advances simulated time
+to the next eligible step. Firmware supplies its own polling cadence.

@@ -28,12 +28,20 @@ int main(int argc, char** argv) {
         if (byte != '\n') continue;
         // Native simulation only. Firmware calls poll from its owner loop
         // and provides its own finite scheduling cadence.
-        for (std::size_t tick = 0; tick < onewireeeprom::example::MaxJobUnits; ++tick) {
-            fixture.time.advance(1000);
+        const auto& job = fixture.console.job();
+        for (std::size_t tick = 0; tick < MaxJobUnits && job.state() == Job::State::Active; ++tick) {
+            const auto prior = job.result().steps;
+            fixture.time.advance(std::max(1000u, job.waitUs(fixture.time.caller)));
             fixture.console.poll(fixture.time.caller);
-            fixture.console.drain(write, nullptr, fixture.time.caller);
+            if (job.result().steps == prior) break; // Manual polling or a terminal refusal.
         }
-        std::fflush(stdout);
+        // A terminal record can be larger than one drain and can arrive
+        // on the final tick. Flush it before waiting for another line.
+        while (const auto queued = fixture.console.stats().queued) {
+            fixture.console.drain(write, nullptr, fixture.time.caller);
+            if (fixture.console.stats().queued >= queued) return 1;
+        }
+        if (std::fflush(stdout)) return 1;
     }
     fixture.console.disconnect(fixture.time.caller);
     return std::ferror(stdin) ? 1 : 0;

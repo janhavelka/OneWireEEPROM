@@ -57,6 +57,39 @@ MemoryStorage storage(const JobSpec& spec, std::size_t i) {
             spec.records + i, 1, unit.expected.data, unit.expected.size};
 }
 
+// checkStorage covers a single call. No earlier step may write over
+// another step's input, the plan, or retained evidence either.
+bool disjointStorage(const JobSpec& spec, std::size_t outputBytes, std::size_t recordSlots) {
+    struct Span { const void* data; std::size_t size; };
+    const Span writes[]{
+        {spec.buffer.data, outputBytes},
+        {spec.buffer.workspace, spec.buffer.workspaceBytes},
+        {spec.records, recordSlots * sizeof(UnitResult)},
+        {spec.evidence, spec.evidence ? spec.count * sizeof(StepEvidence) : 0}
+    };
+    const auto separate = [&](Span input, const Span* self = nullptr) {
+        if (!input.size) return true;
+        const auto start = reinterpret_cast<std::uintptr_t>(input.data);
+        if (!start || input.size > UINTPTR_MAX - start) return false;
+        for (const auto& dest : writes) {
+            if (&dest == self || !dest.size) continue;
+            const auto other = reinterpret_cast<std::uintptr_t>(dest.data);
+            if (start < other + dest.size && other < start + input.size) return false;
+        }
+        return true;
+    };
+    for (const auto& dest : writes)
+        if (!separate(dest, &dest)) return false;
+    if (!separate({spec.units, spec.count * sizeof(JobUnit)}) ||
+        (spec.controls && !separate({spec.controls, sizeof(ControlCheck)}))) return false;
+    for (std::size_t i = 0; i < spec.count; ++i) {
+        const auto& unit = spec.units[i];
+        if (!separate({unit.payload.data, unit.payload.size}) ||
+            !separate({unit.expected.data, unit.expected.size})) return false;
+    }
+    return true;
+}
+
 bool follows(const JobSpec& spec, std::size_t i, const Profile& profile, Range physical) {
     const auto& unit = spec.units[i];
     for (std::size_t previous = i; previous > 0; --previous) {
@@ -96,14 +129,15 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
     if (!spec.driver->isInitialized() || !spec.driver->isCurrent(spec.source, spec.generation)) return stale;
     TransportBounds total{};
     std::optional<Range> requested, exposed;
-    std::size_t bytes{}, outputBytes{}, copies{};
+    std::size_t bytes{}, outputBytes{}, copies{}, recordSlots{};
     for (std::size_t i = 0; i < spec.count; ++i) {
         const auto& unit = spec.units[i];
         const auto req = request(spec, unit);
         MemoryPlan plan{};
         auto status = planMemory(req, plan);
         if (!status.ok()) return status;
-        if (unit.action > UnitAction::Restore || !unit.span.length || unit.span.length > MaxJobBytes - bytes ||
+        if (unit.action < UnitAction::Read || unit.action > UnitAction::Restore ||
+            !unit.span.length || unit.span.length > MaxJobBytes - bytes ||
             !checkSingleUnit(*plan.profile, req.region, unit.span).ok() ||
             (spec.checksum && unit.action != UnitAction::Corroborate)) return invalid;
         bytes += unit.span.length;
@@ -112,9 +146,12 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
                 unit.payload.size != unit.span.length ||
                 i >= spec.recordCount || !plan.risk || !unit.expected.data ||
                 unit.expected.size != plan.risk->length) return denied;
-            if (plan.additional && (!spec.controls || spec.controls->generation != spec.generation ||
+            if (plan.profile->controls != (spec.controls != nullptr)) return denied;
+            if (spec.controls && (!spec.source.content || spec.controls->generation != spec.generation ||
                 !spec.driver->isCurrent(spec.controls->source, spec.generation) ||
                 spec.controls->source.content != spec.source.content ||
+                spec.controls->ordinary.offset > plan.profile->capacity ||
+                spec.controls->ordinary.length > plan.profile->capacity - spec.controls->ordinary.offset ||
                 plan.risk->offset < spec.controls->ordinary.offset ||
                 plan.risk->length > spec.controls->ordinary.length ||
                 plan.risk->offset - spec.controls->ordinary.offset >
@@ -122,6 +159,7 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
             status = checkStorage(req, storage(spec, i));
             if (!status.ok()) return status;
             if (!follows(spec, i, *plan.profile, *plan.risk)) return denied;
+            recordSlots = i + 1;
             include(requested, plan.physical);
             include(exposed, *plan.risk);
         } else {
@@ -139,12 +177,14 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
             status = checkStorage(req, {payload, capacity, spec.buffer.workspace, spec.buffer.workspaceBytes});
             if (!status.ok()) return status;
         }
-        status = checkGrant(req, grant(spec, req.operation));
+        status = spec.driver->checkAccess(req, grant(spec, req.operation));
         if (!status.ok()) return status;
         budgets_[i] = plan.bounds;
         if (!addBounds(total, plan.bounds) || (i && !charge(total.jobUs, spec.intervalUs))) return timeout;
     }
-    if (total.jobUs > spec.deadline.budgetUs) return timeout;
+    if (!disjointStorage(spec, outputBytes, recordSlots)) return invalid;
+    if (total.jobUs > remaining(spec.deadline, owner.now ? owner.now(owner.context) : spec.deadline.startUs))
+        return timeout;
     // Wire and master stay reserved even between calls.
     total.wire = total.master = {spec.deadline.budgetUs, spec.deadline.budgetUs};
     BorrowedLease selected{};
@@ -195,22 +235,34 @@ void Job::finish(Status status, std::uint32_t now) {
     state_ = State::Terminal;
 }
 
-bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch) {
+std::uint32_t Job::waitUs(std::uint32_t now) const {
+    if (state_ != State::Active || !result_.steps) return 0;
+    const auto elapsed = now - lastStartUs_;
+    return elapsed >= spec_.intervalUs ? 0 : spec_.intervalUs - elapsed;
+}
+
+bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch, Status binding) {
     if (job.state_ != Job::State::Active || job.spec_.id != id) return false;
     const auto& spec = job.spec_;
     auto& result = job.result_;
     const auto i = result.steps;
-    const auto budget = remaining(spec.deadline, now);
-    Status status{};
+    const auto fits = [&] {
+        const auto budget = remaining(spec.deadline, now);
+        return budget && budget >= job.budgets_[i].jobUs;
+    };
+    Status status = binding;
     if (job.cancelled_) status = Status::Error(Err::Cancelled, "Job cancelled");
-    else if (!budget || budget < job.budgets_[i].jobUs) status = timeout;
+    else if (!fits()) status = timeout;
     else if (!spec.driver->isCurrent(spec.source, job.lease_.generation)) status = stale;
-    else status = job.owner_.current(job.owner_.context, spec, i);
+    else if (status.ok()) status = job.owner_.current(job.owner_.context, spec, i);
+    if (job.owner_.now) now = job.owner_.now(job.owner_.context);
+    if (status.ok() && !fits()) status = timeout;
     if (!status.ok()) {
         job.finish(status, now);
         return true;
     }
-    if (!dispatch || now - spec.deadline.startUs < i * spec.intervalUs) return false;
+    if (!dispatch || job.waitUs(now)) return false;
+    job.lastStartUs_ = now;
     const auto& unit = spec.units[i];
     const auto req = request(spec, unit);
     const auto& permission = grant(spec, req.operation);
