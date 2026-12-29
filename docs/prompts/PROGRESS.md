@@ -11,8 +11,9 @@ settles the native standard-speed API for both original parts.
 the memory helpers on both fakes, including physical ranges on refused
 scalar writes. [Stage 28](../reports/prompt_28.md#independent-review)
 verifies the external client, full callback sweeps and three-library link.
-[Stage 29](../reports/prompt_29.md) needs a new committed candidate
-for the repaired package and standalone client checks.
+[Stage 29](../reports/prompt_29.md#committed-candidate) verifies the
+consumer and separate fake archives at `12335b1`, including standalone
+and relocated clients.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -47,7 +48,7 @@ remain open.
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | COMPLETE [report](../reports/prompt_26.md) |
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | COMPLETE [report](../reports/prompt_27.md) |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
-| [29](29_distribution.md) | Verify version and standalone package consumers | PARTIAL [report](../reports/prompt_29.md) |
+| [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | NOT_STARTED |
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | NOT_STARTED |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |

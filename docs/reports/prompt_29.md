@@ -3,17 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Stage | 29 |
-| Status | PARTIAL |
-| Revision | 3e4281f9be8721b7c715ac8513fe0de23f362900 |
+| Status | COMPLETE |
+| Revision | 12335b1f7c5add1c364b06b810e20fffc6626962 |
 | Outputs | `distribution` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-Independent review covered `42357375a69a0c54f9afc5efdfedea7db7f7dd1d`
-through `dc0ea2d` and `3e4281f`, then the repair diff on that checkpoint.
-The initial worktree was clean. The shipped inputs have since changed.
-The candidate check remains open until AgentCore commits those repairs.
+Independent review covered the diff from `42357375a69a0c54f9afc5efdfedea7db7f7dd1d`
+through `dc0ea2d`, `3e4281f` and the committed repairs at `12335b1`.
+The candidate was clean before both packs. Only the report, index and
+progress changed after verification.
 
 [Stage 26](prompt_26.md) supplied the settled API and selection at
 `612d98c48da7320d881361e37b03f6e1886b83c3`. I checked `compiledPart`
@@ -45,21 +45,55 @@ sources and commands. The distribution handoff includes these paths.
   `TestSupportIdentity.cmake`, `FakeBus`, supporting headers and fake client.
   Neither the production install nor the consumer archive contains the fake.
 
-### Committed checkpoint before repairs
+### Committed candidate
 
-`python scripts/check_package.py PACK --offline --candidate 3e4281f9be8721b7c715ac8513fe0de23f362900`
-passed. The external direct client and ROM example ran first. Original
-and moved prefix clients passed. Direct and relocated compositions each
-passed both client tests with that SHA. Installed headers matched the
-archive bytes. See `pack.log`, `candidate.log` and `pack-*-identity.json`
-under ignored `build/p29-review/finish/`.
+Ran `python scripts/check_package.py PACK --offline --candidate 12335b1f7c5add1c364b06b810e20fffc6626962`
+twice with fresh external directories and PlatformIO Core 6.1.19.
+Evidence is in ignored `build/p29-review/12335b1/`. The logs `pack.log`
+and `archives.log` cover both packs and an independent comparison of
+the tar members, extracted bytes, Git blobs, LF, licensing, version,
+generated identities and transfer checksums. Both pairs of unpacked
+fingerprints reproduced. The earlier `3e4281f` pack predates the repairs.
 
-| Checkpoint archive | Members SHA-256 | Contents SHA-256 |
+| Candidate archive | Members SHA-256 | Contents SHA-256 |
 | --- | --- | --- |
-| Consumer | `ea8cd31b1f5b600e3554bb17c165f012a4046693226dfdeb4d3f4f8c101b5c3c` | `85744218a32e27db397744ad582c6a36b04afa4c6a96ab34aa39294291aeb389` |
-| Native support | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `9073d0c08465c9e18e1df0859a1e38859b91cbe867fbadeb289d4e1ee4a895aa` |
+| Consumer | `ea8cd31b1f5b600e3554bb17c165f012a4046693226dfdeb4d3f4f8c101b5c3c` | `62215e072e0075d320b9ef4fb50a553db0bc8bf7f229ce3253f8dd1c61b7eb86` |
+| Native support | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `5deedab7f4fa5938df182d9e90ca51776d900452e685591507d07016e9b01ae9` |
 
-### Repair verification
+- `clients.log` records the [external Release builds](../distribution.md#exercise-an-archive-and-its-relocated-install).
+  The compiler and CMake ran without Python, Git, PlatformIO or SDK paths.
+  The standalone client passed 1/1 and the ROM example passed before
+  adding test support. The original install passed 1/1. Relocated and
+  direct compositions each passed 2/2 with the matching fake. All four
+  configurations printed `0.1.0-dev.1` and the full candidate SHA.
+  Compile records and dependencies excluded the checkout. Each link map
+  loaded one core. All 14 installed headers and the license matched the
+  archive. Mixed support, a second provider, a numeric stable request
+  and a conflicting selection each failed at configure time.
+- `pio-archive.log` records PlatformIO Native using the extracted library
+  via `lib_deps`. Default and explicit overdrive-off builds compiled only
+  the ten portable sources and main, printed the candidate identity and
+  rejected `unverified`. In `controls.log`,
+  `python scripts/test_distribution.py OUT --fixtures-only --pio-cache CORE --pio-worktree`
+  repeated the version and pack controls and built both modes from local
+  Git pin `1b1bcc29d102a7150568421a055c58a75d5a0779`. Both Git clients
+  printed `0.1.0-dev.1 unverified` with the same source inventory.
+- `archives.log` also ties the two retained fixture commits and clients
+  below to this candidate. Only the generated identities differ in the
+  archives. `host.log` verifies the earlier Doxygen inputs and all 50
+  independent client inputs. Rebuilding the strict Release trees and
+  rerunning `run_host_tests.py` passed 38/38 host and 4/4 external tests
+  including the fault sweep. The offline ROM example passed.
+- `repairs-final.log` records the wrapper, sibling providers, stale
+  revisions and consumer-only overdrive checks. The retained negative
+  fixture intentionally lacked `Version.h`, so the stable control was
+  rebuilt from fresh copies. Exact lookup succeeded for `1.0.100` before
+  the candidate replaced it and failed afterward. The new client ran.
+- `checks.log` and `record.log` cover version metadata, the 67-stage
+  plan, 282 promptset regressions, repository and whitespace checks and
+  the report comparison against both pairs of saved identities.
+
+### Retained repair verification
 
 Windows console CPython 3.12.10, Git 2.52.0.windows.1, MinGW GCC 15.1.0,
 CMake 4.0.1 and PlatformIO Core 6.1.19 were used. The managed interpreter
@@ -95,7 +129,7 @@ for consumer and support respectively. These are fixture results only.
 ## Review
 
 I reread [prompt 29](../prompts/29_distribution.md) against the full
-diff, stage 26 evidence, [peer tooling rows](../peer-api.md#template-distribution-and-release)
+diff including the committed repairs, stage 26 evidence, [peer tooling rows](../peer-api.md#template-distribution-and-release)
 and [source map](../prompts/SOURCE_MAP.md). The pinned 24Cxx generator
 at `104dd7e3` and TMP11x wrapper at `922cc94` match their respective
 local HEAD files at `d298f17` and `892a93e`. This was an independent
@@ -116,22 +150,22 @@ software review. No hardware, SDK or TEDS qualification is claimed.
   leaving the repository snapshot unchanged. `check_extracted_candidate`
   now checks both payloads against the original Git bytes. Individual
   source and fake mutation cases failed as expected.
-- Direct `git+file` installation failed at the disposable clone directory
-  with Windows access denied in `git.log`. The escalation request failed.
-  The pinned worktree route above verifies a local Git dependency.
-  The Git transport itself remains unverified. Repeat without
-  `--pio-worktree` on a host permitting the temporary Git clone.
+- Windows denied access to the disposable clone directory for `git+file`
+  in `finish/git.log`. The escalation request failed. The local Git
+  reference check passed through a detached worktree with its HEAD
+  checked against the selected commit. The separate clone transport
+  remains unverified locally. The Linux `package` job exercises it
+  without `--pio-worktree` when CI resumes.
 
 ## Next action
 
-AgentCore owns Git writes. Local main started two commits ahead of its
-cached upstream. After it records the repairs, use the [candidate procedure](../distribution.md)
-from that new SHA in a fresh external directory. Check both packs, the
-standalone client, installed and moved clients, and matching support.
-Record the new consumer identity in `archive` and both support hashes here
-before closing the report, index and progress. Stages 31 and 32 own SDK
-links. Stages 34, 36 and 37 regenerate fixtures with `--fixtures-only`.
-Stage 35 reuses the composition fixture. Merge, release and physical
+AgentCore owns Git writes. Local main was three commits ahead of its
+cached upstream. Reproduce this candidate from its recorded revision.
+Repeat the [candidate procedure](../distribution.md) for each new SHA,
+including a report-only commit if selected. Stage 30 consumes version
+and selection metadata. Stages 31 and 32 own SDK links. Stages 34, 36
+and 37 regenerate fixtures with `--fixtures-only`. Stage 35 reuses the
+composition fixture. Deferred CI, merge, release and physical evidence
 requirements remain open.
 
 ## Evidence record
@@ -144,16 +178,23 @@ requirements remain open.
   },
   "reopened": null,
   "evidence": [
-    {"reference": "pack.log and candidate.log at 3e4281f before shipped repairs", "result": "PASS"},
+    {"reference": "12335b1/pack.log and archives.log, both committed archives and independent repack comparison", "result": "PASS"},
+    {"reference": "12335b1/clients.log, direct, installed, relocated and paired clients and four refusal cases", "result": "PASS"},
+    {"reference": "12335b1/pio-archive.log and controls.log, extracted candidate and pinned local Git dependency", "result": "PASS"},
+    {"reference": "12335b1/host.log, strict Release host and independent suites", "result": "PASS"},
+    {"reference": "12335b1/repairs-final.log, checks.log and record.log, regression controls and handoff checks", "result": "PASS"},
     {"reference": "verified.log, walk.log and independent-archives.log for the repaired fixtures", "result": "PASS"},
     {"reference": "host.log, independent.log, api.log and working-final.log", "result": "PASS"},
     {"reference": "clean-client.log and checks.log for standalone builds and repository regressions", "result": "PASS"},
     {"reference": "git.log, direct PlatformIO git+file transport denied in the disposable directory", "result": "BLOCKED"},
-    {"reference": "stale-checkpoint.log, repaired package requires a new AgentCore candidate commit", "result": "BLOCKED"},
     {"reference": "Online CLI SPDX validation and deferred remote jobs including Windows and Linux parity", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": null,
+  "archive": {
+    "candidate": "12335b1f7c5add1c364b06b810e20fffc6626962",
+    "members_sha256": "ea8cd31b1f5b600e3554bb17c165f012a4046693226dfdeb4d3f4f8c101b5c3c",
+    "contents_sha256": "62215e072e0075d320b9ef4fb50a553db0bc8bf7f229ce3253f8dd1c61b7eb86"
+  },
   "ci": {},
   "verdict": null
 }
