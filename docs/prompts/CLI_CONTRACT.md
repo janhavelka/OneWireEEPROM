@@ -141,3 +141,104 @@ Record units, bounds, availability and counter epochs in the catalogue.
   Recheck authority before each possible mutation. Stop on any fault,
   changed identity or exhausted budget. Preserve uncertain results.
   No interactive confirmation, benchmark or alias supplies authority.
+
+## Protocol 1 grammar
+
+Machine input is ASCII with one LF or CRLF-terminated request per line.
+The frame is `1 session sequence command [arguments]`. Spaces and tabs
+separate tokens. A frame fits 192 bytes before LF and 16 tokens, including
+the envelope. CR is legal only before LF. Control bytes, receive loss and
+overlong input invalidate the whole line. The parser drains through LF.
+Numbers are unsigned decimal or hexadecimal with a lowercase `0x`
+prefix. ROMs are 16 hexadecimal digits in wire byte order with valid
+CRC. The first frame can use session zero with `version`. It returns
+the session for subsequent frames. Sequences increase strictly through
+the session, including control and rejected commands with valid envelopes.
+Use a fresh session after the largest sequence. A reconnect retires the
+old request and requires negotiation again.
+
+The [compiled catalogue](../../examples/common/Protocol.cpp) fixes the
+aliases, arities and risk used by parsing, help and dispatch. Its machine
+help rows contain `[name,aliases,min,max,risk,usage,available]`. Aliases
+are space-separated. Availability is 1 or 0 for a selected target,
+and null for route-independent commands or an unresolved target. Risk values are
+`0` passive, `1` owner control, `2` observation and `3` maintenance.
+Human plain and ANSI shells also accept unframed commands and assign
+sequences. ANSI is available only for human output.
+
+| Commands | Arguments and effect |
+| --- | --- |
+| `help`, `version`, `profile`, `status`, `last`, `settings` | `help [topic-or-command]`. The others take no operands. All are passive. |
+| `discover`, `select` | `discover port` inventories up to eight ROM observations. `select port rom` chooses an owner-listed route and ROM without traffic. Port IDs are 0–7. |
+| `probe`, `init`, `recover`, `shutdown` | No operands. Use the selected route. Recovery uses the fresh owner admission and retires the selection. Shutdown is an explicit owner action. |
+| `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The owner applies the change and retires the binding. |
+| `read`, `text`, `crc` | `target offset length`. The console uses corroborated data. `crc` calls the stage 27 range helper. Read returns hex. Text returns a JSON-escaped ASCII representation. |
+| `verify`, `find` | Append `expected_hex` or `hex_pattern` to `target offset length`. Verify compares each requested slice. Find returns the first matching chip offset. |
+| `strings` | `target offset length`. Report chip offsets and lengths of printable ASCII runs of at least four bytes, including runs across adjacent slices. |
+| `selftest`, `protection`, `lock` | `target` only. Selftest reads the whole ordinary region. The control queries report decoded protection or unsupported and accept no setter. |
+| `stress`, `watch` | `target offset length rounds interval_us`. Both counts and intervals are positive. Stress traverses approved programming-unit slices. Watch repeats one slice within a unit. A job admits at most 64 steps and 512 total requested bytes, including repeats. |
+| `update`, `fill`, `scratch`, `typed_demo`, `rw_suite`, `xfer_demo`, `stress_mix`, `randbench`, `restore` | `target ticket connection configuration master`. The owner must provide a private immutable plan keyed by the exact frame, target and finite reservation. The ticket alone grants nothing. Restoration uses a separate command, reservation and plan. |
+| `job` | `auto 0\|1`, `step id`, `cancel id` or `take id`. Stage at most one unit per step. A terminal result blocks new jobs until the matching take. The step/cancel/take acknowledgement has its own sequence. |
+| `xfer_stats`, `xfer_assert`, `xfer_reset` | Stats and reset take no operands. Compare `epoch calls probes reads copies tx rx failures elapsed_us` exactly. Reset saves an idle local baseline outside campaigns. |
+| `console`, `heap`, `color`, `verbose` | Telemetry takes no operands. Color and verbosity accept 0 or 1. Machine output stays plain JSON. |
+
+`target` expands to `profile speed backend` in that order. Profile IDs
+are the stable [registry IDs](../../include/OneWireEEPROM/Profile.h).
+Speed zero is Standard. Backend IDs come from the owner. Offsets are
+partition-relative at admission and chip-relative in result ranges and
+mismatches. Byte payloads are hexadecimal pairs. The line size also
+bounds literal comparisons and search patterns.
+
+## Protocol 1 terminal JSON
+
+Each accepted input has one newline-terminated object. Rejected envelopes
+and commands with invalid arity carry `request_accepted:0`. `protocol`,
+`session`, `sequence` and `boot` correlate the result. `build`, `version`
+and `source` come from shell-supplied identity. Native replays use synthetic
+revisions. `command` is the canonical command or null for a rejected
+spelling. Route fields are `port`, `backend`, `speed`, `rom`, `profile`,
+`epoch`, `connection`, `configuration` and `master`. A resolved request
+records the selected generations even if authority subsequently expires.
+
+- Handshake and profile replies include `max_line`, `max_job_bytes`,
+  `max_units`, `ports` and `profiles`. Port rows are
+  `[port,backend,speed,operations]`. Profile rows are
+  `[profile,speed,operations,capacity,unit_bytes]`. Intersect the two
+  operation masks, using the public `MemoryOp` bit positions for Read,
+  Corroborate, ReadControls and Edit. The mask is capability, independent
+  of session authority.
+- `status` names the first error. `primary`, `cleanup`, `release`,
+  `edit_status` and `restore_status` are `[status,detail]` or null.
+  `phase` and `index` retain the first failing transfer position.
+  `tx` and `rx` are actual bytes including framing. Their overflow
+  flags prevent exact attribution. `bytes`, `raw_bytes`,
+  `corroborated_bytes`, `reads` and `acquisitions` distinguish output
+  coverage from physical acquisitions. `crc32` is eight lowercase hex
+  digits or null. Failed checksums publish null.
+- `requested`, `exposed`, `failed` and `uncertain` are
+  `[chip_offset,length]` or null. `mismatch` is
+  `[chip_offset,expected,actual]` when conclusive. `accepted`,
+  `completed`, `verified` and `skipped` count requested edit bytes.
+  `confirmed` and `possible` count physical copies. `units` lists
+  `[chip_offset,length,copy_state,action,staged_bytes,skipped]`.
+  `step_evidence` lists `[action,elapsed_us,tx,rx,acquisitions,status_code]`
+  in dispatch order. Actions are raw read, corroborated read, verify,
+  edit and restore, numbered 0–4. `backup_retained` reflects the
+  admitted owner backup. `rounds` counts complete read sweeps.
+- `telemetry` is the positional array in `xfer_assert` or null.
+  `counter_epoch` and `counter_saturated` qualify it. `console`
+  returns `[connected,rx_bytes,tx_bytes,rx_overflow,dropped_tx,write_timeouts,format_truncations,queued,high_water]`.
+  Null overflow means receive losses are unobservable. `rejected_lines`
+  counts invalid input framing separately. `heap` returns
+  `[pool,free,minimum,largest]` in bytes or null.
+
+A record with `truncated:1` retains its base outcome and signals incomplete
+output. Observation runners must treat it as incomplete evidence.
+
+Use [console_host.cpp](../../tests/console_host.cpp) for offline process
+replay. It binds fakes only and starts without maintenance authority.
+`--fake-plan COMMAND SEQUENCE` installs one fixture authority before
+replay. The example uses ticket 19, session 1 and the DS2431 on port 0.
+The application remains responsible for actual admission, durability,
+safe lease release and clocks. It must observe telemetry loss separately
+from device failures.

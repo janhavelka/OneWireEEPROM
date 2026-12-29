@@ -1,0 +1,726 @@
+// SPDX-License-Identifier: MIT
+#include "Console.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace onewireeeprom::example {
+namespace {
+constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid command");
+constexpr auto stale = Status::Error(Err::StaleBinding, "Stale console identity");
+constexpr auto busy = Status::Error(Err::Busy, "Job or result pending");
+constexpr auto denied = Status::Error(Err::Protected, "Owner admission required");
+constexpr auto unsupported = Status::Error(Err::UnsupportedProfile, "Unsupported exact selection");
+constexpr auto unavailable = Status::Error(Err::Protocol, "Observation unavailable");
+
+bool safeToken(const char* text, std::size_t limit = 48) {
+    if (!text || !*text) return false;
+    for (std::size_t i = 0; text[i]; ++i) {
+        const char c = text[i];
+        if (i == limit || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                            (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return false;
+    }
+    return true;
+}
+
+bool revisionToken(const char* text) {
+    if (!safeToken(text, 40)) return false;
+    const std::string_view value(text);
+    return value == "unverified" ||
+           (value.size() == 40 && value.find_first_not_of("0123456789abcdef") == value.npos);
+}
+
+bool offers(const Route& route, MemoryOp operation) {
+    return (route.operations & (1u << static_cast<unsigned>(operation))) != 0;
+}
+
+std::optional<MemoryOp> profileOperation(const Command& command) {
+    if (command.risk == Risk::Maintenance) return MemoryOp::Edit;
+    if (command.id == CommandId::Protection || command.id == CommandId::Lock) return MemoryOp::ReadControls;
+    if (command.topic == "read") return MemoryOp::Corroborate;
+    return {};
+}
+
+bool availableOn(const Target& target, MemoryOp operation) {
+    const auto* profile = resolveProfile(target.source.identity, target.source.rom);
+    return target.route.speed == WireSpeed::Standard && profile &&
+           offers(target.route, operation) && supportsOperation(*profile, operation);
+}
+
+void add(std::uint64_t& value, std::size_t size = 1) {
+    value += std::min<std::uint64_t>(UINT64_MAX - value, size);
+}
+
+bool argsNumbers(const Arguments& args, std::size_t start, std::uint64_t* values, std::size_t count) {
+    for (std::size_t i = 0; i < count; ++i)
+        if (!number(args.values[start + i], values[i])) return false;
+    return true;
+}
+
+bool equalRoute(const Route& a, const Route& b) {
+    return a.bus == b.bus && a.port == b.port && a.backend == b.backend && a.speed == b.speed &&
+           a.connection == b.connection && a.configuration == b.configuration && a.master == b.master &&
+           a.operations == b.operations;
+}
+
+bool exact(const Target& target, const Arguments& args) {
+    std::uint64_t tuple[3]{};
+    return argsNumbers(args, 0, tuple, 3) && tuple[0] == static_cast<unsigned>(target.source.identity.profile) &&
+           tuple[1] == static_cast<unsigned>(target.route.speed) && tuple[2] == target.route.backend &&
+           target.route.speed == WireSpeed::Standard && target.driver &&
+           resolveProfile(target.source.identity, target.source.rom);
+}
+
+bool unhex(std::string_view text, std::uint8_t* result, std::size_t bytes) {
+    if (text.size() != bytes * 2) return false;
+    for (std::size_t i = 0; i < bytes; ++i) {
+        char digits[]{'0', 'x', text[2 * i], text[2 * i + 1]};
+        std::uint64_t value{};
+        if (!number({digits, sizeof digits}, value, 255)) return false;
+        result[i] = static_cast<std::uint8_t>(value);
+    }
+    return true;
+}
+
+void capture(JobResult& out, const MemoryRead& read) {
+    out.transfer = read.result.transfer;
+    out.bytes = read.result.validPrefix;
+    out.acquisitions = read.acquisitions;
+    if (read.integrity == ReadIntegrity::Corroborated) out.corroboratedBytes = read.result.validPrefix;
+    else if (read.origin == ReadOrigin::Targeted) out.rawBytes = read.result.validPrefix;
+    out.reads = 1;
+    out.failed = read.result.failed;
+}
+
+void showHelp(Record& out, Style style, std::string_view filter, const Target* target) {
+    const auto* only = findCommand(filter);
+    if (filter == "memory") filter = "read";
+    const bool machine = style == Style::Machine, ansi = style == Style::Ansi;
+    const char* reset = ansi ? "\x1b[0m" : "";
+    if (machine) out.add(",\"target_arguments\":\"profile speed backend\",\"commands\":[");
+    else out.add("%s=== OneWireEEPROM ===%s\n", ansi ? "\x1b[36m" : "", reset);
+    std::size_t count{};
+    const auto* entries = catalogue(count);
+    bool first = true;
+    for (auto section : {"common","routing","read","maintenance","jobs","telemetry"}) {
+        if (!filter.empty() && filter != section && (!only || only->topic != section)) continue;
+        if (!machine) out.add("%s[%s]%s\n", ansi ? "\x1b[32m" : "", section, reset);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& c = entries[i];
+            if (c.topic != section || (only && only != &c)) continue;
+            const auto operation = profileOperation(c);
+            const bool known = target && operation;
+            const bool supported = known && availableOn(*target, *operation);
+            if (machine) out.add("%s[\"%s\",\"%.*s\",%u,%u,%u,\"%.*s\",%s]", first ? "" : ",",
+                c.name.data(), static_cast<int>(c.alias.size()), c.alias.empty() ? "" : c.alias.data(),
+                unsigned(c.minimum), unsigned(c.maximum), static_cast<unsigned>(c.risk),
+                static_cast<int>(c.usage.size()), c.usage.empty() ? "" : c.usage.data(),
+                known ? supported ? "1" : "0" : "null");
+            else out.add("  %-32s %.*s%s\n", c.name.data(), static_cast<int>(c.usage.size()),
+                         c.usage.empty() ? "" : c.usage.data(), known && !supported ? " [unavailable]" : "");
+            first = false;
+        }
+    }
+    if (machine) out.add("]");
+}
+} // namespace
+
+Console::Console(BuildIdentity build, Hooks hooks, Style style) : build_(build), hooks_(hooks), style_(style) {
+    if (!safeToken(build_.build)) build_.build = "unavailable";
+    if (!safeToken(build_.version)) build_.version = "unavailable";
+    if (!revisionToken(build_.revision)) build_.revision = "unverified";
+}
+
+bool Console::enqueue(const char* data, std::size_t length) {
+    if (!stats_.connected || length > tx_.size() - stats_.queued) {
+        add(stats_.lost, length);
+        return false;
+    }
+    std::memcpy(tx_.data() + stats_.queued, data, length);
+    stats_.queued += length;
+    stats_.high = std::max(stats_.high, stats_.queued);
+    return true;
+}
+
+void Console::drain(WriteSome write, void* context, std::uint32_t now) {
+    if (!write || !stats_.connected || !stats_.queued) return;
+    const auto budget = std::min<std::size_t>(stats_.queued, 256);
+    const auto length = write(context, tx_.data(), budget);
+    if (length && length <= budget) {
+        add(stats_.tx, length);
+        stats_.queued -= length;
+        std::memmove(tx_.data(), tx_.data() + length, stats_.queued);
+        blocked_ = timeoutReported_ = false;
+    } else if (length > budget) {
+        add(stats_.truncated);
+        add(stats_.lost, stats_.queued);
+        stats_.queued = 0;
+        blocked_ = timeoutReported_ = false;
+    } else {
+        if (!blocked_) { blocked_ = true; blockedSince_ = now; }
+        else if (!timeoutReported_ && now - blockedSince_ >= 1000000u) {
+            add(stats_.timeouts);
+            timeoutReported_ = true;
+        }
+    }
+}
+
+void Console::receiveLoss() { add(stats_.overflow); parser_.discard(); }
+
+void Console::disconnect(std::uint32_t now) {
+    add(stats_.lost, stats_.queued);
+    stats_.queued = 0;
+    stats_.connected = false;
+    blocked_ = timeoutReported_ = false;
+    parser_.reset();
+    selected_ = negotiated_ = false;
+    if (job_.state() != Job::State::Idle) {
+        retired_ = true;
+        job_.cancel(job_.id());
+        stepJob(job_, job_.id(), now, false);
+    }
+}
+
+void Console::reconnect(std::uint64_t session, std::uint32_t now) {
+    if (session <= build_.session) return;
+    disconnect(now);
+    sequence_ = 0;
+    build_.session = session;
+    stats_.connected = true;
+    terminal();
+}
+
+void Console::publish(Request request, Reply reply, std::string_view fields) {
+    record_.size = 0;
+    record_.valid = true;
+    if (style_ == Style::Machine) emitResult(record_, build_, request, reply, fields);
+    else {
+        record_.add("[%llu] %s", static_cast<unsigned long long>(request.sequence), toString(reply.outcome.status().code));
+        if (verbose_) record_.add(" tx=%zu rx=%zu", reply.outcome.transfer.txBytes, reply.outcome.transfer.rxBytes);
+        if (reply.outcome.crc) record_.add(" crc32=%08x", *reply.outcome.crc);
+        if (reply.outcome.acquisitions) record_.add(" acquisitions=%zu", reply.outcome.acquisitions);
+        if (reply.outcome.confirmed || reply.outcome.possible)
+            record_.add(" copies=%zu confirmed/%zu possible", reply.outcome.confirmed, reply.outcome.possible);
+        if (reply.outcome.mismatch) record_.add(" mismatch_at=%zu", reply.outcome.mismatch->offset);
+        record_.add("\n");
+        if (!fields.empty()) record_.add("%.*s\n", static_cast<int>(fields.size()), fields.data());
+        if (reply.data && reply.outcome.status().ok()) { record_.hex(reply.data, reply.dataSize); record_.add("\n"); }
+    }
+    if (!record_.valid) {
+        add(stats_.truncated);
+        record_.size = 0;
+        record_.valid = true;
+        reply.data = nullptr;
+        reply.count = 0;
+        emitResult(record_, build_, request, reply, ",\"truncated\":1");
+    }
+    enqueue(record_.data.data(), record_.size);
+}
+
+void Console::feed(std::uint8_t byte, std::uint32_t now) {
+    add(stats_.rx);
+    if (!stats_.connected || !build_.session || !build_.boot) return;
+    const auto event = parser_.push(byte);
+    if (event == LineEvent::Rejected) { add(stats_.rejectedLines); return; }
+    if (event != LineEvent::Ready) return;
+    if (!available()) { add(stats_.overflow); return; }
+    Arguments args{};
+    if (!tokenize(parser_.line(), args)) return;
+    Request request{build_.session, sequence_ + 1};
+    std::size_t commandIndex{};
+    if (style_ == Style::Machine) {
+        std::uint64_t protocol{};
+        if (args.count < 4 || !number(args.values[0], protocol) ||
+            !number(args.values[1], request.session) || !number(args.values[2], request.sequence)) return;
+        if (protocol != ConsoleProtocol) {
+            Reply reply{};
+            reply.requestAccepted = false;
+            reply.outcome.transfer.primary = invalid;
+            publish(request, reply);
+            return;
+        }
+        commandIndex = 3;
+    }
+    const auto* command = findCommand(args.values[commandIndex]);
+    Reply reply{};
+    if (command) reply.command = command->id;
+    const bool handshakeRequest = command && command->id == CommandId::Version && !negotiated_;
+    if (!request.sequence || request.sequence <= sequence_ ||
+        (request.session != build_.session && !(handshakeRequest && request.session == 0)) ||
+        (style_ == Style::Machine && !negotiated_ && !handshakeRequest)) {
+        reply.requestAccepted = false;
+        reply.outcome.transfer.primary = stale;
+        publish(request, reply);
+        return;
+    }
+    sequence_ = request.sequence;
+    request.session = build_.session;
+    Arguments operands{};
+    operands.count = args.count - commandIndex - 1;
+    for (std::size_t i = 0; i < operands.count; ++i) operands.values[i] = args.values[commandIndex + 1 + i];
+    if (!command || operands.count < command->minimum || operands.count > command->maximum) {
+        reply.requestAccepted = false;
+        reply.outcome.transfer.primary = invalid;
+        publish(request, reply);
+        return;
+    }
+    dispatch(request, *command, operands, now);
+}
+
+bool Console::selected(Target& target) const {
+    if (!selected_) return false;
+    target = target_;
+    Target current{};
+    return hooks_.target && hooks_.target(hooks_.context, target_.route.port, target_.source.rom, current) &&
+           equalRoute(target_.route, current.route) && current.source.rom == target_.source.rom &&
+           current.source.binding.bus == target_.source.binding.bus &&
+           current.source.binding.epoch == target_.source.binding.epoch &&
+           current.source.identity.profile == target_.source.identity.profile &&
+           current.source.identity.provenance == target_.source.identity.provenance &&
+           current.source.content == target_.source.content;
+}
+
+void Console::handshake(Record& out) const {
+    out.add(",\"max_line\":%zu,\"max_job_bytes\":%zu,\"max_units\":%zu,\"ports\":[",
+            MaxLine, MaxJobBytes, MaxJobUnits);
+    bool first = true;
+    for (std::uint32_t index = 0; hooks_.route && index < 8; ++index) {
+        Route route{};
+        if (!hooks_.route(hooks_.context, index, route)) continue;
+        out.add("%s[%u,%u,%u,%u]", first ? "" : ",", route.port, route.backend, static_cast<unsigned>(route.speed),
+                route.operations);
+        first = false;
+    }
+    out.add("],\"profiles\":[");
+    first = true;
+    for (std::size_t index = 0; const auto* part = compiledPart(index); ++index) {
+        for (std::size_t n = 0; n < part->count; ++n) {
+            const auto& profile = part->variants[n];
+            unsigned mask{};
+            for (auto op : {MemoryOp::Read, MemoryOp::Corroborate, MemoryOp::Edit, MemoryOp::ReadControls})
+                if (supportsOperation(profile, op)) mask |= 1u << static_cast<unsigned>(op);
+            out.add("%s[%u,%u,%u,%zu,%zu]", first ? "" : ",", static_cast<unsigned>(profile.id),
+                    static_cast<unsigned>(part->mode), mask, profile.capacity, profile.unitBytes);
+            first = false;
+        }
+    }
+    out.add("]");
+}
+
+bool Console::jobControl(const Arguments& args, std::uint32_t now) {
+    std::uint64_t value{};
+    if (!number(args.values[1], value)) return false;
+    if (args.values[0] == "auto" && value <= 1) { automatic_ = value != 0; return true; }
+    if (value != job_.id() || !value || retired_) return false;
+    if (args.values[0] == "step" && job_.state() == Job::State::Active) {
+        stepJob(job_, value, now);
+        return true;
+    }
+    if (args.values[0] == "cancel" && job_.cancel(value)) {
+        stepJob(job_, value, now, false);
+        return true;
+    }
+    if (args.values[0] == "take" && emitted_) {
+        JobResult result{};
+        return job_.take(value, result);
+    }
+    return false;
+}
+
+void Console::terminal() {
+    if (job_.state() != Job::State::Terminal || !stats_.connected || !available()) return;
+    if (!emitted_) {
+        pending_.outcome = job_.result();
+        pending_.count = pending_.outcome.steps;
+        fields_.size = 0;
+        fields_.valid = true;
+        if (pending_.outcome.status().ok()) {
+            const auto bytes = pending_.outcome.bytes;
+            if (pending_.command == CommandId::Read) { pending_.data = data_.data(); pending_.dataSize = bytes; }
+            if (pending_.command == CommandId::Text) {
+                fields_.add(",\"text\":\"");
+                for (std::size_t i = 0; i < bytes; ++i) {
+                    const auto c = data_[i];
+                    if (c < 32 || c > 126 || c == '"' || c == '\\') fields_.add("\\u%04x", unsigned(c));
+                    else fields_.add("%c", c);
+                }
+                fields_.add("\"");
+            }
+            if (pending_.command == CommandId::Find) {
+                const auto* begin = data_.data();
+                const auto* end = begin + bytes;
+                const auto* found = std::search(begin, end,
+                                                expected_.data(), expected_.data() + patternBytes_);
+                if (found == end) fields_.add(",\"match\":null");
+                else fields_.add(",\"match\":%zu", pending_.requested->offset +
+                                 static_cast<std::size_t>(found - begin));
+            }
+            if (pending_.command == CommandId::Strings) {
+                fields_.add(",\"strings\":[");
+                bool first = true;
+                for (std::size_t n = 0; n < bytes;) {
+                    if (data_[n] < 32 || data_[n] > 126) { ++n; continue; }
+                    const auto start = n;
+                    while (n < bytes && data_[n] >= 32 && data_[n] <= 126) ++n;
+                    if (n - start < 4) continue;
+                    fields_.add("%s[%zu,%zu]", first ? "" : ",", pending_.requested->offset + start, n - start);
+                    first = false;
+                }
+                fields_.add("]");
+            }
+        }
+        if (groupSteps_) fields_.add(",\"rounds\":%zu", pending_.outcome.steps / groupSteps_);
+        publish(pendingRequest_, pending_, {fields_.data.data(), fields_.size});
+        last_ = pending_;
+        last_.data = nullptr;
+        last_.records = nullptr;
+        last_.evidence = nullptr;
+        last_.count = 0;
+        emitted_ = true;
+    }
+    if (retired_) {
+        JobResult retired{};
+        job_.take(job_.id(), retired);
+        retired_ = false;
+    }
+}
+
+void Console::poll(std::uint32_t now) {
+    if (job_.state() == Job::State::Active) stepJob(job_, job_.id(), now, automatic_);
+    terminal();
+}
+
+Status Console::initializeJob(Request request, const Command& command, const Arguments& args,
+                              const Target& target, std::uint32_t now, Reply& reply) {
+    if (!exact(target, args)) return unsupported;
+    const auto required = profileOperation(command);
+    if (!required || !availableOn(target, *required)) return unsupported;
+    if (!target.driver->isCurrent(target.source, target.route.master)) return stale;
+    JobSpec spec{};
+    spec.id = request.sequence;
+    spec.driver = target.driver;
+    spec.source = target.source;
+    spec.generation = target.route.master;
+    spec.region = target.ordinary;
+    spec.deadline = {now, settings_.deadlineUs};
+    spec.units = units_.data();
+    spec.records = records_.data();
+    spec.recordCount = records_.size();
+    spec.evidence = stepEvidence_.data();
+    spec.buffer = {data_.data(), data_.size(), scratch_.data(), scratch_.size()};
+    records_.fill({});
+    groupSteps_ = 0;
+    patternBytes_ = 0;
+    const auto* profile = resolveProfile(target.source.identity, target.source.rom);
+    if (command.risk == Risk::Maintenance) {
+        std::uint64_t ticket[4]{};
+        if (!argsNumbers(args, 3, ticket, 4) || !ticket[0] || ticket[1] != target.route.connection ||
+            ticket[2] != target.route.configuration || ticket[3] != target.route.master) return denied;
+        if (!hooks_.maintenance) return denied;
+        // Owner supplies an admitted list, not the request envelope, clocks,
+        // buffers or source used by the dispatcher.
+        JobSpec approved{};
+        const auto permitted = hooks_.maintenance(hooks_.context, {request, command.id, target, ticket[0]},
+                                                   approved, units_.data(), units_.size());
+        if (!permitted.ok()) return permitted;
+        spec.count = approved.count;
+        if (!spec.count || spec.count > units_.size()) return invalid;
+        spec.raw = approved.raw;
+        spec.paired = approved.paired;
+        spec.edit = approved.edit;
+        spec.controls = approved.controls;
+        spec.reservedCopies = approved.reservedCopies;
+        spec.backupVerified = approved.backupVerified;
+        bool edits = false;
+        for (std::size_t i = 0; i < spec.count; ++i) {
+            const auto action = units_[i].action;
+            if (command.id == CommandId::Restore && action != UnitAction::Restore) return denied;
+            if (command.id != CommandId::Restore && action == UnitAction::Restore) return denied;
+            edits |= action == UnitAction::Edit || action == UnitAction::Restore;
+            if (action == UnitAction::Read && !availableOn(target, MemoryOp::Read)) return unsupported;
+            if ((action == UnitAction::Verify || action == UnitAction::Corroborate) &&
+                !availableOn(target, MemoryOp::Corroborate)) return unsupported;
+        }
+        if (!edits) return denied;
+    } else {
+        std::uint64_t offset{}, length = profile->capacity, rounds = 1, interval{};
+        if (command.id == CommandId::Selftest) {
+            if (target.ordinary.physical.offset || target.ordinary.physical.length != length) return denied;
+            spec.checksum = true;
+        } else if (!number(args.values[3], offset, MaxJobBytes) ||
+                   !number(args.values[4], length, settings_.limit) || !length) return invalid;
+        if (command.id == CommandId::Watch || command.id == CommandId::Stress) {
+            if (!number(args.values[5], rounds, MaxJobUnits) || !rounds ||
+                !number(args.values[6], interval, 0x7fffffffu) || !interval ||
+                rounds * length > MaxJobBytes) return invalid;
+        }
+        const auto span = Range{static_cast<std::size_t>(offset), static_cast<std::size_t>(length)};
+        const bool verify = command.id == CommandId::Verify;
+        if (verify && !unhex(args.values[5], expected_.data(), span.length)) return invalid;
+        if (command.id == CommandId::Find) {
+            patternBytes_ = args.values[5].size() / 2;
+            if (!patternBytes_ || !unhex(args.values[5], expected_.data(), patternBytes_)) return invalid;
+        }
+        const auto action = verify ? UnitAction::Verify : UnitAction::Corroborate;
+        const MemoryRequest read{target.source, MemoryOp::Corroborate, target.ordinary, span, true};
+        MemoryPlan plan{};
+        const auto planned = planMemory(read, plan);
+        if (!planned.ok()) return planned;
+        reply.requested = plan.physical;
+        reply.exposed = plan.extent;
+        if (!hooks_.observe) return denied;
+        const auto permitted = hooks_.observe(hooks_.context, request, command.id, target.route, &read, spec.paired);
+        if (!permitted.ok()) return permitted;
+        for (std::size_t n = 0; n < span.length;) {
+            Unit part{};
+            const auto status = nextUnit(*profile, target.ordinary, span.offset + n, span.length - n,
+                                         Boundary::Programming, part);
+            if (!status.ok() || spec.count == units_.size()) return invalid;
+            units_[spec.count++] = {{span.offset + n, part.slice.length}, action,
+                                   verify ? Bytes{expected_.data() + n, part.slice.length} : Bytes{}};
+            n += part.slice.length;
+        }
+        groupSteps_ = spec.count;
+        if (rounds * groupSteps_ > units_.size() || (command.id == CommandId::Watch && groupSteps_ != 1))
+            return invalid;
+        while (spec.count < rounds * groupSteps_) {
+            units_[spec.count] = units_[spec.count % groupSteps_];
+            ++spec.count;
+        }
+        spec.intervalUs = static_cast<std::uint32_t>(interval);
+    }
+    const auto status = job_.start(spec, hooks_.job);
+    if (!status.ok()) return status;
+    reply.units = units_.data();
+    reply.records = records_.data();
+    reply.evidence = stepEvidence_.data();
+    pending_ = reply;
+    pendingRequest_ = request;
+    emitted_ = false;
+    return Status::Ok();
+}
+
+void Console::dispatch(Request request, const Command& cmd, const Arguments& args, std::uint32_t now) {
+    Reply reply{};
+    reply.command = cmd.id;
+    fields_.size = 0;
+    fields_.valid = true;
+    auto& out = fields_;
+    auto& status = reply.outcome.transfer.primary;
+    auto& route = reply.target.route;
+    const bool idle = job_.state() == Job::State::Idle;
+    const bool isSelected = selected(reply.target);
+    if (!idle && cmd.risk != Risk::Passive && cmd.id != CommandId::Job) {
+        status = busy;
+    } else switch (cmd.id) {
+    case CommandId::Version: negotiated_ = true; handshake(out); break;
+    case CommandId::Profile: handshake(out); break;
+    case CommandId::Help:
+        showHelp(out, style_, args.count ? args.values[0] : std::string_view{}, isSelected ? &reply.target : nullptr);
+        break;
+    case CommandId::Last: {
+        reply = last_;
+        reply.command = cmd.id;
+        break;
+    }
+    case CommandId::Status: case CommandId::Settings: {
+        const auto snapshot = isSelected && reply.target.driver ? reply.target.driver->getSettings() : SettingsSnapshot{};
+        out.add(",\"bound\":%u,\"initialized\":%u,\"state\":%u,\"last_status\":\"%s\","
+                "\"health_success\":%llu,\"health_failures\":%llu,\"job\":%llu,"
+                "\"progress\":%zu,\"deadline_us\":%u,\"limit\":%u,\"offline_threshold\":%u,"
+                "\"staged_deadline_us\":%u,\"staged_limit\":%u,\"staged_offline_threshold\":%u",
+                unsigned(snapshot.available), unsigned(snapshot.initialized), static_cast<unsigned>(snapshot.state),
+                toString(snapshot.lastStatus.code), static_cast<unsigned long long>(snapshot.totalSuccess),
+                static_cast<unsigned long long>(snapshot.totalFailures), static_cast<unsigned long long>(job_.id()),
+                job_.result().steps, settings_.deadlineUs, unsigned(settings_.limit), unsigned(settings_.offlineThreshold),
+                staged_.deadlineUs, unsigned(staged_.limit), unsigned(staged_.offlineThreshold));
+        if (const auto* p = resolveProfile(reply.target.source.identity, reply.target.source.rom))
+            out.add(",\"geometry\":[%zu,%zu,%zu]", p->capacity, p->pageBytes, p->unitBytes);
+        out.add(",\"connector\":");
+        if (route.connector) out.add("%u", unsigned(*route.connector)); else out.add("null");
+        out.add(",\"observed_present\":");
+        if (snapshot.present) out.add("%u", unsigned(*snapshot.present)); else out.add("null");
+        break;
+    }
+    case CommandId::Set: {
+        std::uint64_t v[3]{};
+        if (!isSelected || !argsNumbers(args, 0, v, 3) || !v[0] || v[0] > 0x7fffffffu ||
+            !v[1] || v[1] > MaxJobBytes || !v[2] || v[2] > 255) { status = invalid; break; }
+        staged_ = {static_cast<std::uint32_t>(v[0]), static_cast<std::uint16_t>(v[1]), static_cast<std::uint8_t>(v[2])};
+        status = hooks_.configure ? hooks_.configure(hooks_.context, reply.target, staged_) : denied;
+        if (status.ok()) { settings_ = staged_; selected_ = false; }
+        break;
+    }
+    case CommandId::Select: {
+        std::uint64_t port{};
+        RomId rom{};
+        if (!number(args.values[0], port, 7) || !romNumber(args.values[1], rom) || !hooks_.target ||
+            !hooks_.target(hooks_.context, static_cast<std::uint32_t>(port), rom, reply.target) ||
+            reply.target.source.rom != rom) { status = invalid; break; }
+        selected_ = true;
+        target_ = reply.target;
+        break;
+    }
+    case CommandId::Discover: case CommandId::Probe: case CommandId::Init: case CommandId::Recover: {
+        if (cmd.id == CommandId::Discover) {
+            std::uint64_t port{};
+            reply.target = {};
+            if (!number(args.values[0], port, 7) || !hooks_.route ||
+                !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), route)) { status = invalid; break; }
+        } else if (!isSelected) { status = stale; break; }
+        if (!route.bus || !hooks_.observe) { status = denied; break; }
+        if (cmd.id == CommandId::Init && (!reply.target.driver ||
+            !resolveProfile(reply.target.source.identity, reply.target.source.rom))) { status = unsupported; break; }
+        MemoryGrant unused{};
+        status = hooks_.observe(hooks_.context, request, cmd.id, route, nullptr, unused);
+        if (!status.ok()) break;
+        constexpr std::size_t capacity = 8;
+        auto bounds = route.recovery;
+        if (cmd.id != CommandId::Recover)
+            status = route.bus->estimateSearch(cmd.id == CommandId::Discover ? capacity : 1, false, bounds);
+        if (!status.ok()) break;
+        if (!bounds.jobUs || bounds.jobUs > settings_.deadlineUs) { status = Status::Error(Err::Timeout, "Admission"); break; }
+        const BusRequest call{route.bus->binding(), route.connection, {now, settings_.deadlineUs}, bounds};
+        if (cmd.id == CommandId::Discover) {
+            SearchCursor cursor{};
+            std::array<RomObservation, capacity> found{};
+            const auto result = route.bus->search(call, cursor, found.data(), found.size());
+            reply.outcome.transfer = result.transfer;
+            out.add(",\"complete\":%u,\"resumable\":%u,\"observations\":[",
+                    unsigned(result.complete), unsigned(result.canResume));
+            for (std::size_t i = 0; i < result.stored; ++i) {
+                out.add("%s[\"", i ? "," : "");
+                out.hex(found[i].rom.data(), found[i].rom.size());
+                out.add("\",\"%s\"]", toString(found[i].status.code));
+            }
+            out.add("]");
+        } else if (cmd.id == CommandId::Recover) {
+            reply.outcome.transfer = route.bus->recover(call);
+            selected_ = false;
+        } else if (cmd.id == CommandId::Init) reply.outcome.transfer = reply.target.driver->initialize(call);
+        else {
+            reply.outcome.transfer = route.bus->checkTarget(call, reply.target.source.rom);
+            out.add(",\"target_responded\":%u", unsigned(reply.outcome.status().ok()));
+        }
+        break;
+    }
+    case CommandId::Shutdown:
+        status = isSelected && hooks_.shutdown ? hooks_.shutdown(hooks_.context, route) : denied;
+        if (status.ok()) selected_ = false;
+        break;
+    case CommandId::Crc: case CommandId::Protection: case CommandId::Lock: {
+        if (!isSelected) { status = stale; break; }
+        if (!exact(reply.target, args)) { status = unsupported; break; }
+        const auto* profile = resolveProfile(reply.target.source.identity, reply.target.source.rom);
+        const bool crc = cmd.id == CommandId::Crc;
+        if (!availableOn(reply.target, *profileOperation(cmd))) { status = unsupported; break; }
+        std::uint64_t offset{}, length{};
+        if (crc && (!number(args.values[3], offset, MaxJobBytes) ||
+            !number(args.values[4], length, settings_.limit) || !length)) { status = invalid; break; }
+        if (!crc && !profile->controls) { status = unsupported; break; }
+        const auto& source = reply.target.source;
+        if (!reply.target.driver->isCurrent(source, route.master)) { status = stale; break; }
+        const MemoryRequest read{source, crc ? MemoryOp::Corroborate : MemoryOp::ReadControls,
+            crc ? reply.target.ordinary : Region{RegionKind::Control, {profile->capacity, 8}},
+            crc ? Range{static_cast<std::size_t>(offset), static_cast<std::size_t>(length)} : Range{0, 8}};
+        MemoryPlan plan{};
+        status = planMemory(read, plan);
+        if (!status.ok()) break;
+        if (plan.bounds.jobUs > settings_.deadlineUs) { status = Status::Error(Err::Timeout, "Admission"); break; }
+        reply.requested = plan.physical;
+        reply.exposed = plan.extent;
+        MemoryGrant permission{};
+        status = hooks_.observe ? hooks_.observe(hooks_.context, request, cmd.id, route, &read, permission) : denied;
+        if (!status.ok()) break;
+        const BusRequest call{source.binding, source.connection, {now, settings_.deadlineUs}, plan.bounds};
+        if (crc) {
+            std::uint32_t value{};
+            const auto result = reply.target.driver->crc32(call, read, permission, value, {scratch_.data(), scratch_.size()});
+            capture(reply.outcome, result);
+            if (result.status().ok()) reply.outcome.crc = value;
+        } else {
+            std::array<std::uint8_t, 8> scratch{};
+            const auto result = reply.target.driver->readControls(call, read, permission, scratch);
+            capture(reply.outcome, result.read);
+            if (!result.status().ok() && result.read.status().ok()) status = result.status();
+            out.add(",\"copy_locked\":");
+            if (!result.status().ok()) out.add("null");
+            else out.add("%u,\"protection\":[%u,%u,%u,%u]", unsigned(result.copyLocked),
+                         static_cast<unsigned>(result.pages[0]), static_cast<unsigned>(result.pages[1]),
+                         static_cast<unsigned>(result.pages[2]), static_cast<unsigned>(result.pages[3]));
+        }
+        break;
+    }
+    case CommandId::Job:
+        if (!jobControl(args, now)) status = stale;
+        break;
+    case CommandId::Color: case CommandId::Verbose: {
+        std::uint64_t v{};
+        if (!number(args.values[0], v, 1)) status = invalid;
+        else if (cmd.id == CommandId::Verbose) verbose_ = v != 0;
+        else if (style_ != Style::Machine) style_ = v ? Style::Ansi : Style::Plain;
+        break;
+    }
+    case CommandId::Heap: {
+        HeapStats heap{};
+        if (!hooks_.heap || !hooks_.heap(hooks_.context, heap) || !safeToken(heap.pool))
+            out.add(",\"heap\":null");
+        else out.add(",\"heap\":[\"%s\",%zu,%zu,%zu]", heap.pool, heap.free, heap.minimum, heap.largest);
+        break;
+    }
+    case CommandId::Console:
+        out.add(",\"console\":[%u,%llu,%llu,", unsigned(stats_.connected),
+                static_cast<unsigned long long>(stats_.rx), static_cast<unsigned long long>(stats_.tx));
+        if (stats_.rxObservable) out.add("%llu", static_cast<unsigned long long>(stats_.overflow));
+        else out.add("null");
+        out.add(",%llu,%llu,%llu,%zu,%zu],\"rejected_lines\":%llu", static_cast<unsigned long long>(stats_.lost),
+                static_cast<unsigned long long>(stats_.timeouts), static_cast<unsigned long long>(stats_.truncated),
+                stats_.queued, stats_.high, static_cast<unsigned long long>(stats_.rejectedLines));
+        break;
+    case CommandId::XferStats: case CommandId::XferAssert: case CommandId::XferReset: {
+        XferStats sample{};
+        if (!hooks_.telemetry || !hooks_.telemetry(hooks_.context, sample) || !sample.epoch) {
+            out.add(",\"telemetry\":null");
+            if (cmd.id != CommandId::XferStats) status = unavailable;
+            break;
+        }
+        if (cmd.id == CommandId::XferReset) {
+            if (!hooks_.campaign || hooks_.campaign(hooks_.context) || sample.saturated) status = denied;
+            else baseline_ = sample;
+            break;
+        }
+        bool valid = !sample.saturated && (!baseline_.epoch || baseline_.epoch == sample.epoch);
+        for (std::size_t i = 0; i < sample.values.size(); ++i)
+            valid &= sample.values[i] >= baseline_.values[i];
+        out.add(",\"counter_epoch\":%llu,\"counter_saturated\":%u,\"telemetry\":",
+                static_cast<unsigned long long>(sample.epoch), unsigned(sample.saturated));
+        if (!valid) { out.add("null"); if (cmd.id == CommandId::XferAssert) status = unavailable; break; }
+        out.add("[");
+        for (std::size_t i = 0; i < sample.values.size(); ++i) {
+            sample.values[i] -= baseline_.values[i];
+            out.add("%s%llu", i ? "," : "", static_cast<unsigned long long>(sample.values[i]));
+        }
+        out.add("]");
+        if (cmd.id == CommandId::XferAssert) {
+            std::uint64_t epoch{};
+            std::array<std::uint64_t, 8> expected{};
+            if (!number(args.values[0], epoch) || !argsNumbers(args, 1, expected.data(), expected.size()))
+                status = invalid;
+            else if (epoch != sample.epoch) status = stale;
+            else if (expected != sample.values) status = Status::Error(Err::VerifyMismatch, "Counter assertion");
+        }
+        break;
+    }
+    default:
+        status = isSelected ? initializeJob(request, cmd, args, reply.target, now, reply) : stale;
+        if (status.ok()) return; // Terminal record belongs to the accepted job.
+        break;
+    }
+    if (cmd.risk == Risk::Observe && hooks_.job.now)
+        reply.outcome.elapsedUs = hooks_.job.now(hooks_.job.context) - now;
+    publish(request, reply, {out.data.data(), out.size});
+    if (cmd.risk == Risk::Observe || cmd.risk == Risk::Maintenance) last_ = reply;
+    if (cmd.id == CommandId::Job) terminal();
+}
+
+} // namespace onewireeeprom::example

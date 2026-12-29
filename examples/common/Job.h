@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <OneWireEEPROM/OneWireEEPROM.h>
+
+namespace onewireeeprom::example {
+
+inline constexpr std::size_t MaxJobUnits = 64;
+inline constexpr std::size_t MaxJobBytes = 512;
+
+enum class UnitAction { Read, Corroborate, Verify, Edit, Restore };
+
+struct Bytes {
+    const std::uint8_t* data{};
+    std::size_t size{};
+};
+
+struct JobUnit {
+    Range span{}; // Relative to the job region.
+    UnitAction action{};
+    Bytes payload{}; // Intended edit or comparison bytes.
+    Bytes expected{}; // Full immutable preimage for an edit or restore.
+};
+
+struct StepEvidence {
+    std::uint32_t elapsedUs{};
+    Status status{};
+    std::size_t tx{}, rx{}, acquisitions{};
+};
+
+struct JobSpec {
+    std::uint64_t id{};
+    Driver* driver{};
+    MemorySource source{};
+    std::uint64_t generation{};
+    Region region{};
+    Deadline deadline{};
+    const JobUnit* units{};
+    std::size_t count{};
+    MemoryGrant raw{}, paired{}, edit{};
+    const ControlCheck* controls{};
+    ReadBuffer buffer{}; // Optional concatenated read output and shared scratch.
+    UnitResult* records{};
+    std::size_t recordCount{};
+    std::size_t reservedCopies{};
+    StepEvidence* evidence{}; // Optional caller array with count elements.
+    std::uint32_t intervalUs{}; // Earliest start spacing in the original clock domain.
+    bool checksum{}; // Feed only complete corroborated reads.
+    bool backupVerified{}; // Owner attests a retained durable backup for this plan.
+};
+
+// The serialized owner retains storage, durable backup, reservations and
+// authorization. Release must never unlock an unsafe or disputed master.
+struct JobOwner {
+    void* context{};
+    Status (*admit)(void*, const JobSpec&, const TransportBounds&, BorrowedLease&){};
+    Status (*current)(void*, const JobSpec&, std::size_t){};
+    Status (*release)(void*, const BorrowedLease&){};
+    std::uint32_t (*now)(void*){};
+};
+
+struct JobResult {
+    Transfer transfer{};
+    std::optional<Status> release{};
+    std::size_t steps{}, bytes{}, acquisitions{}, rawBytes{}, corroboratedBytes{};
+    std::size_t accepted{}, completed{}, verified{}, skipped{}, confirmed{}, possible{};
+    std::size_t reads{}, edits{}, restores{};
+    std::optional<Range> failed{}, uncertain{};
+    std::optional<Mismatch> mismatch{};
+    std::optional<std::uint32_t> crc{};
+    std::uint32_t elapsedUs{};
+    std::optional<Status> editOutcome{}, restoreOutcome{};
+    bool backupRetained{};
+
+    Status status() const {
+        return transfer.status().ok() && release ? *release : transfer.status();
+    }
+};
+
+struct Job {
+    enum class State { Idle, Active, Terminal };
+    Job() = default;
+    Job(const Job&) = delete;
+    Job& operator=(const Job&) = delete;
+
+    Status start(const JobSpec&, JobOwner);
+    bool cancel(std::uint64_t id);
+    bool take(std::uint64_t id, JobResult&);
+    State state() const { return state_; }
+    std::uint64_t id() const { return state_ == State::Idle ? 0 : spec_.id; }
+    const JobResult& result() const { return result_; }
+    const BorrowedLease& lease() const { return lease_; }
+
+private:
+    friend bool stepJob(Job&, std::uint64_t, std::uint32_t, bool);
+    void finish(Status, std::uint32_t);
+    JobSpec spec_{};
+    JobOwner owner_{};
+    BorrowedLease lease_{};
+    std::array<TransportBounds, MaxJobUnits> budgets_{};
+    JobResult result_{};
+    State state_{};
+    bool cancelled_{};
+    std::uint32_t crc_{0xffffffffu};
+};
+
+// At most one synchronous unit. A stale ID is a no-op, including for a
+// terminal job. All buffers and the same lease remain with the owner.
+bool stepJob(Job&, std::uint64_t id, std::uint32_t nowUs, bool dispatch = true);
+
+} // namespace onewireeeprom::example

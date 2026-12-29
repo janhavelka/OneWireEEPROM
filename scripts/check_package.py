@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CONSUMER_FILES = {
     "CHANGELOG.md", "CMakeLists.txt", "LICENSE", "README.md", "SECURITY.md", "library.json",
     "examples/README.md", "examples/host/rom_crc.cpp", "docs/irreversible-operations.md",
+    "examples/common/Job.h", "examples/common/Job.cpp", "examples/common/Console.h",
+    "examples/common/Console.cpp", "examples/common/Protocol.cpp",
     "include/OneWireEEPROM/Crc.h", "include/OneWireEEPROM/OneWireEEPROM.h",
     "include/OneWireEEPROM/RomId.h", "include/OneWireEEPROM/Status.h",
     "include/OneWireEEPROM/Types.h", "src/Crc.cpp", "src/RomId.cpp", "src/Types.cpp",

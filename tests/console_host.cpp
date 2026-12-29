@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+#include "ConsoleFake.h"
+
+#include <cstdio>
+
+namespace {
+std::size_t write(void*, const char* data, std::size_t size) {
+    return std::fwrite(data, 1, size, stdout);
+}
+}
+
+int main(int argc, char** argv) {
+    using namespace onewireeeprom::example;
+    Style style = Style::Machine;
+    const Command* fixturePlan{};
+    std::uint64_t sequence{};
+    if (argc == 2 && std::string_view(argv[1]) == "--plain") style = Style::Plain;
+    else if (argc == 2 && std::string_view(argv[1]) == "--ansi") style = Style::Ansi;
+    else if (argc == 4 && std::string_view(argv[1]) == "--fake-plan") {
+        fixturePlan = findCommand(argv[2]);
+        if (!fixturePlan || fixturePlan->risk != Risk::Maintenance || !number(argv[3], sequence)) return 2;
+    } else if (argc != 1) return 2;
+    onewireeeprom::test::ConsoleFake fixture(style);
+    if (!fixture.ready) return 1;
+    if (fixturePlan && !fixture.prepareDemo(fixturePlan->id, sequence)) return 2;
+    for (int byte = std::getchar(); byte != EOF; byte = std::getchar()) {
+        fixture.console.feed(static_cast<std::uint8_t>(byte), fixture.time.caller);
+        if (byte != '\n') continue;
+        // Native simulation only. Firmware calls poll from its owner loop
+        // and provides its own finite scheduling cadence.
+        for (std::size_t tick = 0; tick < onewireeeprom::example::MaxJobUnits; ++tick) {
+            fixture.time.advance(1000);
+            fixture.console.poll(fixture.time.caller);
+            fixture.console.drain(write, nullptr, fixture.time.caller);
+        }
+        std::fflush(stdout);
+    }
+    fixture.console.disconnect(fixture.time.caller);
+    return std::ferror(stdin) ? 1 : 0;
+}

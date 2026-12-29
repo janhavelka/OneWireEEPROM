@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: MIT
+#include "Job.h"
+
+#include <algorithm>
+
+namespace onewireeeprom::example {
+namespace {
+constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid job");
+constexpr auto timeout = Status::Error(Err::Timeout, "Original job deadline");
+constexpr auto stale = Status::Error(Err::StaleBinding, "Job binding changed");
+constexpr auto denied = Status::Error(Err::Protected, "No reserved maintenance");
+
+bool editing(UnitAction action) { return action == UnitAction::Edit || action == UnitAction::Restore; }
+
+MemoryRequest request(const JobSpec& spec, const JobUnit& unit) {
+    const auto operation = editing(unit.action) ? MemoryOp::Edit :
+        unit.action == UnitAction::Read ? MemoryOp::Read : MemoryOp::Corroborate;
+    return {spec.source, operation, spec.region, unit.span, true};
+}
+
+const MemoryGrant& grant(const JobSpec& spec, MemoryOp operation) {
+    if (operation == MemoryOp::Edit) return spec.edit;
+    return operation == MemoryOp::Read ? spec.raw : spec.paired;
+}
+
+bool charge(std::uint32_t& total, std::uint32_t add) {
+    if (add > 0x7fffffffu - total) return false;
+    total += add;
+    return true;
+}
+
+bool addBounds(TransportBounds& total, const TransportBounds& next) {
+    total.blockingUs = std::max(total.blockingUs, next.blockingUs);
+    for (auto member : {&TransportBounds::wire, &TransportBounds::master, &TransportBounds::cpu,
+                        &TransportBounds::upstream, &TransportBounds::power}) {
+        auto& accumulated = total.*member;
+        const auto n = next.*member;
+        if (!charge(accumulated.totalUs, n.totalUs)) return false;
+        accumulated.longestUs = std::max(accumulated.longestUs, n.longestUs);
+    }
+    return charge(total.jobUs, next.jobUs);
+}
+
+MemoryStorage storage(const JobSpec& spec, std::size_t i) {
+    const auto& unit = spec.units[i];
+    return {unit.payload.data, unit.payload.size, spec.buffer.workspace, spec.buffer.workspaceBytes,
+            spec.records + i, 1, unit.expected.data, unit.expected.size};
+}
+
+bool follows(const JobSpec& spec, std::size_t i, const Profile& profile, Range physical) {
+    const auto& unit = spec.units[i];
+    for (std::size_t previous = i; previous > 0; --previous) {
+        const auto& old = spec.units[previous - 1];
+        if (!editing(old.action)) continue;
+        Unit oldUnit{};
+        if (!nextUnit(profile, spec.region, old.span.offset, old.span.length,
+                      Boundary::Programming, oldUnit).ok()) return false;
+        if (oldUnit.physical.offset != physical.offset) continue;
+        const auto offset = oldUnit.slice.offset - physical.offset;
+        for (std::size_t n = 0; n < physical.length; ++n) {
+            const auto prior = n >= offset && n - offset < old.span.length ?
+                old.payload.data[n - offset] : old.expected.data[n];
+            if (unit.expected.data[n] != prior) return false;
+        }
+        break;
+    }
+    return true;
+}
+
+void merge(Transfer& total, const Transfer& next) {
+    total.addBytes(next.txBytes, next.rxBytes);
+    total.txOverflow |= next.txOverflow;
+    total.rxOverflow |= next.rxOverflow;
+    total.primary = next.primary;
+    total.cleanup = next.cleanup;
+    total.phase = next.phase;
+    total.index = next.index;
+}
+} // namespace
+
+Status Job::start(const JobSpec& spec, JobOwner owner) {
+    if (state_ != State::Idle) return Status::Error(Err::Busy, "Job or result pending");
+    if (!spec.id || !spec.driver || !spec.units || !spec.count || spec.count > MaxJobUnits ||
+        spec.region.kind != RegionKind::Ordinary || !owner.admit || !owner.current || !owner.release ||
+        !remaining(spec.deadline, spec.deadline.startUs)) return invalid;
+    if (!spec.driver->isInitialized() || !spec.driver->isCurrent(spec.source, spec.generation)) return stale;
+    TransportBounds total{};
+    std::size_t bytes{}, copies{};
+    for (std::size_t i = 0; i < spec.count; ++i) {
+        const auto& unit = spec.units[i];
+        const auto req = request(spec, unit);
+        MemoryPlan plan{};
+        auto status = planMemory(req, plan);
+        if (!status.ok()) return status;
+        if (unit.action > UnitAction::Restore || !unit.span.length || unit.span.length > MaxJobBytes - bytes ||
+            !checkSingleUnit(*plan.profile, req.region, unit.span).ok() ||
+            (spec.checksum && unit.action != UnitAction::Corroborate)) return invalid;
+        bytes += unit.span.length;
+        if (editing(unit.action)) {
+            if (!spec.backupVerified || ++copies > spec.reservedCopies || copies > spec.edit.copies || !spec.records ||
+                unit.payload.size != unit.span.length ||
+                i >= spec.recordCount || !plan.risk || !unit.expected.data ||
+                unit.expected.size != plan.risk->length) return denied;
+            if (plan.additional && (!spec.controls || spec.controls->generation != spec.generation ||
+                !spec.driver->isCurrent(spec.controls->source, spec.generation) ||
+                spec.controls->source.content != spec.source.content ||
+                plan.risk->offset < spec.controls->ordinary.offset ||
+                plan.risk->length > spec.controls->ordinary.length ||
+                plan.risk->offset - spec.controls->ordinary.offset >
+                    spec.controls->ordinary.length - plan.risk->length)) return denied;
+            status = checkStorage(req, storage(spec, i));
+            if (!status.ok()) return status;
+            if (!follows(spec, i, *plan.profile, *plan.risk)) return denied;
+        } else {
+            if (unit.action == UnitAction::Verify && (!unit.payload.data || unit.payload.size != unit.span.length))
+                return invalid;
+            if (unit.action != UnitAction::Verify && (!spec.buffer.data || bytes > spec.buffer.capacity))
+                return invalid;
+            if (plan.workspaceBytes && (!spec.buffer.workspace || spec.buffer.workspaceBytes < plan.workspaceBytes))
+                return invalid;
+            // Use the public overlap and storage checks for the exact step.
+            const auto* payload = unit.action == UnitAction::Verify ? unit.payload.data : spec.buffer.data;
+            const auto capacity = unit.action == UnitAction::Verify ? unit.payload.size : spec.buffer.capacity;
+            status = checkStorage(req, {payload, capacity, spec.buffer.workspace, spec.buffer.workspaceBytes});
+            if (!status.ok()) return status;
+        }
+        status = checkGrant(req, grant(spec, req.operation));
+        if (!status.ok()) return status;
+        budgets_[i] = plan.bounds;
+        if (!addBounds(total, plan.bounds) || (i && !charge(total.jobUs, spec.intervalUs))) return timeout;
+    }
+    if (total.jobUs > spec.deadline.budgetUs) return timeout;
+    // Wire and master stay reserved even between calls.
+    total.wire = total.master = {spec.deadline.budgetUs, spec.deadline.budgetUs};
+    BorrowedLease selected{};
+    const auto admitted = owner.admit(owner.context, spec, total, selected);
+    if (!admitted.ok()) return admitted;
+    if (!selected.key || selected.binding.bus != spec.source.binding.bus ||
+        selected.binding.epoch != spec.source.binding.epoch || selected.connection != spec.source.connection ||
+        selected.generation != spec.generation ||
+        selected.deadline.startUs != spec.deadline.startUs || selected.deadline.budgetUs != spec.deadline.budgetUs) {
+        owner.release(owner.context, selected);
+        return stale;
+    }
+    spec_ = spec;
+    owner_ = owner;
+    lease_ = selected;
+    result_ = {};
+    result_.backupRetained = copies != 0;
+    cancelled_ = false;
+    crc_ = 0xffffffffu;
+    state_ = State::Active;
+    return Status::Ok();
+}
+
+bool Job::cancel(std::uint64_t id) {
+    if (state_ != State::Active || id != spec_.id) return false;
+    cancelled_ = true;
+    return true;
+}
+
+bool Job::take(std::uint64_t id, JobResult& result) {
+    if (state_ != State::Terminal || id != spec_.id) return false;
+    result = result_;
+    state_ = State::Idle;
+    spec_ = {};
+    return true;
+}
+
+void Job::finish(Status status, std::uint32_t now) {
+    if (result_.transfer.status().ok() && !status.ok()) result_.transfer.primary = status;
+    result_.release = owner_.release(owner_.context, lease_);
+    result_.elapsedUs = (owner_.now ? owner_.now(owner_.context) : now) - spec_.deadline.startUs;
+    if (result_.status().ok() && result_.elapsedUs > spec_.deadline.budgetUs)
+        result_.transfer.primary = timeout;
+    if (result_.status().ok() && spec_.checksum) result_.crc = crc_ ^ 0xffffffffu;
+    state_ = State::Terminal;
+}
+
+bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch) {
+    if (job.state_ != Job::State::Active || job.spec_.id != id) return false;
+    const auto& spec = job.spec_;
+    auto& result = job.result_;
+    const auto i = result.steps;
+    const auto budget = remaining(spec.deadline, now);
+    Status status{};
+    if (job.cancelled_) status = Status::Error(Err::Cancelled, "Job cancelled");
+    else if (!budget || budget < job.budgets_[i].jobUs) status = timeout;
+    else if (!spec.driver->isCurrent(spec.source, job.lease_.generation)) status = stale;
+    else status = job.owner_.current(job.owner_.context, spec, i);
+    if (!status.ok()) {
+        job.finish(status, now);
+        return true;
+    }
+    if (!dispatch || now - spec.deadline.startUs < i * spec.intervalUs) return false;
+    const auto& unit = spec.units[i];
+    const auto req = request(spec, unit);
+    const auto& permission = grant(spec, req.operation);
+    const BusRequest call{spec.source.binding, spec.source.connection, spec.deadline, job.budgets_[i], job.lease_};
+    ++result.steps;
+    StepEvidence evidence{};
+    if (editing(unit.action)) {
+        const bool restoring = unit.action == UnitAction::Restore;
+        if (restoring) ++result.restores;
+        else ++result.edits;
+        const auto edit = spec.driver->writeOnce(call, req, permission, storage(spec, i), spec.controls);
+        merge(result.transfer, edit.transfer);
+        result.accepted += edit.accepted;
+        result.completed += edit.completed;
+        result.verified += edit.verified;
+        result.skipped += edit.skipped;
+        result.confirmed += edit.confirmedCopies;
+        result.possible += edit.possibleCopies;
+        result.failed = edit.failed;
+        result.uncertain = edit.uncertain;
+        result.mismatch = edit.mismatch;
+        status = edit.status();
+        evidence.tx = edit.transfer.txBytes;
+        evidence.rx = edit.transfer.rxBytes;
+        (restoring ? result.restoreOutcome : result.editOutcome) = status;
+    } else {
+        ++result.reads;
+        MemoryRead read{};
+        if (unit.action == UnitAction::Verify) {
+            const auto compared = spec.driver->verifyOnce(call, req, permission, unit.payload.data, unit.payload.size,
+                {spec.buffer.workspace, spec.buffer.workspaceBytes});
+            read = compared.read;
+            result.mismatch = compared.mismatch;
+            if (result.mismatch) result.mismatch->offset += read.physical.offset;
+        } else {
+            read = spec.driver->readOnce(call, req, permission,
+                {spec.buffer.data + result.bytes, spec.buffer.capacity - result.bytes,
+                 spec.buffer.workspace, spec.buffer.workspaceBytes});
+        }
+        merge(result.transfer, read.result.transfer);
+        result.acquisitions += read.acquisitions;
+        evidence.tx = read.result.transfer.txBytes;
+        evidence.rx = read.result.transfer.rxBytes;
+        evidence.acquisitions = read.acquisitions;
+        status = read.status();
+        if (status.ok() && spec.checksum && read.integrity != ReadIntegrity::Corroborated)
+            status = Status::Error(Err::Protocol, "Missing corroboration");
+        if (status.ok()) {
+            if (spec.checksum) job.crc_ = crc32Update(job.crc_, spec.buffer.data + result.bytes, unit.span.length);
+            result.bytes += unit.span.length;
+            if (read.integrity == ReadIntegrity::Corroborated) result.corroboratedBytes += unit.span.length;
+            else result.rawBytes += unit.span.length;
+        }
+    }
+    const auto finished = job.owner_.now ? job.owner_.now(job.owner_.context) : now;
+    evidence.elapsedUs = finished - now;
+    evidence.status = status;
+    if (spec.evidence) spec.evidence[i] = evidence;
+    if (!status.ok() || result.steps == spec.count) job.finish(status, finished);
+    return true;
+}
+
+} // namespace onewireeeprom::example

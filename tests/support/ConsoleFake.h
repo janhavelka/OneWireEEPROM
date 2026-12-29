@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "Console.h"
+#include "FakeBus.h"
+#include "TestLine.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace onewireeeprom::test {
+
+namespace demo = onewireeeprom::example;
+inline constexpr RomId ConsoleRow{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
+inline constexpr RomId ConsolePage{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+inline constexpr ProfileId ConsoleProfile = ProfileId::Ds2431A2Plus;
+inline constexpr std::array<std::uint8_t, 8> ConsoleControls{255,255,255,255,255,0x55,0x12,0x34};
+inline constexpr Region ConsoleControlRegion{RegionKind::Control, {128, 8}};
+
+struct ConsoleFake {
+    Time time{};
+    Upstream upstream{};
+    FakeBus first{time, upstream, Power::Continuous};
+    FakeBus second{time, upstream, Power::Continuous};
+    Transport ports[2]{first.port(0), second.port(0)};
+    CopyCircuit circuits[2]{syntheticCircuit(ports[0].line), syntheticCircuit(ports[1].line)};
+    LineEnvelope lines[2]{};
+    ClaimSlot claims[2][2]{};
+    Bus buses[2]{};
+    Driver drivers[3]{};
+    ReadImage row{};
+    CopyScript script{};
+    Ds24b33Image pages[2]{};
+    std::array<demo::JobUnit, 8> privateSteps{};
+    std::size_t privateCount{};
+    std::array<std::uint8_t, 128> backup{};
+    std::array<std::uint8_t, 8> latest{};
+    std::array<std::uint8_t, 8> filled{};
+    std::array<std::uint8_t, 8> desired{0x34,0x12,0x12,0x34,0xa5,0xa5,0x5a,0x5a};
+    ControlCheck history{};
+    demo::Request authority{};
+    demo::CommandId admittedCommand{demo::CommandId::Update};
+    std::uint64_t ticket{19};
+    std::size_t copiesReserved{2};
+    bool verifiedBackup{}, permit{}, live{true}, cancellation{}, campaign{}, observed{true}, heapAvailable{}, ready{};
+    char keys[2]{};
+    demo::XferStats stats{1};
+    demo::Console console;
+
+    explicit ConsoleFake(demo::Style style = demo::Style::Machine,
+                         const char* revision = "1111111111111111111111111111111111111111")
+        : console({"0.1.0-dev.1", revision, 21, 1, "native-fake"}, hooks(), style) {
+        row.controls = ConsoleControls;
+        script.modelProtection = true;
+        for (std::size_t n = 0; n < row.bytes.size(); ++n) row.bytes[n] = static_cast<std::uint8_t>(n);
+        backup = row.bytes;
+        for (auto& page : pages)
+            for (std::size_t n = 0; n < page.bytes.size(); ++n) page.bytes[n] = static_cast<std::uint8_t>(n % 256);
+        first.wires[0].devices[0] = {ConsoleRow, true};
+        first.wires[0].devices[0].image = &row;
+        first.wires[0].devices[0].script = &script;
+        first.wires[0].devices[1] = {ConsolePage, true};
+        first.wires[0].devices[1].ds24b33 = &pages[0];
+        second.wires[0].devices[0] = {ConsolePage, true};
+        second.wires[0].devices[0].ds24b33 = &pages[1];
+        ready = true;
+        for (std::size_t n = 0; n < 2; ++n) {
+            auto& circuit = circuits[n];
+            circuit.switched = false;
+            circuit.sourceUa = 2500;
+            circuit.peerUa = 400;
+            circuit.sourceMinMv = 3600;
+            circuit.sourceMaxMv = 5250;
+            circuit.edge = {500, 1000};
+            circuit.releaseUs = 10011;
+            lines[n] = copyLine(circuit, true);
+            ports[n].envelope = &lines[n];
+            ports[n].circuit = &circuit;
+            ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
+            ports[n].maxTxBytes = ports[n].maxRxBytes = 32;
+            ports[n].callbackUs = 20000;
+            const auto bound = buses[n].bind({ports[n], claims[n], 2});
+            if (!bound.ok()) std::fprintf(stderr, "fixture bus %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
+            ready &= bound.ok();
+            bridge(n).trace.observer = this;
+            bridge(n).trace.observe = traceHook;
+        }
+        for (std::size_t n = 0; n < 3; ++n) {
+            const auto part = n ? ProfileId::Ds24b33 : ConsoleProfile;
+            const auto port = n == 2 ? 1u : 0u;
+            const auto bound = drivers[n].bind(buses[port], {n ? ConsolePage : ConsoleRow, {part, 19},
+                {lines[port].id, part, 2800, 5250, -40, 85}, true});
+            if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
+            ready &= bound.ok();
+        }
+        console.setRxObservable(true);
+    }
+
+    FakeBus& bridge(std::size_t n) { return n ? second : first; }
+    Wire& wire(std::size_t n) { return bridge(n).wires[0]; }
+    std::size_t wireCalls() const { return first.trace.total + second.trace.total; }
+
+    bool route(std::uint32_t port, demo::Route& route) {
+        if (port > 1 || !buses[port].binding().epoch) return false;
+        auto& current = wire(port).owner;
+        TransportBounds recovery{};
+        estimate(ports[port], {1, 0, 1, 0, {}, false, true}, recovery);
+        route = {&buses[port], port, 1, WireSpeed::Standard, current.connection, current.configuration, 1, recovery, 15};
+        return true;
+    }
+
+    bool target(std::uint32_t port, RomId rom, demo::Target& target) {
+        if (!route(port, target.route)) return false;
+        const auto n = port ? 2u : rom == ConsoleRow ? 0u : 1u;
+        const auto snapshot = drivers[n].getSettings();
+        if (snapshot.config.rom != rom) return false;
+        target.driver = &drivers[n];
+        target.source = {buses[port].binding(), ports[port].line, target.route.connection, rom,
+                         snapshot.config.identity, snapshot.config.window, 27};
+        target.ordinary = {RegionKind::Ordinary, {0, n ? 512u : 128u}};
+        return true;
+    }
+
+    Status readAdmission(demo::CommandId command, const demo::Route& selected,
+                         const MemoryRequest* request, MemoryGrant& grant) {
+        if (!live || selected.connection != wire(selected.port).owner.connection)
+            return Status::Error(Err::Protected, "No fixture observation authority");
+        (void)command;
+        if (request) {
+            wire(selected.port).owner.exclusiveRom = request->source.rom;
+            grant = {request->source, request->operation, request->region};
+        }
+        ++stats.values[0];
+        return Status::Ok();
+    }
+
+    demo::Hooks hooks() {
+        return {this, routeHook, targetHook, readHook, maintenanceHook, configureHook, shutdownHook,
+                telemetryHook, heapHook, campaignHook, {this, admitHook, currentHook, releaseHook, clockHook}};
+    }
+
+    void authorize(demo::CommandId command, std::uint64_t sequence) {
+        admittedCommand = command;
+        authority = {1, sequence};
+        verifiedBackup = permit = true;
+    }
+
+    // Prepared on the fake owner's side, independently of terminal input.
+    // The host runner can select one fixture at process startup for one ID.
+    bool prepareDemo(demo::CommandId command, std::uint64_t sequence) {
+        using demo::CommandId;
+        using demo::UnitAction;
+        if (command == CommandId::Restore || !sequence) return false;
+        filled.fill(0x5a);
+        desired = {0x34,0x12,0x12,0x34,0xa5,0xa5,0x5a,0x5a};
+        if (command == CommandId::TypedDemo) {
+            if (!encodeScalar<ByteOrder::Little>(std::uint16_t{0x1234}, desired.data()).ok() ||
+                !encodeScalar<ByteOrder::Big>(std::uint16_t{0x1234}, desired.data() + 2).ok()) return false;
+        }
+        if (command == CommandId::Benchmark) {
+            std::uint32_t seed = 0x12345678;
+            for (auto& value : desired) {
+                seed = seed * 1664525u + 1013904223u;
+                value = static_cast<std::uint8_t>(seed >> 24);
+            }
+        }
+        privateCount = 0;
+        if (command == CommandId::Scratch || command == CommandId::TransferDemo || command == CommandId::Mixed ||
+            command == CommandId::Suite || command == CommandId::Benchmark)
+            privateSteps[privateCount++] = {{0, 8}, UnitAction::Read};
+        const auto* payload = command == CommandId::Fill ? filled.data() : desired.data();
+        const auto length = command == CommandId::Update ? 1u : 8u;
+        privateSteps[privateCount++] = {{0, length}, UnitAction::Edit, {payload, length}, {backup.data(), 8}};
+        privateSteps[privateCount++] = {{0, length}, UnitAction::Verify, {payload, length}};
+        if (command == CommandId::TransferDemo || command == CommandId::Mixed || command == CommandId::Suite) {
+            // Equal update first, then a different verified fill. Both
+            // carry the full expected image from the preceding planned edit.
+            latest = desired;
+            if (command != CommandId::TransferDemo)
+                privateSteps[privateCount++] = {{0, 8}, UnitAction::Edit, {payload, 8}, {latest.data(), 8}};
+            privateSteps[privateCount++] = {{0, 8}, UnitAction::Edit, {filled.data(), 8}, {latest.data(), 8}};
+            privateSteps[privateCount++] = {{0, 8}, UnitAction::Verify, {filled.data(), 8}};
+        }
+        copiesReserved = 0;
+        for (std::size_t n = 0; n < privateCount; ++n)
+            if (privateSteps[n].action == UnitAction::Edit) ++copiesReserved;
+        authorize(command, sequence);
+        return true;
+    }
+
+    void observeEvent(const Event& e) {
+        if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) ++stats.values[1];
+        if (e.op == Op::Read && e.mode == Wire::Mode::ReadMemory) ++stats.values[2];
+        if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) ++stats.values[3];
+        if (e.op == Op::Write) stats.values[4] += e.transferred;
+        if (e.op == Op::Read) stats.values[5] += e.transferred;
+        if (!e.reply.status.ok()) ++stats.values[6];
+    }
+
+private:
+    static ConsoleFake& self(void* context) { return *static_cast<ConsoleFake*>(context); }
+    static void traceHook(void* c, const Event& event) { self(c).observeEvent(event); }
+    static bool routeHook(void* c, std::uint32_t p, demo::Route& r) { return self(c).route(p, r); }
+    static bool targetHook(void* c, std::uint32_t p, RomId rom, demo::Target& t) {
+        return self(c).target(p, rom, t);
+    }
+    static Status readHook(void* c, demo::Request, demo::CommandId id, const demo::Route& r,
+                           const MemoryRequest* m, MemoryGrant& g) {
+        return self(c).readAdmission(id, r, m, g);
+    }
+    static Status maintenanceHook(void* c, const demo::Maintenance& m, demo::JobSpec& spec,
+                                  demo::JobUnit* units, std::size_t capacity) {
+        auto& f = self(c);
+        if (!f.permit || !f.verifiedBackup || m.ticket != f.ticket || m.command != f.admittedCommand ||
+            m.request.session != f.authority.session || m.request.sequence != f.authority.sequence ||
+            m.target.source.rom != ConsoleRow || m.target.route.port != 0 || f.privateCount > capacity)
+            return Status::Error(Err::Protected, "No exact fixture authorization");
+        f.permit = false;
+        f.wire(0).owner.exclusiveRom = ConsoleRow;
+        spec.count = f.privateCount;
+        spec.reservedCopies = f.copiesReserved;
+        spec.backupVerified = f.verifiedBackup;
+        spec.edit = {m.target.source, MemoryOp::Edit, m.target.ordinary, ConsoleControlRegion, f.copiesReserved};
+        spec.paired = {m.target.source, MemoryOp::Corroborate, m.target.ordinary};
+        spec.raw = {m.target.source, MemoryOp::Read, m.target.ordinary};
+        f.history = {m.target.source, m.target.route.master, ConsoleControls, {0, 128}};
+        spec.controls = &f.history;
+        std::copy_n(f.privateSteps.begin(), f.privateCount, units);
+        ++f.stats.values[0];
+        return Status::Ok();
+    }
+    static Status configureHook(void* c, const demo::Target& target, demo::Settings settings) {
+        auto& f = self(c);
+        // Retire claims and owner generations before publishing a change.
+        const auto port = target.route.port;
+        const auto firstDriver = port ? 2u : 0u;
+        const auto end = port ? 3u : 2u;
+        Config configurations[2]{};
+        for (auto i = firstDriver; i < end; ++i) {
+            configurations[i - firstDriver] = f.drivers[i].getSettings().config;
+            const auto closed = f.drivers[i].end();
+            if (!closed.ok()) return closed;
+        }
+        auto& owner = f.wire(port).owner;
+        ++owner.connection;
+        ++owner.configuration;
+        f.ports[port].line.configuration = owner.configuration;
+        f.circuits[port].line = f.ports[port].line;
+        f.lines[port] = copyLine(f.circuits[port], true);
+        auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2});
+        for (auto i = firstDriver; i < end && result.ok(); ++i) {
+            auto config = configurations[i - firstDriver];
+            config.offlineThreshold = settings.offlineThreshold;
+            result = f.drivers[i].bind(f.buses[port], config);
+        }
+        return result;
+    }
+    static Status shutdownHook(void* c, const demo::Route& route) {
+        auto& f = self(c);
+        for (auto i = route.port ? 2u : 0u; i < (route.port ? 3u : 2u); ++i) {
+            const auto status = f.drivers[i].end();
+            if (!status.ok()) return status;
+        }
+        return f.buses[route.port].end();
+    }
+    static bool telemetryHook(void* c, demo::XferStats& result) {
+        result = self(c).stats;
+        result.values[7] = self(c).time.us;
+        return self(c).observed;
+    }
+    static bool heapHook(void* c, demo::HeapStats& heap) {
+        heap = {"fixture", 1024, 900, 512};
+        return self(c).heapAvailable;
+    }
+    static bool campaignHook(void* c) { return self(c).campaign; }
+    static Status admitHook(void* c, const demo::JobSpec& spec, const TransportBounds& bounds, BorrowedLease& lease) {
+        return self(c).reserve(spec, bounds, lease);
+    }
+    static Status currentHook(void* c, const demo::JobSpec& spec, std::size_t) {
+        auto& f = self(c);
+        const auto port = spec.source.binding.bus == &f.buses[0] ? 0u : 1u;
+        const auto& owner = f.wire(port).owner;
+        if (owner.connection != spec.source.connection || owner.configuration != spec.source.route.configuration)
+            return Status::Error(Err::StaleBinding, "Fixture target changed");
+        if (f.cancellation) return Status::Error(Err::Cancelled, "Fixture cancelled");
+        return f.live ? Status::Ok() : Status::Error(Err::Protected, "Fixture authority revoked");
+    }
+    static Status releaseHook(void* c, const BorrowedLease& lease) { return self(c).release(lease); }
+    static std::uint32_t clockHook(void* c) { return self(c).time.caller; }
+
+    Status reserve(const demo::JobSpec& spec, const TransportBounds& bounds, BorrowedLease& lease) {
+        const auto n = spec.source.binding.bus == &buses[0] ? 0u : 1u;
+        const auto available = remaining(spec.deadline, time.caller);
+        if (!live || bounds.jobUs > available) return Status::Error(Err::Timeout, "Fixture reservation");
+        // Budget the fixture's owner acquisition and route selection too.
+        if (available - bounds.jobUs < 2 * ports[n].callbackUs)
+            return Status::Error(Err::Timeout, "Fixture reservation overhead");
+        Dispatch call{ports[n].line, &keys[n], ProtocolPhase::Select, available, ports[n].callbackUs};
+        auto status = ports[n].acquire(ports[n].context, call).status;
+        if (!status.ok()) return status;
+        status = ports[n].select(ports[n].context, call).status;
+        const auto state = ports[n].master(ports[n].context);
+        lease = {&keys[n], spec.source.binding, spec.source.connection, state.generation, spec.deadline};
+        if (!status.ok()) release(lease);
+        return status;
+    }
+
+    Status release(const BorrowedLease& lease) {
+        const auto n = lease.binding.bus == &buses[0] ? 0u : 1u;
+        const auto state = ports[n].master(ports[n].context);
+        if (state.assist != Assist::Off || state.lease != &keys[n])
+            return Status::Error(Err::Uncertain, "Fixture retains lease");
+        const Dispatch call{ports[n].line, &keys[n], ProtocolPhase::Cleanup, 0, ports[n].callbackUs};
+        return ports[n].unlock(ports[n].context, call).status;
+    }
+};
+
+} // namespace onewireeeprom::test
