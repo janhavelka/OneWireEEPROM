@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 
+from check_package import check_extracted_candidate, verify_candidate
+
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {"6.0.1": "8c19b156084a0753687347cca1f5355782893533",
         "6.1.1": "051e4c4eb20346e043cdd47bc388fde75ff8af63"}
@@ -53,11 +55,8 @@ def verify_sdk(sdk, target):
 
 
 def configuration(cfg, target, pm):
-    freq = CLOCKS[target]
-    if target == "esp32p4" and cfg.get("ESP32P4_SELECTS_REV_LESS_V3"):
-        freq = 360
     expected = {"IDF_TARGET": target, "PM_ENABLE": pm, "APP_REPRODUCIBLE_BUILD": True,
-                "ESP_DEFAULT_CPU_FREQ_MHZ": freq, "FREERTOS_HZ": 1000,
+                "ESP_DEFAULT_CPU_FREQ_MHZ": CLOCKS[target], "FREERTOS_HZ": 1000,
                 "ESP_MAIN_TASK_STACK_SIZE": 16384, "COMPILER_OPTIMIZATION_PERF": True,
                 "GPIO_CTRL_FUNC_IN_IRAM": True, "ESP_TIMER_INTERRUPT_LEVEL": 1,
                 "ESP_TIMER_IN_IRAM": True, "ESP_CONSOLE_UART_NUM": 0,
@@ -67,6 +66,8 @@ def configuration(cfg, target, pm):
     if target in ("esp32p4", "esp32s31"):
         expected["HAL_GPIO_USE_ROM_IMPL"] = False
         expected["SOC_INT_CLIC_SUPPORTED"] = True
+    if target == "esp32p4":
+        expected["ESP32P4_SELECTS_REV_LESS_V3"] = False
     for key, value in expected.items():
         require(cfg.get(key) == value, "CONFIG", f"{key} expected {value}, got {cfg.get(key)}")
     return expected
@@ -109,6 +110,19 @@ def providers(entries, link, root, mode):
     return gpio
 
 
+def inspect_example(symbols):
+    # A local helper such as poweredBit's lambda cannot stand in for its
+    # public entry point. The distributed app must retain the weak hook.
+    functions = set(re.findall(r"^\w+\s+([gw])\s+F\s+\S+\s+\w+\s+onewireeeprom::([\w:]+)\(",
+                               symbols, re.M))
+    require(("w", "example::configureBoard") in functions, "SYMBOL", "weak configureBoard")
+    for name in ("Bus::search", "Bus::checkTarget", "Driver::runRead", "Driver::runWrite",
+                 "TransportCall::poweredBit", "idf::Master::end", "idf::Master::connector",
+                 "example::Console::feed", "example::Console::drain", "example::Console::poll",
+                 "example::findCommand", "example::stepJob", "example::emitResult"):
+        require(("g", name) in functions, "SYMBOL", name)
+
+
 def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
     # No external helper or data dependency in the cycle window. The only
     # non-local relocation allowed is the SDK's absolute GPIO register block.
@@ -131,8 +145,12 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
             not re.search(r"\s(?:call\w*|jalr?|j[r])\s", instructions), "CALLEE", "owe_gpio_window")
     require(re.search(r"ccount" if xtensa else r"(?:rdcycle|mcycle|cycle)", instructions),
             "CYCLE", "counter missing")
+    call = r"R_XTENSA_ASM_EXPAND" if xtensa else r"R_RISCV_CALL(?:_PLT)?"
+    calls = set(re.findall(r"\b" + call + r"\s+(\w+)", relocs))
+    require("owe_gpio_window" in calls, "CALLEE", "no call to owe_gpio_window")
     if xtensa:
-        require(re.search(r"\brsil\s+\w+,\s*3\b", obj) and "_xtos_set_intlevel" in obj,
+        levels = re.findall(r"\brsil\s+\w+,\s*(\d+)", obj)
+        require(set(levels) == {"3"} and "_xtos_set_intlevel" in calls,
                 "MASK", "Xtensa interrupt level or restore")
         section = re.search(r"\.iram0\.text\s+([0-9a-f]+)\s+([0-9a-f]+)", symbols)
         require(section, "IRAM", "missing IRAM extent")
@@ -141,9 +159,10 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
             require(start <= int(address, 16) < start + size, "LITERAL", address)
     else:
         for name in ("xPortSetInterruptMaskFromISR", "vPortClearInterruptMaskFromISR"):
-            require(name in obj and name in symbols, "MASK", name)
+            require(name in calls and re.search(r"\bF\s+\.iram0\.text\s+\w+\s+" + name + "$", symbols, re.M),
+                    "MASK", name)
     for name in ("esp_pm_lock_acquire", "esp_pm_lock_release"):
-        require((name in obj) == pm and (not pm or name in symbols), "PM", name)
+        require((name in obj) == pm and (name in calls) == pm and (not pm or name in symbols), "PM", name)
     for name in ("esp_intr_alloc", "gpio_install_isr_service", "rmt_new_", "xQueue", "xSemaphore"):
         require(name not in obj, "ISR", name)
 
@@ -153,10 +172,14 @@ def size_record(headers):
     # Match the actual allocated sections. Exclude alignment holes,
     # noinit, reserved RTC ranges and dummy address-space mappings.
     for name, count, flags in re.findall(r"^\s*\d+ +(\S+) +([0-9a-f]+) +[^\n]+\n +([^\n]+)", headers, re.M):
-        if "ALLOC" not in flags or re.search(r"dummy|noinit|reserved|text_end", name):
+        if "ALLOC" not in flags or re.search(r"dummy|noinit|reserved|text_end|heap_start", name):
             continue
-        category = ("text" if "CODE" in flags else "bss" if "CONTENTS" not in flags else
-                    "rodata" if "READONLY" in flags or "rodata" in name else "data")
+        if "CONTENTS" not in flags:
+            if not name.endswith(".bss"):
+                continue
+            category = "bss"
+        else:
+            category = "text" if "CODE" in flags else "rodata" if "READONLY" in flags or "rodata" in name else "data"
         sizes[category] += int(count, 16)
     require(all(sizes.values()), "SIZE", sizes)
     return sizes
@@ -197,8 +220,11 @@ def inspect(build, root, sdk, target, pm, mode, idf, log_name="log"):
     revision = re.search(r'SOURCE_REVISION\[\] = "(\w+)"', read(root / "include/OneWireEEPROM/SourceRevision.h"))[1]
     if selected:
         require(revision.encode() + b"\0" in binary.read_bytes(), "REVISION", revision)
+    if mode == "example":
+        inspect_example(symbols)
     if gpio:
-        for name in ("Master::begin", "Master::reset", "Master::write", "Master::read", "Master::recover",
+        for name in ("Master::begin", "Master::acquire", "Master::unlock", "Master::quarantine",
+                     "Master::reset", "Master::write", "Master::read", "Master::recover", "Master::wait",
                      "Master::arm", "Master::disarm", "Master::finalSlot", "Master::complete", "gpioPlatform"):
             require(f"onewireeeprom::idf::{name}(" in symbols, "SYMBOL", name)
         objects = list((build / "esp-idf").rglob("Gpio.cpp.obj"))
@@ -223,8 +249,10 @@ def build_app(root, output, target, pm, mode, generator):
     example = root / "examples/esp_idf"
     source = example
     options = []
-    if os.name == "nt" and target == "esp32p4":
-        dump = shutil.which("riscv32-esp-elf-objdump-xespv2p1")
+    if os.name == "nt" and target in ("esp32p4", "esp32s31"):
+        # Both pinned default configurations use PIE 2.2. The generic
+        # Windows dispatcher can fail to start readelf during the link.
+        dump = shutil.which("riscv32-esp-elf-objdump-xespv2p2")
         require(dump, "ISA", target)
         options.append("-DCMAKE_OBJDUMP:FILEPATH=" + Path(dump).as_posix())
     if mode != "example":
@@ -261,9 +289,8 @@ def main():
     root = args.archive.resolve() / "client/OneWireEEPROM"
     if args.candidate:
         identity = json.loads(read(args.archive / "archive-identity.json"))
-        require(identity["candidate"] == args.candidate and
-                f'"{args.candidate}"' in read(root / "include/OneWireEEPROM/SourceRevision.h"),
-                "CANDIDATE", args.candidate)
+        require(identity["candidate"] == args.candidate, "CANDIDATE", args.candidate)
+        check_extracted_candidate(args.archive, verify_candidate(ROOT, args.candidate), args.candidate)
     out = args.out.resolve()
 
     def run(name, pm=False, mode="example"):

@@ -20,7 +20,7 @@ constexpr RomId rom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 struct Fixture {
     std::uint32_t time{}, pulses{}, position{}, tick{};
     std::uint32_t resets{}, lastSlot{}, cancelAt{};
-    bool expireLock{};
+    bool expireLock{}, paired{};
     OwnerState live{1, 1, false, true, 7, 5000, rom};
     std::optional<bool> detect{};
     bool late{}, cancelled{}, failed{}, shutdownFailure{};
@@ -62,13 +62,15 @@ struct Fixture {
         if (kind == Pulse::Reset || kind == Pulse::Idle) return {false, !f.failed, true};
         const auto n = f.position++;
         const auto& id = f.owner.setup.target.rom;
-        if (f.resets == 3) {
-            // After initialize and the leading target check, expect Match,
-            // Read Memory at 0x11, and two bytes returned LSB first.
+        if (f.resets == 3 || (f.paired && f.resets == 6)) {
+            // A raw request starts at 0x11. The console acquires the
+            // entire aligned row twice, with a target check on each side.
+            const auto address = static_cast<std::uint8_t>(f.paired ? 0x10 : 0x11);
             const std::uint8_t frame[]{0x55, id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7],
-                                       0xf0, 0x11, 0, 0x3c, 0xa5};
-            CHECK(n < 8 * sizeof frame);
-            if (n >= 8 * sizeof frame) return {};
+                                       0xf0, address, 0, 0x3c, 0xa5, 0x61, 0x88, 0xfe, 0x00, 0x01, 0x02};
+            const auto bits = f.paired ? 160u : 112u;
+            CHECK(n < bits);
+            if (n >= bits) return {};
             const bool bit = (frame[n / 8] & (1u << (n % 8))) != 0;
             CHECK(kind == (n >= 96 ? Pulse::Read : bit ? Pulse::One : Pulse::Zero));
             return {bit, true, true};
@@ -105,7 +107,8 @@ struct Fixture {
     static bool safe(void* c) { return !self(c).armed && !self(c).active; }
     static Status arm(void* c, std::uint64_t id, bool bit, std::uint32_t us) {
         auto& f = self(c);
-        CHECK(safe(c) && id > f.ticket && !bit && us == 10007);
+        const auto marking = f.owner.setup.target.identity.profile;
+        CHECK(safe(c) && id > f.ticket && !bit && us == (marking == ProfileId::Ds2431A1 ? 12507u : 10007u));
         f.ticket = id;
         f.armed = true;
         f.due = f.time + 100;
@@ -180,6 +183,8 @@ void registers() {
     CHECK(f.owner.start(platform).ok() && regs.locks == 1 && !regs.writes);
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
         const auto count = regs.writes;
+        regs.sampleLow = action == Pulse::Read || action == Pulse::Reset;
+        const auto start = regs.counter;
         const auto observed = platform.pulse(board, action);
         CHECK(observed.timely && observed.idle && !regs.failed && !regs.depth);
         CHECK(regs.masked == regs.restored && regs.released);
@@ -188,8 +193,22 @@ void registers() {
             const auto low = action == Pulse::Reset ? 520u : action == Pulse::Zero ? 65u : 7u;
             CHECK(regs.writes == count + 2 && regs.high - regs.low >= low * 160);
             CHECK(regs.high - regs.low <= low * 160 + 2);
+            const auto duration = (action == Pulse::Reset ? 1020u : 85u) * 160;
+            CHECK(regs.counter - regs.low >= duration && regs.counter - regs.low <= duration + 2);
+            if (action == Pulse::Reset) CHECK(regs.low - start >= 12u * 160);
+            if (regs.sampleLow) {
+                const auto sample = (action == Pulse::Reset ? 590u : 12u) * 160;
+                CHECK(!observed.sample && regs.firstSample - regs.low >= sample);
+                CHECK(regs.firstSample - regs.low <= sample + 2);
+            }
         }
     }
+    // A counter jump across a sample deadline invalidates the slot,
+    // even if the line was already released.
+    regs.jumpAt = regs.counter + 12u * 160;
+    CHECK(!platform.pulse(board, Pulse::Read).timely);
+    CHECK(regs.released && !regs.depth && regs.masked == regs.restored);
+    regs.jumpAt = ~0u;
     // Stop the counter inside the pre-reset guard, low, sample, recovery
     // and terminal wait respectively. Every path restores the prior mask.
     for (unsigned point : {6u, 13u, 550u, 900u, 1030u}) {
@@ -198,6 +217,15 @@ void registers() {
         const auto observed = platform.pulse(board, Pulse::Reset);
         CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
         CHECK(regs.masked == regs.restored);
+    }
+    for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero}) {
+        for (unsigned point : {4u, 11u, 74u, 84u}) {
+            regs.counter = 0;
+            regs.stallAt = point * 160;
+            const auto observed = platform.pulse(board, action);
+            CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
+            CHECK(regs.masked == regs.restored);
+        }
     }
     regs.release = 1;
     CHECK(Owner::stop(&f.owner, {}).is(Err::Transport) && regs.locks == 1);
@@ -232,14 +260,14 @@ void routing() {
 }
 
 void memory() {
-    for (bool page : {false, true}) for (bool cancel : {false, true}) {
+    for (auto part : {ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus, ProfileId::Ds2431Unmarked,
+                      ProfileId::Ds24b33}) for (bool cancel : {false, true}) {
         Fixture f;
         auto& o = f.owner;
-        if (page) {
-            constexpr auto part = ProfileId::Ds24b33;
-            o.setup.target = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {part, 1}, {7, part, 2800, 5250, -40, 85}, true};
-            f.live.exclusiveRom = o.setup.target.rom;
-        }
+        if (part == ProfileId::Ds24b33) o.setup.target.rom = {0x23, 1, 2, 3, 4, 5, 6, 0x28};
+        o.setup.target.identity = {part, 1};
+        o.setup.target.window.participant = part;
+        f.live.exclusiveRom = o.setup.target.rom;
         CHECK(f.begin().ok());
         CHECK(o.driver.initialize(f.request()).status().ok());
         Target target{};
@@ -275,10 +303,14 @@ void detection() {
         CHECK(f.begin().is(Err::InvalidArgument) && !f.opened);
         b.errorNs = 1000;
         CHECK(f.begin().ok());
+        CHECK(f.begin().is(Err::Busy) && f.opened == 1);
         std::optional<bool> present;
         CHECK(f.owner.master.connector(present).is(Err::Transport) && !present);
+        Route route{};
+        CHECK(!Owner::route(&f.owner, 0, route));
         f.detect = !polarity;
         CHECK(f.owner.master.connector(present).ok() && present == false);
+        CHECK(Owner::route(&f.owner, 0, route) && route.connector == false);
         f.detect = polarity;
         CHECK(f.owner.master.connector(present).ok() && present == true);
         CHECK(!f.pulses);
@@ -286,6 +318,7 @@ void detection() {
         CHECK(Owner::stop(&f.owner, {}).is(Err::Transport));
         f.shutdownFailure = false;
         CHECK(f.owner.master.end().ok());
+        CHECK(f.owner.master.connector(present).is(Err::StaleBinding) && !present);
     }
 }
 
@@ -308,6 +341,10 @@ void limits() {
     CHECK(f.owner.master.end().is(Err::Busy));
     CHECK(test::fitsCallback(d, {{1032}, {468}}));
     CHECK(!test::fitsCallback(d, {{1032}, {469}}));
+    d.remainingUs = 149;
+    CHECK(p.readBit(p.context, d).status.is(Err::Timeout));
+    CHECK(p.writeBit(p.context, d, true).status.is(Err::Timeout));
+    CHECK(p.recover(p.context, d).status.is(Err::Timeout) && !f.pulses);
     d.phase = ProtocolPhase::Reset;
     d.remainingUs = 1099;
     CHECK(p.reset(p.context, d).status.is(Err::Timeout) && !f.pulses);
@@ -385,6 +422,53 @@ void assist() {
     }
 }
 
+void powerAdmission() {
+    // At nominal 3.3 V, a 10007 us sequencer cannot cover the A1 marking.
+    Fixture f;
+    Bypass sw{};
+    f.sequencer(sw);
+    auto& o = f.owner;
+    o.setup.target.identity = {ProfileId::Ds2431A1, 1};
+    o.setup.target.window.participant = ProfileId::Ds2431A1;
+    CHECK(f.begin(true).ok());
+    const TransportPlan a1{1, 0, 0, 0, CopyRequirement{800, 2800, 5250, 5, 12500}};
+    TransportBounds bounds{};
+    CHECK(estimate(o.port, a1, bounds).is(Err::PowerUnavailable) && !f.ticket && !f.pulses);
+    CHECK(Owner::stop(&o, {}).ok());
+    sw.supply.capacityUs = 12507;
+    sw.circuit.releaseUs = 12513;
+    CHECK(f.begin(true).ok() && estimate(o.port, a1, bounds).ok());
+    TransportCall call;
+    CHECK(call.open(o.port, a1, bounds, {f.time, bounds.jobUs}, 1, &f).ok());
+    CHECK(call.poweredBit(false).ok());
+    CHECK(call.finish().status().ok() && f.duration == 12507 && f.triggers == 1 && f.drains == 1);
+    CHECK(Owner::stop(&o, {}).ok());
+
+    // Exercise the public write path. Both a missing switch and the
+    // unproven zero-offset handoff must stop before any scratchpad traffic.
+    for (bool fitted : {false, true}) {
+        Fixture page;
+        Bypass bypass{};
+        if (fitted) page.sequencer(bypass);
+        auto& owner = page.owner;
+        constexpr auto part = ProfileId::Ds24b33;
+        owner.setup.target = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {part, 1}, {7, part, 2800, 5250, -40, 85}, true};
+        page.live.exclusiveRom = owner.setup.target.rom;
+        CHECK(page.begin(true).ok() && owner.driver.initialize(page.request()).status().ok());
+        Target target{};
+        CHECK(Owner::target(&owner, 0, owner.setup.target.rom, target));
+        MemoryRequest request{target.source, MemoryOp::Edit, target.ordinary, {17, 1}};
+        MemoryGrant grant{target.source, request.operation, target.ordinary, {}, 1};
+        std::uint8_t data{42}, scratch[101]{};
+        UnitResult record{};
+        const auto before = page.pulses;
+        const auto result = owner.driver.write({}, request, grant, {&data, 1, scratch, sizeof scratch, &record, 1});
+        CHECK(result.status().is(Err::PowerUnavailable) && !result.wear());
+        CHECK(before == 201 && page.pulses == before && !page.ticket);
+        CHECK(Owner::stop(&owner, {}).ok());
+    }
+}
+
 void stalledCaller() {
     Fixture f;
     Bypass sw{};
@@ -426,6 +510,53 @@ struct Output {
     }
 };
 
+void shellRead() {
+    for (bool withdraw : {false, true}) {
+        Fixture f;
+        f.paired = true;
+        CHECK(f.begin().ok());
+        Console console({version(), sourceRevision(), 1, 1, "idf-test"}, f.owner.hooks(nullptr));
+        Output out{};
+        const auto feed = [&](std::string_view input) {
+            for (char c : input) console.feed(static_cast<std::uint8_t>(c), f.time);
+        };
+        const auto drain = [&]() {
+            for (unsigned n = 0; n < 16 && console.stats().queued; ++n)
+                console.drain(Output::append, &out, f.time);
+            CHECK(!console.stats().queued);
+        };
+        for (auto line : {"1 0 1 version\n", "1 1 2 select 0 2d01020304050657\n"}) {
+            feed(line);
+            drain();
+            out = {};
+        }
+        feed("1 1 3 probe");
+        console.receiveLoss();
+        feed("\n");
+        drain();
+        CHECK(!f.pulses);
+        feed("1 1 4 init\n");
+        drain();
+        CHECK(f.pulses == 201);
+        out = {};
+        feed("1 1 5 read 2 0 1 17 2\n");
+        const auto& port = f.owner.port;
+        CHECK(console.job().state() == Job::State::Active && port.master(port.context).lease);
+        f.live.authorized = !withdraw;
+        console.poll(f.time);
+        drain();
+        CHECK(console.job().state() == Job::State::Terminal && !port.master(port.context).lease);
+        const auto& result = console.job().result();
+        if (withdraw) {
+            CHECK(!result.status().ok() && !result.bytes && f.pulses == 201);
+        } else {
+            CHECK(result.status().ok() && result.acquisitions == 2 && result.corroboratedBytes == 2);
+            CHECK(f.pulses == 5 * 201 + 2 * 161 && std::strstr(out.text.data(), "a561"));
+        }
+        CHECK(Owner::stop(&f.owner, {}).ok());
+    }
+}
+
 void shell() {
     Fixture f;
     const auto passive = f.owner.hooks(nullptr);
@@ -466,7 +597,9 @@ int main() {
     detection();
     limits();
     assist();
+    powerAdmission();
     stalledCaller();
     shell();
+    shellRead();
     return failures ? 1 : 0;
 }

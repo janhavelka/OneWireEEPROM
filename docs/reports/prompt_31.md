@@ -3,18 +3,21 @@
 | Field | Value |
 | --- | --- |
 | Stage | 31 |
-| Status | PARTIAL |
-| Revision | 10701de37103af6d20d5ed204b5ff485d57f49dd |
+| Status | COMPLETE |
+| Revision | 4aace81c24657ba0acb4dc36d63e54da86534d73 |
 | Outputs | `idf-backend` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-2026-12-29. The full change starts at reviewed `7f6d12c`. The table
-identifies the committed checkpoint under the current working diff.
-AgentCore owns Git writes. Local images embed `unverified`. The
-[candidate rule](../prompts/VERIFICATION.md#candidate-archive-identity)
-keeps firmware identity open until the repaired source is committed.
+2026-12-29. The full change starts at reviewed `7f6d12c`. Resumed on
+clean `main` at `4aace81`, two local commits ahead of cached `origin/main`.
+Checked the full diff, the changes since `10701de` and the empty diff
+and untracked list at the second checkpoint. AgentCore owns Git writes
+and synchronization. The working changes extend checks, tests and records.
+All firmware sources and shipped files are from the committed candidate
+in the table. The previous working builds used `unverified` and the
+earlier archive in `build/p31/e` had a null candidate.
 
 ### Inputs and checkpoints
 
@@ -31,7 +34,9 @@ keeps firmware identity open until the repaired source is committed.
 - The first checkpoint's `build/p31/read.log` records linking only.
   `probe.log` lists six translation units. Repeated the actual search
   and read tests and replaced syntax-only evidence with application builds.
-  No intervening commits or untracked edits were present on resume.
+  The second checkpoint moved the secondary console option out of S2,
+  disabled the GPIO ROM path on P4/S31, bounded cycle polls and rejected
+  invalid pads, late admission and unproved handoffs.
 - [Master.cpp](../../backends/esp32/idf/Master.cpp) supplies the borrowed
   callbacks. [Gpio.cpp](../../backends/esp32/idf/Gpio.cpp) implements the
   SDK boundary. [Owner.h](../../examples/esp_idf/main/Owner.h) binds the
@@ -43,25 +48,35 @@ keeps firmware identity open until the repaired source is committed.
 
 The local SDK trees match [6.0.1](https://github.com/espressif/esp-idf/tree/8c19b156084a0753687347cca1f5355782893533)
 and [6.1.1](https://github.com/espressif/esp-idf/tree/051e4c4eb20346e043cdd47bc388fde75ff8af63).
-Checked tracked state, submodule pins, build-system.rst component
-requirements and the [stage 63 mapping](../master-mapping.md).
-Compared AT21CS11 `7c940041` IDF checks read-only. No managed components.
+Checked tracked state, submodule pins, `docs/en/api-guides/build-system.rst`
+component requirements and the [stage 63 mapping](../master-mapping.md).
+Compared AT21CS11 `7c940041` ESP32 transport and ELF checks using read-only
+Git objects. Its local checkout was at `2cdf531`. No managed components.
 
 | Boundary | Evidence and admission |
 | --- | --- |
 | Lease and PM | Serialized owner, no mutex or queue. In both pins `esp_pm/pm_locks.c` acquire/release (96/122 and 97/123) use a spinlock and enter `esp_pm_impl_switch_mode`. Keep both outside wire calls. Require an exclusive handle and bounded setup under owner control. Check actual CPU frequency at bind via `esp_hw_support/esp_clk.c:81`. Retain resources on failed teardown. |
-| Wire | `esp_cpu.h` lines 181/187 and `esp_hal_gpio/<target>/include/hal/gpio_ll.h` (S3 310/340 and 324/354). Preload scalar arguments. Require internal stack, an advancing cycle counter, exclusion of cache/flash activity on both CPUs and bounded higher-priority service. The FreeRTOS Xtensa port masks through level 3. RISC-V `port.c` 485/498 and 487/500 select the CLIC threshold for `RVHAL_EXCM_LEVEL` 4 and restore the old level. No ISR allocation, RMT refill, upstream contention, kernel wait or DMA. |
+| Wire | `esp_cpu.h` lines 181/187 and `esp_hal_gpio/<target>/include/hal/gpio_ll.h` set/get pairs S3 310/340 and 324/354, S2 319/349 and 332/362, P4 386/420 and 401/435, S31 481/515. Preload scalar arguments. Require internal stack, an advancing counter, exclusion of flash/cache activity on all cores and bounded higher-priority service. The Xtensa port masks through level 3. RISC-V `port.c` 485/498 and 487/500 use the CLIC threshold for `RVHAL_EXCM_LEVEL - 1` (3) and restore the old level. No ISR allocation, RMT refill, upstream contention, kernel wait or DMA. |
 | Deadline | A 1 µs owner clock, 1500 µs per callback plus explicit delay or power time. Reset uses 12 + 520 + 500 µs with a 1100 µs reservation. An 85 µs bit uses 150 µs. Reserve the balance for prechecks, pending interrupts, owner service and return. A 1 kHz scheduler tick can be deferred across reset. It never schedules a wire edge. No clock progress for 1024 delay polls or exhausted cycle guards fails closed. GPIO is released before returning. Only scalar bits enter the platform. |
 | Console | UART LL bounded read/write loops on S3 361/377 and 456/472, S2 329/347 and 410/428, P4 700/716 and 843/859, S31 845/861 in 6.1.1. Up to 64 input bytes per iteration. Heap sampling, console work and a one-tick yield run outside wire callbacks. |
 
-Rechecked cached [DS2431 Rev 16](../references/sources.json) pp. 2–4
-and original DS24B33 Rev 6 pp. 2–4 against both registered hashes.
-DS28E04-100 Rev 12/11 p. 3 supplies the 4.5 V boundary.
+Retained the checkpoint and [63](prompt_63.md) inspections of
+[DS2431 Rev 16 and original DS24B33 Rev 6](../first-profile-evidence.md#source-and-applicability)
+pp. 2–4. The registered digests and limits are unchanged. The resume
+used those records offline, without new PDF downloads.
+DS28E04-100 Rev 12/11 p. 3 note 17 supplies the 4.5 V boundary.
 The [master comparison](../master-conformance.md) records the primary
 locators. The RMT 1.1.2 source matches [63](prompt_63.md)'s SHA-256.
 Lines 49, 102, 140–145, 261–265 and 473–501 give the refused 500 µs
 reset and 2 µs read and write-one lows. Lines 407, 432, 453, 522 and
 540 also take an indefinite mutex. No such path is selected.
+
+Replayed [stage 13](../../tests/test_master_conformance.cpp) and
+[profile gates](../../tests/test_profiles.cpp). Each original part
+needs at least 5 µs read low. A 2 µs write-one fits DS2431 alone and
+fails original DS24B33, including a mixed line. At up to 4.5 V even
+a silent DS28E04-100 requires at least 504 µs reset. The tests reject
+500 µs before dispatch. DS28E04-100 has no selected device profile.
 
 For at most 1 µs combined receiver error, the GPIO low ranges in µs
 are 519–521 for reset, 64–66 for zero and 6–8 for one and read.
@@ -81,12 +96,148 @@ activation, 1 µs latest rise and 1 µs timer error. For A2+ the
 10007 µs programmed interval covers the 5 µs offset plus 10000 µs,
 rise and early cutoff. The 10013 µs release bound also covers late
 cutoff and recovery. No host instruction is needed to shut off.
-A1 requires a longer guarantee. Missing assist or the original B
-zero-offset handoff limit (D051) precludes staging. The model tests
-the interface only. No external circuit, PFET timing, loaded voltage
+`powerAdmission` rejects that interval for A1, then exercises 12507 µs
+with a 12513 µs release bound. Both cases use a 3.3 V synthetic supply
+with 3000 µA capacity, a 300 Ω pull-up, a 150 mΩ switch and no peer
+load. At 800 µA the modeled switch loss is 0.12 mV. The positive
+activation delay is within the 5 µs offset. A missing assist or the
+original B zero-offset handoff limit (D051) precludes staging. The
+public DS24B33 write test checks zero additional slots and zero wear
+in both refusals. No external circuit, PFET timing, loaded voltage
 or programming route has board evidence.
 
+### Local verification
+
+Windows x64, console Python 3.12.10, PlatformIO Core 6.1.19.
+`python scripts/check_package.py build/k --offline --candidate 4aace81c24657ba0acb4dc36d63e54da86534d73`
+passed before edits. The following SHA-256 values cover sorted unpacked
+members and bytes. The SDK checker rechecks both extracts against Git.
+Adding one LF to a separate copy of the extracted `Gpio.cpp` while
+retaining the candidate identity produced `SOURCE_INPUT` before
+configuration, as expected in `build/k/candidate-byte.log`.
+Stage 31 leaves the structured archive field null under the index rules.
+
+| Archive | Members | Names SHA-256 | Contents SHA-256 |
+| --- | ---: | --- | --- |
+| Consumer | 57 | `ca762ce70db0cc248c8c9e0921eb6718fb1468dfd85d0ba246b131ae1a5aadf2` | `658cab3d6a6ecd3fabdebfc22c327b4aa92c7358bb1009943f4e4b81458063a3` |
+| Test support | 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `a3c687196f3e308e727c8d7cbdc19a035dda5795eb2cd54427353a05b912aff6` |
+
+Commands below use the repository root and `K=build/k`. The ignored
+outputs under `build` are retained locally for review.
+
+| Check | Result and location |
+| --- | --- |
+| CMake 4.0.1, MinGW Makefiles, GCC 15.1.0, Release | `host.log` records configure, build and `ctest -C Release --output-on-failure --no-tests=error` with expected revision set. Source client 1/1 and packed ROM example passed. Installed, relocated, composed client plus extracted fake 2/2 passed. Compared both revision fixtures and repack under `build/p31/fixtures-e` with the current exports and their own revision members. Retained the 69 checks in `fixtures-e.log`, including Windows wrapper and IDF registration controls. |
+| Native and replay | Configured tests and examples with the [native CI flags](../../.github/workflows/ci.yml), `cmake --build K/native --parallel 4`, `python scripts/run_host_tests.py K/native`, ROM example and `python scripts/check_console_replay.py K/native/console_host.exe`. Release 41/41, ROM and process replay passed. `K/native/cross_profile.exe --full` passed 94591 ordinary and 5574 diagnostic cases in `host.log`. |
+| Debug and analysis | Repeated with `K/analyse`, `--parallel 2` and `-C Debug`. GCC `-fanalyzer` and warnings as errors passed across the core, examples and native tests including the GPIO model. All 41 tests and console replay passed in `debug-tests.log`. |
+| Independent portable client | `python scripts/prepare_native_client.py K/independent`, separate Release and Debug builds with the same CI flags, `python scripts/run_host_tests.py K/independent-MODE --suite client -C MODE`. Both 4/4 passed including dependencies, public slots and full fault sweep in `independent.log`. |
+| Packed shell | `python build/k/uart-model/run.py` ran the packed `app_main` with a finite simulated UART0, RTOS tick, clock and heap. Four machine replies in `K/uart-model/output.log` verified identity, unavailable and populated internal heap, 13-byte TX writes after a stall, one timeout and one discarded frame at LF. No device I/O. |
+| Public docs | Ran `scripts/check_doxygen.py` via `python build/p31/doxy.py kd` on a fresh copy of the exact 57 source inputs and Doxyfile. Doxygen 1.13.2 passed 15 headers, 835 declarations, links, inventory and missing-documentation controls in `doxy.log`. |
+| Structural controls | `python scripts/test_check_idf.py` passed six groups covering providers, effective configuration, example entry points, Xtensa and RISC-V masks and sections, escaped references, PM and sizes. The unverified extract failed with `IDF_CANDIDATE`, and S31 under 6.0.1 with `IDF_TARGET`, as required. PyYAML 6.0.3 confirmed seven workflow combinations, both SDK commits and the candidate handoff. |
+| Sanitizers | `python build/p31/instrument.py` compiled the master, GPIO model, transport and IDF test with each sanitizer. Runtime **BLOCKED** locally. The empty program link probes in `instrument.log` failed for missing `libasan` and `libubsan` in MinGW. Repeat the Linux sanitizer job when CI resumes. |
+
+`python scripts/test_check_promptset.py` passed 282 metadata and resume
+checks plus inventory, host discovery and offline reference controls.
+`python scripts/check_repository.py` passed 2862 local link targets
+and three JSON files. It checked no offline source files or remote URLs.
+`python scripts/check_promptset.py` passed all 67 stages with and
+without `--next`. Git whitespace checks passed for the working tree
+(`git diff --check`), index (`--cached`) and full diff from `7f6d12c`.
+
+### SDK builds
+
+Used the matching SDK console Python, CMake 4.0.3, MinGW Makefiles and
+Espressif GCC 15.2.0 (`esp-15.2.0_20251204`). The SDK pins above bind
+the component and submodule revisions. For each supported pair use
+`python scripts/check_idf.py PACK OUT --sdk VERSION --target TARGET --candidate SHA --generator "MinGW Makefiles"`
+with fresh outputs. The local drivers `build/p31/k.py` and
+`build/p31/ka.py` parallelize the same `build_app` and `inspect`
+calls, then compare repeats. The first S3 group used ccache with
+no hits. Used separate clean directories for every application.
+Ninja stalled in a Windows sandbox compiler probe. The outside-sandbox
+retry request failed. The Windows builds used the documented alternative.
+
+Each `build/k<SDK><target><suffix>` retains the log, generated config,
+compile database, symbols, applicable GPIO disassembly, ELF, link map,
+image and `record.json`. Use e.g. `k611s3d` for the default, `p` for
+PM, `d2` and `p2` for repeats. Other suffixes match the client mode.
+The [build records](idf-31.csv) use the same SDK and target abbreviations.
+Every row uses project version 0.1.0-dev.1, reproducible build, CPU MHz
+as recorded, 1000 Hz tick, 16384-byte main stack, performance optimization
+and no library task. P4 uses the 400 MHz configuration for revision 3
+or later. Default and PM builds have distinct configurations.
+Registry selection is standard 1,2,3,4 where selected. S31 is absent
+from the 6.0.1 SDK. No substitute job counts for that pair.
+
+The direct, shared and absent consumers use stage 29's extracted client
+sources. The opt-in mode adds `idf`. The custom `board_memory` component
+consumes both shipped lists with `ONEWIRE_EEPROM_OVERDRIVE=0`.
+Checked the selected providers in compilation, archive membership in the
+map and linked entry points. IDF warns that the nested shell compiles
+the three common units and includes their directory under the core
+component tree. The inputs confirm one copy in `main` and none in core.
+Windows RISC-V uses the PIE 2.2 objdump for these defaults. The checker
+also reads the ELF ISA. The measure uses allocated code, read-only and
+initialized contents, and zero-fill BSS, excluding reserved, dummy,
+alignment and no-init ranges. Image bytes come from the application bin.
+
+All 48 application links and structural checks passed. S3 accounts
+for 18, S2 and P4 for 12 each and S31 for six on 6.1.1. Each of the
+14 example configurations produced identical `sdkconfig`, ELF and
+application binary hashes across two clean builds. The CSV keeps both
+map identities. Recomputed all 192 hashes and checked the 48 lengths
+against the files. See `K/run.log`, `K/structural.log` and the per-pair
+`check*.log` files. The final global symbol checks also ran on the
+completed S3 and S2 outputs in `recheck601.log` and `recheck611.log`.
+
+Each delta below is opt-in minus direct in bytes with identical
+`sdkconfig`. The image includes format and alignment overhead.
+
+| SDK | Target | Direct image | Opt-in image | Δ text | Δ rodata | Δ data | Δ BSS | Δ image |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.0.1 | S3 | 188720 | 194496 | 5428 | 352 | 0 | 0 | 5776 |
+| 6.0.1 | S2 | 161968 | 167760 | 5556 | 352 | 32 | 0 | 5792 |
+| 6.0.1 | P4 | 203920 | 210784 | 6596 | 264 | 0 | 0 | 6864 |
+| 6.1.1 | S3 | 192880 | 198656 | 5428 | 352 | 0 | 0 | 5776 |
+| 6.1.1 | S2 | 165616 | 171568 | 5552 | 344 | 48 | 0 | 5952 |
+| 6.1.1 | P4 | 211504 | 218352 | 6570 | 264 | 0 | 0 | 6848 |
+| 6.1.1 | S31 | 202960 | 209728 | 6496 | 264 | 0 | 0 | 6768 |
+
+### Capability ledger
+
+The 64 entries under `scope` below use the tested revision for both
+transitions. The callback review and host cases above establish **code
+path bounded** under the board contract. The two `example` records with
+the matching `setup` in [idf-31.csv](idf-31.csv) establish **target
+linked** for that SDK, SoC, CPU setting, PM option and exact image.
+The separate clients check component selection only. No entry has bench
+admission, measurements or qualification.
+
+- All 14 setups link four standard-speed read routes each. The suffixes
+  `ds2431.a1`, `ds2431.a2plus`, `ds2431.unmarked` and `ds24b33` select
+  [profile IDs 1–4](../../include/OneWireEEPROM/Profile.h) respectively.
+  A1 denotes the marking on an original DS2431. The automotive part,
+  DS24B33A and unresolved family matches are excluded.
+- The four S3 setups also link the `program` callbacks for A1 and A2+
+  with the separate intervals above. These eight entries cover the
+  conditional switched hook through `Driver::runWrite`,
+  `TransportCall::poweredBit` and `Master::arm/finalSlot/complete/disarm`.
+  No programming via an ordinary supply, unmarked part, original B or
+  other SoC is claimed. Overdrive is excluded.
+- Each target is the distributed passive application with weak
+  `configureBoard`, no assigned pins, grant or sequencer. The host
+  `Fixture` uses configuration 1, envelope 7, data 4, detection disabled
+  (5 in hint tests), 2 ms startup, 1 µs error and rise bounds and 5 µs
+  recovery. Only the assist model adds sequencer pin 6 and the synthetic
+  3.3 V circuit above. These numbers do not select pads on a real board.
+  An application binding or circuit change needs its own build and review.
+
 ## Review
+
+Reread the complete [stage prompt](../prompts/31_idf-backend.md).
+Reviewed source and timing first, then callers, failure paths and
+compiled artifacts. These are author checks on the two checkpoints
+and the working diff. Independent backend review belongs to 36.
 
 Rechecked OWE-R014 connector and recovery rows in [peer-api](../peer-api.md).
 The [native fixture](../../tests/test_idf.cpp) checks disabled, failed,
@@ -97,14 +248,40 @@ model exercises PM failure and mask restoration even when the cycle
 counter stops. The sequencer tests expiry, failed disarm, lost reply,
 mandatory cleanup after timeout and failed release.
 
+The resumed review traced `Console::feed`, `findCommand`,
+`Console::poll`, `stepJob` and `emitResult` in the shared sources.
+`shellRead` verifies two complete acquisitions, authority withdrawal
+before the first unit, and release of the borrowed lease on both paths.
+`memory` checks all three original DS2431 declarations and DS24B33
+through `Driver::read`, including cancellation mid-byte. `registers`
+checks sample and end cycles, a missed sample deadline and counter stops
+at the waits. `limits` expires the budget on acquisition and during a
+reset and delay. It checks failed idle recovery, cancellation and
+release after the last synchronous access. The artifact review found
+that names alone could survive a missing call. Added relocation checks
+for masking, window entry and PM calls, checked RISC-V mask placement,
+and required the weak board hook and global search, driver, powered bit
+and shared console entry points. A local lambda no longer satisfies
+the powered bit check. Excluded non-BSS reservations from the size check.
+
+Remote checks **NOT RUN** under OWE-D052 include `native`,
+`native-debug`, `sanitizer`, `doxygen`, `package`, `package-windows`
+and all seven `idf/<sdk>/<target>` jobs. The online PlatformIO CLI
+SPDX check and Linux/Windows package comparison remain unverified.
+Merge and release gates still apply.
+
 ## Next action
 
-Finish structural and repeat checks. After AgentCore records the
-working diff, repack the exact clean HEAD with `--offline --candidate SHA`
-and repeat [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
-with that SHA before closing scope. Stage 36 independently reviews the
-exact images. Keep 56–57, overdrive through 65/54/58 and the physical
-audit open. No live access or remote CI in this session.
+AgentCore owns the pending Git changes and synchronization. Stage 36
+takes the exact images and rows above after 33 supplies offline replay.
+Repeat [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
+from the candidate package. For any later revision follow
+[OWE-D050](../prompts/VERIFICATION.md#ci-ownership) before carrying
+evidence forward. The embedded revision changes the image.
+
+Keep the separately authorized 56–57 standard-speed work and the physical
+audit in 59 open. Overdrive requires 65, review 54 and qualification in
+58. No hardware, port access, flashing, live traffic or remote CI here.
 
 ## Evidence record
 
@@ -118,11 +295,79 @@ audit open. No live access or remote CI in this session.
   },
   "reopened": null,
   "evidence": [
-    {"reference": "build/p31/native-final.log and full.log, registered native suites and full sweep", "result": "PASS"},
-    {"reference": "Exact candidate firmware requires the runner commit for the repaired inputs", "result": "BLOCKED"},
-    {"reference": "idf matrix and hosted foundation jobs deferred under OWE-D052", "result": "NOT RUN"}
+    {"reference": "build/k/host.log, host-final.log and debug-tests.log, 41 native cases per build, full sweep and replay", "result": "PASS"},
+    {"reference": "build/k/archive-identity.json, test-support-identity.json, packed clients, independent.log and uart-model/output.log", "result": "PASS"},
+    {"reference": "build/k/doxy.log, final-idf-tests.log and final-regressions.log, API and negative controls", "result": "PASS"},
+    {"reference": "docs/reports/idf-31.csv and build/k/structural.log, 48 pinned application links and 14 clean repeat pairs", "result": "PASS"},
+    {"reference": "Hosted jobs under OWE-D052, sanitizer execution, online CLI and cross-platform package comparison", "result": "NOT RUN"},
+    {"reference": "Loaded timing, board admission and programming qualification remain with the physical stages", "result": "NOT RUN"}
   ],
-  "scope": {},
+  "scope": {
+    "31:idf601-s3-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-default/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-default/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s3-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-s2-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf601-p4-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s3-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s2-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-p4-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
+    "31:idf611-s31-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73"
+  },
   "archive": null,
   "ci": {},
   "verdict": null

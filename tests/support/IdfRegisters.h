@@ -17,7 +17,8 @@ inline int GPIO;
 struct RegisterModel {
     int mhz{160}, acquire{}, release{}, locks{}, depth{};
     unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
-    bool released{true}, failed{}, hint{};
+    unsigned firstSample{}, jumpAt{~0u};
+    bool released{true}, failed{}, hint{}, samplePending{}, sampleLow{};
 };
 inline RegisterModel regs;
 
@@ -40,17 +41,24 @@ inline void portCLEAR_INTERRUPT_MASK_FROM_ISR(unsigned level) {
     if (--regs.depth != static_cast<int>(level)) regs.failed = true;
 }
 inline unsigned esp_cpu_get_cycle_count() {
+    if (regs.counter == regs.jumpAt) regs.counter += 2 * CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
     if (regs.counter != regs.stallAt) ++regs.counter;
     return regs.counter;
 }
 inline bool gpio_ll_get_level(const int*, unsigned) {
     if (regs.depth != 1) regs.failed = true;
     ++regs.reads;
+    if (regs.samplePending) {
+        regs.samplePending = false;
+        regs.firstSample = regs.counter;
+        if (regs.sampleLow) return false;
+    }
     return regs.released;
 }
 inline void gpio_ll_set_level(int*, unsigned, int level) {
     if (regs.depth != 1) regs.failed = true;
     ++regs.writes;
     regs.released = level != 0;
+    regs.samplePending = regs.released;
     (level ? regs.high : regs.low) = regs.counter;
 }

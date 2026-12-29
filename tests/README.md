@@ -8,9 +8,13 @@ transport callbacks and simulated memory operations. They open no hardware.
 [idf_transport](test_idf.cpp) runs the shipped master and example owner.
 The [register model](support/IdfRegisters.h) substitutes only the SDK
 calls for the GPIO translation unit. It checks masking and release under
-counter faults. Synthetic frames cover both original profiles through
-the public driver. The independent timer fixture checks cutoff without
-host service, failed disarm, lost replies and retained ownership.
+counter faults. Synthetic frames cover the three DS2431 declarations
+and original DS24B33 through the public driver. `shellRead` loses a
+command just before LF, then runs a corroborated read or withdraws
+authority while the job holds the lease. `powerAdmission` checks the
+longer A1 interval and refuses DS24B33 before staging. The independent
+timer fixture checks cutoff without host service, failed disarm, lost
+replies and retained ownership.
 [Artifact controls](../scripts/test_check_idf.py) challenge the target
 checker. Run them with Python and repeat the [packed target
 builds](../docs/tooling-plan.md#separate-target-and-physical-evidence)

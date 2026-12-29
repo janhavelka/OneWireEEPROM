@@ -84,7 +84,7 @@ Each producer adds the tests with its feature. These are future checks.
 | 3, 5–24, 27, 63 | Stage 3 verifies source editions and access gaps. Extend native tests for commands, fault traces and compile boundaries. Stage 6 checks timing ownership and 20 checks irreversible-operation warnings. |
 | 25, 26, 28 | Run cross-profile faults under sanitizers, then the two-profile public client and strict external Release, analysis and sanitizer builds. Challenge allocation and logging in the portable core. |
 | 29 | [library.json](../library.json) supplies the full version to [generate_version.py](../scripts/generate_version.py). The [distribution suite](../scripts/test_distribution.py) checks sync/check/set/bump, the generated headers, stale metadata and the compiled revision of isolated clients. Keep the candidate requirement in the [stage report](reports/prompt_29.md) separate from the fixtures. |
-| 30, 34, 35 | Share command parsing, output, counters and diagnostics in examples/common as E shares Eeprom24CxxCli and M shares DiagnosticCore. Test transcripts, malformed input, packaged identity and the external owner example. Keep pins, power switches, transports and scheduling in board-local configuration and startup, following TMP1x2 BoardConfig and A's separate shells. No CLI, board defaults or memory access today. |
+| 30, 34, 35 | The host and ESP-IDF shells share parsing, output, counters and diagnostics in examples/common. Test transcripts, malformed input, packaged identity and the external owner example. Keep pins, power switches, transports and scheduling in board-local configuration and startup. |
 | 31, 32 | The IDF matrix checks the extracted component and example. Stage 32 owns the separate Arduino job. The PlatformIO wrapper checks the managed or user installation and propagates failures. |
 | 33, 55 | No serial runner or capture schema yet. Test framing, timeout, soak, correlation, flash dry run and replay offline in runner CI. Use E/M runner precedents without granting hardware access. |
 | 40–43, 45–53, 64–65 | Add enabled and disabled selection builds, applicable target variants and stage 49 redirection fuzz tests. |
@@ -105,7 +105,8 @@ to extracted packages with exactly one core and the selected backend.
   Pass `--candidate SHA` for the exact archive. Use fresh directories per
   target. Windows can pass `--generator "MinGW Makefiles"`. Inspect the
   default and PM repeat digests, maps, symbols, configurations and sizes
-  in OUT. Stage 36 independently repeats them.
+  in OUT. Compare the [recorded local builds](reports/idf-31.csv) by
+  target, SDK and mode. Stage 36 independently repeats them.
 - Stage 32 uses PlatformIO Core 6.1.19 and pioarduino 55.03.311
   (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and esp32-s2-saola-1.
   Verify actual SDK configuration, linked provider and size at 37.

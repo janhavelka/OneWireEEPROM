@@ -3,7 +3,7 @@
 from pathlib import Path
 import unittest
 
-from check_idf import ADAPTER, CORE, configuration, inspect_gpio, providers
+from check_idf import ADAPTER, CORE, configuration, inspect_example, inspect_gpio, providers, size_record
 
 
 class Artifacts(unittest.TestCase):
@@ -17,6 +17,12 @@ class Artifacts(unittest.TestCase):
         for key in cfg:
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
                 configuration({**cfg, key: None}, "esp32s3", True)
+        p4 = dict(cfg, IDF_TARGET="esp32p4", ESP_DEFAULT_CPU_FREQ_MHZ=400,
+                  HAL_GPIO_USE_ROM_IMPL=False, SOC_INT_CLIC_SUPPORTED=True, ESP32P4_SELECTS_REV_LESS_V3=False)
+        configuration(p4, "esp32p4", True)
+        for key in ("HAL_GPIO_USE_ROM_IMPL", "SOC_INT_CLIC_SUPPORTED", "ESP32P4_SELECTS_REV_LESS_V3"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
+                configuration({**p4, key: not p4[key]}, "esp32p4", True)
 
     def test_provider(self):
         root = Path("build/fixture/OneWireEEPROM").resolve()
@@ -42,13 +48,20 @@ class Artifacts(unittest.TestCase):
         symbols = ("1 .iram0.text 100 40370000\n40370020 g F .iram0.text 10 owe_gpio_window\n"
                    "esp_pm_lock_acquire\nesp_pm_lock_release\n")
         code = "40370020 <owe_gpio_window>:\n rsr.ccount a3\n l32r a4, 40370008\n"
-        data = "RELOCATION RECORDS FOR [.iram1.0.literal]:\n0000 R_XTENSA_32 GPIO\n"
+        data = ("RELOCATION RECORDS FOR [.iram1.0.literal]:\n0000 R_XTENSA_32 GPIO\n"
+                "RELOCATION RECORDS FOR [.text]:\n0000 R_XTENSA_ASM_EXPAND owe_gpio_window\n"
+                "0004 R_XTENSA_ASM_EXPAND _xtos_set_intlevel\n"
+                "0008 R_XTENSA_ASM_EXPAND esp_pm_lock_acquire\n"
+                "000c R_XTENSA_ASM_EXPAND esp_pm_lock_release\n")
         valid = [obj, data, symbols, code, True, True]
         inspect_gpio(*valid)
         for index, value, diagnostic in (
             (0, "", "OBJECT.*owe_gpio_window"),
             (1, "", "RELOCS.*owe_gpio_window"),
             (0, obj.replace("rsil a3, 3", "rsil a3, 1"), "MASK.*Xtensa"),
+            (0, obj + "rsil a5, 1\n", "MASK.*Xtensa"),
+            (1, data.replace("owe_gpio_window", "wrong"), "CALLEE.*owe_gpio_window"),
+            (1, data.replace("esp_pm_lock_release", "wrong"), "PM.*release"),
             (0, obj.replace("esp_pm_lock_acquire", ""), "PM.*acquire"),
             (0, obj.replace("esp_pm_lock_release", ""), "PM.*release"),
             (0, obj + "esp_intr_alloc", "ISR.*esp_intr_alloc"),
@@ -62,6 +75,59 @@ class Artifacts(unittest.TestCase):
             damaged[index] = value
             with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(ValueError, "IDF_" + diagnostic):
                 inspect_gpio(*damaged)
+
+    def test_example(self):
+        names = ("Bus::search Bus::checkTarget Driver::runRead Driver::runWrite "
+                 "idf::Master::end idf::Master::connector example::Console::feed "
+                 "example::Console::drain example::Console::poll example::findCommand "
+                 "example::stepJob example::emitResult")
+        base = "".join(f"42000000 g F .flash.text 20 onewireeeprom::{n}()\n" for n in names.split())
+        hook = "42000030 w F .flash.text 07 onewireeeprom::example::configureBoard(Setup&)\n"
+        slot = "42000040 g F .flash.text 98 onewireeeprom::TransportCall::poweredBit(bool)\n"
+        helper = "42000050 l F .flash.text 14 onewireeeprom::TransportCall::poweredBit(bool)::{lambda()#1}\n"
+        inspect_example(base + hook + slot + helper)
+        with self.assertRaisesRegex(ValueError, "IDF_SYMBOL.*poweredBit"):
+            inspect_example(base + hook + helper)
+        with self.assertRaisesRegex(ValueError, "IDF_SYMBOL.*weak configureBoard"):
+            inspect_example(base + hook.replace(" w ", " g ") + slot)
+        with self.assertRaisesRegex(ValueError, "IDF_SYMBOL.*stepJob"):
+            inspect_example(base.replace("stepJob", "other") + hook + slot)
+
+    def test_riscv(self):
+        names = ("xPortSetInterruptMaskFromISR", "owe_gpio_window", "vPortClearInterruptMaskFromISR")
+        obj = "0 g F .iram1.0 10 owe_gpio_window\n0 l .iram1.0 0 .L9\n"
+        symbols = "".join(f"4ff20000 g F .iram0.text 10 {name}\n" for name in names)
+        refs = ("RELOCATION RECORDS FOR [.iram1.0]:\n0000 R_RISCV_BRANCH .L9\n"
+                "RELOCATION RECORDS FOR [.text]:\n" +
+                "".join(f"0000 R_RISCV_CALL_PLT {name}\n" for name in names))
+        code = "4ff20000 <owe_gpio_window>:\n rdcycle a3\n"
+        inspect_gpio(obj, refs, symbols, code, False, False)
+        for name in (names[0], names[-1]):
+            with self.assertRaisesRegex(ValueError, "IDF_MASK.*" + name):
+                inspect_gpio(obj, refs.replace(name, "wrong"), symbols, code, False, False)
+            misplaced = symbols.replace(".iram0.text 10 " + name, ".flash.text 10 " + name)
+            with self.assertRaisesRegex(ValueError, "IDF_MASK.*" + name):
+                inspect_gpio(obj, refs, misplaced, code, False, False)
+        with self.assertRaisesRegex(ValueError, "IDF_DATA.*L9"):
+            inspect_gpio(obj.replace("l .iram1", "l .flash"), refs, symbols, code, False, False)
+
+    def test_size(self):
+        headers = """  0 .iram0.text 0010 0 0 0 2**0
+                  CONTENTS, ALLOC, LOAD, READONLY, CODE
+  1 .flash.rodata 0020 0 0 0 2**0
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+  2 .dram0.data 0030 0 0 0 2**0
+                  CONTENTS, ALLOC, LOAD, DATA
+  3 .dram0.bss 0040 0 0 0 2**0
+                  ALLOC
+  4 .dram0.heap_start 0008 0 0 0 2**0
+                  ALLOC
+  5 .flash_rodata_dummy 30000 0 0 0 2**0
+                  ALLOC
+"""
+        self.assertEqual(size_record(headers), dict(text=16, rodata=32, data=48, bss=64))
+        with self.assertRaisesRegex(ValueError, "IDF_SIZE.*bss"):
+            size_record(headers.replace(".dram0.bss", ".noinit"))
 
 
 if __name__ == "__main__":

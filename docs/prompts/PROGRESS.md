@@ -17,8 +17,9 @@ and relocated clients.
 [Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verifies
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
-[Stage 31](../reports/prompt_31.md) adds the ESP-IDF component and
-offline checks. Firmware identity awaits the runner's candidate commit.
+[Stage 31](../reports/prompt_31.md) adds the ESP-IDF GPIO component,
+passive console and [candidate build records](../reports/idf-31.csv).
+The standalone builds use no assigned wire pins. Stage 36 owns review.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -55,7 +56,7 @@ remain open.
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
-| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
