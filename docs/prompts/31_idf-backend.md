@@ -19,6 +19,12 @@ evidence, examples/README.md and docs/tooling-plan.md.
 
 ## Complete implementation work
 
+- First reproduce the ESP compile failure in `TransportCall::command`
+  (`src/Transport.cpp`). The literal `1u` is `unsigned int`, while
+  `minimumWireUs` returns `std::uint32_t`, an `unsigned long` on the
+  affected targets. Use `std::max<std::uint32_t>` or a matching typed
+  constant. Preserve the one-microsecond floor and the full calculated
+  duration. Keep the fix in the portable core.
 - Write and pack `docs/esp-idf.md` with the reviewed SDK matrix, local
   component paths, opt-in build, resource ownership, board configuration,
   timing and power limits and safe bring-up. Build the documented client
@@ -89,6 +95,12 @@ evidence, examples/README.md and docs/tooling-plan.md.
   preconditions and termination are independently bounded.
 
 ## Verification and exit criteria
+
+Keep a compile regression for the real `Transport.cpp` in the core-only
+builds on both Xtensa and RISC-V. Show the original type deduction failure
+and repeat with the fix using the same compilers. Verify the checkout and
+unpacked package, and run the native transport tests. Record compiler
+versions, targets and the verified source revision for downstream consumers.
 
 Link the ESP32-S3 example and a separate application from the distributed component with one
 provider. Check S2, P4 and S31 individually under supported pinned SDKs. Record unavailable
