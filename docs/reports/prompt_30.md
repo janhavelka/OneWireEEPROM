@@ -4,17 +4,18 @@
 | --- | --- |
 | Stage | 30 |
 | Status | COMPLETE |
-| Revision | 5441421f2230e6eee497c376cadcaddf799a5ea6 |
+| Revision | 2ca18b41c0e29414fb6a29caa5978cec815998c1 |
 | Outputs | `shared-console` |
 | Checks | PASS |
 
 ## Evidence
 
-The base is the reviewed stage 29 checkout. The stage 29 revision,
-version, static registry and archive checks supply the present inputs.
-No stage 30 implementation was present in that checkout. The verified
-candidate here is the stage 30 working diff. Local logs are under
-ignored `build/stage30/`.
+The verified candidate is the working diff on checkpoint `2ca18b4`.
+The full stage diff starts at reviewed stage 29 commit `5441421`.
+Stage 29 supplies the version and package inputs. Stages 26 and 27
+supply the registry and the public read, verify, CRC32 and conditional
+write calls. The checkout had no later changes or untracked work at
+resume. Local logs are under ignored `build/stage30/`.
 
 | Artifact | Contract and caller |
 | --- | --- |
@@ -41,7 +42,14 @@ while retaining the same ROM and generations. Two matching reads still
 refuse the edit before skip or staging. The backup and preceding outcome
 survive. A lost copy completion stops dispatch, and TX backpressure
 cannot interrupt a hold. Wrong-ID result retrieval leaves the caller's
-output and the retained result untouched.
+output and the retained result untouched. Machine replies use
+chip-relative failure ranges and count only complete sweeps. Mixed
+verify/read jobs count verified bytes independently of output storage.
+The read/write suite exercises a disjoint tail and rejects a grant that
+omits it before the first transaction. The seeded benchmark uses separate
+write and verify passes over two units. Process replay exercises the
+maintenance demos with the same exact fixture authority, and checks
+busy admission, wrong-ID retrieval and refusal after the authority is used.
 
 The shared example sources are included in the developer-selected
 consumer archive inventory and stay outside the portable library target
@@ -56,11 +64,12 @@ or RTTI. Debug adds GCC `-fanalyzer`.
 
 | Check | Result and retained evidence in `build/stage30/` |
 | --- | --- |
-| Checkout Release and analyzer Debug | PASS, 40 registered tests each, including the console and parser sweep. See `release-final-scope.log` and `debug-final-scope.log`. Focused final console, fuzz and replay results are in `release-last.log` and `debug-last.log`. The offline ROM example passed in `release-checked.log`. |
-| UBSan trap Debug | PASS for both console tests and process replay, with `-fsanitize=undefined -fsanitize-undefined-trap-on-error -fno-sanitize-recover=all`. See `trap-last.log`. |
-| Runtime sanitizers | Separate ASan and UBSan instrumentation compiled the job, console, host and test objects. See `asan-objects-last.log` and `ubsan-objects-last.log`. Runtime links were BLOCKED by missing `libasan` and `libubsan` on this MinGW installation. See `asan-final.log` and `ubsan-final.log`. |
-| Offline package and checkout | PASS, 42 consumer members, eight test-support members and the isolated packed client in `ship.log`. The PlatformIO online manifest validation remains unverified. Promptset, 282 metadata and resume checks, repository and whitespace checks passed in `metadata-checked.log` and `checks.log`. |
-| API docs | Retained the [reviewed stage 29 result](prompt_29.md) for 14 public headers and 786 declarations. Compared the public inputs and Doxygen checker against `12335b1`. The new example headers lie outside Doxygen's public input scope. |
+| Checkout Release and analyzer Debug | `cmake --build`, `python scripts/run_host_tests.py` and `python scripts/check_console_replay.py` passed. Each build ran 40 tests, including the console and parser sweep. The Release offline ROM example passed. See `resume-final-release.log` and `resume-final-debug.log`. |
+| UBSan trap Debug | `cmake --build`, all 40 host tests and process replay passed with `-fsanitize=undefined -fsanitize-undefined-trap-on-error -fno-sanitize-recover=all`. See `resume-final-trap.log`. |
+| Final disabled-mode guard | Rebuilt `console_tests` and `console_host` and reran both registered console tests and process replay in all three configurations. See `resume-mode-release.log`, `resume-mode-debug.log` and `resume-mode-trap.log`. The guard affects only the console targets. The other native results above carry forward. |
+| Runtime sanitizers | Separate ASan and UBSan instrumentation compiled the job, console, host and test objects in `resume-asan-objects.log` and `resume-ubsan-objects.log`. The MinGW link logs `asan-final.log` and `ubsan-final.log` show missing `libasan` and `libubsan`. The current toolchain still lacks both libraries. Runtime checks are BLOCKED locally. Run the existing `sanitizer` job when CI verification resumes. |
+| Offline package and checkout | `python scripts/check_package.py --offline` with PlatformIO 6.1.19 checked 42 consumer members and eight test-support members. The archive-only client passed 1/1 test, and the extracted console sources passed strict C++17 syntax checks against archive headers. See `resume-mode-pack.log`. Online PlatformIO manifest validation was NOT RUN under the offline scope. Promptset, 282 metadata and resume checks, repository and whitespace checks passed in `resume-metadata.log` and `resume-final-checks.log`. |
+| API docs | Retained the [reviewed stage 29 result](prompt_29.md) for 14 public headers and 786 declarations in `build/p29-review/api.log`. The public inputs and Doxygen checker are identical to the inputs at `12335b1`. |
 
 ## Review
 
@@ -72,8 +81,11 @@ Maintenance uses the OneWireEEPROM whole-unit comparison and copy
 contract. The native test authorisation is limited to the exact fake
 plan. The analyzer exposed diagnostics in the fake's callable wrappers
 and test string formatting. Named callbacks and bounded fixture buffers
-passed the same warnings-as-errors build. The separate AgentCore review
-follows the handoff.
+passed the same warnings-as-errors build. During resume, a short-read
+regression showed that the next selftest must explicitly reinitialize the
+driver after the injected protocol fault. The test now verifies that
+transition. Stage 30 is a software producer. The separate AgentCore
+review follows this handoff. No independent review result is claimed here.
 
 ## Next action
 
@@ -94,11 +106,13 @@ remote CI evidence remain open. Remote `native`, `native-debug`,
   },
   "reopened": null,
   "evidence": [
-    {"reference": "build/stage30/release-final-scope.log and debug-final-scope.log, 40 tests per checkout build", "result": "PASS"},
-    {"reference": "build/stage30/release-last.log, debug-last.log and trap-last.log, final console, fuzz and replay", "result": "PASS"},
-    {"reference": "build/stage30/asan-objects-last.log and ubsan-objects-last.log, separate instrumentation compilation", "result": "PASS"},
-    {"reference": "build/stage30/ship.log, metadata-checked.log and checks.log, packaging and repository checks", "result": "PASS"},
+    {"reference": "build/stage30/resume-final-release.log, resume-final-debug.log and resume-final-trap.log, 40 tests per checkout build and process replay before the final route guard", "result": "PASS"},
+    {"reference": "build/stage30/resume-mode-release.log, resume-mode-debug.log and resume-mode-trap.log, console and fuzz tests and replay with the final route guard", "result": "PASS"},
+    {"reference": "build/stage30/resume-asan-objects.log and resume-ubsan-objects.log, separate instrumentation compilation", "result": "PASS"},
+    {"reference": "build/stage30/resume-mode-pack.log, resume-metadata.log and resume-final-checks.log, offline package, archive-only client and repository checks", "result": "PASS"},
+    {"reference": "build/p29-review/api.log and unchanged Doxygen inputs", "result": "PASS"},
     {"reference": "build/stage30/asan-final.log and ubsan-final.log, missing MinGW sanitizer runtimes", "result": "BLOCKED"},
+    {"reference": "Online PlatformIO manifest validation, offline execution only", "result": "NOT RUN"},
     {"reference": "Remote native, native-debug, sanitizer, package and package-windows under OWE-D052", "result": "NOT RUN"}
   ],
   "scope": {},

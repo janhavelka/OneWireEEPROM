@@ -165,7 +165,7 @@ public:
 
 private:
     void dispatch(Request, const Command&, const Arguments&, std::uint32_t);
-    void publish(Request, Reply, std::string_view = {});
+    void publish(Request, Reply, const Record* fields = nullptr);
     void terminal();
     void handshake(Record&) const;
     bool selected(Target&) const;

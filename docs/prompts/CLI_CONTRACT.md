@@ -191,8 +191,10 @@ bounds literal comparisons and search patterns.
 
 ## Protocol 1 terminal JSON
 
-Each accepted input has one newline-terminated object. Rejected envelopes
-and commands with invalid arity carry `request_accepted:0`. `protocol`,
+Each accepted input has one newline-terminated object. Frames with a
+decodable envelope rejected by version, session, sequence, command spelling
+or arity checks carry `request_accepted:0`. Lines that cannot be framed
+or decoded increment the rejection counter without a terminal object. `protocol`,
 `session`, `sequence` and `boot` correlate the result. `build`, `version`
 and `source` come from shell-supplied identity. Native replays use synthetic
 revisions. `command` is the canonical command or null for a rejected
@@ -224,7 +226,13 @@ records the selected generations even if authority subsequently expires.
   `step_evidence` lists `[action,elapsed_us,tx,rx,acquisitions,status_code]`
   in dispatch order. Actions are raw read, corroborated read, verify,
   edit and restore, numbered 0–4. `backup_retained` reflects the
-  admitted owner backup. `rounds` counts complete read sweeps.
+  admitted owner backup. Maintenance `requested` and `exposed` are
+  bounding spans of the admitted edits and may include gaps between units.
+  `rounds` counts read sweeps in which every step succeeded.
+- `status` and `settings` include the cached `last_status` and
+  `last_error`, plus `health_success` and `health_failures` as logical
+  call counts. `health_success_percent` is a whole percent rounded down,
+  or null before a tracked call or after either health counter saturates.
 - `telemetry` is the positional array in `xfer_assert` or null.
   `counter_epoch` and `counter_saturated` qualify it. `console`
   returns `[connected,rx_bytes,tx_bytes,rx_overflow,dropped_tx,write_timeouts,format_truncations,queued,high_water]`.

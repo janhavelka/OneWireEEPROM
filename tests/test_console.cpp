@@ -109,6 +109,7 @@ void diagnostics() {
     h.start();
     h.command("help maintenance");
     CHECK(h.has("rw_suite") && !h.has("\x1b"));
+    h.command("status"); CHECK(h.has("\"health_success_percent\":null"));
     h.command("heap"); CHECK(h.has("\"heap\":null"));
     h.f.heapAvailable = true;
     h.command("heap"); CHECK(h.has("\"heap\":[\"fixture\",1024,900,512]"));
@@ -132,10 +133,11 @@ void diagnostics() {
     CHECK(h.has("2d01020304050657") && h.has("2301020304050628") && h.has("\"complete\":1"));
     h.select();
     auto calls = h.f.wireCalls();
-    h.command("status"); CHECK(h.has("\"geometry\":[128,32,8]"));
+    h.command("status"); CHECK(h.has("\"geometry\":[128,32,8]") && h.has("\"health_success_percent\":100"));
     h.command("lock 2 0 1 on"); CHECK(h.has("InvalidArgument") && h.f.wireCalls() == calls);
     h.command("crc 5 0 1 0 8"); CHECK(h.has("UnsupportedProfile") && h.f.wireCalls() == calls);
     h.command("crc 2 1 1 0 8"); CHECK(h.has("UnsupportedProfile") && h.f.wireCalls() == calls);
+    h.command("protection 2 0 1"); CHECK(h.has("\"protection\":[2,2,2,2]"));
     h.command("lock 2 0 1"); CHECK(h.has("\"copy_locked\":0") && h.has("\"acquisitions\":2"));
     h.command("crc 2 0 1 0 128"); CHECK(h.has("\"crc32\":\"24650d57\""));
     h.command("selftest 2 0 1");
@@ -177,6 +179,20 @@ void diagnostics() {
     CHECK(!h.f.script.stages && !h.f.script.copies && !h.f.pages[0].copies && !h.f.pages[1].copies);
 }
 
+void disabledMode() {
+    Harness h;
+    h.f.speed = WireSpeed::Overdrive;
+    h.start();
+    h.command("select 0 2d01020304050657");
+    h.command("help read");
+    CHECK(h.has("\"read\",\"dump\",5,5,2,\"target offset length\",0"));
+    for (const auto* command : {"discover 0", "probe", "init", "recover", "read 2 1 1 0 1"}) {
+        h.command(command);
+        CHECK(h.has("UnsupportedProfile"));
+    }
+    CHECK(!h.f.wireCalls());
+}
+
 void pacing() {
     Harness h;
     h.start(); h.select();
@@ -200,6 +216,7 @@ void pacing() {
     h.jobCommand("take", paused + 1); CHECK(h.has("StaleBinding"));
     CHECK(h.f.console.job().result().steps == 1 && h.f.wireCalls() == count);
     h.command("status"); CHECK(h.has("\"progress\":1"));
+    h.command("last"); CHECK(h.has("Timeout") && h.has("\"steps\":1"));
     h.take(paused);
     h.jobCommand("take", paused); CHECK(h.has("StaleBinding"));
     h.command("watch 2 0 1 0 1 2 100"); const auto cancel = h.seq;
@@ -237,7 +254,7 @@ void deniedAliases() {
         }
     }
     Record duplicate{};
-    duplicate.add("1 1 %llu probe\n", static_cast<unsigned long long>(h.seq));
+    duplicate.add("1 1 %llu write 2 0 1 19 1 1 1\n", static_cast<unsigned long long>(h.seq));
     h.input({duplicate.data.data(), duplicate.size}); h.drain();
     CHECK(h.has("StaleBinding") && h.f.wireCalls() == calls);
 }
@@ -259,7 +276,7 @@ void maintenance(bool lost, bool restoreDrift = true) {
     if (!lost) {
         h.f.row.bytes[9] ^= 0x80; // Same ROM and generations, both fresh reads agree on drift.
         h.jobCommand("step", id);
-        CHECK(h.has("StalePreimage"));
+        CHECK(h.has("StalePreimage") && h.has("\"requested\":[0,9]") && h.has("\"exposed\":[0,16]"));
     } else {
         CHECK(h.has("Transport") && h.has("\"possible\":1") && h.f.console.stats().lost != 0);
     }
@@ -269,9 +286,15 @@ void maintenance(bool lost, bool restoreDrift = true) {
     const auto calls = h.f.wireCalls();
     h.jobCommand("step", id); CHECK(h.f.wireCalls() == calls);
     h.take(id);
-    if (lost) return;
+    if (lost) {
+        h.editCommand("fill"); CHECK(h.has("Protected"));
+        h.editCommand("write"); CHECK(h.has("Protected"));
+        h.editCommand("restore"); CHECK(h.has("Protected"));
+        CHECK(h.f.wireCalls() == calls && h.f.script.copies == 1);
+        return;
+    }
     std::copy_n(h.f.row.bytes.begin(), 8, h.f.latest.begin());
-    h.f.privateSteps[0] = {{0, 8}, UnitAction::Restore, {h.f.backup.data(), 8}, {h.f.latest.data(), 8}};
+    h.f.privateSteps[0] = {{0, 1}, UnitAction::Restore, {h.f.backup.data(), 1}, {h.f.latest.data(), 8}};
     h.f.privateCount = 1;
     h.f.authorize(CommandId::Restore, h.seq + 1);
     h.command("restore 2 0 1 19 1 1 1");
@@ -300,13 +323,31 @@ void approvedDemos() {
         const auto id = h.seq;
         h.finish();
         CHECK(h.has("\"status\":\"Ok\"") && h.has("\"backup_retained\":1") && h.f.script.copies >= 1);
-        CHECK(std::equal(h.f.row.bytes.begin() + 8, h.f.row.bytes.end(), h.f.backup.begin() + 8));
+        const bool tail = command->id == CommandId::Suite || command->id == CommandId::Benchmark;
+        const auto unaffected = tail ? 120 : 128;
+        CHECK(std::equal(h.f.row.bytes.begin() + 8, h.f.row.bytes.begin() + unaffected, h.f.backup.begin() + 8));
+        if (tail) CHECK(std::equal(h.f.row.bytes.begin() + 120, h.f.row.bytes.end(), h.f.tail.begin()));
         if (command->id == CommandId::TypedDemo)
             CHECK(h.f.row.bytes[0] == 0x34 && h.f.row.bytes[1] == 0x12 &&
                   h.f.row.bytes[2] == 0x12 && h.f.row.bytes[3] == 0x34);
         if (command->id == CommandId::Mixed) CHECK(h.f.console.job().result().skipped == 8);
         h.take(id);
     }
+}
+
+void deniedPlan() {
+    Harness h;
+    h.start(); h.select();
+    const auto traffic = h.f.wireCalls();
+    CHECK(h.f.prepareDemo(CommandId::Suite, h.seq + 1));
+    h.f.editRegion = Region{RegionKind::Ordinary, {0, 120}};
+    h.editCommand("rw_suite");
+    CHECK(h.has("Protected") && h.f.console.job().state() == Job::State::Idle && h.f.wireCalls() == traffic);
+    CHECK(h.f.prepareDemo(CommandId::TypedDemo, h.seq + 1));
+    h.f.privateSteps[0].span.offset = 124;
+    h.editCommand("typed_demo");
+    CHECK(h.has("OutOfRange") && h.f.console.job().state() == Job::State::Idle && h.f.wireCalls() == traffic);
+    CHECK(!h.f.script.stages && !h.f.script.copies);
 }
 
 void pressureAndShortRead() {
@@ -339,12 +380,19 @@ void pressureAndShortRead() {
         const auto before = h.f.wireCalls();
         h.command("stress 2 0 1 0 2 0 100"); CHECK(h.has("InvalidArgument") && h.f.wireCalls() == before);
         h.command("watch 2 0 1 0 2 2 0"); CHECK(h.has("InvalidArgument") && h.f.wireCalls() == before);
-        h.command("selftest 2 0 1");
+        h.command("stress 2 0 1 7 2 2 100");
+        h.poll();
         h.f.first.trace.observer = &h.f;
         h.f.first.trace.observe = truncateRead;
         h.finish();
+        CHECK(h.has("Protocol") && h.has("\"failed\":[8,1]") && h.has("\"rounds\":0") &&
+              h.has("\"corroborated_bytes\":1"));
+        CHECK(h.f.console.job().result().steps == 2 && !h.f.script.stages);
+        h.take(h.seq);
+        h.command("init"); CHECK(h.has("\"status\":\"Ok\""));
+        h.command("selftest 2 0 1");
+        h.finish();
         CHECK(h.has("Protocol") && h.has("\"crc32\":null") && h.has("\"corroborated_bytes\":0"));
-        CHECK(h.f.console.job().result().steps == 1 && !h.f.script.stages);
     }
 }
 
@@ -379,6 +427,20 @@ void parserFree() {
     CHECK(!job.take(92, retained) && retained.bytes == 47 && h.f.wireCalls() == closed);
     CHECK(job.start(spec, h.f.hooks().job).is(Err::Busy) && h.f.wireCalls() == closed);
     CHECK(job.take(91, retained) && retained.bytes == 1 && retained.rawBytes == 1 && !job.take(91, retained));
+    constexpr std::uint8_t expected = 1;
+    const JobUnit mixed[]{{{1, 1}, UnitAction::Verify, {&expected, 1}}, {{3, 1}, UnitAction::Read}};
+    std::array<std::uint8_t, 64> scratch{};
+    spec.deadline.startUs = h.f.time.caller;
+    spec.units = mixed;
+    spec.count = 2;
+    spec.paired = {target.source, MemoryOp::Corroborate, target.ordinary};
+    spec.buffer = {&value, 1, scratch.data(), scratch.size()};
+    value = 0xff;
+    CHECK(job.start(spec, h.f.hooks().job).ok());
+    CHECK(stepJob(job, 91, h.f.time.caller) && value == 0xff);
+    CHECK(stepJob(job, 91, h.f.time.caller) && value == 3);
+    CHECK(job.take(91, retained) && retained.bytes == 2 && retained.rawBytes == 1 &&
+          retained.corroboratedBytes == 1);
     h.command("set 20000000 64 5"); CHECK(h.has("\"status\":\"Ok\""));
     h.command("select 0 2d01020304050657"); CHECK(h.has("\"configuration\":2"));
     h.command("read 2 0 1 0 1"); CHECK(h.has("StaleBinding"));
@@ -414,6 +476,13 @@ void fuzz() {
     h.input("1 1 295 dis"); h.poll(); CHECK(!h.f.wireCalls());
     h.input("cover 0\r\n"); h.drain();
     CHECK(h.has("\"sequence\":295") && h.f.wireCalls() > 0);
+    h.seq = 295;
+    h.select();
+    const auto traffic = h.f.wireCalls();
+    h.command("write 2 0 1 18446744073709551616 1 1 1"); CHECK(h.has("Protected"));
+    h.command("write 2 0 1 19 1 1 1 extra"); CHECK(h.has("InvalidArgument"));
+    h.command("write 2 0 1 19 1 1 1");
+    CHECK(h.has("Protected") && h.f.wireCalls() == traffic && !h.f.script.copies);
     ConsoleFake alternate(Style::Machine, "2222222222222222222222222222222222222222");
     Transcript frame;
     for (char b : std::string_view("1 0 1 version\n"))
@@ -430,12 +499,14 @@ int main(int argc, char** argv) {
     else if (argc != 1) return 2;
     else {
         diagnostics();
+        disabledMode();
         pacing();
         deniedAliases();
         maintenance(false);
         maintenance(false, false);
         maintenance(true);
         approvedDemos();
+        deniedPlan();
         pressureAndShortRead();
         parserFree();
     }

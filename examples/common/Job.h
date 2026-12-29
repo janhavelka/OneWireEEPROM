@@ -39,7 +39,9 @@ struct JobSpec {
     std::size_t count{};
     MemoryGrant raw{}, paired{}, edit{};
     const ControlCheck* controls{};
-    ReadBuffer buffer{}; // Optional concatenated read output and shared scratch.
+    // Read output is concatenated without gaps for verify steps. Output and
+    // scratch must stay disjoint from all immutable plan inputs and evidence.
+    ReadBuffer buffer{};
     UnitResult* records{};
     std::size_t recordCount{};
     std::size_t reservedCopies{};
@@ -65,6 +67,7 @@ struct JobResult {
     std::size_t steps{}, bytes{}, acquisitions{}, rawBytes{}, corroboratedBytes{};
     std::size_t accepted{}, completed{}, verified{}, skipped{}, confirmed{}, possible{};
     std::size_t reads{}, edits{}, restores{};
+    std::optional<Range> requested{}, exposed{}; // Bounding spans of admitted edits.
     std::optional<Range> failed{}, uncertain{};
     std::optional<Mismatch> mismatch{};
     std::optional<std::uint32_t> crc{};
@@ -101,6 +104,7 @@ private:
     JobResult result_{};
     State state_{};
     bool cancelled_{};
+    std::size_t outputBytes_{};
     std::uint32_t crc_{0xffffffffu};
 };
 

@@ -35,15 +35,18 @@ struct ConsoleFake {
     std::size_t privateCount{};
     std::array<std::uint8_t, 128> backup{};
     std::array<std::uint8_t, 8> latest{};
+    std::array<std::uint8_t, 8> tail{};
     std::array<std::uint8_t, 8> filled{};
     std::array<std::uint8_t, 8> desired{0x34,0x12,0x12,0x34,0xa5,0xa5,0x5a,0x5a};
     ControlCheck history{};
+    std::optional<Region> editRegion{};
     demo::Request authority{};
     demo::CommandId admittedCommand{demo::CommandId::Update};
     std::uint64_t ticket{19};
     std::size_t copiesReserved{2};
     bool verifiedBackup{}, permit{}, live{true}, cancellation{}, campaign{}, observed{true}, heapAvailable{}, ready{};
     char keys[2]{};
+    WireSpeed speed{WireSpeed::Standard};
     demo::XferStats stats{1};
     demo::Console console;
 
@@ -105,7 +108,7 @@ struct ConsoleFake {
         auto& current = wire(port).owner;
         TransportBounds recovery{};
         estimate(ports[port], {1, 0, 1, 0, {}, false, true}, recovery);
-        route = {&buses[port], port, 1, WireSpeed::Standard, current.connection, current.configuration, 1, recovery, 15};
+        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, recovery, 15};
         return true;
     }
 
@@ -159,9 +162,11 @@ struct ConsoleFake {
         }
         if (command == CommandId::Benchmark) {
             std::uint32_t seed = 0x12345678;
-            for (auto& value : desired) {
-                seed = seed * 1664525u + 1013904223u;
-                value = static_cast<std::uint8_t>(seed >> 24);
+            for (auto* image : {&desired, &tail}) {
+                for (auto& value : *image) {
+                    seed = seed * 1664525u + 1013904223u;
+                    value = static_cast<std::uint8_t>(seed >> 24);
+                }
             }
         }
         privateCount = 0;
@@ -171,7 +176,8 @@ struct ConsoleFake {
         const auto* payload = command == CommandId::Fill ? filled.data() : desired.data();
         const auto length = command == CommandId::Update ? 1u : 8u;
         privateSteps[privateCount++] = {{0, length}, UnitAction::Edit, {payload, length}, {backup.data(), 8}};
-        privateSteps[privateCount++] = {{0, length}, UnitAction::Verify, {payload, length}};
+        if (command != CommandId::Benchmark)
+            privateSteps[privateCount++] = {{0, length}, UnitAction::Verify, {payload, length}};
         if (command == CommandId::TransferDemo || command == CommandId::Mixed || command == CommandId::Suite) {
             // Equal update first, then a different verified fill. Both
             // carry the full expected image from the preceding planned edit.
@@ -180,6 +186,14 @@ struct ConsoleFake {
                 privateSteps[privateCount++] = {{0, 8}, UnitAction::Edit, {payload, 8}, {latest.data(), 8}};
             privateSteps[privateCount++] = {{0, 8}, UnitAction::Edit, {filled.data(), 8}, {latest.data(), 8}};
             privateSteps[privateCount++] = {{0, 8}, UnitAction::Verify, {filled.data(), 8}};
+        }
+        if (command == CommandId::Suite || command == CommandId::Benchmark) {
+            constexpr std::size_t offset = 120;
+            if (command == CommandId::Suite) tail = filled;
+            privateSteps[privateCount++] = {{offset, 8}, UnitAction::Edit, {tail.data(), 8}, {backup.data() + offset, 8}};
+            if (command == CommandId::Benchmark)
+                privateSteps[privateCount++] = {{0, 8}, UnitAction::Verify, {desired.data(), 8}};
+            privateSteps[privateCount++] = {{offset, 8}, UnitAction::Verify, {tail.data(), 8}};
         }
         copiesReserved = 0;
         for (std::size_t n = 0; n < privateCount; ++n)
@@ -220,7 +234,8 @@ private:
         spec.count = f.privateCount;
         spec.reservedCopies = f.copiesReserved;
         spec.backupVerified = f.verifiedBackup;
-        spec.edit = {m.target.source, MemoryOp::Edit, m.target.ordinary, ConsoleControlRegion, f.copiesReserved};
+        spec.edit = {m.target.source, MemoryOp::Edit, f.editRegion.value_or(m.target.ordinary),
+                     ConsoleControlRegion, f.copiesReserved};
         spec.paired = {m.target.source, MemoryOp::Corroborate, m.target.ordinary};
         spec.raw = {m.target.source, MemoryOp::Read, m.target.ordinary};
         f.history = {m.target.source, m.target.route.master, ConsoleControls, {0, 128}};

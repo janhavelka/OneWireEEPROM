@@ -41,6 +41,16 @@ bool addBounds(TransportBounds& total, const TransportBounds& next) {
     return charge(total.jobUs, next.jobUs);
 }
 
+void include(std::optional<Range>& span, Range next) {
+    if (!span) {
+        span = next;
+        return;
+    }
+    const auto first = std::min(span->offset, next.offset);
+    const auto end = std::max(span->offset + span->length, next.offset + next.length);
+    span = Range{first, end - first};
+}
+
 MemoryStorage storage(const JobSpec& spec, std::size_t i) {
     const auto& unit = spec.units[i];
     return {unit.payload.data, unit.payload.size, spec.buffer.workspace, spec.buffer.workspaceBytes,
@@ -85,7 +95,8 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
         !remaining(spec.deadline, spec.deadline.startUs)) return invalid;
     if (!spec.driver->isInitialized() || !spec.driver->isCurrent(spec.source, spec.generation)) return stale;
     TransportBounds total{};
-    std::size_t bytes{}, copies{};
+    std::optional<Range> requested, exposed;
+    std::size_t bytes{}, outputBytes{}, copies{};
     for (std::size_t i = 0; i < spec.count; ++i) {
         const auto& unit = spec.units[i];
         const auto req = request(spec, unit);
@@ -111,11 +122,15 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
             status = checkStorage(req, storage(spec, i));
             if (!status.ok()) return status;
             if (!follows(spec, i, *plan.profile, *plan.risk)) return denied;
+            include(requested, plan.physical);
+            include(exposed, *plan.risk);
         } else {
             if (unit.action == UnitAction::Verify && (!unit.payload.data || unit.payload.size != unit.span.length))
                 return invalid;
-            if (unit.action != UnitAction::Verify && (!spec.buffer.data || bytes > spec.buffer.capacity))
-                return invalid;
+            if (unit.action != UnitAction::Verify) {
+                outputBytes += unit.span.length;
+                if (!spec.buffer.data || outputBytes > spec.buffer.capacity) return invalid;
+            }
             if (plan.workspaceBytes && (!spec.buffer.workspace || spec.buffer.workspaceBytes < plan.workspaceBytes))
                 return invalid;
             // Use the public overlap and storage checks for the exact step.
@@ -146,8 +161,11 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
     owner_ = owner;
     lease_ = selected;
     result_ = {};
+    result_.requested = requested;
+    result_.exposed = exposed;
     result_.backupRetained = copies != 0;
     cancelled_ = false;
+    outputBytes_ = 0;
     crc_ = 0xffffffffu;
     state_ = State::Active;
     return Status::Ok();
@@ -229,7 +247,7 @@ bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch) {
             if (result.mismatch) result.mismatch->offset += read.physical.offset;
         } else {
             read = spec.driver->readOnce(call, req, permission,
-                {spec.buffer.data + result.bytes, spec.buffer.capacity - result.bytes,
+                {spec.buffer.data + job.outputBytes_, spec.buffer.capacity - job.outputBytes_,
                  spec.buffer.workspace, spec.buffer.workspaceBytes});
         }
         merge(result.transfer, read.result.transfer);
@@ -238,13 +256,20 @@ bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch) {
         evidence.rx = read.result.transfer.rxBytes;
         evidence.acquisitions = read.acquisitions;
         status = read.status();
+        if (read.result.failed) {
+            result.failed = read.result.failed;
+            result.failed->offset += read.physical.offset;
+        }
         if (status.ok() && spec.checksum && read.integrity != ReadIntegrity::Corroborated)
             status = Status::Error(Err::Protocol, "Missing corroboration");
-        if (status.ok()) {
-            if (spec.checksum) job.crc_ = crc32Update(job.crc_, spec.buffer.data + result.bytes, unit.span.length);
-            result.bytes += unit.span.length;
-            if (read.integrity == ReadIntegrity::Corroborated) result.corroboratedBytes += unit.span.length;
-            else result.rawBytes += unit.span.length;
+        if (status.ok() && spec.checksum)
+            job.crc_ = crc32Update(job.crc_, spec.buffer.data + job.outputBytes_, unit.span.length);
+        const auto valid = read.result.validPrefix;
+        result.bytes += valid;
+        if (read.integrity == ReadIntegrity::Corroborated) result.corroboratedBytes += valid;
+        else result.rawBytes += valid;
+        if (unit.action != UnitAction::Verify) {
+            job.outputBytes_ += valid;
         }
     }
     const auto finished = job.owner_.now ? job.owner_.now(job.owner_.context) : now;

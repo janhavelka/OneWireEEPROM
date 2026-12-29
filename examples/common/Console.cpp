@@ -90,6 +90,7 @@ void capture(JobResult& out, const MemoryRead& read) {
     else if (read.origin == ReadOrigin::Targeted) out.rawBytes = read.result.validPrefix;
     out.reads = 1;
     out.failed = read.result.failed;
+    if (out.failed) out.failed->offset += read.physical.offset;
 }
 
 void showHelp(Record& out, Style style, std::string_view filter, const Target* target) {
@@ -185,14 +186,16 @@ void Console::reconnect(std::uint64_t session, std::uint32_t now) {
     if (session <= build_.session) return;
     disconnect(now);
     sequence_ = 0;
+    last_ = {};
     build_.session = session;
     stats_.connected = true;
     terminal();
 }
 
-void Console::publish(Request request, Reply reply, std::string_view fields) {
+void Console::publish(Request request, Reply reply, const Record* extra) {
     record_.size = 0;
     record_.valid = true;
+    const auto fields = extra ? std::string_view(extra->data.data(), extra->size) : std::string_view{};
     if (style_ == Style::Machine) emitResult(record_, build_, request, reply, fields);
     else {
         record_.add("[%llu] %s", static_cast<unsigned long long>(request.sequence), toString(reply.outcome.status().code));
@@ -203,16 +206,20 @@ void Console::publish(Request request, Reply reply, std::string_view fields) {
             record_.add(" copies=%zu confirmed/%zu possible", reply.outcome.confirmed, reply.outcome.possible);
         if (reply.outcome.mismatch) record_.add(" mismatch_at=%zu", reply.outcome.mismatch->offset);
         record_.add("\n");
+        if (reply.command == CommandId::Version && reply.outcome.status().ok())
+            record_.add("%s %s %s\n", build_.build, build_.version, build_.revision);
         if (!fields.empty()) record_.add("%.*s\n", static_cast<int>(fields.size()), fields.data());
         if (reply.data && reply.outcome.status().ok()) { record_.hex(reply.data, reply.dataSize); record_.add("\n"); }
     }
-    if (!record_.valid) {
+    if (!record_.valid || (extra && !extra->valid)) {
         add(stats_.truncated);
         record_.size = 0;
         record_.valid = true;
         reply.data = nullptr;
         reply.count = 0;
-        emitResult(record_, build_, request, reply, ",\"truncated\":1");
+        if (style_ == Style::Machine) emitResult(record_, build_, request, reply, ",\"truncated\":1");
+        else record_.add("[%llu] %s (output truncated)\n", static_cast<unsigned long long>(request.sequence),
+                         toString(reply.outcome.status().code));
     }
     enqueue(record_.data.data(), record_.size);
 }
@@ -225,13 +232,16 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
     if (event != LineEvent::Ready) return;
     if (!available()) { add(stats_.overflow); return; }
     Arguments args{};
-    if (!tokenize(parser_.line(), args)) return;
+    if (!tokenize(parser_.line(), args)) { add(stats_.rejectedLines); return; }
     Request request{build_.session, sequence_ + 1};
     std::size_t commandIndex{};
     if (style_ == Style::Machine) {
         std::uint64_t protocol{};
         if (args.count < 4 || !number(args.values[0], protocol) ||
-            !number(args.values[1], request.session) || !number(args.values[2], request.sequence)) return;
+            !number(args.values[1], request.session) || !number(args.values[2], request.sequence)) {
+            add(stats_.rejectedLines);
+            return;
+        }
         if (protocol != ConsoleProtocol) {
             Reply reply{};
             reply.requestAccepted = false;
@@ -272,12 +282,16 @@ bool Console::selected(Target& target) const {
     target = target_;
     Target current{};
     return hooks_.target && hooks_.target(hooks_.context, target_.route.port, target_.source.rom, current) &&
-           equalRoute(target_.route, current.route) && current.source.rom == target_.source.rom &&
+           equalRoute(target_.route, current.route) && current.driver == target_.driver &&
+           current.source.rom == target_.source.rom && current.source.connection == target_.source.connection &&
            current.source.binding.bus == target_.source.binding.bus &&
            current.source.binding.epoch == target_.source.binding.epoch &&
            current.source.identity.profile == target_.source.identity.profile &&
            current.source.identity.provenance == target_.source.identity.provenance &&
-           current.source.content == target_.source.content;
+           current.source.content == target_.source.content &&
+           current.ordinary.kind == target_.ordinary.kind &&
+           current.ordinary.physical.offset == target_.ordinary.physical.offset &&
+           current.ordinary.physical.length == target_.ordinary.physical.length;
 }
 
 void Console::handshake(Record& out) const {
@@ -331,6 +345,8 @@ void Console::terminal() {
     if (job_.state() != Job::State::Terminal || !stats_.connected || !available()) return;
     if (!emitted_) {
         pending_.outcome = job_.result();
+        if (pending_.outcome.requested) pending_.requested = pending_.outcome.requested;
+        if (pending_.outcome.exposed) pending_.exposed = pending_.outcome.exposed;
         pending_.count = pending_.outcome.steps;
         fields_.size = 0;
         fields_.valid = true;
@@ -369,13 +385,19 @@ void Console::terminal() {
                 fields_.add("]");
             }
         }
-        if (groupSteps_) fields_.add(",\"rounds\":%zu", pending_.outcome.steps / groupSteps_);
-        publish(pendingRequest_, pending_, {fields_.data.data(), fields_.size});
-        last_ = pending_;
-        last_.data = nullptr;
-        last_.records = nullptr;
-        last_.evidence = nullptr;
-        last_.count = 0;
+        if (groupSteps_) {
+            std::size_t complete{};
+            while (complete < pending_.outcome.steps && stepEvidence_[complete].status.ok()) ++complete;
+            fields_.add(",\"rounds\":%zu", complete / groupSteps_);
+        }
+        publish(pendingRequest_, pending_, &fields_);
+        if (!retired_) {
+            last_ = pending_;
+            last_.data = nullptr;
+            last_.records = nullptr;
+            last_.evidence = nullptr;
+            last_.count = 0;
+        }
         emitted_ = true;
     }
     if (retired_) {
@@ -526,14 +548,19 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     case CommandId::Status: case CommandId::Settings: {
         const auto snapshot = isSelected && reply.target.driver ? reply.target.driver->getSettings() : SettingsSnapshot{};
         out.add(",\"bound\":%u,\"initialized\":%u,\"state\":%u,\"last_status\":\"%s\","
-                "\"health_success\":%llu,\"health_failures\":%llu,\"job\":%llu,"
+                "\"last_error\":\"%s\",\"health_success\":%u,\"health_failures\":%u,\"job\":%llu,"
                 "\"progress\":%zu,\"deadline_us\":%u,\"limit\":%u,\"offline_threshold\":%u,"
                 "\"staged_deadline_us\":%u,\"staged_limit\":%u,\"staged_offline_threshold\":%u",
                 unsigned(snapshot.available), unsigned(snapshot.initialized), static_cast<unsigned>(snapshot.state),
-                toString(snapshot.lastStatus.code), static_cast<unsigned long long>(snapshot.totalSuccess),
-                static_cast<unsigned long long>(snapshot.totalFailures), static_cast<unsigned long long>(job_.id()),
+                toString(snapshot.lastStatus.code), toString(snapshot.lastError.code),
+                snapshot.totalSuccess, snapshot.totalFailures, static_cast<unsigned long long>(job_.id()),
                 job_.result().steps, settings_.deadlineUs, unsigned(settings_.limit), unsigned(settings_.offlineThreshold),
                 staged_.deadlineUs, unsigned(staged_.limit), unsigned(staged_.offlineThreshold));
+        const auto tracked = static_cast<std::uint64_t>(snapshot.totalSuccess) + snapshot.totalFailures;
+        out.add(",\"health_success_percent\":");
+        if (!tracked || snapshot.totalSuccess == UINT32_MAX || snapshot.totalFailures == UINT32_MAX)
+            out.add("null");
+        else out.add("%u", static_cast<unsigned>(100 * static_cast<std::uint64_t>(snapshot.totalSuccess) / tracked));
         if (const auto* p = resolveProfile(reply.target.source.identity, reply.target.source.rom))
             out.add(",\"geometry\":[%zu,%zu,%zu]", p->capacity, p->pageBytes, p->unitBytes);
         out.add(",\"connector\":");
@@ -568,6 +595,7 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             if (!number(args.values[0], port, 7) || !hooks_.route ||
                 !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), route)) { status = invalid; break; }
         } else if (!isSelected) { status = stale; break; }
+        if (route.speed != WireSpeed::Standard) { status = unsupported; break; }
         if (!route.bus || !hooks_.observe) { status = denied; break; }
         if (cmd.id == CommandId::Init && (!reply.target.driver ||
             !resolveProfile(reply.target.source.identity, reply.target.source.rom))) { status = unsupported; break; }
@@ -718,8 +746,8 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     }
     if (cmd.risk == Risk::Observe && hooks_.job.now)
         reply.outcome.elapsedUs = hooks_.job.now(hooks_.job.context) - now;
-    publish(request, reply, {out.data.data(), out.size});
-    if (cmd.risk == Risk::Observe || cmd.risk == Risk::Maintenance) last_ = reply;
+    publish(request, reply, &out);
+    if (idle && (cmd.risk == Risk::Observe || cmd.risk == Risk::Maintenance)) last_ = reply;
     if (cmd.id == CommandId::Job) terminal();
 }
 
