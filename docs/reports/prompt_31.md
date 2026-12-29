@@ -3,19 +3,76 @@
 | Field | Value |
 | --- | --- |
 | Stage | 31 |
-| Status | COMPLETE |
-| Revision | 9edb9e96b3d82ff840e6bcc796683b5e41458b6b |
+| Status | PARTIAL |
+| Revision | 19bb23410ff6f02f208df5af60e402743b639390 |
 | Outputs | `idf-backend` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+### Independent checkpoint review
+
+2026-12-29. Reviewed `7f6d12c..19bb234` on clean `main`, one local
+commit ahead of cached `origin/main`. Rechecked the merged `c07d530`
+criteria and the `954776b` and `19bb234` checkpoints. No unrelated
+edits or untracked sources. Reopened stage 31 after a simulated read
+fault left the console unable to recover its own reservation. All 64
+scope rows describe the earlier images only. **Candidate links for
+the repaired example remain open.** No downstream review has started.
+
+The local evidence below is under ignored `build/a31`. The table
+revision identifies the tested base. The working diff adds an optional
+console recovery hook, the ESP-IDF owner binding and shutdown guard,
+provider and interrupt checks, regression tests, guide and records.
+
+- `python scripts/check_package.py build/a31/pack --offline --candidate 19bb23410ff6f02f208df5af60e402743b639390`
+  passed with console Python 3.12.10 and PlatformIO 6.1.19 before
+  editing. Consumer and support contents SHA-256 were respectively
+  `8af27b574b077d0d0d053cfd3ab092cb27c27cced67d75eff453251231ce4dc5`
+  and `bd204bde76cd2a9e9f0c3ac8257625645a4c24e3211b1fd3fcb873e0369fb2c4`.
+  The 57 and eight member fingerprints match [the earlier records](#local-verification).
+  Direct, composed with fake and relocated with fake passed 1/1,
+  2/2 and 2/2 (`packed.log`, `installed.log`).
+- Verified the private ZIP digest against `build/README.txt` and all
+  5,589 manifest entries. Both archived extracts match the candidate
+  except for the revision members. Recomputed all 192 CSV hashes,
+  sizes and 14 repeat pairs. Rechecked the seven SDK and target pairs,
+  the 56 read and eight program rows, and all 48 source and map records.
+  Reinspected the seven archived core objects, 37 GPIO objects and
+  linked ELFs, and the seven separate `9edb9e9` direct builds and their
+  image identities (`validate.log`, `providers.log`, `recheck-gpio.log`).
+- Repeated the [compiler comparison](#esp-transport-regression) on
+  `19bb234` and again with the working diff. Each pass used the checkout
+  and corresponding unpacked package on all seven pairs. Each flag set
+  produced 14 original deduction errors and 14 corrected objects
+  (`repro.log`, `idf_flags.log` and the matching `post/` logs). The
+  generated IDF flags and response files came from the retained direct
+  builds. The core bytes match `10701de` throughout.
+- Checked both retained source snapshots against Git and repeated
+  `ctest -R "^(idf_transport|transport_contract)$"`, 2/2 on each
+  (`retained.log`). Before and after the repair, the strict native
+  commands [below](#local-verification) passed 41/41 in Release and
+  Debug with GCC 15.1.0 analysis, ROM example and console replay.
+  Each Release sweep passed 94,591 ordinary and 5,574 diagnostic cases
+  (`Release.log`, `Debug.log` and `post/` equivalents).
+- `python scripts/check_package.py build/a31/work --offline` passed
+  for the repaired files. The archive has a null candidate and embeds
+  `unverified`. Direct, composed and relocated clients each passed 1/1
+  without the fake. Pairing this working copy with the fake failed as
+  required by the identity guard (`post/packed.log`). The independent
+  consumer checks are in `retained.log` and `post/installed.log`.
+  The packed UART model passed four frames including unavailable heap,
+  stalled output and lost input. Doxygen 1.13.2 passed 15 headers,
+  835 declarations and negative controls (`post/uart.log`, `post/doxy.log`).
+
+### Previous checkpoint at 9edb9e9
 
 2026-12-29. Reviewed from `7f6d12c` through checkpoints `10701de`,
 `4aace81` and `954776b`. The only subsequent change at clean
 `main` / cached `origin/main` was the expanded prompt from `c07d530`.
-The revision above identifies the checkout and package used for the
-new core checks. The working diff adds artifact checks, tests and
-documentation. AgentCore owns Git writes and synchronization.
+`9edb9e96b3d82ff840e6bcc796683b5e41458b6b` identifies that checkout
+and package. The artifact checks, tests and documentation landed in
+`19bb234`. AgentCore owns Git writes and synchronization.
 
 The [48 build records](idf-31.csv) and all 64 capability rows remain
 at **`4aace81c24657ba0acb4dc36d63e54da86534d73`**. No backend image,
@@ -94,7 +151,7 @@ independent client and distribution fixture results for unchanged inputs.
   new checker. See `direct.log`, `inspect.log`, `compare.log` and
   `<SDK><target>/record.json` (e.g. `611p4`). Configuration hashes and
   every size matched the corresponding direct rows. The new images
-  embed the full revision above and have distinct digests.
+  embed the full `9edb9e9` revision and have distinct digests.
 - Rebuilt the read tests at `10701de` and the assist tests at `4aace81`
   from separate Git snapshots. `ctest -R "^(transport_contract|idf_transport)$"`
   passed 2/2 on each (`checkpoints.log`). At `9edb9e9` repeated the
@@ -333,6 +390,43 @@ admission, measurements or qualification.
 
 ## Review
 
+### Independent review of 19bb234 and the working diff
+
+The [software prompt](../prompts/31_idf-backend.md) consumes 26, 29
+and 30. Checked their handoffs against the revisions in the record,
+the shared paths below and the installed SDK sources. Rechecked both
+pins, the RMT source digest, GPIO and UART register access, clock and
+interrupt paths, and the profile refusal cases. Stage 36 still needs
+both independent audit scopes.
+
+- In the old packed shell a fault on the first memory reset left the
+  job key held. After taking the result, `recover` tried the Bus key,
+  failed with Busy and sent no slots. Shutdown dropped the driver claim
+  before the Bus refused teardown. See `build/a31/before.log`.
+  [Console::dispatch](../../examples/common/Console.cpp) now offers the
+  owner an optional lease hook only for authorized explicit recovery.
+  [Owner::recoveryLease](../../examples/esp_idf/main/Owner.h) supplies
+  only its own retained key, checks the release budget and uses the
+  newly admitted deadline. The existing `Driver::recover` still handles
+  idle, reset and targeted search in one session. The job release result
+  remains distinct. `Owner::stop` preserves the claim while reserved.
+  The same packed transcript passed recovery and shutdown with one idle
+  check and 201 search actions (`after.log`, `case.log`).
+  [shellRecovery](../../tests/test_idf.cpp) also checks a failed idle
+  retry, a one-tick budget shortfall and a foreign reservation. Stage
+  30 callers without the hook keep the original recovery path.
+- [providers](../../scripts/check_idf.py) previously collapsed distinct
+  archives with identical filenames and accepted a missing transport
+  member. The corrected check matches loaded paths and each selected
+  member and rejects stray providers even in an absent client.
+  Moving the mask restore to an unrelated function also passed the
+  earlier `inspect_gpio` on both architectures. It now checks the
+  window caller and the following restore together. Seven
+  [artifact test groups](../../scripts/test_check_idf.py) passed, as
+  did the archived objects and maps above.
+
+### Earlier author review
+
 Reread the complete [stage prompt](../prompts/31_idf-backend.md).
 Reviewed source and timing first, then callers, failure paths and
 compiled artifacts. These are author checks on the two checkpoints
@@ -371,10 +465,13 @@ Merge and release gates still apply.
 
 ## Next action
 
-AgentCore owns the pending Git changes and synchronization. Stage 36
-takes the exact images and rows above after 33 supplies offline replay.
-Repeat [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
-from the `4aace81` package. For any later revision follow
+AgentCore owns the pending commit and synchronization. After it commits
+the shell repair, pack the exact new HEAD and both extracts in a fresh
+directory. Repeat the paired clients and [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
+with `--candidate`, including both clean builds per example configuration.
+Refresh the image, size and map records and bind the scope rows to that
+commit before closing 31. Preserve the historical evidence. Stage 36
+reviews the new rows after 33 supplies offline replay. Follow
 [OWE-D050](../prompts/VERIFICATION.md#ci-ownership) before carrying
 evidence forward. The embedded revision changes the image.
 
@@ -392,8 +489,12 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": null,
+  "reopened": "2026-12-29",
   "evidence": [
+    {"reference": "build/a31/validate.log, providers.log and recheck-gpio.log, private manifest, archived matrix, retained direct builds and scope", "result": "PASS"},
+    {"reference": "build/a31/repro.log, idf_flags.log and post equivalents, original and corrected translation units on seven SDK and target pairs", "result": "PASS"},
+    {"reference": "build/a31/case.log, before.log, after.log and post/Release.log and post/Debug.log, retained lease, host, analysis and replay checks", "result": "PASS"},
+    {"reference": "Candidate package and repeated IDF links containing the uncommitted console recovery repair", "result": "NOT RUN"},
     {"reference": "build/r31/repro2.log and idf-flags.log, original ESP deduction error and corrected checkout and package on seven SDK and target pairs", "result": "PASS"},
     {"reference": "build/r31/inspect.log and compare.log, seven core-only links and TransportCall::command objects at 9edb9e9", "result": "PASS"},
     {"reference": "build/r31/archive.log and review.log, private archive and 4aace81 object, ELF, package and ledger checks", "result": "PASS"},

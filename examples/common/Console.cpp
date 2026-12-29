@@ -748,7 +748,7 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             reply.target.driver->estimateCheck(cmd.id == CommandId::Recover, false, bounds);
         if (!status.ok()) break;
         if (!bounds.jobUs || bounds.jobUs > settings_.deadlineUs) { status = Status::Error(Err::Timeout, "Admission"); break; }
-        const BusRequest call{route.bus->binding(), route.connection, {now, settings_.deadlineUs}, bounds};
+        BusRequest call{route.bus->binding(), route.connection, {now, settings_.deadlineUs}, bounds};
         if (cmd.id == CommandId::Discover) {
             SearchCursor cursor{};
             std::array<RomObservation, capacity> found{};
@@ -763,8 +763,14 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             }
             out.add("]");
         } else if (cmd.id == CommandId::Recover) {
-            reply.outcome.transfer = reply.target.driver->recover(call);
             selected_ = false;
+            if (hooks_.recoveryLease) {
+                if (!hooks_.job.release) { status = invalid; break; }
+                status = hooks_.recoveryLease(hooks_.context, call);
+                if (!status.ok()) break;
+            }
+            reply.outcome.transfer = reply.target.driver->recover(call);
+            if (call.lease) reply.outcome.release = hooks_.job.release(hooks_.job.context, *call.lease);
         } else if (cmd.id == CommandId::Init) reply.outcome.transfer = reply.target.driver->initialize(call);
         else {
             reply.outcome.transfer = reply.target.driver->probe(call);

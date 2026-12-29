@@ -63,6 +63,11 @@ struct Owner {
     }
     static Status stop(void* c, const Route&) {
         auto& o = self(c);
+        // Keep the driver bound for an explicit recovery on the same key.
+        if (!o.port.master) return Status::Error(Err::StaleBinding, "Inactive master");
+        const auto state = o.port.master(o.port.context);
+        if (state.lease || state.assist != Assist::Off)
+            return Status::Error(Err::Busy, "Recovery required before shutdown");
         auto status = o.driver.end();
         if (status.ok()) status = o.bus.end();
         if (status.ok()) status = o.master.end();
@@ -92,6 +97,19 @@ struct Owner {
         lease = {&o.key, spec.source.binding, spec.source.connection, spec.generation, spec.deadline};
         return Status::Ok();
     }
+    static Status recoveryLease(void* c, BusRequest& request) {
+        auto& o = self(c);
+        const auto state = o.port.master(o.port.context);
+        // The driver handles its own retained reservation. Never adopt a
+        // different owner's key. Only a failed job can leave ours here.
+        if (state.lease != &o.key) return Status::Ok();
+        const auto left = remaining(request.deadline, clock(c));
+        if (left < request.limits.jobUs || left - request.limits.jobUs < o.port.callbackUs)
+            return Status::Error(Err::Timeout, "Recovery release reservation");
+        request.lease = BorrowedLease{&o.key, request.binding, request.connection,
+                                      state.generation, request.deadline};
+        return Status::Ok();
+    }
     static Status release(void* c, const BorrowedLease& lease) {
         auto& o = self(c);
         const Dispatch call{o.port.line, lease.key, ProtocolPhase::Cleanup, 0, o.port.callbackUs};
@@ -117,7 +135,7 @@ struct Owner {
             return passive;
         }
         return {this, route, target, observe, nullptr, nullptr, stop, telemetry, heap,
-                nullptr, {this, admit, current, release, clock}};
+                nullptr, {this, admit, current, release, clock}, nullptr, recoveryLease};
     }
 };
 

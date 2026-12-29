@@ -7,6 +7,11 @@ from check_idf import (ADAPTER, CORE, configuration, inspect_example, inspect_gp
                        inspect_transport, providers, size_record)
 
 
+def archive(component, sources):
+    path = f"esp-idf/{component}/lib{component}.a"
+    return f"LOAD {path}\n" + "".join(f"{path}({name}.cpp.obj)\n" for name in sources)
+
+
 class Artifacts(unittest.TestCase):
     def test_config(self):
         cfg = dict(IDF_TARGET="esp32s3", PM_ENABLE=True, APP_REPRODUCIBLE_BUILD=True,
@@ -29,13 +34,23 @@ class Artifacts(unittest.TestCase):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         sources = [dict(file=str(root / ("src" if name in CORE else "backends/esp32/idf") / (name + ".cpp")),
                         command="g++ -O2") for name in CORE + ADAPTER]
-        link = "libOneWireEEPROM.a(Version.cpp.obj)\nlibidf.a(Gpio.cpp.obj)"
+        link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
+        self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
         self.assertFalse(providers([], "", root, "absent"))
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM"):
             providers([], link, root, "absent")
-        with self.assertRaisesRegex(ValueError, "IDF_MAP.*idf"):
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*libOther.*Gpio.cpp"):
             providers(sources, link + "\nlibOther.a(Gpio.cpp.obj)", root, "optin")
+        for component in ("OneWireEEPROM", "idf"):
+            with self.subTest(component=component), self.assertRaisesRegex(ValueError, "IDF_MAP.*" + component):
+                providers(sources, link + f"LOAD other/lib{component}.a\n", root, "optin")
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*second/libidf.*Master.cpp"):
+            providers(sources, link + "second/libidf.a(Master.cpp.obj)", root, "optin")
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*idf"):
+            providers([], "LOAD extra/libidf.a\n", root, "absent")
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*adapter"):
+            providers([], "LOAD extra/libadapter.a\n", root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Gpio.cpp"):
             providers(sources[:-1], link, root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Bus.cpp"):
@@ -47,8 +62,10 @@ class Artifacts(unittest.TestCase):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         entries = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2")
                    for name in CORE]
-        link = "libOneWireEEPROM.a(Version.cpp.obj)"
+        link = archive("OneWireEEPROM", CORE)
         self.assertFalse(providers(entries, link, root, "direct"))
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM.*Transport.cpp"):
+            providers(entries, link.replace("Transport.cpp", "Other.cpp"), root, "direct")
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Transport.cpp"):
             providers([e for e in entries if not e["file"].endswith("Transport.cpp")], link, root, "direct")
 
@@ -64,14 +81,16 @@ class Artifacts(unittest.TestCase):
                     inspect_transport(header + bad, xtensa)
 
     def test_window(self):
-        obj = ("0 g F .iram1.0 10 owe_gpio_window\nrsil a3, 3\n_xtos_set_intlevel\n"
+        obj = ("0 g F .iram1.0 10 owe_gpio_window\nDisassembly of section .text.pulse:\n"
+               "rsil a3, 3\n_xtos_set_intlevel\n"
                "esp_pm_lock_acquire\nesp_pm_lock_release\n")
         symbols = ("1 .iram0.text 100 40370000\n40370020 g F .iram0.text 10 owe_gpio_window\n"
                    "esp_pm_lock_acquire\nesp_pm_lock_release\n")
         code = "40370020 <owe_gpio_window>:\n rsr.ccount a3\n l32r a4, 40370008\n"
         data = ("RELOCATION RECORDS FOR [.iram1.0.literal]:\n0000 R_XTENSA_32 GPIO\n"
-                "RELOCATION RECORDS FOR [.text]:\n0000 R_XTENSA_ASM_EXPAND owe_gpio_window\n"
+                "RELOCATION RECORDS FOR [.text.pulse]:\n0000 R_XTENSA_ASM_EXPAND owe_gpio_window\n"
                 "0004 R_XTENSA_ASM_EXPAND _xtos_set_intlevel\n"
+                "RELOCATION RECORDS FOR [.text.open]:\n"
                 "0008 R_XTENSA_ASM_EXPAND esp_pm_lock_acquire\n"
                 "000c R_XTENSA_ASM_EXPAND esp_pm_lock_release\n")
         valid = [obj, data, symbols, code, True, True]
@@ -81,6 +100,8 @@ class Artifacts(unittest.TestCase):
             (1, "", "RELOCS.*owe_gpio_window"),
             (0, obj.replace("rsil a3, 3", "rsil a3, 1"), "MASK.*Xtensa"),
             (0, obj + "rsil a5, 1\n", "MASK.*Xtensa"),
+            (0, obj.replace(".text.pulse", ".text.other"), "MASK.*Xtensa"),
+            (1, data.replace("0004 ", "RELOCATION RECORDS FOR [.text.other]:\n0004 "), "MASK.*_xtos"),
             (1, data.replace("owe_gpio_window", "wrong"), "CALLEE.*owe_gpio_window"),
             (1, data.replace("esp_pm_lock_release", "wrong"), "PM.*release"),
             (0, obj.replace("esp_pm_lock_acquire", ""), "PM.*acquire"),
@@ -119,10 +140,14 @@ class Artifacts(unittest.TestCase):
         obj = "0 g F .iram1.0 10 owe_gpio_window\n0 l .iram1.0 0 .L9\n"
         symbols = "".join(f"4ff20000 g F .iram0.text 10 {name}\n" for name in names)
         refs = ("RELOCATION RECORDS FOR [.iram1.0]:\n0000 R_RISCV_BRANCH .L9\n"
-                "RELOCATION RECORDS FOR [.text]:\n" +
-                "".join(f"0000 R_RISCV_CALL_PLT {name}\n" for name in names))
+                "RELOCATION RECORDS FOR [.text.pulse]:\n" +
+                "".join(f"{i * 8:04x} R_RISCV_CALL_PLT {name}\n" for i, name in enumerate(names)))
         code = "4ff20000 <owe_gpio_window>:\n rdcycle a3\n"
         inspect_gpio(obj, refs, symbols, code, False, False)
+        for offset in ("0008", "0010"):
+            split = refs.replace(offset + " ", f"RELOCATION RECORDS FOR [.text.other]:\n{offset} ")
+            with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "IDF_MASK.*InterruptMask"):
+                inspect_gpio(obj, split, symbols, code, False, False)
         for name in (names[0], names[-1]):
             with self.assertRaisesRegex(ValueError, "IDF_MASK.*" + name):
                 inspect_gpio(obj, refs.replace(name, "wrong"), symbols, code, False, False)

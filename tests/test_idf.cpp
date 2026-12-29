@@ -19,7 +19,7 @@ int failures{};
 constexpr RomId rom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 struct Fixture {
     std::uint32_t time{}, pulses{}, position{}, tick{};
-    std::uint32_t resets{}, lastSlot{}, cancelAt{};
+    std::uint32_t resets{}, lastSlot{}, cancelAt{}, failAt{};
     bool expireLock{}, paired{};
     OwnerState live{1, 1, false, true, 7, 5000, rom};
     std::optional<bool> detect{};
@@ -54,6 +54,7 @@ struct Fixture {
         ++f.pulses;
         f.time += f.late ? 1501u : kind == Pulse::Reset ? 1032u : 85u;
         f.lastSlot = f.time;
+        if (f.failAt == f.pulses) f.failed = true;
         if (f.cancelled || f.cancelAt == f.pulses) f.live.cancelled = true;
         if (kind == Pulse::Reset) {
             ++f.resets;
@@ -557,6 +558,62 @@ void shellRead() {
     }
 }
 
+void shellRecovery() {
+    Fixture f;
+    auto& owner = f.owner;
+    auto& port = owner.port;
+    f.paired = true;
+    CHECK(f.begin().ok());
+    Console console({version(), sourceRevision(), 1, 1, "idf-test"}, owner.hooks(nullptr));
+    const auto issue = [&](std::string_view input, const char* expected) {
+        Output out{};
+        for (char c : input) console.feed(static_cast<std::uint8_t>(c), f.time);
+        console.poll(f.time);
+        for (unsigned n = 0; n < 16 && console.stats().queued; ++n)
+            console.drain(Output::append, &out, f.time);
+        CHECK(!console.stats().queued && std::strstr(out.text.data(), expected));
+    };
+    const auto retained = [&] {
+        const auto state = port.master(port.context);
+        return state.lease == &owner.key && state.assist == Assist::Uncertain && owner.driver.isBound();
+    };
+    constexpr auto ok = "\"status\":\"Ok\"";
+    issue("1 0 1 version\n", ok);
+    issue("1 1 2 select 0 2d01020304050657\n", ok);
+    issue("1 1 3 init\n", ok);
+    // Fail on the reset for the first memory frame, after target search.
+    f.failAt = 2 * 201 + 1;
+    issue("1 1 4 read 2 0 1 17 2\n", "\"status\":\"LineFault\"");
+    const auto release = console.job().result().release;
+    CHECK(retained() && f.pulses == 403 && release && release->is(Err::Busy));
+    issue("1 1 5 job take 4\n", ok);
+    issue("1 1 6 shutdown\n", "\"status\":\"Busy\"");
+    CHECK(retained() && !f.closed && f.pulses == 403);
+
+    TransportBounds bounds{};
+    CHECK(owner.driver.estimateCheck(true, true, bounds).ok());
+    BusRequest shortCall{owner.bus.binding(), 1, {f.time, bounds.jobUs + port.callbackUs - 1}, bounds};
+    CHECK(Owner::recoveryLease(&owner, shortCall).is(Err::Timeout) && !shortCall.lease);
+    issue("1 1 7 recover\n", "\"status\":\"LineFault\"");
+    CHECK(retained() && f.pulses == 404 && f.resets == 3);
+    f.failed = false;
+    issue("1 1 8 select 0 2d01020304050657\n", ok);
+    issue("1 1 9 recover\n", ok);
+    CHECK(f.pulses == 606 && f.resets == 4 && owner.driver.isOnline());
+    CHECK(!port.master(port.context).lease && port.master(port.context).assist == Assist::Off);
+
+    // A foreign lease cannot be borrowed or unlocked by this shell.
+    Dispatch d{port.line, &f, ProtocolPhase::Select, 1500, 1500, port.envelope};
+    CHECK(port.acquire(port.context, d).status.ok());
+    issue("1 1 10 select 0 2d01020304050657\n", ok);
+    issue("1 1 11 recover\n", "\"status\":\"Busy\"");
+    CHECK(port.master(port.context).lease == &f && f.pulses == 606);
+    CHECK(port.unlock(port.context, d).status.ok());
+    issue("1 1 12 select 0 2d01020304050657\n", ok);
+    issue("1 1 13 shutdown\n", ok);
+    CHECK(f.closed == 1 && !owner.driver.isBound());
+}
+
 void shell() {
     Fixture f;
     const auto passive = f.owner.hooks(nullptr);
@@ -601,5 +658,6 @@ int main() {
     stalledCaller();
     shell();
     shellRead();
+    shellRecovery();
     return failures ? 1 : 0;
 }

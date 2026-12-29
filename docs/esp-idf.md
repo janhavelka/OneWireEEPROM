@@ -72,6 +72,14 @@ writers and invalidate partial input on session loss. End the driver and
 bus before releasing the master and board resources. Retain the owner on
 failed shutdown.
 
+If a read loses idle evidence, keep the same owner and binding. Take
+the terminal job result with `job take <sequence>`. After confirming
+that recovery is safe, authorize `recover` on the selected route. The
+owner lends its retained key for the idle check, reset and targeted
+search. A failed idle check retains the lease and prevents shutdown.
+Inspect both cleanup and release, and select the target again after
+recovery. Never retry a memory operation as part of recovery.
+
 ## Admission
 
 Standard speed only. The cycle window targets 520 µs reset low, 70 µs

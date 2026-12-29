@@ -101,12 +101,25 @@ def providers(entries, link, root, mode):
             require(f"{ROOT.as_posix()}/{directory}" not in command, "CHECKOUT", path)
     for name in sources:
         require(seen[name] == 1, "COUNT", f"{name}.cpp x {seen[name]}")
-    for names, selected, component in ((CORE, core, "OneWireEEPROM"), (ADAPTER, gpio, "idf")):
-        expected = "board_memory" if custom else component
-        archives = set(re.findall(r"([\w.-]+)\.a\((?:" + "|".join(names) + r")\.cpp\.obj\)", link))
-        require(archives == ({"lib" + expected} if selected else set()), "MAP", component)
-    if mode == "shared":
-        require("libadapter.a(adapter.cpp.obj)" in link, "MAP", "adapter")
+    # A link group can load the same archive repeatedly. Keep its full
+    # path so a second provider with the same basename cannot hide in it.
+    link = link.replace("\\", "/")
+    loaded = set(re.findall(r"^LOAD +(.+\.a)\s*$", link, re.M))
+    members = set(re.findall(r"(?<!\S)(\S+\.a)\((\w+)\.cpp\.obj\)", link))
+    for component, names in (("OneWireEEPROM", CORE if core and not custom else []),
+                             ("idf", ADAPTER if gpio and not custom else []),
+                             ("board_memory", CORE + ADAPTER if custom else []),
+                             ("adapter", ["adapter"] if mode == "shared" else [])):
+        library = f"lib{component}.a"
+        paths = {path for path in loaded if path.rsplit("/", 1)[-1] == library}
+        require(len(paths) == int(bool(names)), "MAP", f"{component} loads: {sorted(paths)}")
+        if names:
+            path, = paths
+            for name in names:
+                require((path, name) in members, "MAP", f"{component} missing {name}.cpp")
+            members.difference_update((path, name) for name in names)
+    for path, name in sorted(members):
+        require(name not in CORE + ADAPTER + ["adapter"], "MAP", f"unexpected {path}({name}.cpp.obj)")
     return gpio
 
 
@@ -141,10 +154,15 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
     require(re.search(r"\bF\s+\.iram0\.text\s+\w+\s+owe_gpio_window$", symbols, re.M),
             "SECTION", "owe_gpio_window")
     area = ""
+    call = r"R_XTENSA_ASM_EXPAND" if xtensa else r"R_RISCV_CALL(?:_PLT)?"
+    references = collections.defaultdict(list)
     require("RELOCATION RECORDS FOR [.iram1." in relocs, "RELOCS", "owe_gpio_window")
     for line in relocs.splitlines():
         if line.startswith("RELOCATION RECORDS"):
             area = line.split("[")[1].split("]")[0]
+        match = re.match(r"^[0-9a-f]+\s+" + call + r"\s+(\w+)", line)
+        if match:
+            references[area].append(match[1])
         if area.startswith(".iram1.") and re.match(r"^[0-9a-f]+\s+R_", line):
             ref = line.split()[2].split("+")[0]
             local = ref.startswith(".iram1.") or ref in ("GPIO", "*ABS*")
@@ -155,13 +173,19 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
             not re.search(r"\s(?:call\w*|jalr?|j[r])\s", instructions), "CALLEE", "owe_gpio_window")
     require(re.search(r"ccount" if xtensa else r"(?:rdcycle|mcycle|cycle)", instructions),
             "CYCLE", "counter missing")
-    call = r"R_XTENSA_ASM_EXPAND" if xtensa else r"R_RISCV_CALL(?:_PLT)?"
-    calls = set(re.findall(r"\b" + call + r"\s+(\w+)", relocs))
-    require("owe_gpio_window" in calls, "CALLEE", "no call to owe_gpio_window")
+    # A mask or restore in a different function cannot protect the pulse.
+    # The RISC-V compiler can place a branch back to the window after ret.
+    callers = [area for area, names in references.items() if "owe_gpio_window" in names]
+    require(len(callers) == 1, "CALLEE", "expected one caller of owe_gpio_window")
+    pulse = references[callers[0]]
+    index = pulse.index("owe_gpio_window")
+    restore = "_xtos_set_intlevel" if xtensa else "vPortClearInterruptMaskFromISR"
+    require(pulse.count("owe_gpio_window") == 1 and pulse[index + 1:index + 2] == [restore],
+            "MASK", f"expected {restore} after owe_gpio_window")
     if xtensa:
-        levels = re.findall(r"\brsil\s+\w+,\s*(\d+)", obj)
-        require(set(levels) == {"3"} and "_xtos_set_intlevel" in calls,
-                "MASK", "Xtensa interrupt level or restore")
+        body = obj.partition(f"Disassembly of section {callers[0]}:")[2].split("Disassembly of section ", 1)[0]
+        levels = re.findall(r"\brsil\s+\w+,\s*(\d+)", body)
+        require(set(levels) == {"3"}, "MASK", "Xtensa interrupt level")
         section = re.search(r"\.iram0\.text\s+([0-9a-f]+)\s+([0-9a-f]+)", symbols)
         require(section, "IRAM", "missing IRAM extent")
         size, start = (int(value, 16) for value in section.groups())
@@ -169,8 +193,10 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
             require(start <= int(address, 16) < start + size, "LITERAL", address)
     else:
         for name in ("xPortSetInterruptMaskFromISR", "vPortClearInterruptMaskFromISR"):
-            require(name in calls and re.search(r"\bF\s+\.iram0\.text\s+\w+\s+" + name + "$", symbols, re.M),
+            require(name in pulse and re.search(r"\bF\s+\.iram0\.text\s+\w+\s+" + name + "$", symbols, re.M),
                     "MASK", name)
+        require("xPortSetInterruptMaskFromISR" in pulse[:index], "MASK", "RISC-V mask before window")
+    calls = {name for names in references.values() for name in names}
     for name in ("esp_pm_lock_acquire", "esp_pm_lock_release"):
         require((name in obj) == pm and (name in calls) == pm and (not pm or name in symbols), "PM", name)
     for name in ("esp_intr_alloc", "gpio_install_isr_service", "rmt_new_", "xQueue", "xSemaphore"):

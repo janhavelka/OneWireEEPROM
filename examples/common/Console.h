@@ -124,6 +124,9 @@ struct Hooks {
     JobOwner job{};
     // Passive plan inspection. No grant, payload or reservation is exposed.
     const JobUnit* (*preview)(void*, const Target&, CommandId, std::size_t& count){};
+    // On explicit recovery only, attach a retained job lease and reserve
+    // time for job.release. Leave the admitted request otherwise unchanged.
+    Status (*recoveryLease)(void*, BusRequest&){};
 };
 
 struct Record {
