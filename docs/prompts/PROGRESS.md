@@ -23,11 +23,12 @@ The [core regression](../reports/prompt_31.md#esp-transport-regression)
 verifies the checkout and package on Xtensa and RISC-V. The repaired
 shell passed the retained-lease replay. All 14 example configurations
 reproduced their images. No wire pins are assigned. Stage 36 owns backend review.
-The [stage 32 review](../reports/prompt_32.md#independent-checkpoint-review)
-fixed buffered UART loss. Eight working links passed on S3 and S2.
-The [20 build records](../reports/arduino-32.csv) describe `f402aaa`
-before the fix. Rebuild both boards at the committed repair before
-handing the image differences and conditional S3 callbacks to 37.
+The [stage 32 review](../reports/prompt_32.md#committed-repair-verification)
+verified the buffered UART loss repair at `72a2151`. The
+[20 build records](../reports/arduino-32.csv) cover both Arduino shells
+and client controls on S3 and S2. All routes stop at target linked.
+Stage 37 owns independent review of the metadata differences and
+conditional S3 programming callbacks.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -65,7 +66,7 @@ remain open.
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
-| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | PARTIAL [report](../reports/prompt_32.md) |
+| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |

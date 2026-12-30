@@ -3,18 +3,24 @@
 | Field | Value |
 | --- | --- |
 | Stage | 32 |
-| Status | PARTIAL |
-| Revision | 54b4dee11164204d30adc24e10684a74fc0c4325 |
+| Status | COMPLETE |
+| Revision | 72a215160df26d0eea3ffacbb968a6ef783e0333 |
 | Outputs | `arduino-backend` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-Reopened 2026-12-30 during independent review at `54b4dee`. The UART
-loss repair changes all four shell images. The following candidate
-evidence, [CSV](arduino-32.csv) and scope identify the historical
-`f402aaa` builds only. No row supplies a handoff for the repaired code
-until the [new committed builds](#next-action) pass.
+The [committed repair](#committed-repair-verification) at `72a2151`
+passed the stage 32 software checks on 2026-12-30. Its
+[20 link records](arduino-32.csv) cover the two boards, both shells
+and the client controls. All [capability rows](#capability-ledger)
+stop at **target linked**. Stage 37 still owns independent acceptance.
+
+The [review at `54b4dee`](#independent-checkpoint-review) reopened
+the stage on the same date because buffered UART loss affected all
+four shell images. The original `f402aaa` links and the unverified
+repair builds below are historical. The new package and both board
+matrices replace their image identities.
 
 ### Original candidate and inputs
 
@@ -172,7 +178,7 @@ at 201 after initialization with no ticket, staging or wear. Its
 zero-offset handoff limit is unresolved (OWE-Q023). No continuous
 supply, unmarked DS2431 copy, S2 assist or overdrive claim.
 
-### Host verification
+### Original host verification
 
 Ran Windows console Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.
 For each of Release and Debug used `D=build/a32/hMODE` and
@@ -232,71 +238,76 @@ and `hDebug.log`. No diagnostic suppression.
 
 ### Packages and builds
 
-With the managed Core console Python ran
-`python scripts/check_package.py build/a32/c32 --offline --candidate f402aaaf1c21c7273942d0abbe965c2b1e695811`
-on the clean candidate. Repeated with `build/a32/w32` and no candidate
-for the working export. Both dirty disposable packs passed exact member
-and byte checks. `check_arduino.pack_adapter` packed a separate dirty
-seven-file overlay including common sources and license. Its unpacked
-members match the candidate. SHA-256 identities for the checkpoint
-follow the [packaging procedure](../distribution.md).
+On 2026-12-30, from the clean `72a2151` checkpoint, used the console
+Python in `build/a32/pio/penv` and its managed PlatformIO installation.
+Set `PLATFORMIO_CORE_DIR` to the absolute path of `build/a32/pio` and
+`SHA` to the full revision above. The Windows builds used `scripts/pio.cmd`.
+With that SHA substituted, ran in order
+
+~~~text
+python scripts/check_package.py build/v32/pack --offline --candidate SHA
+python scripts/check_arduino.py build/v32/pack build/v32/s3 --board s3 --candidate SHA
+python scripts/check_arduino.py build/v32/pack build/v32/s2 --board s2 --candidate SHA
+~~~
+
+Both dirty disposable exports and the separate Arduino overlay passed
+the [member and content checks](../distribution.md). Rechecked both
+tarball checksums, extracted payloads against Git and each board's
+overlay against the same seven inputs. The following SHA-256 values
+identify the exact candidate.
 
 | Archive | Members | Contents |
 | --- | --- | --- |
-| Consumer (72) | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `02932cfdc61368ea5f3c6330ae6831dea8bd98c6ad187684351ddf8976938c29` |
-| Native support (8) | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `483b5f0f0d3660f403ce1022dccf1e4a7bdce1ef348df66ffad91a765e1952b7` |
+| Consumer (72) | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `b4ac36ccb7faca375ab3ee99953701b3e3f47472e7fd5e5906d36f5a165dad4c` |
+| Native support (8) | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `31cde8b4e45d51e3d135625b5535153b9f95e3a976ca60ebc05afaac440af16c` |
 | Arduino overlay (7) | `f84aed88bc5181bb1d2cadd543071ba815d48c605eab0d02b8703b6a12d33c1d` | `20e987710eda0b31798dd96ee7ae3a0c5d355975deed21091f6ed48a67f2dc53` |
 
-Used the isolated Release CMake client, build, install, relocation and
-CTest procedure in the distribution guide. Candidate direct 1/1,
-installed 1/1, relocated with matching support 2/2. Working direct and
-installed each passed 1/1. Mixing an unverified export with test support
-failed the identity gate as expected. Logs in `c32/host.log` and
-`w32/host.log`. `test_distribution.check_versions` and
-`verify_windows_wrapper` passed including nested stale metadata, missing,
-wrong and failed probes, fallback, spaces and child exit code. Used
-`scripts/pio.cmd` on Windows for actual builds.
+The isolated Release client used `0.1.0-dev.1` and the full SHA.
+Direct and installed clients passed 1/1 each. After moving the prefix,
+the composed client and matching fake passed 2/2. The CRC example
+passed. Configuring with `54b4dee` support failed the identity check.
+See `build/v32/host.log` and `mismatch.log`. Version controls and
+`verify_windows_wrapper` passed missing, wrong and failed probes,
+fallback, spaces and child exit code in `wrapper.log`.
 
-Ran [check_arduino.py](../../scripts/check_arduino.py)'s `project`,
-`build` and `inspect_board` functions with the candidate package and
-offline Core in `build/a32/pio`. Reproduce on a clean candidate with
-the checker available using
-`python scripts/check_arduino.py PACK OUT --board s3 --candidate SHA`
-then `s2` in a fresh OUT. `PACK` is the package checker output.
-Each board uses `pio project config --json-output`, two clean
-`pio run -e ENV` builds at one path, and
-`pio run -e ENV -t compiledb`. Inspected the retained artifacts
-with the final checker. The packed project (`m32`) has only the
-extracted consumer and separate client or example inputs. The Git
-project (`g32`) uses a local `git archive` of the full pinned reference
-and its original `unverified` identity. Both select the same
-`symlink://` entries. No network Git resolution.
+[check_arduino.py](../../scripts/check_arduino.py) used `project`,
+`build` and `inspect_board`. Each board has a `packed` project
+with the extracted consumer and a separate client or example, and
+a `git` project with all 314 files from a local `git archive`.
+The latter preserves the Git tree's `unverified` marker. Both use the
+documented `symlink://` selection. Checked `pio project config --json-output`,
+two clean `pio run -e ENV` links at one path and
+`pio run -e ENV -t compiledb` for each environment.
 
 | Board | Archive core | Archive opt-in | Basic | Multi | Git opt-in |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| esp32-s3-devkitc-1 | 267344 | 274080 | 359712 | 359712 | 274048 |
-| esp32-s2-saola-1 | 230320 | 237056 | 328016 | 328016 | 237024 |
+| esp32-s3-devkitc-1 | 267344 | 274080 | 359760 | 359760 | 274048 |
+| esp32-s2-saola-1 | 230320 | 237056 | 328080 | 328080 | 237024 |
 
-All sizes are image bytes. Opt-in adds 6736 bytes to each packed core.
-[arduino-32.csv](arduino-32.csv) combines the two boards' packed and Git
-CSVs. It records both attempts, allocated section sizes via
-`check_idf.size_record`, packed core deltas, stack, SHA-256 of image,
-ELF, map, SDK header, dependency lock and INI. Each local environment
-retains its logs, effective configuration, compilation database,
-objects, symbol and disassembly dumps, SDK files and link artifacts
-under `m32` or `g32`. Cross-checked all 20 rows against those files.
+Sizes are image bytes. [arduino-32.csv](arduino-32.csv) records both
+attempts, allocated section sizes via `check_idf.size_record`, deltas
+from the packed core, loop stack and SHA-256 for each image, ELF, map,
+SDK header, dependency lock and INI. Both board directories retain
+the logs, configuration, compiler database, dependencies, objects,
+symbol and disassembly dumps, SDK files and link artifacts.
 
-All ten pairs differ. The CSV lists every changed zero-based byte
-offset per field. Arduino 3.3.11 `chip-debug-report.cpp` line 215
-embeds compilation time. The ELF hash in `esp_app_desc_t` at 176–207
-changes, followed by the segment XOR at length minus 33 and appended
-32-byte SHA-256. Verified these values against the ELF and segment
-contents. No other changes. Acceptance of these differences belongs
-to 37.
+All ten pairs differ. The CSV lists each zero-based changed offset
+by field. Arduino 3.3.11 `chip-debug-report.cpp` line 215 embeds
+compilation time. The ELF hash at 176–207 in `esp_app_desc_t`,
+segment XOR at length minus 33 and appended 32-byte SHA-256 depend on
+build contents. No differences outside those fields and the time.
+Stage 37 must review these differences before accepting any image.
+
+The earlier 2026-12-30 consumer and support identities, `f402aaa`
+sizes and offsets remain in `72a2151:docs/reports/prompt_32.md`
+and `72a2151:docs/reports/arduino-32.csv`. The original dirty
+candidate and working packs under `build/a32/c32` and `w32` passed
+the member and client checks. The unverified working export rejected
+test support. The original link directories were `m32` and `g32`.
 
 ### Capability ledger
 
-At `f402aaa` the two conformance checks and host regressions established
+At `72a2151` the two conformance checks and host regressions established
 **code path bounded** under the stated board contract. The 20 scope
 keys below reached **target linked**. Resolve each setup by its matching
 `setup` in the CSV, `origin=archive`, `attempt=1`. Attempt 2 is the
@@ -317,6 +328,8 @@ comparison build. Core and opt-in clients are controls only.
   admission, measurements, qualification or interoperability.
 
 ## Review
+
+### Original software review
 
 Reread [the complete assignment](../prompts/32_arduino-backend.md)
 against the checkpoint and working diff. This is the author's software
@@ -441,24 +454,74 @@ Sizes in bytes were identical across attempts and shells on each board.
 | esp32-s3-devkitc-1 | 271835 | 69876 | 17894 | 47168 | 359728 |
 | esp32-s2-saola-1 | 245090 | 65632 | 13182 | 46808 | 328080 |
 
-These binaries embed `unverified`. The repaired console and UART files
-are absent from the committed candidate inputs. `verify_candidate`
-correctly rejected the changed export at `54b4dee`. Per the
+These binaries embed `unverified`. At `54b4dee`, `verify_candidate`
+correctly rejected the changed console and UART inputs. The
 [candidate rule](../prompts/VERIFICATION.md#candidate-archive-identity)
-the original image identities cannot close this review.
+required another package and both board matrices after the repair commit.
+
+### Committed repair verification
+
+On 2026-12-30 reread the full stage 32 assignment and checked the
+`54b4dee..72a2151` repair against the earlier `b7162e9` review base.
+`main` was four commits ahead of the stored upstream ref. There was
+no additional tracked or untracked work on resume. This follow-up
+changes only the report, CSV, index and progress. AgentCore owns Git
+writes and synchronization. All new logs below are under ignored
+`build/v32`.
+
+- **Inputs.** `inputs.py` and `inputs.log` compare the new archives
+  against Git and the repaired `build/r32/final` export. Only
+  `SourceRevision.h` and `TestSupportIdentity.cmake` changed between
+  exports. Verified the retained 56 object hashes, four UART frames,
+  both external client runs and native results before retesting.
+- **Fault reproduction.** In a copy of the exact consumer with the
+  committed test fixtures, substituted only `Console.h`, `Console.cpp`
+  and `Uart.h` from `54b4dee`. `control.log` reproduces dispatch
+  after overflow, framing and parity loss in both shells. The
+  `bufferedLoss` assertions failed six times at each of the two
+  checks. The unchanged candidate passed both shells and the IDF
+  transport model 3/3 plus compiled console replay in `candidate.log`.
+- **Compiler inputs.** `challenge.py` tested the actual S3 core
+  framework startup command against both checker revisions. Both
+  passed the original command. The old checker accepted a different
+  loop core, outside include, IDF entry substitution and undefined
+  CPU clock. The current checker rejected all four in `challenge.log`.
+  `test_check_arduino.log` and `test_check_idf.log` record 10 and
+  nine passing structural groups respectively.
+- **Shared callers.** `idf.py` used the retained stage 31 compilation
+  commands with the new package and output paths. `idf.log` records
+  56/56 compilations of the entry and three console units across
+  all 14 SDK configurations. The 1 kHz packed IDF UART model passed
+  all four frames with the exact source SHA in `uart-model/output.log`.
+  These are compatibility checks. No new native IDF image is claimed.
+- **Native suites.** Repeated the strict [host checks](#original-host-verification)
+  using `build/r32/Release` and `Debug`. Both passed the two shells,
+  IDF transport, master conformance and profiles 5/5, full suites
+  43/43, ROM CRC example and compiled replay. See `native-Release.log`
+  and `native-Debug.log`.
+- **Build records.** `s3.log` and `s2.log` record ten links each.
+  `bundle.py` rechecked all 20 rows against their files, including
+  both reference trees and both adapter payloads. Independently
+  summed allocated ELF sections, recomputed image checksums, compared
+  the SDK files with the pinned installations and matched every
+  changed byte to the CSV and per-environment offset files. See
+  `bundle.log`. No older review or measurement transfers to this SHA.
+- **Repository.** Version metadata, Doxygen 1.13.2 (15 headers,
+  835 declarations, links and negative controls), 282 prompt checks,
+  both prompt validations, repository and Git whitespace checks passed.
+  See `doxygen.log` and `prompt-tests.log`. Remote CI is deferred
+  under OWE-D052 and unverified. The merge and release gates still
+  apply. No hardware or port access took place.
 
 ## Next action
 
-AgentCore owns synchronization and Git writes. At its committed repair
-run `python scripts/check_package.py PACK --offline --candidate SHA`
-and `python scripts/check_arduino.py PACK OUT --board s3 --candidate SHA`.
-Repeat for `s2` with a fresh OUT. Check the packed clients, replace
-the historical CSV and scope with the verified candidate rows and update
-the review, index and progress together. At 37 repeat the package,
-filters, SDK checks, builds and parity review. Apply D050 to every
-changed image. Require independent acceptance before 56–57 for standard
-speed. Keep overdrive with 65, 54 and 58. Physical campaigns and
-their dependent audit remain open. No hardware access was performed.
+Stage 33 owns the host runner and trace replay. At 37 repeat the
+package, source filters, bundled SDK checks, builds and command parity
+in both independent scopes. Review the byte differences and conditional
+S3 callbacks. Apply OWE-D050 before carrying evidence forward. Require
+independent acceptance before standard-speed qualification at 56–57.
+Overdrive stays with 65, 54 and 58. Physical campaigns and their
+dependent audit remain open.
 
 ## Evidence record
 
@@ -470,7 +533,7 @@ their dependent audit remain open. No hardware access was performed.
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": "2026-12-30",
+  "reopened": null,
   "evidence": [
     {
       "reference": "build/r32/before.log, bufferedLoss reproduced queued dispatch in both original shells",
@@ -485,8 +548,20 @@ their dependent audit remain open. No hardware access was performed.
       "result": "PASS"
     },
     {
-      "reference": "Committed repair package, full two-board matrix and updated row identities await the AgentCore commit",
-      "result": "NOT RUN"
+      "reference": "build/v32/pack/archive-identity.json, test-support-identity.json, inputs.log, host.log, mismatch.log and wrapper.log at 72a2151",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/v32/control.log (expected failure), candidate.log, challenge.log, idf.log and uart-model/output.log",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/v32/native-Release.log and native-Debug.log, 43/43 each, test_check_arduino.log, test_check_idf.log, doxygen.log and prompt-tests.log",
+      "result": "PASS"
+    },
+    {
+      "reference": "docs/reports/arduino-32.csv and build/v32/s3.log, s2.log and bundle.log, 20 verified links at 72a2151",
+      "result": "PASS"
     },
     {
       "reference": "build/a32/hRelease.log and hDebug.log, 43 native tests each and transcript checks",
@@ -505,7 +580,7 @@ their dependent audit remain open. No hardware access was performed.
       "result": "PASS"
     },
     {
-      "reference": "docs/reports/arduino-32.csv, 20 verified records from build/a32/m32 and g32",
+      "reference": "Original f402aaa evidence at 72a2151:docs/reports/arduino-32.csv from build/a32/m32 and g32",
       "result": "PASS"
     },
     {
@@ -530,26 +605,26 @@ their dependent audit remain open. No hardware access was performed.
     }
   ],
   "scope": {
-    "32:arduino-s3-basic/ds2431.a1/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-basic/ds2431.a1/standard/program": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-basic/ds24b33/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds2431.a1/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds2431.a1/standard/program": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s3-multi/ds24b33/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-basic/ds2431.a1/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-basic/ds24b33/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-multi/ds2431.a1/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811",
-    "32:arduino-s2-multi/ds24b33/standard/read": "f402aaaf1c21c7273942d0abbe965c2b1e695811"
+    "32:arduino-s3-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-basic/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s3-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
+    "32:arduino-s2-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333"
   },
   "archive": null,
   "ci": {},
