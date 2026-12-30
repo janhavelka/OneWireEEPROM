@@ -82,20 +82,32 @@ def providers(entries, link, root, mode):
         sources.update({name: root / "src" / (name + ".cpp") for name in CORE})
     if gpio:
         sources.update({name: root / "backends/esp32/idf" / (name + ".cpp") for name in ADAPTER})
+    client = root.parent / "idf_client"
     if mode == "example":
         sources.update({name: root / "examples/common" / (name + ".cpp")
                         for name in ("Console", "Protocol", "Job")})
         sources["main"] = root / "examples/esp_idf/main/main.cpp"
+    else:
+        sources.update(main=client / "main/main.cpp", entry=client / "main/entry.cpp")
+        if mode == "shared":
+            sources["adapter"] = client / "adapter/adapter.cpp"
     seen = collections.Counter()
     for entry in entries:
         path = Path(entry["file"]).resolve()
         name = path.stem
         command = entry["command"].replace("\\", "/")
-        if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents):
+        if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents or client in path.parents):
             require(sources.get(name) == path, "SOURCE", path)
-            require("-O2" in command.split(), "OPT", path)
+            flags = command.split()
+            require("-O2" in flags, "OPT", path)
             if custom:
-                require("-DONEWIRE_EEPROM_OVERDRIVE=0" in command.split(), "OPTION", path)
+                require("-DONEWIRE_EEPROM_OVERDRIVE=0" in flags, "OPTION", path)
+            if mode != "example" and name in ("main", "entry"):
+                expected = {"shared": "ADAPTER", "absent": "ABSENT", "optin": "GPIO", "custom": "GPIO"}.get(mode)
+                options = [flag for flag in flags if flag.startswith("-DONEWIRE_TEST_")]
+                require(options == (["-DONEWIRE_TEST_" + expected] if expected else []), "OPTION", path)
+                if name == "main":
+                    require("-Dmain=consumer" in flags, "OPTION", path)
             seen[name] += 1
         for directory in ("include", "src", "backends", "examples"):
             require(f"{ROOT.as_posix()}/{directory}" not in command, "CHECKOUT", path)
@@ -105,7 +117,7 @@ def providers(entries, link, root, mode):
     # path so a second provider with the same basename cannot hide in it.
     link = link.replace("\\", "/")
     loaded = set(re.findall(r"^LOAD +(.+\.a)\s*$", link, re.M))
-    members = set(re.findall(r"(?<!\S)(\S+\.a)\((\w+)\.cpp\.obj\)", link))
+    members = set(re.findall(r"(?<!\S)(\S+\.a)\((\w+\.cpp\.o(?:bj)?)\)", link))
     for component, names in (("OneWireEEPROM", CORE if core and not custom else []),
                              ("idf", ADAPTER if gpio and not custom else []),
                              ("board_memory", CORE + ADAPTER if custom else []),
@@ -116,10 +128,11 @@ def providers(entries, link, root, mode):
         if names:
             path, = paths
             for name in names:
-                require((path, name) in members, "MAP", f"{component} missing {name}.cpp")
-            members.difference_update((path, name) for name in names)
-    for path, name in sorted(members):
-        require(name not in CORE + ADAPTER + ["adapter"], "MAP", f"unexpected {path}({name}.cpp.obj)")
+                member = (path, f"{name}.cpp.obj")
+                require(member in members, "MAP", f"{component} missing {name}.cpp")
+                members.remove(member)
+    for path, member in sorted(members):
+        require(member.split(".")[0] not in CORE + ADAPTER + ["adapter"], "MAP", f"unexpected {path}({member})")
     return gpio
 
 
@@ -180,12 +193,15 @@ def inspect_gpio(obj, relocs, symbols, instructions, pm, xtensa):
     pulse = references[callers[0]]
     index = pulse.index("owe_gpio_window")
     restore = "_xtos_set_intlevel" if xtensa else "vPortClearInterruptMaskFromISR"
-    require(pulse.count("owe_gpio_window") == 1 and pulse[index + 1:index + 2] == [restore],
+    require(pulse.count("owe_gpio_window") == 1 and pulse.count(restore) == 1 and
+            pulse[index + 1:index + 2] == [restore],
             "MASK", f"expected {restore} after owe_gpio_window")
     if xtensa:
         body = obj.partition(f"Disassembly of section {callers[0]}:")[2].split("Disassembly of section ", 1)[0]
+        window = re.search(r"\bR_XTENSA_ASM_EXPAND\s+owe_gpio_window\b", body)
         levels = re.findall(r"\brsil\s+\w+,\s*(\d+)", body)
-        require(set(levels) == {"3"}, "MASK", "Xtensa interrupt level")
+        require(window and set(levels) == {"3"} and re.search(r"\brsil\b", body[:window.start()]),
+                "MASK", "Xtensa interrupt level before window")
         section = re.search(r"\.iram0\.text\s+([0-9a-f]+)\s+([0-9a-f]+)", symbols)
         require(section, "IRAM", "missing IRAM extent")
         size, start = (int(value, 16) for value in section.groups())
@@ -287,6 +303,27 @@ def inspect(build, root, sdk, target, pm, mode, idf, log_name="log"):
     return digest(binary)
 
 
+def client_project(directory):
+    # Several configurations reuse this project. Check the actual copies
+    # before CMake sees them, including the independent stage 29 consumers.
+    template = ROOT / "tests/idf_client"
+    source = directory / "idf_client"
+    inputs = {path.relative_to(template): path for path in template.rglob("*") if path.is_file()}
+    for name in ("main", "adapter"):
+        packed = directory / (name + ".cpp")
+        require(packed.is_file() and packed.read_bytes() == (ROOT / "tests/package_client" / packed.name).read_bytes(),
+                "CLIENT", packed)
+        inputs[Path(name) / packed.name] = packed
+    create = not source.exists()
+    for relative, original in inputs.items():
+        path = source / relative
+        if create:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, path)
+        require(path.is_file() and path.read_bytes() == original.read_bytes(), "CLIENT", path)
+    return source
+
+
 def build_app(root, output, target, pm, mode, generator):
     example = root / "examples/esp_idf"
     source = example
@@ -298,11 +335,7 @@ def build_app(root, output, target, pm, mode, generator):
         require(dump, "ISA", target)
         options.append("-DCMAKE_OBJDUMP:FILEPATH=" + Path(dump).as_posix())
     if mode != "example":
-        source = root.parent / "idf_client"
-        if not source.exists():
-            shutil.copytree(ROOT / "tests/idf_client", source)
-            for name in ("main", "adapter"):
-                shutil.copyfile(root.parent / (name + ".cpp"), source / name / (name + ".cpp"))
+        source = client_project(root.parent)
         options.append("-DMODE=" + mode)
     output.mkdir(parents=True)
     defaults = (example / "sdkconfig.defaults").as_posix()

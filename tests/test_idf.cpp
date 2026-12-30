@@ -380,6 +380,47 @@ void limits() {
     CHECK(test::quiescent(d, {1, start, f.time, stopped, {1, start, start}, stopped}));
 }
 
+void bypassInterlock() {
+    Fixture f;
+    Bypass sw{};
+    f.sequencer(sw);
+    // The board's idle check consumes part of the callback budget.
+    sw.safe = [](void* c) {
+        auto& board = Fixture::self(c);
+        board.time += 400;
+        return !board.failed && Fixture::safe(c);
+    };
+    f.owner.setup.board.detect = sw.pin;
+    CHECK(f.begin(true).is(Err::PowerUnavailable) && !f.opened);
+    f.owner.setup.board.detect = -1;
+    CHECK(f.begin(true).ok());
+    auto& p = f.owner.port;
+    Dispatch d{p.line, &f, ProtocolPhase::Select, 1500, 1500, p.envelope};
+    CHECK(p.acquire(p.context, d).status.ok());
+    d.phase = ProtocolPhase::Reset;
+    d.remainingUs = 1499;
+    CHECK(p.reset(p.context, d).status.is(Err::Timeout) && !f.pulses);
+    d.remainingUs = 1500;
+    d.limitUs = 1499;
+    CHECK(p.reset(p.context, d).status.is(Err::Timeout) && !f.pulses);
+    d.limitUs = 1500;
+    CHECK(p.reset(p.context, d).status.ok() && f.pulses == 1);
+
+    f.failed = true;
+    CHECK(p.reset(p.context, d).status.is(Err::PowerUnavailable));
+    d.phase = ProtocolPhase::Select;
+    CHECK(p.recover(p.context, d).status.is(Err::PowerUnavailable));
+    CHECK(p.master(p.context).assist == Assist::Uncertain && f.pulses == 1);
+    d.phase = ProtocolPhase::Cleanup;
+    CHECK(p.unlock(p.context, d).status.is(Err::Busy));
+    f.failed = false;
+    d.phase = ProtocolPhase::Select;
+    CHECK(p.recover(p.context, d).status.ok() && f.pulses == 2 && f.resets == 1);
+    d.phase = ProtocolPhase::Cleanup;
+    CHECK(p.unlock(p.context, d).status.ok() && !p.master(p.context).lease);
+    CHECK(Owner::stop(&f.owner, {}).ok());
+}
+
 void assist() {
     constexpr TransportPlan plan{1, 0, 0, 0, CopyRequirement{800, 2800, 5250, 5, 10000}};
     constexpr TransportPlan page{1, 0, 0, 0, CopyRequirement{2000, 2800, 5250, 0, 5000}};
@@ -653,6 +694,7 @@ int main() {
     memory();
     detection();
     limits();
+    bypassInterlock();
     assist();
     powerAdmission();
     stalledCaller();

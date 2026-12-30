@@ -3,25 +3,121 @@
 | Field | Value |
 | --- | --- |
 | Stage | 31 |
-| Status | PARTIAL |
-| Revision | 19bb23410ff6f02f208df5af60e402743b639390 |
+| Status | COMPLETE |
+| Revision | e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7 |
 | Outputs | `idf-backend` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
 
-### Independent checkpoint review
+### Committed recovery repair
+
+2026-12-30. Reviewed `7f6d12c..e7cdbd7` on clean `main` at cached
+`origin/main`. The stage 31 requirements from `c07d530` include the
+[ESP deduction regression](#esp-transport-regression). The committed
+repair changes the shell and its guide. The portable sources match
+`10701de` and the backend matches `4aace81`. Local paths in this section
+are relative to ignored `build/v31`. No physical or remote checks ran.
+
+- Console Python 3.12.10 and PlatformIO Core 6.1.19 passed
+  `python scripts/check_package.py build/v31/pack --offline --candidate e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7`.
+  The 57 consumer and eight support member fingerprints match the
+  [earlier inventory](#local-verification). The respective contents
+  SHA-256 values are
+  `ecb892c1c48b2053fc57ba277c4972dea5ae3936efacfeb8453dded21f99824b`
+  and `1dda3cfd3eb88f970ded7b160be9d66a8174708c63d4e4034c62c92b14d9cb72`.
+  Checked both extracts against Git. Direct, composed with fake and
+  relocated with fake passed 1/1, 2/2 and 2/2, plus the packed ROM
+  example (`packed.log`, `installed.log`). Verified both earlier
+  distribution fixtures and the repack against these bytes apart from
+  their own revision members. Retained the 69 checks from
+  `build/a31/fixtures.log` (`fixtures.log`).
+- Ran the [compiler comparison](#esp-transport-regression) on all seven
+  supported SDK and target pairs. With C++17 the actual `7f6d12c`
+  translation unit failed at the untyped maximum in all 14 cases.
+  The checkout and extracted `e7cdbd7` sources passed all 14 with the
+  same Espressif GCC 15.2.0 drivers (`repro.log`). Verified the only
+  source change is the typed maximum and rechecked the corrected digest.
+  Repeated with the candidate direct clients' generated IDF flags and
+  response files. The same 14 failures at line 566 and 14 corrected
+  objects were observed (`flags-s3.log`, `flags-s2.log`, `flags-p4.log`,
+  `flags-s31.log`). The corresponding native tests exercise the
+  stopped clock, full reset and byte durations and one-tick shortfalls.
+- Repeated the [native commands](#local-verification) with CMake 4.0.1,
+  MinGW Makefiles and GCC 15.1.0, four workers for the checkout and two
+  for the independent client. Release and Debug (with `-fanalyzer` in Debug) each
+  passed 41/41, ROM and process replay. The Release sweep passed 94,591
+  ordinary and 5,574 diagnostic cases. Independent builds passed 4/4
+  each (`Release.log`, `Debug.log`, `independent.log`). Compared both
+  checkpoint snapshots with Git and reran `transport_contract` and
+  `idf_transport`, 2/2 at each (`retained.log`). Doxygen 1.13.2 passed
+  15 headers, 835 declarations, links and negative controls (`doxy.log`).
+- After adding `bypassInterlock`, rebuilt `idf_transport` and repeated
+  both 41-test suites. The two transport tests, console, fuzz,
+  master conformance and profiles also passed 6/6 in a Debug build
+  with `-fsanitize=undefined -fsanitize-undefined-trap-on-error`
+  (`retest.log`). The trap build passed console replay (`trap.log`).
+  MinGW still could not link the address and undefined runtime probes
+  (`address-probe.log`, `undefined-probe.log`). The Linux sanitizer
+  job remains unverified.
+- Checked the private ZIP against `build/README.txt` and all 5,589
+  manifest entries. Verified its packages, all 192 archived hashes,
+  sizes, 14 repeat pairs, seven direct objects, 37 GPIO objects and
+  ELFs, and the separate seven `9edb9e9` direct builds
+  (`validate.log`, `review.log`, `providers.log`). The earlier CSV is
+  available with `git show e7cdbd7:docs/reports/idf-31.csv`.
+
+### Candidate links at e7cdbd7
+
+The [48 build records](idf-31.csv) identify this candidate. All seven
+[SDK and target pairs](#esp-transport-regression) passed. There are
+18 S3 links, 12 each for S2 and P4 and six S31 links. SDK 6.0.1 lacks
+S31. All 14 default and PM example pairs reproduced the same
+`sdkconfig`, ELF and firmware hashes within each pair. The repaired
+images all differ from the historical examples. Both maps are recorded
+for every pair. The [size deltas](#sdk-builds) for the separate direct
+and opt-in applications stayed the same.
+
+To repeat a pair with its local SDK environment, run
+`python scripts/check_idf.py build/v31/pack OUT --sdk VERSION --target TARGET --candidate e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7`
+with a new output directory. The local `build/v31/matrix.py` ran the
+same `verify_sdk`, candidate validation, `build_app` and `inspect`
+functions in parallel using the SDK console Python, CMake 4.0.3 and
+Ninja 1.12.1. A sandboxed Ninja probe stalled. The approved local
+retry passed, and the builds ran offline outside the sandbox with
+component management disabled and only the `app` build target.
+
+See `build/v31/matrix.log` and the fresh `build/v<SDK><target><suffix>`
+trees, for example `v611s3d`, `v611s3d2`, `v611s3p`, `v611s3p2` and
+`v611s3direct`. The [SDK settings and naming](#sdk-builds) apply with
+`v` replacing `k`. Rechecked the project and consumer copies, compiler
+inputs, providers, generated configuration, object and linked symbols,
+GPIO disassembly, sizes and all 192 hashes with the revised checker
+(`build/v31/reinspect`, `ledger-run.log`, `ledger-final.log`). Each
+direct build retains the real `Transport.cpp` object and `transport.txt`.
+
+The final comparison checked the CSV and report against every build
+directory, including the seven size deltas, 56 read rows and eight
+conditional S3 program rows. `python scripts/test_check_promptset.py`
+passed 282 regressions and the host, inventory and offline controls.
+`python scripts/check_promptset.py` with and without `--next` passed
+all 67 stages. `python scripts/check_repository.py` passed 2,879 local
+link targets and three JSON files. No remote URLs were checked.
+`git diff --check` passed for the working tree, index and full diff
+from `7f6d12c`. See `build/v31/regressions.log` and `final.log`.
+
+### Independent checkpoint review at 19bb234
 
 2026-12-29. Reviewed `7f6d12c..19bb234` on clean `main`, one local
 commit ahead of cached `origin/main`. Rechecked the merged `c07d530`
 criteria and the `954776b` and `19bb234` checkpoints. No unrelated
 edits or untracked sources. Reopened stage 31 after a simulated read
 fault left the console unable to recover its own reservation. All 64
-scope rows describe the earlier images only. **Candidate links for
-the repaired example remain open.** No downstream review has started.
+scope rows then described the earlier images only. Candidate links for
+the repaired example were pending. No downstream review had started.
 
-The local evidence below is under ignored `build/a31`. The table
-revision identifies the tested base. The working diff adds an optional
+The evidence for this checkpoint is under ignored `build/a31`.
+The diff against `19bb234` added an optional
 console recovery hook, the ESP-IDF owner binding and shutdown guard,
 provider and interrupt checks, regression tests, guide and records.
 
@@ -74,9 +170,9 @@ provider and interrupt checks, regression tests, guide and records.
 and package. The artifact checks, tests and documentation landed in
 `19bb234`. AgentCore owns Git writes and synchronization.
 
-The [48 build records](idf-31.csv) and all 64 capability rows remain
-at **`4aace81c24657ba0acb4dc36d63e54da86534d73`**. No backend image,
-review or measurement is transferred to a later revision. Historical
+The 48 build records and all 64 capability rows at that checkpoint used
+**`4aace81c24657ba0acb4dc36d63e54da86534d73`**. No backend image,
+review or measurement was transferred to a later revision. Historical
 `build/k*` and `build/p31` paths below refer to the private archive
 listed in `build/README.txt`. Earlier unverified builds and the null
 candidate in `build/p31/e` supply no image identity.
@@ -302,6 +398,10 @@ without `--next`. Git whitespace checks passed for the working tree
 
 ### SDK builds
 
+The following MinGW Makefiles results describe the original `4aace81`
+candidate. The [committed recovery repair](#committed-recovery-repair)
+uses fresh Ninja build directories.
+
 Used the matching SDK console Python, CMake 4.0.3, MinGW Makefiles and
 Espressif GCC 15.2.0 (`esp-15.2.0_20251204`). The SDK pins above bind
 the component and submodule revisions. For each supported pair use
@@ -347,7 +447,8 @@ against the files. See `K/run.log`, `K/structural.log` and the per-pair
 completed S3 and S2 outputs in `recheck601.log` and `recheck611.log`.
 
 Each delta below is opt-in minus direct in bytes with identical
-`sdkconfig`. The image includes format and alignment overhead.
+`sdkconfig`. These values were reproduced at `e7cdbd7`. The image
+includes format and alignment overhead.
 
 | SDK | Target | Direct image | Opt-in image | Δ text | Δ rodata | Δ data | Δ BSS | Δ image |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -361,7 +462,7 @@ Each delta below is opt-in minus direct in bytes with identical
 
 ### Capability ledger
 
-The 64 entries under `scope` below use `4aace81` for both
+The 64 entries under `scope` below use `e7cdbd7` for both
 transitions. The callback review and host cases above establish **code
 path bounded** under the board contract. The two `example` records with
 the matching `setup` in [idf-31.csv](idf-31.csv) establish **target
@@ -389,6 +490,55 @@ admission, measurements or qualification.
   An application binding or circuit change needs its own build and review.
 
 ## Review
+
+### Independent review of e7cdbd7
+
+Rechecked the [prompt](../prompts/31_idf-backend.md), prerequisite
+revisions, [SDK, timing and power evidence](#source-and-bound-checks),
+and [feature inventory](../peer-api.md). Both SDK trees and submodule
+pins passed `verify_sdk`. Rechecked the PM, cycle, GPIO, IRQ mask and
+UART paths at the cited locators, and the RMT 1.1.2 source against the
+[stage 63 digest](prompt_63.md). Used the recorded datasheet editions
+and limits offline. The native tests rechecked both original parts,
+the short RMT slots and the conditional DS28E04-100 reset refusal.
+
+Reproduced the reservation fault in the packed `19bb234` shell and
+repeated the same eight requests with the packed `e7cdbd7` shell.
+After the injected memory reset failure and result retrieval, recovery
+and shutdown changed from Busy to Ok. The failed read stayed a failure.
+The `shellRecovery` test also covered failed idle, a short release budget
+and a foreign lease. The packed UART model passed four frames with
+unavailable and valid heap data, TX stall and RX loss
+(`build/v31/case.log`, `before.log`, `after.log`, `uart.log`).
+
+The new [bypassInterlock](../../tests/test_idf.cpp) case charges 400 µs
+for the board safety check. [Master::pulse](../../backends/esp32/idf/Master.cpp)
+admits the 1100 µs reset reservation at 1500 µs and refuses it with
+either the callback cap or the remaining deadline one tick short.
+The same case refuses a shared switch and detector pin, then verifies
+that a lost cutoff indication blocks reset and unlock until a positive
+check and idle recovery. All observations used the host model.
+
+I challenged [check_idf.py](../../scripts/check_idf.py) with copies
+of real compiler, map and object output. The checkpoint accepted a
+missing consumer source, an extra archive containing `Transport.cpp.o`,
+an Xtensa mask moved after the window and an early RISC-V restore.
+It also passed a stale client source to a simulated CMake invocation.
+
+- `client_project` checks the stage 29 copies and IDF project files
+  before configuration, including reuse of an existing directory.
+  `providers` verifies the entry point, consumer, applicable adapter and
+  mode definitions. It also checks for unexpected `.o` members alongside
+  the IDF `.obj` members.
+- `inspect_gpio` checks that the Xtensa pulse section raises the interrupt
+  level before the window reference and requires a single matching
+  restore on both architectures. This structural check complements the
+  register model and source review. It does not measure interrupt latency.
+- `python scripts/test_check_idf.py` passed nine groups. The altered
+  inputs now fail with the expected diagnostics. See `build/v31/controls.log`,
+  `challenge-before.log`, `challenge-after.log` and `payload.log`.
+  The working changes affect verification and records only. All shipped
+  inputs remain at `e7cdbd7`.
 
 ### Independent review of 19bb234 and the working diff
 
@@ -465,13 +615,11 @@ Merge and release gates still apply.
 
 ## Next action
 
-AgentCore owns the pending commit and synchronization. After it commits
-the shell repair, pack the exact new HEAD and both extracts in a fresh
-directory. Repeat the paired clients and [the pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
-with `--candidate`, including both clean builds per example configuration.
-Refresh the image, size and map records and bind the scope rows to that
-commit before closing 31. Preserve the historical evidence. Stage 36
-reviews the new rows after 33 supplies offline replay. Follow
+AgentCore owns the pending verification and record changes and Git
+synchronization. Stage 36 needs both independent review scopes on
+these rows after 33 supplies offline replay. Repeat the
+[pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
+and challenge the callback bounds and image identities. Follow
 [OWE-D050](../prompts/VERIFICATION.md#ci-ownership) before carrying
 evidence forward. The embedded revision changes the image.
 
@@ -489,12 +637,18 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": "2026-12-29",
+  "reopened": null,
   "evidence": [
+    {"reference": "build/v31/repro.log and flags-s3.log, flags-s2.log, flags-p4.log, flags-s31.log, original ESP errors and corrected e7cdbd7 checkout and package objects", "result": "PASS"},
+    {"reference": "docs/reports/idf-31.csv and build/v31/matrix.log, ledger-run.log and ledger-final.log, 48 e7cdbd7 links and 14 reproducible example pairs", "result": "PASS"},
+    {"reference": "build/v31/controls.log, challenge-after.log, payload.log, history.log, retest.log and trap.log, artifact controls and interlock regression", "result": "PASS"},
+    {"reference": "build/v31/regressions.log and final.log, published rows, promptset, repository and whitespace checks", "result": "PASS"},
+    {"reference": "build/v31/pack identities, packed.log, installed.log, fixtures.log and retained.log, e7cdbd7 archives, paired clients and checkpoints", "result": "PASS"},
+    {"reference": "build/v31/Release.log, Debug.log, independent.log, case.log, uart.log and doxy.log, e7cdbd7 host, shell, recovery and documentation", "result": "PASS"},
+    {"reference": "build/v31/validate.log, review.log and providers.log, archived artifacts and retained direct links", "result": "PASS"},
     {"reference": "build/a31/validate.log, providers.log and recheck-gpio.log, private manifest, archived matrix, retained direct builds and scope", "result": "PASS"},
     {"reference": "build/a31/repro.log, idf_flags.log and post equivalents, original and corrected translation units on seven SDK and target pairs", "result": "PASS"},
     {"reference": "build/a31/case.log, before.log, after.log and post/Release.log and post/Debug.log, retained lease, host, analysis and replay checks", "result": "PASS"},
-    {"reference": "Candidate package and repeated IDF links containing the uncommitted console recovery repair", "result": "NOT RUN"},
     {"reference": "build/r31/repro2.log and idf-flags.log, original ESP deduction error and corrected checkout and package on seven SDK and target pairs", "result": "PASS"},
     {"reference": "build/r31/inspect.log and compare.log, seven core-only links and TransportCall::command objects at 9edb9e9", "result": "PASS"},
     {"reference": "build/r31/archive.log and review.log, private archive and 4aace81 object, ELF, package and ledger checks", "result": "PASS"},
@@ -502,75 +656,75 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
     {"reference": "build/k/host.log, host-final.log and debug-tests.log, 41 native cases per build, full sweep and replay", "result": "PASS"},
     {"reference": "build/k/archive-identity.json, test-support-identity.json, packed clients, independent.log and uart-model/output.log", "result": "PASS"},
     {"reference": "build/k/doxy.log, final-idf-tests.log and final-regressions.log, API and negative controls", "result": "PASS"},
-    {"reference": "docs/reports/idf-31.csv and build/k/structural.log, 48 pinned application links and 14 clean repeat pairs", "result": "PASS"},
+    {"reference": "e7cdbd7:docs/reports/idf-31.csv and build/k/structural.log, 48 historical 4aace81 links and 14 clean repeat pairs", "result": "PASS"},
     {"reference": "Hosted jobs under OWE-D052, sanitizer execution, online CLI and cross-platform package comparison", "result": "NOT RUN"},
     {"reference": "Loaded timing, board admission and programming qualification remain with the physical stages", "result": "NOT RUN"}
   ],
   "scope": {
-    "31:idf601-s3-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-default/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-default/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s3-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-s2-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf601-p4-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds2431.a1/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds2431.a2plus/standard/program": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s3-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s2-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-p4-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-default/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-default/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-default/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-default/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-pm/ds2431.a1/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-pm/ds2431.a2plus/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-pm/ds2431.unmarked/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73",
-    "31:idf611-s31-pm/ds24b33/standard/read": "4aace81c24657ba0acb4dc36d63e54da86534d73"
+    "31:idf601-s3-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-default/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-default/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s3-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-s2-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf601-p4-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s3-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s2-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-p4-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
+    "31:idf611-s31-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7"
   },
   "archive": null,
   "ci": {},

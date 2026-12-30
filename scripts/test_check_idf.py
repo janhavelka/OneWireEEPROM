@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """Offline negative controls for the ESP-IDF artifact checks."""
 from pathlib import Path
+import shutil
 import unittest
 
-from check_idf import (ADAPTER, CORE, configuration, inspect_example, inspect_gpio,
+from check_idf import (ADAPTER, CORE, ROOT, client_project, configuration, inspect_example, inspect_gpio,
                        inspect_transport, providers, size_record)
+from check_promptset import workspace
 
 
 def archive(component, sources):
     path = f"esp-idf/{component}/lib{component}.a"
     return f"LOAD {path}\n" + "".join(f"{path}({name}.cpp.obj)\n" for name in sources)
+
+
+def client(root, option=""):
+    project = root.parent / "idf_client"
+    return [dict(file=str(project / "main/main.cpp"), command=f"g++ -O2 -Dmain=consumer {option}"),
+            dict(file=str(project / "main/entry.cpp"), command=f"g++ -O2 {option}")]
 
 
 class Artifacts(unittest.TestCase):
@@ -32,14 +40,17 @@ class Artifacts(unittest.TestCase):
 
     def test_provider(self):
         root = Path("build/fixture/OneWireEEPROM").resolve()
-        sources = [dict(file=str(root / ("src" if name in CORE else "backends/esp32/idf") / (name + ".cpp")),
-                        command="g++ -O2") for name in CORE + ADAPTER]
+        sources = client(root, "-DONEWIRE_TEST_GPIO")
+        for name in CORE + ADAPTER:
+            path = root / ("src" if name in CORE else "backends/esp32/idf") / (name + ".cpp")
+            sources.append(dict(file=str(path), command="g++ -O2"))
         link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
         self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
-        self.assertFalse(providers([], "", root, "absent"))
+        absent = client(root, "-DONEWIRE_TEST_ABSENT")
+        self.assertFalse(providers(absent, "", root, "absent"))
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM"):
-            providers([], link, root, "absent")
+            providers(absent, link, root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*libOther.*Gpio.cpp"):
             providers(sources, link + "\nlibOther.a(Gpio.cpp.obj)", root, "optin")
         for component in ("OneWireEEPROM", "idf"):
@@ -47,21 +58,54 @@ class Artifacts(unittest.TestCase):
                 providers(sources, link + f"LOAD other/lib{component}.a\n", root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*second/libidf.*Master.cpp"):
             providers(sources, link + "second/libidf.a(Master.cpp.obj)", root, "optin")
+        with self.assertRaisesRegex(ValueError, r"IDF_MAP.*libOther.*Transport\.cpp\.o\)"):
+            providers(sources, link + "extra/libOther.a(Transport.cpp.o)", root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*idf"):
-            providers([], "LOAD extra/libidf.a\n", root, "absent")
+            providers(absent, "LOAD extra/libidf.a\n", root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*adapter"):
-            providers([], "LOAD extra/libadapter.a\n", root, "absent")
+            providers(absent, "LOAD extra/libadapter.a\n", root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Gpio.cpp"):
             providers(sources[:-1], link, root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*Bus.cpp"):
-            providers(sources + sources[:1], link, root, "optin")
+            duplicate = dict(file=str(root / "src/Bus.cpp"), command="g++ -O2")
+            providers(sources + [duplicate], link, root, "optin")
         with self.assertRaisesRegex(ValueError, "IDF_SOURCE.*Bus.cpp"):
             providers([dict(file="src/Bus.cpp", command="g++ -O2")], link, root, "optin")
+
+    def test_reused_client(self):
+        with workspace(ROOT) as directory:
+            for name in ("main.cpp", "adapter.cpp"):
+                shutil.copyfile(ROOT / "tests/package_client" / name, directory / name)
+            source = client_project(directory)
+            self.assertEqual(source, client_project(directory))
+            for path in (source / "main/main.cpp", source / "main/CMakeLists.txt", directory / "adapter.cpp"):
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDF_CLIENT.*" + path.name):
+                    client_project(directory)
+                self.assertEqual(path.read_bytes(), original + b"\n")
+                path.write_bytes(original)
+
+    def test_consumer(self):
+        root = Path("build/fixture/OneWireEEPROM").resolve()
+        core = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2") for name in CORE]
+        shared = client(root, "-DONEWIRE_TEST_ADAPTER")
+        adapter = dict(file=str(root.parent / "idf_client/adapter/adapter.cpp"), command="g++ -O2")
+        link = archive("OneWireEEPROM", CORE) + archive("adapter", ["adapter"])
+        self.assertFalse(providers(core + shared + [adapter], link, root, "shared"))
+        with self.assertRaisesRegex(ValueError, "IDF_COUNT.*adapter.cpp"):
+            providers(core + shared, link, root, "shared")
+        with self.assertRaisesRegex(ValueError, "IDF_OPTION.*main.cpp"):
+            providers(core + client(root) + [adapter], link, root, "shared")
+        with self.assertRaisesRegex(ValueError, "IDF_COUNT.*main.cpp"):
+            providers(core + client(root)[1:], archive("OneWireEEPROM", CORE), root, "direct")
+        with self.assertRaisesRegex(ValueError, "IDF_COUNT.*entry.cpp"):
+            providers(client(root, "-DONEWIRE_TEST_ABSENT")[:1], "", root, "absent")
 
     def test_core_transport(self):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         entries = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2")
-                   for name in CORE]
+                   for name in CORE] + client(root)
         link = archive("OneWireEEPROM", CORE)
         self.assertFalse(providers(entries, link, root, "direct"))
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM.*Transport.cpp"):
@@ -82,7 +126,7 @@ class Artifacts(unittest.TestCase):
 
     def test_window(self):
         obj = ("0 g F .iram1.0 10 owe_gpio_window\nDisassembly of section .text.pulse:\n"
-               "rsil a3, 3\n_xtos_set_intlevel\n"
+               "rsil a3, 3\nR_XTENSA_ASM_EXPAND owe_gpio_window\n_xtos_set_intlevel\n"
                "esp_pm_lock_acquire\nesp_pm_lock_release\n")
         symbols = ("1 .iram0.text 100 40370000\n40370020 g F .iram0.text 10 owe_gpio_window\n"
                    "esp_pm_lock_acquire\nesp_pm_lock_release\n")
@@ -99,6 +143,7 @@ class Artifacts(unittest.TestCase):
             (0, "", "OBJECT.*owe_gpio_window"),
             (1, "", "RELOCS.*owe_gpio_window"),
             (0, obj.replace("rsil a3, 3", "rsil a3, 1"), "MASK.*Xtensa"),
+            (0, obj.replace("rsil a3, 3", "") + "rsil a3, 3\n", "MASK.*Xtensa"),
             (0, obj + "rsil a5, 1\n", "MASK.*Xtensa"),
             (0, obj.replace(".text.pulse", ".text.other"), "MASK.*Xtensa"),
             (1, data.replace("0004 ", "RELOCATION RECORDS FOR [.text.other]:\n0004 "), "MASK.*_xtos"),
@@ -144,6 +189,9 @@ class Artifacts(unittest.TestCase):
                 "".join(f"{i * 8:04x} R_RISCV_CALL_PLT {name}\n" for i, name in enumerate(names)))
         code = "4ff20000 <owe_gpio_window>:\n rdcycle a3\n"
         inspect_gpio(obj, refs, symbols, code, False, False)
+        early = refs.replace("0008 ", "0004 R_RISCV_CALL_PLT vPortClearInterruptMaskFromISR\n0008 ")
+        with self.assertRaisesRegex(ValueError, "IDF_MASK.*vPortClearInterruptMaskFromISR"):
+            inspect_gpio(obj, early, symbols, code, False, False)
         for offset in ("0008", "0010"):
             split = refs.replace(offset + " ", f"RELOCATION RECORDS FOR [.text.other]:\n{offset} ")
             with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "IDF_MASK.*InterruptMask"):

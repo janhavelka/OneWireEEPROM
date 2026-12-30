@@ -13,15 +13,20 @@ and original DS24B33 through the public driver. `shellRead` loses a
 command just before LF, then runs a corroborated read or withdraws
 authority while the job holds the lease. `shellRecovery` faults the
 first memory reset, consumes the job result and checks that shutdown
-preserves the binding, only explicit recovery can release the held
-reservation, and a foreign key stays untouched. `powerAdmission` checks the
-longer A1 interval and refuses DS24B33 before staging. The independent
+preserves the binding. Only explicit recovery releases the held
+reservation. A foreign key stays untouched. `bypassInterlock` accounts
+for time spent sampling the switch before reset, rejects conflicting
+detector and switch pins and simulates loss of idle evidence.
+`powerAdmission` checks the longer A1 interval and refuses DS24B33
+before staging. The independent
 timer fixture checks cutoff without host service, failed disarm, lost
 replies and retained ownership.
 [Artifact controls](../scripts/test_check_idf.py) challenge the target
-checker. Each core-only `direct` build compiles the packaged
-`src/Transport.cpp`. The linker can discard unused wire code, so the
-checker verifies the architecture and `TransportCall::command` definition
+checker with stale client copies, missing consumer inputs, duplicate
+providers and misplaced interrupt masks. Each core-only `direct` build
+compiles the packaged `src/Transport.cpp`. The linker can discard unused
+wire code, so the checker verifies the architecture and the
+`TransportCall::command` definition
 in the object and saves the symbols in `transport.txt`. Run the controls
 with Python and repeat the [packed target
 builds](../docs/tooling-plan.md#separate-target-and-physical-evidence)

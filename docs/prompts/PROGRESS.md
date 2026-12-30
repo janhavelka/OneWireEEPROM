@@ -18,11 +18,11 @@ and relocated clients.
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
 [Stage 31](../reports/prompt_31.md) adds the ESP-IDF GPIO component,
-passive console and [build records](../reports/idf-31.csv) at `4aace81`.
+passive console and [48 build records](../reports/idf-31.csv) at `e7cdbd7`.
 The [core regression](../reports/prompt_31.md#esp-transport-regression)
-verifies the checkout and package at `19bb234` on Xtensa and RISC-V.
-The shell needs fresh image records after the retained-lease recovery
-repair. The images have no assigned wire pins. Stage 36 owns backend review.
+verifies the checkout and package on Xtensa and RISC-V. The repaired
+shell passed the retained-lease replay. All 14 example configurations
+reproduced their images. No wire pins are assigned. Stage 36 owns backend review.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -59,7 +59,7 @@ remain open.
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
-| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
