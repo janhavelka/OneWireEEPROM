@@ -78,6 +78,9 @@ def outputs(root, version):
         ("Doxyfile", r'^[ \t]*PROJECT_NUMBER[ \t]*\+?=.*$', f'PROJECT_NUMBER         = "{version}"'),
         ("CHANGELOG.md", r'^<!-- Development version: .+ -->$', f'<!-- Development version: {version} -->'),
     ]
+    adapter = "backends/esp32/arduino/library.json"
+    if (root / adapter).exists():
+        metadata.append((adapter, r'^  "version": "[^"]+",$', f'  "version": "{version}",'))
     if (root / "idf_component.yml").exists():
         metadata.append(("idf_component.yml", r'^version[ \t]*:[ \t]*.*$', f'version: "{version}"'))
     for name, pattern, replacement in metadata:
