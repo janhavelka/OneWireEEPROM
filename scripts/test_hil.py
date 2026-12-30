@@ -187,6 +187,93 @@ class Campaign(unittest.TestCase):
             self.assertEqual(result["debits"], {"0": 0})
             self.assertFalse(any(t[4] or t[5] for t in self.io.traces))
 
+    def test_maintenance_spellings_and_polling(self):
+        # Compare actual terminal records and callback effects without Runner.
+        # Pin the aliases independently so deleting one from help also fails.
+        aliases = dict(update="write write-page writebyte wverify uverify", fill="fill_verify fillverify",
+                       scratch="scratch_test", typed_demo="typed", rw_suite="write_verify",
+                       xfer_demo="transfer_demo", stress_mix="mixed", randbench="benchmark",
+                       restore="restore_backup")
+        p = fixture()
+        original, changed = "2021222324252627", "20212223242526a5"
+        canonical = {}
+
+        def compare(command, automatic):
+            # One fresh fake per command, including its aliases and restores.
+            io = Native(EXE)
+            io.open(p)
+            seq = 0
+
+            def send(line, setup=b""):
+                nonlocal seq
+                seq += 1
+                return io.exchange(f"1 {int(seq != 1)} {seq} {line}\n".encode(), TIMEOUT, setup)
+
+            def immediate(line):
+                (raw,), trace = send(line)
+                self.assertFalse(any(trace[4:8]))
+                row = terminal(raw, p, seq, line.split()[0])
+                self.assertEqual(row["status"], "Ok")
+                return row
+
+            def edit(name, spelling):
+                restore = name == "restore"
+                request = seq + 1
+                before, after = (changed, original) if restore else (original, changed)
+                grant = f"@grant 0 2 {name} {request} 39 {before} {after[-2:]}\n".encode()
+                replies, trace = send(f"{spelling} 2 0 1 19 1 1 1", grant)
+                if not automatic:
+                    self.assertEqual(replies, [])
+                    self.assertEqual(trace[:8], [2] + [0] * 7)  # Acquire and route only.
+                    (ack, raw), trace = send(f"job step {request}")
+                    exact(terminal(ack, p, seq, "job"), status="Ok", tx=0, rx=0)
+                    trace[0] += 2
+                else:
+                    (raw,) = replies
+                row = terminal(raw, p, request, name)
+                action = 4 if restore else 3
+                exact(row, status="Ok", primary=["Ok", 0], cleanup=["Ok", 0], release=["Ok", 0],
+                      requested=[39, 1], exposed=[32, 8], steps=1, skipped=0, confirmed=1, possible=0,
+                      accepted=1, completed=1, verified=1, uncertain=None, failed=None, mismatch=None,
+                      backup_retained=1, units=[[32, 8, "Confirmed", action, 8, 0]], tx=128, rx=64,
+                      edits=int(not restore), restores=int(restore))
+                self.assertEqual(trace[:12], [910, 13, 832, 22, 1, 1, 1, 0, 9, p["rom"], 0, 1])
+                self.assertEqual(trace[-2:], [after, [128, 128, 32, 32, 32, 32]])
+                immediate(f"job take {request}")
+                record = {k: v for k, v in row.items() if k != "sequence"}
+                self.assertEqual(record, canonical.setdefault(name, record))
+
+            try:
+                immediate("version")
+                immediate(f"select 0 {p['rom']}")
+                immediate("init")
+                help_rows = immediate("help maintenance")["commands"]
+                self.assertEqual({name: names for name, names, lo, hi, risk, *_ in help_rows
+                                  if (lo, hi, risk) == (7, 7, 3)}, aliases)
+                immediate(f"job auto {automatic}")
+                for spelling in [command, *aliases[command].split()]:
+                    edit(command, spelling)
+                    edit("restore", "restore" if spelling == command else "restore_backup")
+            finally:
+                io.close()
+
+        for command in CHANGES[:-1]:
+            compare(command, 0)
+            compare(command, 1)
+
+    def test_grant_cannot_replace_borrowed_images(self):
+        start = ["1 0 1 version", f"1 1 2 select 0 {fixture()['rom']}", "1 1 3 init", "1 1 4 job auto 0",
+                 "@grant 0 2 scratch 5 7 0001020304050607 a5"]
+        paused = ["1 1 5 scratch 2 0 1 19 1 1 1", "@change 0 2 0"]
+        for extra, count in (([], 4), (paused, 5), (paused + ["1 1 6 job step 5"], 6)):
+            lines = start + extra + ["@grant 0 2 update 99 7 8001020304050607 fa", "1 1 7 job step 5"]
+            result = subprocess.run([EXE, "--campaign"], input="\n".join(lines) + "\n", text=True,
+                                    stdout=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            traces = [decode(s[1:].encode()) for s in result.stdout.splitlines() if s.startswith("#")]
+            self.assertEqual(len(traces), count)
+            self.assertFalse(any(any(trace[4:8]) for trace in traces))
+
     def test_disguised_restore_and_hold(self):
         for name in ("row", "page"):
             p = programming(name)
@@ -563,6 +650,17 @@ class Campaign(unittest.TestCase):
         p = fixture("page")
         self.run_plan(p)
         original = Script(self.directory)
+        # Isolate a drop from the low-water floor. Preserve the width of
+        # the free count so subsequent console byte deltas still agree.
+        drop = deepcopy(original)
+        drop.change("heap", 2, heap=["fixture", 1000, 900, 512])
+        self.run_plan(dict(p, max_drop=24), Synthetic(drop))
+        limited = self.run_plan(dict(p, max_drop=23), Synthetic(drop), "failed")
+        self.assertEqual((limited["samples"], limited["reason"]), (0, "heap limits"))
+        high = decode(original.row("diag", -1)["raw"][0].encode())["console"][-1]
+        self.run_plan(dict(p, queue_max=high), Synthetic(original))
+        limited = self.run_plan(dict(p, queue_max=high - 1), Synthetic(original), "failed")
+        self.assertEqual(limited["reason"], "console limits")
         for command, index, field, value, outcome in (
                 ("crc", 0, "acquisitions", 1, "inconclusive"),
                 ("crc", 0, "raw_bytes", 512, "inconclusive"),

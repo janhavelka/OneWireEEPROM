@@ -200,8 +200,10 @@ decodable envelope rejected by version, session, sequence, command spelling
 or arity checks carry `request_accepted:0`. Lines that cannot be framed
 or decoded increment the rejection counter without a terminal object. `protocol`,
 `session`, `sequence` and `boot` correlate the result. `build`, `version`
-and `source` come from shell-supplied identity. Native replays use synthetic
-revisions. `command` is the canonical command or null for a rejected
+and `source` come from shell-supplied identity. Checkout replays use synthetic
+revisions. The [packed host check](../distribution.md#verify-fixtures-and-source-selection)
+uses the linked library's version and revision.
+`command` is the canonical command or null for a rejected
 spelling. Route fields are `port`, `backend`, `speed`, `rom`, `profile`,
 `epoch`, `connection`, `configuration` and `master`. A resolved request
 records the selected generations even if authority subsequently expires.
@@ -242,6 +244,9 @@ records the selected generations even if authority subsequently expires.
   `last_error`, plus `health_success` and `health_failures` as logical
   call counts. `health_success_percent` is a whole percent rounded down,
   or null before a tracked call or after either health counter saturates.
+  On a bound target, `status`, `settings` and `diag` report its active
+  `offline_threshold`. The console keeps the last staged value separately
+  in `staged_offline_threshold` across port changes.
   Selected status snapshots decode the configured `family`, six-byte
   wire-order `serial` and `rom_crc_valid` separately from
   `observed_present`. Profile timing uses `startup_us` and

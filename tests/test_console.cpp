@@ -274,6 +274,27 @@ void pausedAuthority() {
     h.command("read 2 0 1 0 1", 2); CHECK(h.has("StaleBinding"));
 }
 
+void reconfiguredPort() {
+    Harness h;
+    h.start(); h.select();
+    CHECK(h.f.prepareDemo(CommandId::Update, h.seq + 4));
+    h.command("set 120000000 512 1");
+    h.select();
+    const auto traffic = h.f.wireCalls();
+    // Echoing the new generations cannot renew the old ticket.
+    h.command("write 2 0 1 19 2 2 1");
+    CHECK(h.has("Protected") && h.f.wireCalls() == traffic && !h.f.script.stages);
+    h.command("settings");
+    CHECK(h.has("\"offline_threshold\":1"));
+    h.select(true, 1);
+    const auto before = h.f.wireCalls();
+    for (auto name : {"status", "settings", "diag"}) {
+        h.command(name);
+        CHECK(h.has("\"offline_threshold\":3") && h.has("\"staged_offline_threshold\":1"));
+        CHECK(h.f.wireCalls() == before);
+    }
+}
+
 void deniedAliases() {
     Harness h;
     h.start(); h.select();
@@ -282,8 +303,9 @@ void deniedAliases() {
     const auto* entries = catalogue(count);
     for (std::size_t i = 0; i < count; ++i) {
         const auto& c = entries[i];
-        if (c.risk != Risk::Maintenance) continue;
         const auto checkName = [&](std::string_view name) {
+            CHECK(findCommand(name) == &c);
+            if (c.risk != Risk::Maintenance) return;
             h.editCommand(name);
             CHECK(h.has("Protected") && h.f.wireCalls() == calls);
             h.editCommand(name, true);
@@ -708,6 +730,7 @@ int main(int argc, char** argv) {
         disabledMode();
         pacing();
         pausedAuthority();
+        reconfiguredPort();
         deniedAliases();
         maintenance(false);
         maintenance(false, false);

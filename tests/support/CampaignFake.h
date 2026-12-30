@@ -161,7 +161,9 @@ struct CampaignFake : ConsoleFake {
             return armed;
         }
         std::uint64_t sequence{}, address{};
-        if (kind != "grant" || args.count != 8 || !demo::number(a[4], sequence) ||
+        // A pending ticket or a retained job still owns both decode buffers.
+        if (kind != "grant" || permit || console.job().state() != demo::Job::State::Idle ||
+            args.count != 8 || !demo::number(a[4], sequence) ||
             !demo::number(a[5], address, 511)) return false;
         const auto offset = static_cast<std::size_t>(address);
         const auto before = a[6], after = a[7];

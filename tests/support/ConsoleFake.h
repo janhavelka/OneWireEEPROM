@@ -41,6 +41,7 @@ struct ConsoleFake {
     ControlCheck history{};
     std::optional<Region> editRegion{};
     demo::Request authority{};
+    demo::Target authorizedTarget{};
     RomId authorizedRom{ConsoleRow};
     std::uint32_t authorizedPort{};
     demo::CommandId admittedCommand{demo::CommandId::Update};
@@ -54,7 +55,7 @@ struct ConsoleFake {
 
     explicit ConsoleFake(demo::Style style = demo::Style::Machine,
                          const char* revision = "1111111111111111111111111111111111111111")
-        : console({"0.1.0-dev.1", revision, 21, 1, "native-fake"}, hooks(), style) {
+        : console({version(), revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
         for (std::size_t n = 0; n < row.bytes.size(); ++n) row.bytes[n] = static_cast<std::uint8_t>(n);
@@ -146,7 +147,7 @@ struct ConsoleFake {
     void authorize(demo::CommandId command, std::uint64_t sequence) {
         admittedCommand = command;
         authority = {1, sequence};
-        verifiedBackup = permit = true;
+        verifiedBackup = permit = target(authorizedPort, authorizedRom, authorizedTarget);
     }
 
     // Prepared on the fake owner's side, independently of terminal input.
@@ -242,8 +243,12 @@ private:
     static Status maintenanceHook(void* c, const demo::Maintenance& m, demo::JobSpec& spec,
                                   demo::JobUnit* units, std::size_t capacity) {
         auto& f = self(c);
+        const auto& original = f.authorizedTarget;
         if (!f.permit || !f.verifiedBackup || m.ticket != f.ticket || m.command != f.admittedCommand ||
             m.request.session != f.authority.session || m.request.sequence != f.authority.sequence ||
+            m.target.driver != original.driver || m.target.route.speed != original.route.speed ||
+            m.target.route.backend != original.route.backend || m.target.route.master != original.route.master ||
+            !original.driver->isCurrent(original.source, original.route.master) ||
             m.target.source.rom != f.authorizedRom || m.target.route.port != f.authorizedPort || f.privateCount > capacity)
             return Status::Error(Err::Protected, "No exact fixture authorization");
         f.permit = false;

@@ -18,6 +18,10 @@ from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SU
                            verify_archive)
 from check_promptset import CheckError
 from generate_version import HEADER, REVISION, check_version, read_version, update
+from hil_campaign import execute
+from hil_io import Native
+from hil_plan import fixture
+from hil_protocol import decode, exact, terminal
 
 SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
@@ -286,11 +290,52 @@ def build_and_test(build):
     return result
 
 
-def one_provider(build):
-    lines = (build / "packed_client.map").read_text(encoding="utf-8", errors="replace").splitlines()
+def one_provider(build, target="packed_client"):
+    lines = (build / f"{target}.map").read_text(encoding="utf-8", errors="replace").splitlines()
     loads = [line for line in lines if line.startswith("LOAD ") and line.endswith("libOneWireEEPROM.a")]
     if len(loads) != 1:
         raise RuntimeError(f"expected one portable archive in {build}: {loads}")
+
+
+def verify_console(base, pack, version, revision, other):
+    """Use only the extracted example, core and matching fake behind the test harness."""
+    harness = base / "harness"
+    copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
+                                          "support/CampaignFake.h", "support/CrossProfileCases.h"))
+    client, support = pack / "client", pack / "TestSupport"
+    core, build = client / "OneWireEEPROM", base / "build"
+    common = core / "examples/common"
+    configure(client, build, f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
+              f"-DONEWIRE_TEST_EXPECTED_VERSION={version}", f"-DONEWIRE_TEST_SUPPORT_PATH={support}",
+              f"-DONEWIRE_TEST_CONSOLE_PATH={harness}")
+    compile_inventory(build, core, SOURCES,
+                      (client / "main.cpp", support / "tests/support/FakeBus.cpp", support / "tests/fake_client.cpp",
+                       harness / "console_host.cpp", common / "Job.cpp", common / "Console.cpp", common / "Protocol.cpp"))
+    build_and_test(build)
+    one_provider(build)
+    one_provider(build, "packed_console")
+    host = build / ("packed_console.exe" if os.name == "nt" else "packed_console")
+    plan = dict(fixture(), version=version, source=revision)
+    for label, expected in (("matching", revision), ("swapped", other)):
+        directory = base / label
+        result = execute(dict(plan, source=expected), directory, Native(host))
+        events = [decode(line) for line in (directory / "private.jsonl").read_bytes().splitlines()]
+        requests = [event["send"] for event in events if "send" in event]
+        replies = [event for event in events if "raw" in event]
+        (raw,) = replies[0]["raw"]
+        exact(terminal(raw.encode("ascii"), plan, 1, "version"), status="Ok")
+        if replies[0]["trace"][0] != 0:
+            raise RuntimeError("handshake accessed the simulated bus")
+        if label == "matching":
+            exact(result, outcome="complete", samples=plan["samples"])
+            exact(execute(plan, directory, replay=True), outcome="complete")
+        else:
+            # The runner keeps mismatched evidence inconclusive. Reject it
+            # before even the first diagnostic or discovery request.
+            exact(result, outcome="inconclusive", reason="wrong or missing source", samples=0)
+            if requests != ["1 0 1 version\n"] or len(replies) != 1:
+                raise RuntimeError("continued after source mismatch")
+        print(f"PASS: {version} {revision} console {label} against {expected}", flush=True)
 
 
 def verify_clients(base, first, second, version):
@@ -555,10 +600,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures-only", action="store_true", help="generate two archives for downstream review")
+    parser.add_argument("--candidate-pack", type=Path, help="also exercise the console from a verified HEAD archive")
     parser.add_argument("--pio-cache", type=Path, help="local cache containing pinned native and SCons packages")
     parser.add_argument("--pio-worktree", action="store_true",
                         help="build a detached local Git checkout instead of a lib_deps clone")
     args = parser.parse_args()
+    if args.fixtures_only and args.candidate_pack:
+        parser.error("--candidate-pack requires the full client suite")
     if args.pio_worktree and not args.pio_cache:
         parser.error("--pio-worktree requires --pio-cache")
     base = args.output.resolve()
@@ -569,6 +617,11 @@ def main():
         if not args.fixtures_only:
             verify_pack_guards(base, repo, second)
             verify_clients(base, first, second, version)
+            verify_console(base / "console-a", base / "a", version, first, second)
+            verify_console(base / "console-b", base / "b", version, second, first)
+            if args.candidate_pack:
+                head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
+                verify_console(base / "console-head", args.candidate_pack.resolve(), version, head, first)
             verify_idf_registration(base)
             if os.name == "nt":
                 verify_windows_wrapper(base / "wrapper")

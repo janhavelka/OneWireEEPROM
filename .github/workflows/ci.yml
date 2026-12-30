@@ -75,10 +75,11 @@ jobs:
             -DONEWIRE_TEST_SUPPORT_PATH="$RUNNER_TEMP/package/TestSupport"
           cmake --build build-installed --parallel 2
           ctest --test-dir build-installed --output-on-failure --no-tests=error
-      - name: Check distribution fixtures and pinned local Git consumer
+      - name: Check packed console handshakes, distribution fixtures and pinned local Git consumer
         run: |
           build-tools/bin/python -m platformio pkg install --global --platform platformio/native@1.2.1 --tool platformio/tool-scons@4.40801.0
-          build-tools/bin/python scripts/test_distribution.py "$RUNNER_TEMP/distribution-fixtures" --pio-cache "$HOME/.platformio"
+          build-tools/bin/python scripts/test_distribution.py "$RUNNER_TEMP/distribution-fixtures" \
+            --candidate-pack "$RUNNER_TEMP/package" --pio-cache "$HOME/.platformio"
 
   package-windows:
     needs: package
@@ -103,7 +104,7 @@ jobs:
           if ((Get-FileHash archive-identity.json).Hash -ne $env:CONSUMER) { throw 'Consumer identity mismatch' }
           if ((Get-FileHash test-support-identity.json).Hash -ne $env:SUPPORT) { throw 'Support identity mismatch' }
       - name: Check Windows wrapper and isolated consumers
-        run: build-tools/Scripts/python.exe scripts/test_distribution.py "$env:RUNNER_TEMP/distribution-fixtures"
+        run: build-tools/Scripts/python.exe scripts/test_distribution.py "$env:RUNNER_TEMP/distribution-fixtures" --candidate-pack "$env:RUNNER_TEMP/package"
 
   idf:
     name: idf/${{ matrix.sdk }}/${{ matrix.target }}

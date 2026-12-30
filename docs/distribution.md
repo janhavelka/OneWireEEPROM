@@ -80,10 +80,18 @@ and building an archive requires CMake and a C++17 compiler.
 
 Run `python scripts/test_distribution.py /fresh/output` for two disposable
 commits built from the current consumer inputs. They differ only in a
-non-shipped marker. For stages 34, 36 and 37 run it from each stage's
-checkout with `--fixtures-only` to prepare `a/`, `b/` and `repack-b/`.
+non-shipped marker. Use `--fixtures-only` to prepare just `a/`, `b/`
+and `repack-b/` for the firmware checks in stages 36 and 37.
 Each directory contains both archives and their identity records.
 Use GCC and a fresh output outside the checkout for the full suite.
+
+For the stage 34 host audit, run the full suite with
+`--candidate-pack /path/to/pack` after packing the current HEAD and
+testing the consumer alone. The suite links the archived command processor
+and matching fake for each fixture and the candidate. A matching identity
+must complete a simulated soak and replay. Changing only the expected
+revision must stop the runner at the passive version request. Keep the
+generated campaign records outside Git.
 
 `--pio-cache /local/core` runs the PlatformIO Git-reference client
 with cached Native 1.2.1 and SCons 4.40801.0. It uses `git+file` with a

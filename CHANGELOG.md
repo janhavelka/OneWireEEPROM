@@ -12,6 +12,10 @@ Hardware qualification remains open.
 
 ### Added
 
+- Check the packed console's version and revision in native campaigns.
+  Bind fake maintenance permissions to the original target and keep
+  pending job inputs immutable. Diagnostics now report the selected
+  driver's offline threshold after switching ports.
 - Add checkout-only campaign planning, fake-console benchmarks, read-only
   soak checks, conditional maintenance fixtures and private transcript replay.
 - Add opt-in Arduino GPIO registration and two PlatformIO console

@@ -691,7 +691,8 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
                 "\"progress\":%zu,\"deadline_us\":%u,\"limit\":%u,\"offline_threshold\":%u,"
                 "\"staged_deadline_us\":%u,\"staged_limit\":%u,\"staged_offline_threshold\":%u",
                 unsigned(snapshot.available), unsigned(snapshot.initialized), static_cast<unsigned long long>(job_.id()),
-                job_.result().steps, unsigned(settings_.deadlineUs), unsigned(settings_.limit), unsigned(settings_.offlineThreshold),
+                job_.result().steps, unsigned(settings_.deadlineUs), unsigned(settings_.limit),
+                unsigned(snapshot.available ? snapshot.config.offlineThreshold : settings_.offlineThreshold),
                 unsigned(staged_.deadlineUs), unsigned(staged_.limit), unsigned(staged_.offlineThreshold));
         if (cmd.id == CommandId::Diag) {
             consoleStats(out);
