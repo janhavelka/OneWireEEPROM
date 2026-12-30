@@ -1,0 +1,164 @@
+"""Frozen input to a protocol 1 campaign. No device or transport imports."""
+
+from collections import Counter
+import re
+
+from hil_protocol import CHANGES, FRAME, IDENTITY, TARGET, Stop, check, encode, extent, negotiate, uint
+
+ROW = "2d01020304050657"
+PAGE = "2301020304050628"
+PROFILES = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
+MAX_STORAGE = 64 << 20
+
+
+def fixture(name="row"):
+    """Public synthetic identities only. Nothing here grants physical permission."""
+    page = name in ("page", "shared")
+    capacity = 512 if page else 128
+    return dict(schema=1, fixture=name, endpoint="fake", setup="synthetic", framework="native",
+                build="native-fake", version="0.1.0-dev.1", source="1" * 40, boot=21, session=1,
+                port=int(name == "page"), backend=1, speed=0, profile=4 if page else 2,
+                master=1, connection=1, configuration=1, epoch=1, rom=PAGE if page else ROW,
+                inventory=[PAGE] if name == "page" else [ROW, PAGE], operations=2,
+                profiles=[row[:] for row in PROFILES], ports=[[0, 1, 0, 15], [1, 1, 0, 15]],
+                max_line=192, max_job_bytes=512, max_units=64, limit=512, capacity=capacity,
+                unit=32 if page else 8, baseline=(bytes(range(256)) * 2)[:capacity].hex(),
+                read=[0, capacity], grant="synthetic-observe", telemetry=1, pool="fixture",
+                free_min=900, largest_min=512, max_drop=124, queue_max=8192,
+                duration_us=45000000, cadence_us=15000000, samples=3, lateness_us=10000,
+                timeout_us=2500000, total_us=300000000, byte_cap=65536, storage_cap=8 << 20,
+                mode="soak", benchmark_rounds=1, stress=1, maintenance=None)
+
+
+def admit(condition, reason):
+    check(condition, reason, "rejected")
+
+
+def binary(value, maximum):
+    admit(isinstance(value, str) and 0 < len(value) <= maximum * 2 and
+          re.fullmatch(r"(?:[a-f0-9]{2})+", value), "invalid image")
+    return bytes.fromhex(value)
+
+
+def reference(value):
+    return isinstance(value, str) and 0 < len(value) <= 128 and value.isprintable()
+
+
+def changes(p, baseline):
+    """Expand a caller edit into bounded, independently conditional unit jobs."""
+    grant = p["maintenance"]
+    if p["mode"] not in ("program", "program-soak"):
+        admit(grant is None, "observation forbids maintenance")
+        return []
+    admit(isinstance(grant, dict) and set(grant) == {
+        "ref", "binding", "region", "backup", "cycles", "steps", "ticket", "restore_ref", "soak_ref"
+    }, "missing maintenance grant")
+    admit(reference(grant["ref"]) and grant["ref"] != p["grant"] and
+          encode(grant["binding"]) == encode({k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")}),
+          "stale maintenance grant")
+    admit(uint(grant["ticket"], minimum=1) and p["operations"] & 8, "missing edit authority")
+    admit(p["timeout_us"] >= (10000 if p["unit"] == 8 else 5000), "insufficient hold time")
+    if p["mode"] == "program-soak":
+        admit(reference(grant["soak_ref"]) and grant["soak_ref"] not in (grant["ref"], p["grant"]),
+              "separate programming soak authority")
+    steps = grant["steps"]
+    admit(isinstance(steps, list) and 1 <= len(steps) <= 32, "workload")
+    width, capacity = p["unit"], p["capacity"]
+    low, length = grant["region"]
+    admit(uint(low) and uint(length, minimum=1) and length <= 512 and
+          isinstance(grant["cycles"], dict), "grant bounds")
+    image = bytearray(baseline)
+    attempts, restores = Counter(), Counter()
+    jobs = []
+    for step in steps:
+        admit(set(step) == {"command", "offset", "data", "expected"} and
+              step["command"] in CHANGES, "unrecognized maintenance step")
+        command, offset = step["command"], step["offset"]
+        data = binary(step["data"], capacity)
+        admit(uint(offset), "edit offset")
+        start, size = extent(offset, len(data), width)
+        if not (low <= start and start + size <= low + length and low + length <= capacity):
+            error = Stop("outside ordinary grant", "rejected")
+            error.ranges = dict(request=[offset, len(data)], exposure=[start, size])
+            raise error
+        before = image[start:start + size]
+        admit(step["expected"] == before.hex(), "stale or missing full unit")
+        if command == "restore":
+            admit(reference(grant["restore_ref"]) and
+                  grant["restore_ref"] not in (grant["ref"], p["grant"], grant["soak_ref"]) and
+                  offset == start and len(data) == size and data == baseline[start:start + size],
+                  "restoration authority or contents")
+        image[offset:offset + len(data)] = data
+        for base in range(start, start + size, width):
+            left, right = max(offset, base), min(offset + len(data), base + width)
+            restoring = command == "restore"
+            admit(not restores[base] and (not restoring or attempts[base]), "invalid restore order")
+            (restores if restoring else attempts)[base] += 1
+            jobs.append(dict(command=command, request=[offset, len(data)], exposure=[start, size],
+                             caller=[left, right - left], risk=[base, width],
+                             before=before[base - start:base - start + width].hex(),
+                             after=image[base:base + width].hex(), data=image[left:right].hex()))
+    admit(len(jobs) <= 64 and grant["backup"] == baseline[low:low + length].hex(), "backup or job bound")
+    for base, count in attempts.items():
+        cycles = grant["cycles"].get(str(base))
+        # Reserve even a possible no-op. One independent restoration, and
+        # two additional recovery attempts for an interrupted original page.
+        reserve = count + 1 + (2 if width == 32 else 0)
+        admit(uint(cycles, minimum=reserve), "insufficient per-unit reserve")
+    return jobs
+
+
+def validate_plan(p):
+    admit(isinstance(p, dict) and p.keys() == fixture().keys() and len(encode(p)) <= 65536, "plan fields")
+    admit(p["schema"] == 1 and p["mode"] in ("observe", "soak", "procedures", "program", "program-soak"),
+          "unknown plan")
+    for k in ("fixture", "endpoint", "setup", "grant", "pool", "framework", "build", "source", "version"):
+        admit(reference(p[k]), "missing identity")
+    for k in ("schema", "session", "boot", "master", "connection", "configuration", "epoch", "backend",
+              "profile", "capacity", "unit", "limit", "operations", "telemetry", "free_min", "largest_min",
+              "queue_max", "duration_us", "cadence_us", "samples", "timeout_us", "total_us", "byte_cap",
+              "storage_cap", "benchmark_rounds"):
+        admit(uint(p[k], minimum=1), "invalid " + k)
+    admit(uint(p["port"], 7) and uint(p["speed"], 0) and uint(p["stress"], 1) and
+          uint(p["lateness_us"]) and uint(p["max_drop"]) and p["telemetry"] == 1, "invalid options")
+    for values, width in ((p["profiles"], 5), (p["ports"], 4)):
+        admit(isinstance(values, list) and 1 <= len(values) <= 64 and
+              all(isinstance(row, list) and len(row) == width and all(uint(n) for n in row) for row in values)
+              and len({row[0] for row in values}) == len(values), "selection")
+    capacity, width = p["capacity"], p["unit"]
+    admit(p["profiles"] == PROFILES and p["operations"] & 2 and
+          p["max_line"] == 192 and p["max_job_bytes"] == 512 and p["max_units"] == 64 and
+          capacity <= p["limit"] <= 512 and encode(p["read"]) == encode([0, capacity]), "incomplete read selection")
+    negotiate(p, p)
+    inventory = p["inventory"]
+    admit(isinstance(inventory, list) and 1 <= len(inventory) <= 8 and
+          len(set(inventory)) == len(inventory) and p["rom"] in inventory, "inventory")
+    for rom in inventory:
+        value = binary(rom, 8)
+        crc = 0
+        for byte in value:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ (0x8c if crc & 1 else 0)
+        admit(len(value) == 8 and not crc and value[0], "ROM CRC")
+    baseline = binary(p["baseline"], capacity)
+    admit(len(baseline) == capacity, "incomplete reference")
+    jobs = changes(p, baseline)
+    duration, cadence, samples = p["duration_us"], p["cadence_us"], p["samples"]
+    timeout, late = p["timeout_us"], p["lateness_us"]
+    admit(samples == (duration - 1) // cadence + 1 and samples <= 256 and
+          p["benchmark_rounds"] <= 8 and timeout <= 0x7fffffff and
+          p["total_us"] <= 86400000000, "duration or sample count")
+    # Five requests per sample. Include the last, possibly shorter slot.
+    soak = p["mode"] == "soak"
+    if soak:
+        admit(5 * timeout + late <= duration - (samples - 1) * cadence and
+              5 * timeout + late <= cadence, "infeasible cadence")
+    bound = 20 + 11 * len(jobs)
+    if p["mode"] in ("observe", "procedures"):
+        bound += 16 * p["benchmark_rounds"] + (36 if p["mode"] == "procedures" else 0)
+    admit(timeout * bound + (duration + late if soak else 0) <= p["total_us"], "infeasible deadline")
+    bound += 5 * samples if soak else 0
+    admit(capacity * bound <= p["byte_cap"] <= MAX_STORAGE and
+          131072 + bound * (2 * FRAME + 4096) <= p["storage_cap"] <= MAX_STORAGE, "resource limits")
+    return baseline, jobs

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "ConsoleFake.h"
+#include "CampaignFake.h"
 
 #include <cstdio>
 
@@ -19,11 +19,19 @@ int main(int argc, char** argv) {
     else if (argc == 4 && std::string_view(argv[1]) == "--fake-plan") {
         fixturePlan = findCommand(argv[2]);
         if (!fixturePlan || fixturePlan->risk != Risk::Maintenance || !number(argv[3], sequence)) return 2;
-    } else if (argc != 1) return 2;
-    onewireeeprom::test::ConsoleFake fixture(style);
+    } else if (argc != 1 && (argc != 2 || std::string_view(argv[1]) != "--campaign")) return 2;
+    onewireeeprom::test::CampaignFake fixture(style);
+    if (argc == 2 && style == Style::Machine) fixture.startCampaign();
     if (!fixture.ready) return 1;
     if (fixturePlan && !fixture.prepareDemo(fixturePlan->id, sequence)) return 2;
+    bool start = true;
     for (int byte = std::getchar(); byte != EOF; byte = std::getchar()) {
+        if (fixture.campaign && start && byte == '@') {
+            char setup[256]{};
+            if (!std::fgets(setup, sizeof setup, stdin) || !fixture.configure(setup)) return 2;
+            continue;
+        }
+        start = byte == '\n';
         fixture.console.feed(static_cast<std::uint8_t>(byte), fixture.time.caller);
         if (byte != '\n') continue;
         // Native simulation only. Firmware calls poll from its owner loop
@@ -41,6 +49,7 @@ int main(int argc, char** argv) {
             fixture.console.drain(write, nullptr, fixture.time.caller);
             if (fixture.console.stats().queued >= queued) return 1;
         }
+        if (fixture.campaign) fixture.report();
         if (std::fflush(stdout)) return 1;
     }
     fixture.console.disconnect(fixture.time.caller);

@@ -70,6 +70,8 @@ REQUIRED = (
     "tests/test_ds24b33_program.cpp", "tests/test_ds24b33_recovery.cpp", "tests/support/Ds24b33Fixture.h",
     "tests/test_cross_profile.cpp", "tests/support/CrossProfileCases.h",
     "tests/console_host.cpp", "tests/test_console.cpp", "tests/support/ConsoleFake.h",
+    "tests/support/CampaignFake.h", "scripts/hil_campaign.py", "scripts/hil_io.py",
+    "scripts/hil_plan.py", "scripts/hil_protocol.py", "scripts/test_hil.py", "docs/bench-runner.md",
     "tests/test_idf.cpp", "tests/support/IdfRegisters.h", "docs/reports/idf-31.csv",
     "tests/idf_client/CMakeLists.txt", "tests/idf_client/main/CMakeLists.txt",
     "tests/idf_client/main/entry.cpp", "tests/idf_client/adapter/CMakeLists.txt",

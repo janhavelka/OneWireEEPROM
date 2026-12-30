@@ -100,6 +100,9 @@ git diff --check
 ~~~
 
 The checkout test command requires Python 3.10+ and CTest 3.21+.
+The [bench runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+can exercise the compiled console on simulated lines and replay a private
+transcript without a board. Run `python3 scripts/hil.py --plan` for the offline handoff.
 See the [tooling plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/tooling-plan.md)
 for strict builds and API checks. Use `python` on Windows.
 The host example validates a published ROM image. It does not access hardware.

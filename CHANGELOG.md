@@ -12,6 +12,8 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add checkout-only campaign planning, fake-console benchmarks, read-only
+  soak checks, conditional maintenance fixtures and private transcript replay.
 - Add opt-in Arduino GPIO registration and two PlatformIO console
   examples for ESP32-S3 and ESP32-S2. Both start with wire access disabled.
 - Discard buffered commands across UART service calls after receive

@@ -2,9 +2,10 @@
 """Replay the compiled fake-only console and check correlated JSON records."""
 
 import argparse
-import json
 from pathlib import Path
 import subprocess
+
+from hil_protocol import correlated
 
 
 def run(executable, lines, *args):
@@ -14,22 +15,11 @@ def run(executable, lines, *args):
 
 
 def records(transcript, sequences):
-    if "\x1b" in transcript:
-        raise ValueError("ANSI in machine output")
-
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError("duplicate terminal field")
-        return dict(pairs)
-
-    rows = [json.loads(line, object_pairs_hook=unique) for line in transcript.splitlines()]
-    if any(row.get("truncated") for row in rows) or not transcript.endswith("\n"):
+    lines = transcript.encode("ascii").splitlines(keepends=True)
+    if len(lines) != len(sequences):
         raise ValueError("incomplete terminal record")
-    if sorted(row["sequence"] for row in rows) != sequences:
-        raise ValueError(f"wrong terminal record IDs: {[row['sequence'] for row in rows]}")
-    if any((row["protocol"], row["boot"], row["session"]) != (1, 21, 1) for row in rows):
-        raise ValueError("uncorrelated console response")
-    return {row["sequence"]: row for row in rows}
+    identity = dict(build="native-fake", version="0.1.0-dev.1", source="1" * 40, boot=21, session=1)
+    return {seq: correlated(line, identity, seq) for line, seq in zip(lines, sequences)}
 
 
 def check(executable):

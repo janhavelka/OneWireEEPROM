@@ -41,6 +41,8 @@ struct ConsoleFake {
     ControlCheck history{};
     std::optional<Region> editRegion{};
     demo::Request authority{};
+    RomId authorizedRom{ConsoleRow};
+    std::uint32_t authorizedPort{};
     demo::CommandId admittedCommand{demo::CommandId::Update};
     std::uint64_t ticket{19};
     std::size_t copiesReserved{2};
@@ -209,9 +211,13 @@ struct ConsoleFake {
         } else value += delta;
     }
 
+    // Both masters share the fixture's exclusive upstream lease. A read
+    // ending at 01FFh (or 0087h) returns in Idle, not ReadMemory.
+    Wire::Mode previousMode{};
     void observeEvent(const Event& e) {
         if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) count(1);
-        if (e.op == Op::Read && e.mode == Wire::Mode::ReadMemory) count(2);
+        if (e.op == Op::Read && previousMode == Wire::Mode::ReadMemory) count(2);
+        previousMode = e.mode;
         if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) {
             count(3);
             if (e.transferred) count(4); // Eighth slot completes the authorization byte.
@@ -238,19 +244,20 @@ private:
         auto& f = self(c);
         if (!f.permit || !f.verifiedBackup || m.ticket != f.ticket || m.command != f.admittedCommand ||
             m.request.session != f.authority.session || m.request.sequence != f.authority.sequence ||
-            m.target.source.rom != ConsoleRow || m.target.route.port != 0 || f.privateCount > capacity)
+            m.target.source.rom != f.authorizedRom || m.target.route.port != f.authorizedPort || f.privateCount > capacity)
             return Status::Error(Err::Protected, "No exact fixture authorization");
         f.permit = false;
-        f.wire(0).owner.exclusiveRom = ConsoleRow;
+        f.wire(f.authorizedPort).owner.exclusiveRom = f.authorizedRom;
         spec.count = f.privateCount;
         spec.reservedCopies = f.copiesReserved;
         spec.backupVerified = f.verifiedBackup;
+        const bool row = f.authorizedRom == ConsoleRow;
         spec.edit = {m.target.source, MemoryOp::Edit, f.editRegion.value_or(m.target.ordinary),
-                     ConsoleControlRegion, f.copiesReserved};
+                     row ? std::optional<Region>{ConsoleControlRegion} : std::nullopt, f.copiesReserved};
         spec.paired = {m.target.source, MemoryOp::Corroborate, m.target.ordinary};
         spec.raw = {m.target.source, MemoryOp::Read, m.target.ordinary};
         f.history = {m.target.source, m.target.route.master, ConsoleControls, {0, 128}};
-        spec.controls = &f.history;
+        if (row) spec.controls = &f.history;
         std::copy_n(f.privateSteps.begin(), f.privateCount, units);
         f.count(0);
         return Status::Ok();

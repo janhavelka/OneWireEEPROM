@@ -213,6 +213,22 @@ jobs:
             ${{ runner.temp }}/records/*/*-?/**/*.cpp.o
             ${{ runner.temp }}/records/*/*-?/**/*.cpp.d
 
+  runner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build fake-only command processor
+        run: |
+          cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target console_host --parallel 2
+      - name: Check campaign, parser limits and process replay
+        run: |
+          ctest --test-dir build -R '^runner(_fuzz)?$' --no-tests=error --output-on-failure
+          python3 scripts/check_console_replay.py ./build/console_host
+
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

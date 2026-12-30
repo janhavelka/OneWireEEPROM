@@ -67,7 +67,7 @@ remain open.
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
-| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
+| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |
 | [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | NOT_STARTED |

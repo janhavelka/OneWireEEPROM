@@ -268,6 +268,8 @@ def check_host_runner(base):
     core_client = f'add_test(core_client "{command}" -E true)\n'
     console = f'add_test(console "{command}" -E true)\n'
     console_fuzz = f'add_test(console_fuzz "{command}" -E true)\n'
+    runner_test = f'add_test(runner "{command}" -E true)\n'
+    runner_fuzz = f'add_test(runner_fuzz "{command}" -E true)\n'
     idf_transport = f'add_test(idf_transport "{command}" -E true)\n'
     arduino_basic = f'add_test(arduino_basic "{command}" -E true)\n'
     arduino_multi = f'add_test(arduino_multi "{command}" -E true)\n'
@@ -280,9 +282,9 @@ def check_host_runner(base):
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
-                + idf_transport + arduino_basic + arduino_multi)
+                + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi)
     for tests, expected in (
-        (complete, "PASS: 43 host tests executed"),
+        (complete, "PASS: 45 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -323,6 +325,8 @@ def check_host_runner(base):
         (complete.replace(core_client, ""), "[HOST_REQUIRED] core_client"),
         (complete.replace(console, ""), "[HOST_REQUIRED] console"),
         (complete.replace(console_fuzz, ""), "[HOST_REQUIRED] console_fuzz"),
+        (complete.replace(runner_test, ""), "[HOST_REQUIRED] runner"),
+        (complete.replace(runner_fuzz, ""), "[HOST_REQUIRED] runner_fuzz"),
         (complete.replace(idf_transport, ""), "[HOST_REQUIRED] idf_transport"),
         (complete.replace(arduino_basic, ""), "[HOST_REQUIRED] arduino_basic"),
         (complete.replace(arduino_multi, ""), "[HOST_REQUIRED] arduino_multi"),

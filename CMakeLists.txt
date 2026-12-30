@@ -93,6 +93,13 @@ else()
         add_test(NAME console COMMAND console_tests)
         add_test(NAME console_fuzz COMMAND console_tests --fuzz)
         set_tests_properties(console console_fuzz PROPERTIES TIMEOUT 30)
+        find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME runner COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_hil.py
+                 $<TARGET_FILE:console_host>)
+        add_test(NAME runner_fuzz COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_hil.py
+                 $<TARGET_FILE:console_host> --fuzz)
+        set_tests_properties(runner PROPERTIES TIMEOUT 120)
+        set_tests_properties(runner_fuzz PROPERTIES TIMEOUT 30)
         # Compile the actual SDK boundary against a deterministic register
         # model. The substitute includes are private to this host test.
         set(idf_stub "${CMAKE_CURRENT_BINARY_DIR}/idf-stub")

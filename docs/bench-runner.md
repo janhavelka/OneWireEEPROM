@@ -1,0 +1,105 @@
+# Offline bench runner
+
+Use [hil.py](../scripts/hil.py) from a full checkout. The command line never
+opens a serial device. `--plan` lists the remaining software and case
+dependencies. `--check-software` also exits 2 while that handoff is pending.
+Neither evaluates a private grant.
+
+## Try a simulated soak
+
+Use console Python 3.10 or later. These commands use a single-configuration
+CMake build. On Windows use `python` and the matching path to
+`console_host.exe`. Use a fresh private destination for each acquisition.
+
+~~~sh
+cmake -S . -B build -DONEWIRE_EEPROM_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target console_host --config Release
+python3 scripts/hil.py --template page > build/page.json
+python3 scripts/hil.py --dry-run build/page.json
+python3 scripts/hil.py --native build/page.json --console build/console_host --evidence build/page-run
+python3 scripts/hil.py --replay build/page.json --evidence build/page-run
+~~~
+
+Save the template as ASCII or UTF-8 without a BOM. Windows PowerShell 5
+users can pipe it to `Set-Content -Encoding ascii build/page.json`.
+Only pass a trusted, locally built fake to `--console`. The process
+accepts test-owner setup separately from [protocol 1](prompts/CLI_CONTRACT.md).
+The three synthetic fixtures share the compiled registry.
+
+| Template | Public ID | Selection |
+| --- | --- | --- |
+| `row` | R1 | DS2431 A2+ on simulated port 0 with another responder |
+| `shared` | P2 | Original DS24B33 on that same wire |
+| `page` | P1 | Original DS24B33 on the independent port 1 |
+
+A completed dry run, simulation or replay exits 0 with `live_pass` false.
+`--require-live` rejects all three. Exit 2 means rejected, 3 a failed
+operation or limit, 4 inconclusive evidence. Never resume by sending a
+pending command. Inspect the first failure and account for possible effects
+before any separately admitted investigation.
+
+## Plan and limits
+
+Keep the template keys. Times are integer microseconds and ranges
+are [offset, length] in bytes. Use the exact firmware version, commit,
+framework and build token, session and boot, supported port and profile rows,
+operation mask, target ROM, inventory and generations. Use the private setup
+and grant references for that installation. The entire ordinary image in
+`baseline` is lowercase hex. The runner requires current permission for
+that image and telemetry. A ROM family or equal capacity cannot substitute
+for an independently established profile.
+
+- `soak` follows the [read-only schedule](prompts/ASSURANCE.md#read-only-soak).
+  The default has three slots over 45 simulated seconds. Preflight and final
+  image checks consume the total budget. Each slot rotates one unit, checks
+  whole-image CRC32 and both F0 acquisitions per unit, and checks diagnostics
+  and heap. No failed read, loss, missed slot, extra transfer or change in
+  identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
+  and lateness are inclusive. No retries, recovery, edits or restoration.
+- `observe` runs one to eight benchmark rounds. It compares full reads,
+  checksums, last-unit verification, text across a boundary, watch and
+  optional read-only stress. `procedures` adds simulation-only rejection,
+  explicit recovery and a timeout sweep with reinitialization and a check
+  of the original setting.
+- `program` requires an independent finite maintenance plan. See
+  [programming](../scripts/test_hil.py) for synthetic examples. Each
+  canonical command supplies the caller offset, intended hex and the full
+  expected image of every touched unit. Use the verified backup initially
+  and the last verified state thereafter. The runner expands crossings into
+  separately admitted unit jobs. It retains both spans, checks all
+  reservations first and charges before sending. Reserve one attempt per
+  step even for equality, one restoration per exposed unit, and two
+  recovery attempts per original DS24B33 page. Only an explicit restore
+  with its own authority may put the backed-up image back.
+  `program-soak` exercises the additional grant and cycle gates in dry
+  run only. A programming workload is never admitted by the read-only soak.
+
+## Evidence and owner boundary
+
+Keep plans and run directories outside Git and uploads. Use a private parent
+with appropriate permissions, including its inherited Windows ACL. Keep
+the original grants separately. `private.jsonl` contains the plan, runner
+source digest, baseline digest, monotonic timestamps, exact frames, native
+callback observations, pending and resolved debits, and final digest.
+`backup.bin` contains the verified preimage for a programming run.
+A missing final record or a stale digest precludes success. The digest
+detects drift. It does not authenticate a recorder. Only `summary.md`
+is intended for redacted review. It reports per-command times and the
+slowest operation. The fake host clock advances in 1 ms increments between
+replies and jumps to scheduled waits. Device times come from the simulated
+transport. Neither measures board latency.
+
+For later integration the owner can pass a [Live](../scripts/hil_io.py)
+adapter to [execute](../scripts/hil_campaign.py) with `require_live=True`.
+Supply a monotonic microsecond clock with bounded waits, a closed byte
+endpoint with loss detection, and a private owner implementing image
+verification, pre-open modem policy, current grant checks and per-step
+reservation. Bind the exact firmware image, SDK and configuration in
+`verify_image`. The console build token distinguishes framework families.
+The owner must enforce expiry and revocation during waits and holds,
+install the full conditional step for its exact session and sequence and
+persist wear across campaigns. The terminal ticket alone carries no grant.
+The supplied firmware examples have no general maintenance hook.
+No physical adapter, credentials, flashing, board reset or qualification
+are supplied. Follow [bench authorization](verification.md#bench-authorization)
+and the later capture and rehearsal gates before any bench use.

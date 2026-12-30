@@ -65,7 +65,8 @@ ordinary and diagnostic fault sweeps, peer coexistence and host resource sizes.
 [Stage 31](reports/prompt_31.md) separates ESP-IDF host simulations
 and local links from exact candidate and board evidence.
 [Stage 32](reports/prompt_32.md) covers the PlatformIO shells and
-the bundled SDK separately. Physical reads,
+the bundled SDK separately. [Stage 33](reports/prompt_33.md) covers
+offline [campaigns and trace replay](bench-runner.md). Physical reads,
 programming, TEDS and external interoperability remain unverified.
 Check CI results for the exact remote commit.
 

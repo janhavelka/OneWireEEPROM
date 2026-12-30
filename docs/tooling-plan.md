@@ -86,7 +86,7 @@ Each producer adds the tests with its feature. These are future checks.
 | 29 | [library.json](../library.json) supplies the full version to [generate_version.py](../scripts/generate_version.py). The [distribution suite](../scripts/test_distribution.py) checks sync/check/set/bump, the generated headers, stale metadata and the compiled revision of isolated clients. Keep the candidate requirement in the [stage report](reports/prompt_29.md) separate from the fixtures. |
 | 30, 34, 35 | The host and ESP-IDF shells share parsing, output, counters and diagnostics in examples/common. Test transcripts, malformed input, packaged identity and the external owner example. Keep pins, power switches, transports and scheduling in board-local configuration and startup. |
 | 31, 32 | The IDF matrix checks the extracted component and example. Stage 32 owns the separate Arduino job. The PlatformIO wrapper checks the managed or user installation and propagates failures. |
-| 33, 55 | No serial runner or capture schema yet. Test framing, timeout, soak, correlation, flash dry run and replay offline in runner CI. Use E/M runner precedents without granting hardware access. |
+| 33, 55 | [Runner](bench-runner.md) tests framing, timeouts, soak limits, correlation and replay on native fakes. Stage 55 adds physical capture correlation and flash dry run. |
 | 40–43, 45–53, 64–65 | Add enabled and disabled selection builds, applicable target variants and stage 49 redirection fuzz tests. |
 | 38, 60–62 | Reconcile producer jobs at 38 and 61. At 60 recompile every documented example and check versions. Challenge release claims at 62 against exact jobs and archive fingerprints. |
 

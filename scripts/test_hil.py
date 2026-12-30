@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+"""Offline regression suite. No serial library, device search or live fallback."""
+
+import argparse
+from copy import deepcopy
+from pathlib import Path
+import random
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+from check_promptset import workspace
+from hil_campaign import EXIT, execute
+from hil_io import FakeClock, Live, Native
+from hil_plan import IDENTITY, TARGET, fixture
+from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, negotiate, terminal)
+
+TIMEOUT = 2500000
+
+
+def programming(name="row", command="scratch", *, equal=False, crossing=False):
+    p = fixture(name)
+    width = p["unit"]
+    size = 2 * width if crossing else width
+    before = bytes.fromhex(p["baseline"])[:size]
+    after = bytearray(before)
+    offset = width - 1
+    data = before[offset:] if equal else (b"\xa5\x5a" if crossing else b"\xa5")
+    after[offset:offset + len(data)] = data
+    steps = [dict(command=command, offset=offset, data=data.hex(), expected=before.hex()),
+             dict(command="restore", offset=0, data=before.hex(), expected=after.hex())]
+    p.update(mode="program", operations=10)
+    p["maintenance"] = dict(ref="scratch-A", ticket=19, restore_ref="restore-B", soak_ref=None,
+                            binding={k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")},
+                            region=[0, size], backup=before.hex(), steps=steps,
+                            cycles={str(n): 4 if width == 32 else 2 for n in range(0, size, width)})
+    return p
+
+
+class Instrumented(Native):
+    """Faults behind the compiled console. Retain the actual frames even on reply loss."""
+
+    def __init__(self, fault="", when=1):
+        super().__init__(EXE)
+        self.fault, self.when = fault, when
+        self.frames, self.traces, self.rows = [], [], []
+        self.steps = 0
+
+    def open(self, plan):
+        self.target = f"{plan['port']} {plan['profile']}"
+        super().open(plan)
+
+    def current(self, plan, command, step):
+        if self.fault == "revoke" and command == "restore":
+            return False
+        if self.fault == "cancel" and command == "crc":
+            return False
+        return True
+
+    def exchange(self, frame, timeout, setup=b""):
+        line = frame.decode().strip().split(" ", 3)[-1]
+        self.frames.append(line)
+        stepping = line.startswith("job step ")
+        self.steps += int(stepping)
+        inject = stepping and self.steps == self.when
+        if inject and self.fault.startswith("change"):
+            setup = f"@{self.fault.split()[0]} {self.target} {self.fault.split()[1]}\n".encode()
+        elif ((self.fault == "flip" and line.startswith("crc ")) or
+              (self.fault == "absent" and line == "init") or
+              (inject and self.fault == "expire")):
+            setup = f"@{self.fault} {self.target}\n".encode()
+        elif self.fault in ("interrupt", "disconnect") and setup:
+            setup += f"@{self.fault} {self.target}\n".encode()
+        replies, trace = super().exchange(frame, timeout, setup)
+        self.traces.append(trace)
+        self.rows.extend(decode(raw) for raw in replies)
+        if inject and self.fault == "lost":
+            raise TimeoutError()
+        if inject and self.fault == "reboot":
+            replies[-1] = encode(dict(self.rows[-1], boot=22)) + b"\n"
+        if line.startswith("crc ") and self.fault == "break":
+            raise KeyboardInterrupt()
+        return replies, trace
+
+
+class Script:
+    """Recorded protocol bytes, deliberately independent of the process boundary."""
+
+    def __init__(self, directory):
+        self.events = [decode(line) for line in (directory / "private.jsonl").read_bytes().splitlines()]
+        self.replies = [e for e in self.events if "raw" in e]
+
+    def row(self, command, index=0):
+        return [event for event in self.replies if decode(event["raw"][0].encode())["command"] == command][index]
+
+    def change(self, command, index=0, **changes):
+        event = self.row(command, index)
+        r = decode(event["raw"][0].encode())
+        r.update(changes)
+        event["raw"][0] = encode(r).decode() + "\n"
+
+
+class Synthetic(Native):
+    def __init__(self, script):
+        super().__init__(None)
+        self.replies = iter(script.replies)
+        self.sent = []
+
+    def open(self, plan):
+        pass
+
+    def exchange(self, frame, timeout, setup=b""):
+        self.sent.append(frame)
+        event = next(self.replies)
+        self.clock.us += 1000
+        return [s.encode() for s in event["raw"]], event["trace"]
+
+
+class Campaign(unittest.TestCase):
+    def setUp(self):
+        self.temp = workspace(EXE.parent)
+        self.root = self.temp.__enter__()
+        self.addCleanup(self.temp.__exit__, None, None, None)
+        self.n = 0
+
+    def run_plan(self, p, io=None, expected="complete"):
+        self.n += 1
+        self.directory = self.root / str(self.n)
+        self.io = io or Instrumented()
+        result = execute(p, self.directory, self.io)
+        self.assertEqual(result["outcome"], expected,
+                         (result["reason"], result.get("timing", [])[-2:], p["fixture"]))
+        self.assertFalse(result["live_pass"])
+        return result
+
+    def rejected(self, p):
+        io = Instrumented()
+        self.run_plan(p, io, "rejected")
+        self.assertIsNone(io.process)
+        self.assertFalse(io.frames)
+
+    def test_routes_bench_sweep_and_soak(self):
+        for name in ("row", "page", "shared"):
+            for mode in ("soak", "procedures", "observe"):
+                p = dict(fixture(name), mode=mode)
+                result = self.run_plan(p)
+                self.assertEqual(result["samples"], 3 if mode == "soak" else 0)
+                self.assertTrue(all(not any(t[4:7]) for t in self.io.traces))
+                self.assertTrue(all(not (r["edits"] or r["restores"]) for r in self.io.rows))
+                self.assertTrue(result["slowest"])
+                if mode == "soak":
+                    self.assertGreaterEqual(result["elapsed_us"], p["duration_us"])
+                    self.assertFalse(any(t[7] for t in self.io.traces))
+                if mode == "procedures":
+                    self.assertEqual([x for x in self.io.frames if x.startswith("set ")],
+                                     [f"set {n}000000 512 3" for n in (100, 110, 120)])
+                public = (self.directory / "summary.md").read_text(encoding="utf-8")
+                for private in (p["rom"], p["source"], p["grant"], p["setup"], p["baseline"]):
+                    self.assertNotIn(private, public)
+                replay = execute(p, self.directory, replay=True)
+                self.assertEqual(replay, dict(result, mode="replay"))
+
+    def test_conditional_crossing_restore_and_equality(self):
+        for name in ("row", "page", "shared"):
+            for equal, crossing in ((False, True), (True, False)):
+                p = programming(name, equal=equal, crossing=crossing)
+                result = self.run_plan(p)
+                copies = 0 if equal else 4
+                self.assertEqual(sum(t[5] for t in self.io.traces), copies)
+                self.assertEqual(sum(result["debits"].values()), copies)
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                self.assertEqual((self.directory / "backup.bin").read_bytes().hex(), p["baseline"])
+                if crossing:
+                    first = next(event["pending"]["step"] for event in Script(self.directory).events
+                                 if event.get("pending"))
+                    self.assertEqual(first["exposure"], [0, p["unit"] * 2])
+                    self.assertEqual(first["request"], [p["unit"] - 1, 2])
+
+    def test_authorized_diagnostics(self):
+        for command in CHANGES[:-1]:
+            result = self.run_plan(programming(command=command))
+            self.assertEqual(result["debits"], {"0": 2})
+            self.assertEqual([r["command"] for r in self.io.rows if r["confirmed"]], [command, "restore"])
+
+    def test_native_step_cancel_and_short_deadline(self):
+        for name in ("row", "page"):
+            p = fixture(name)
+            target = f"{p['profile']} 0 1"
+            select = f"select {p['port']} {p['rom']}"
+            io = Native(EXE)
+            io.open(p)
+
+            def send(seq, line, status="Ok"):
+                raw, trace = io.exchange(f"1 {int(seq != 1)} {seq} {line}\n".encode(), TIMEOUT)
+                self.assertFalse(any(trace[4:8]))
+                if status:
+                    reply = terminal(raw[0], p, seq, line.split()[0])
+                    self.assertEqual(reply["status"], status)
+                return raw, trace
+
+            try:
+                send(1, "version")
+                send(2, select)
+                send(3, "init")
+                send(4, "job auto 0")
+                self.assertEqual(send(5, f"read {target} {p['unit'] - 1} 2", None)[0], [])
+                self.assertEqual(send(6, "job step 5")[1][-1], [0, 0])
+                replies, trace = send(7, "job cancel 5")
+                self.assertEqual(trace[0], 1)  # Unlock only.
+                exact(terminal(replies[1], p, 5, "read"), status="Cancelled", steps=1)
+                self.assertEqual(send(8, "job step 5", "StaleBinding")[1][0], 0)
+                send(9, "job take 5")
+                send(10, "job auto 1")
+                send(11, "set 1 512 3")
+                send(12, select)
+                self.assertEqual(send(13, "init", "Timeout")[1][0], 0)
+                send(14, "set 120000000 512 3")
+                send(15, select)
+                send(16, "init")
+                response, _ = send(17, f"verify {target} 1 1 00", "VerifyMismatch")
+                exact(decode(response[0]), mismatch=[1, 0, 1])
+                send(18, "job take 17")
+                response, _ = send(19, "xfer_stats")
+                stats = decode(response[0])
+                counts = [stats["counter_epoch"], *stats["telemetry"]]
+                self.assertEqual(send(20, "xfer_assert " + " ".join(map(str, counts)))[1][0], 0)
+                counts[1] += 1
+                self.assertEqual(send(21, "xfer_assert " + " ".join(map(str, counts)),
+                                      "VerifyMismatch")[1][0], 0)
+            finally:
+                io.close()
+
+    def test_paused_drift_and_restore_drift(self):
+        for name in ("row", "page"):
+            for restore in (False, True):
+                p = programming(name, crossing=not restore)
+                if not restore:
+                    # Second edit would be equal. Neither equal-skip nor
+                    # staging is permitted after a changed neighbor.
+                    grant = p["maintenance"]
+                    grant["steps"][0]["data"] = "a5" + f"{p['unit']:02x}"
+                    grant["steps"][1]["expected"] = grant["steps"][1]["expected"].replace(
+                        "a55a", grant["steps"][0]["data"])
+                offset = 0 if restore else p["unit"] + 1
+                io = Instrumented(f"change {offset}", 2)
+                r = self.run_plan(p, io, "failed")
+                last = io.rows[-1]
+                self.assertEqual(last["status"], "StalePreimage")
+                self.assertEqual(last["command"], "restore" if restore else "scratch")
+                self.assertEqual(last["skipped"], 0)
+                self.assertEqual(io.traces[-1][-1][-2:], [offset // p["unit"] * p["unit"]] * 2)
+                self.assertEqual(sum(t[4] + t[5] for t in io.traces), 2)
+                self.assertEqual(sum(r["debits"].values()), 1)
+                self.assertEqual((self.directory / "backup.bin").read_bytes().hex(), p["baseline"])
+
+    def test_program_failures_never_continue(self):
+        for name in ("row", "page"):
+            for fault in ("lost", "reboot", "interrupt", "disconnect", "expire", "revoke"):
+                io = Instrumented(fault)
+                p = programming(name)
+                result = self.run_plan(p, io, "rejected" if fault == "revoke" else "inconclusive")
+                self.assertEqual(result["debits"], {"0": 1})
+                self.assertFalse(any(x.startswith("restore") for x in io.frames))
+                self.assertLessEqual(sum(t[5] for t in io.traces), 1)
+                if fault != "revoke":
+                    self.assertTrue(io.frames[-1].startswith("job step "))
+                    self.assertEqual(result["pending"]["step"]["risk"], [0, p["unit"]])
+                if fault in ("lost", "reboot"):
+                    self.assertEqual(io.rows[-1]["confirmed"], 1)
+                if fault == "interrupt":
+                    self.assertEqual(io.rows[-1]["possible"], 1)
+                    self.assertEqual(io.rows[-1]["uncertain"], [0, p["unit"]])
+                self.assertEqual((self.directory / "backup.bin").read_bytes().hex(), p["baseline"])
+
+    def test_backup_loss_and_false_confirmation(self):
+        test = self
+
+        class Damaged(Instrumented):
+            def setup(self, plan, sequence, step):
+                if step:
+                    path = test.directory / "backup.bin"
+                    if self.fault == "missing":
+                        path.unlink()
+                    else:
+                        path.write_bytes(b"bad")
+                return super().setup(plan, sequence, step)
+
+        for fault in ("missing", "corrupt"):
+            io = Damaged(fault)
+            self.run_plan(programming(), io, "inconclusive")
+            self.assertFalse(any(t[4] or t[5] for t in io.traces))
+        p = programming()
+        self.run_plan(p)
+        original = Script(self.directory)
+        for changes in (dict(verified=2), dict(confirmed=0), dict(units=[]), dict(backup_retained=0),
+                        dict(possible=1, uncertain=None), dict(restore_status=["Ok", 0])):
+            script = deepcopy(original)
+            raw = next(x["raw"] for x in script.replies if len(x["raw"]) == 2)
+            raw[1] = encode(dict(decode(raw[1].encode()), **changes)).decode() + "\n"
+            io = Synthetic(script)
+            r = self.run_plan(p, io, "inconclusive")
+            self.assertEqual(r["debits"], {"0": 1})
+            self.assertIn(b"job step", io.sent[-1])
+
+    def test_bounds_and_programming_gates(self):
+        for field in ("duration_us", "cadence_us", "total_us", "timeout_us", "byte_cap", "storage_cap",
+                      "samples", "operations", "connection", "telemetry", "limit"):
+            for bad in (0, -1, True, MAX_ID):
+                self.rejected(dict(fixture(), **{field: bad}))
+        for field, value in (("samples", 4), ("cadence_us", 10), ("duration_us", 30000001),
+                             ("byte_cap", 10), ("storage_cap", 1), ("mode", "write-soak"),
+                             ("read", [1, 127]), ("rom", "2d01020304050658")):
+            self.rejected(dict(fixture(), **{field: value}))
+        for command in ("write", "scratch!", "update 1", "update\nrestore", "Recover", "lock", "fill "):
+            self.rejected(programming(command=command))
+        for mode in ("observe", "soak", "procedures", "program-soak"):
+            self.rejected(dict(programming(), mode=mode))
+        p = dict(programming("page", crossing=True), mode="program-soak")
+        grant = p["maintenance"]
+        grant["soak_ref"] = "separate"
+        self.assertEqual(execute(p)["outcome"], "complete")
+        self.rejected(dict(p, timeout_us=4999))
+        for field, value in (("cycles", {"0": 4, "32": 3}), ("region", [0, 33]),
+                             ("backup", ""), ("restore_ref", ""), ("binding", {})):
+            bad = deepcopy(p)
+            bad["maintenance"][field] = value
+            self.rejected(bad)
+            if field == "region":
+                refusal = execute(bad)
+                self.assertEqual((refusal["request"], refusal["exposure"]), ([31, 2], [0, 64]))
+        for expected in ("", "ff" * 64, "00"):
+            bad = deepcopy(p)
+            bad["maintenance"]["steps"][0]["expected"] = expected
+            self.rejected(bad)
+        bad = deepcopy(p)
+        bad["maintenance"]["steps"][1]["expected"] = grant["backup"]
+        self.rejected(bad)
+
+    def test_register_row(self):
+        controls = "ffffffffff551234"
+        p = programming()
+        grant = p["maintenance"]
+        grant.update(backup=controls, cycles={"128": 2}, region=[128, 8],
+                     steps=[dict(command="scratch", offset=134, data="a5", expected=controls)])
+        self.rejected(p)
+        for command in ("update", "scratch"):
+            io = Native(EXE)
+            io.open(p)
+            try:
+                for frame in ("1 0 1 version", f"1 1 2 select 0 {p['rom']}", "1 1 3 init"):
+                    io.exchange((frame + "\n").encode(), TIMEOUT)
+                raw, trace = io.exchange(f"1 1 4 {command} 2 0 1 19 1 1 1\n".encode(), TIMEOUT,
+                                         f"@grant 0 2 {command} 4 134 {controls} a5\n".encode())
+                r = terminal(raw[0], p, 4, command)
+                self.assertEqual((r["status"], trace[0]), ("OutOfRange", 0))
+            finally:
+                io.close()
+
+    def test_second_acquisition_and_absence(self):
+        for name in ("row", "page", "shared"):
+            p = fixture(name)
+            io = Instrumented("flip")
+            result = self.run_plan(p, io, "failed")
+            self.assertEqual(result["samples"], 0)
+            self.assertEqual(io.rows[-1]["status"], "ConflictingReads")
+            self.assertEqual(io.traces[-1][-1], [0, 0])
+            self.assertEqual(sum(line.startswith("crc ") for line in io.frames), 1)
+            io = Instrumented("absent")
+            self.run_plan(p, io, "failed")
+            self.assertEqual(io.frames[-1], "init")
+            self.assertFalse(any(t[4] or t[5] or t[-1] for t in io.traces))
+
+    def test_stale_interrupted_and_missing_records(self):
+        p = fixture()
+        self.run_plan(p)
+        directory = self.directory
+        path = directory / "private.jsonl"
+        original = path.read_bytes()
+        for drift in (dict(p, setup="other"), dict(p, baseline="ff" * 128), dict(p, free_min=899)):
+            self.assertNotEqual(execute(drift, directory, replay=True)["outcome"], "complete")
+        lines = original.splitlines(keepends=True)
+        for damaged in (original[:-1], b"".join(lines[:-1]), original + lines[-1],
+                        original.replace(b'"samples":3', b'"samples":3,"samples":3', 1),
+                        b"".join(lines[:3] + lines[5:7] + lines[3:5] + lines[7:])):
+            path.write_bytes(damaged)
+            self.assertNotEqual(execute(p, directory, replay=True)["outcome"], "complete")
+        for fault, outcome in (("cancel", "rejected"), ("break", "inconclusive")):
+            r = self.run_plan(p, Instrumented(fault), outcome)
+            self.assertEqual(r["samples"], 0)
+            self.assertNotEqual(execute(p, self.directory, replay=True)["outcome"], "complete")
+
+    def test_handshake_and_framing(self):
+        p = fixture()
+        self.run_plan(p)
+        source = Script(self.directory)
+        for framework, build in (("esp-idf", "idf-esp32s3"), ("arduino", "multi-esp32s2")):
+            board = dict(p, framework=framework, build=build, stress=0, mode="observe")
+            self.assertEqual(execute(board)["outcome"], "complete")
+            handshake = dict(decode(source.replies[0]["raw"][0].encode()), build=build)
+            negotiate(handshake, board)
+            with self.assertRaises(Stop):
+                negotiate(handshake, dict(board, framework="native"))
+        for key, bad in (("protocol", 2), ("build", "idf-esp32s3"), ("boot", 22), ("source", "unverified"),
+                         ("source", "2" * 40), ("source", "1" * 7), ("version", "1.0"), ("limit", 1),
+                         ("max_line", 193), ("max_units", 1), ("profiles", []), ("ports", []),
+                         ("profiles", [[2, 0, 15, 512, 8]]), ("ports", [[0, 1, 1, 15]]),
+                         ("ports", [[0, 1, 0, 1]]), ("ports", [[0, 2, 0, 15]])):
+            s = deepcopy(source)
+            s.change("version", **{key: bad})
+            io = Synthetic(s)
+            self.run_plan(p, io, "inconclusive")
+            self.assertEqual(len(io.sent), 1)
+        raw = source.replies[0]["raw"][0]
+        for damaged in (raw[:-1], raw + raw, "boot\n" + raw, raw.replace("{", '{"boot":21,', 1),
+                        source.replies[1]["raw"][0]):
+            s = deepcopy(source)
+            s.replies[0]["raw"] = [damaged]
+            io = Synthetic(s)
+            self.run_plan(p, io, "inconclusive")
+            self.assertEqual(len(io.sent), 1)
+        for command, changes in (("diag", dict(job=19)), ("select", dict(connection=2)),
+                                 ("init", dict(rom=p["inventory"][1])),
+                                 ("discover", dict(observations=[[p["rom"], "Ok"]] * 3))):
+            s = deepcopy(source)
+            s.change(command, **changes)
+            io = Synthetic(s)
+            self.run_plan(p, io, "inconclusive")
+            self.assertEqual(io.sent[-1].split()[3].decode(), command)
+
+    def test_limits_counters_and_first_failure(self):
+        p = fixture("page")
+        self.run_plan(p)
+        original = Script(self.directory)
+        for command, index, field, value, outcome in (
+                ("crc", 0, "acquisitions", 1, "inconclusive"),
+                ("crc", 0, "raw_bytes", 512, "inconclusive"),
+                ("crc", 0, "verified", 1, "inconclusive"),
+                ("crc", 0, "cleanup", ["Transport", 1], "inconclusive"),
+                ("read", 1, "rom", None, "inconclusive"),
+                ("heap", 2, "heap", None, "inconclusive"),
+                ("heap", 2, "heap", ["fixture", 1024, 899, 512], "failed"),
+                ("heap", 2, "heap", ["fixture", 1024, 900, 511], "failed"),
+                ("diag", 2, "console", [1, 999, 30000, 0, 1, 0, 0, 0, 2000], "failed"),
+                ("diag", 2, "console", [1, 999, 30000, None, 0, 0, 0, 0, 2000], "inconclusive"),
+                ("diag", 2, "telemetry", [0] * 8, "failed"),
+                ("diag", 2, "counter_epoch", 2, "inconclusive"),
+                ("diag", 2, "counter_saturated", 1, "inconclusive"),
+                ("diag", -1, "telemetry", [0] * 8, "failed")):
+            script = deepcopy(original)
+            script.change(command, index, **{field: value})
+            io = Synthetic(script)
+            result = self.run_plan(p, io, outcome)
+            self.assertEqual(result["samples"], 3 if index < 0 else 0)
+            self.assertEqual(io.sent[-1].split()[3].decode(), command)
+        io = Synthetic(original)
+        io.clock.wait = lambda target: setattr(io.clock, "us", target + p["lateness_us"] + 1)
+        self.run_plan(p, io, "failed")
+
+    def test_expiry_between_samples_and_overrun(self):
+        p = fixture()
+
+        class Expiring(Instrumented):
+            def current(self, plan, command, step):
+                return self.clock.now() < plan["cadence_us"]
+
+        io = Expiring()
+        r = self.run_plan(p, io, "rejected")
+        self.assertEqual(r["samples"], 1)
+        self.assertEqual(io.frames[-1], "heap")
+        self.assertFalse(any(any(t[4:8]) for t in io.traces))
+
+        class Slow(Instrumented):
+            def exchange(self, frame, timeout, setup=b""):
+                result = super().exchange(frame, timeout, setup)
+                if b" crc " in frame:
+                    self.clock.us += timeout
+                return result
+
+        io = Slow()
+        r = self.run_plan(p, io, "inconclusive")
+        self.assertEqual(r["samples"], 0)
+        self.assertTrue(io.frames[-1].startswith("crc "))
+        self.assertFalse(any(any(t[4:8]) for t in io.traces))
+
+    def test_owner_endpoint_and_short_write(self):
+        # A scripted byte endpoint exercises the same adapter a board
+        # owner would supply. Never claim these bytes as live evidence.
+        p = fixture()
+        self.run_plan(p)
+        script = Script(self.directory)
+        p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only",
+                 source="a" * 40, grant="owner-test")
+
+        class Stub:
+            def __init__(self, fail):
+                self.calls, self.fail = [], fail
+
+            def current(self, plan, command, step):
+                return self.fail != "denied"
+
+            def verify_image(self, plan):
+                return self.fail != "wrong-image"
+
+            def modem_policy(self, plan):
+                return False, False
+
+            def configure(self, port, dtr, rts):
+                self.calls.append((port, dtr, rts))
+
+            def open(self):
+                self.calls.append("open")
+
+            def clean(self):
+                return self.fail != "noise"
+
+            def write(self, data, timeout):
+                self.calls.append(data)
+                return len(data) - int(self.fail == "short")
+
+            def readline(self, limit, timeout):
+                self.calls.append("read")
+                fields = dict(decode(script.replies[0]["raw"][0].encode()), build=p["build"])
+                return encode(fields) + b"\n"  # Same version, different source.
+
+            def close(self):
+                self.calls.append("close")
+
+        for failure in ("denied", "wrong-image", "noise", "short", "stale"):
+            stub = Stub(failure)
+            io = Live(stub, stub, FakeClock())
+            result = execute(p, self.root / failure, io, require_live=True)
+            self.assertFalse(result["live_pass"])
+            if failure in ("denied", "wrong-image"):
+                self.assertFalse(stub.calls)
+            else:
+                self.assertEqual(stub.calls[:2], [(p["endpoint"], False, False), "open"])
+                self.assertEqual(stub.calls[2:-1], [] if failure == "noise" else
+                                 [b"1 0 1 version\n"] + (["read"] if failure == "stale" else []))
+                self.assertEqual(stub.calls[-1], "close")
+
+    def test_live_boundary_and_exit_status(self):
+        p = fixture()
+        with patch("subprocess.Popen", side_effect=AssertionError):
+            for replay in (False, True):
+                self.assertEqual(execute(p, require_live=True, replay=replay)["outcome"], "rejected")
+            self.assertFalse(execute(p)["live_pass"])
+        self.assertEqual(len(set(EXIT.values())), 4)
+        script = Path(__file__).with_name("hil.py")
+        plan = self.root / "plan.json"
+        plan.write_bytes(encode(p))
+        for args, code in ((["--dry-run", plan], 0), (["--dry-run", plan, "--require-live"], 2),
+                           (["--replay", plan, "--evidence", self.root], 4)):
+            call = subprocess.run([sys.executable, script, *args], capture_output=True, timeout=10)
+            self.assertEqual(call.returncode, code)
+            self.assertFalse(decode(call.stdout)["live_pass"])
+
+
+class Parser(unittest.TestCase):
+    def test_bounded_frames(self):
+        p = fixture()
+        io = Native(EXE)
+        io.open(p)
+        try:
+            replies, trace = io.exchange(b"1 0 1 version\n", TIMEOUT)
+            self.assertEqual(trace[0], 0)
+        finally:
+            io.close()
+        good = replies[0]
+        negotiate(terminal(good, p, 1, "version"), p)
+        rng = random.Random(3317)
+        with patch("subprocess.Popen", side_effect=AssertionError):
+            for key in ("sequence", "session"):
+                for value in (0, -1, 2, True, "1", None, MAX_ID, MAX_ID + 1):
+                    raw = encode(dict(decode(good), **{key: value})) + b"\n"
+                    with self.assertRaises(Stop):
+                        terminal(raw, p, 1, "version")
+            for raw in (good[:-1], good + good, b"x" * FRAME + b"\n", b"\x00\n",
+                        good.replace(b'"protocol":1', b'"protocol":1,"protocol":1'),
+                        b"[" * FRAME + b"\n"):
+                with self.assertRaises(Stop):
+                    terminal(raw, p, 1, "version")
+            for i in range(512):
+                cut = rng.randrange(len(good))
+                raw = good[:cut] + rng.randbytes(rng.randrange(1, 65)) + good[cut:]
+                try:
+                    record = terminal(raw, p, 1, "version")
+                    exact(record, protocol=1, session=1, sequence=1, command="version")
+                except Stop:
+                    pass
+                with self.assertRaises(Stop):
+                    terminal(good[:cut], p, 1, "version")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("--fuzz", action="store_true")
+    args = parser.parse_args()
+    EXE = args.executable.resolve()
+    unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])
