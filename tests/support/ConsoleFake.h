@@ -54,8 +54,9 @@ struct ConsoleFake {
     demo::Console console;
 
     explicit ConsoleFake(demo::Style style = demo::Style::Machine,
-                         const char* revision = "1111111111111111111111111111111111111111")
-        : console({version(), revision, 21, 1, "native-fake"}, hooks(), style) {
+                         const char* revision = "1111111111111111111111111111111111111111",
+                         const char* buildVersion = "0.1.0-dev.1")
+        : console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
         for (std::size_t n = 0; n < row.bytes.size(); ++n) row.bytes[n] = static_cast<std::uint8_t>(n);

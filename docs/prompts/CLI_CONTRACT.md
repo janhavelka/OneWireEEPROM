@@ -207,6 +207,8 @@ uses the linked library's version and revision.
 spelling. Route fields are `port`, `backend`, `speed`, `rom`, `profile`,
 `epoch`, `connection`, `configuration` and `master`. A resolved request
 records the selected generations even if authority subsequently expires.
+A failed lookup for `select` or `discover` reports an unresolved route
+(zero identifiers and null ROM). It leaves the prior selection intact.
 
 - Handshake and profile replies include `max_line`, `max_job_bytes`, active `limit`,
   `max_units`, `ports` and `profiles`. Port rows are

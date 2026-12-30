@@ -338,6 +338,16 @@ def verify_console(base, pack, version, revision, other):
         print(f"PASS: {version} {revision} console {label} against {expected}", flush=True)
 
 
+def verify_conflicts(base, pack, other, revision):
+    client = pack / "client"
+    identity = f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}"
+    configure(client, base / "mixed", identity, f"-DONEWIRE_TEST_SUPPORT_PATH={other / 'TestSupport'}",
+              expected_error="test support identity mismatch")
+    configure(client, base / "second-provider", identity,
+              f"-DONEWIRE_TEST_SECOND_SOURCE={other / 'client/OneWireEEPROM'}",
+              expected_error="already has a provider")
+
+
 def verify_clients(base, first, second, version):
     a, b = base / "a/client", base / "b/client"
     identity = f"-DONEWIRE_TEST_EXPECTED_REVISION={second}"
@@ -357,13 +367,10 @@ def verify_clients(base, first, second, version):
     compile_inventory(base / "support", b / "OneWireEEPROM", SOURCES,
                       (b / "main.cpp", support / "tests/support/FakeBus.cpp", support / "tests/fake_client.cpp"))
     build_and_test(base / "support")
-    configure(b, base / "mixed", identity, f"-DONEWIRE_TEST_SUPPORT_PATH={base / 'a/TestSupport'}",
-              expected_error="test support identity mismatch")
+    verify_conflicts(base, base / "b", base / "a", second)
     configure(b, base / "wrong-revision", f"-DONEWIRE_TEST_EXPECTED_REVISION={first}", expected_error="revision mismatch")
     configure(b, base / "wrong-selection", identity, "-DONEWIRE_TEST_EXPECTED_SELECTION=overdrive",
               expected_error="selection mismatch")
-    configure(b, base / "second-provider", identity, f"-DONEWIRE_TEST_SECOND_SOURCE={a / 'OneWireEEPROM'}",
-              expected_error="already has a provider")
     configure(b, base / "same-provider-twice", identity, f"-DONEWIRE_TEST_SECOND_SOURCE={b / 'OneWireEEPROM'}",
               expected_error="already has a provider")
     configure(b, base / "unsupported", identity, "-DONEWIRE_EEPROM_OVERDRIVE=ON",
@@ -621,7 +628,9 @@ def main():
             verify_console(base / "console-b", base / "b", version, second, first)
             if args.candidate_pack:
                 head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
-                verify_console(base / "console-head", args.candidate_pack.resolve(), version, head, first)
+                pack = args.candidate_pack.resolve()
+                verify_conflicts(base / "candidate", pack, base / "a", head)
+                verify_console(base / "console-head", pack, version, head, first)
             verify_idf_registration(base)
             if os.name == "nt":
                 verify_windows_wrapper(base / "wrapper")

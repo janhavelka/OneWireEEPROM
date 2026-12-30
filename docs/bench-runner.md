@@ -56,6 +56,8 @@ for an independently established profile.
   and heap. No failed read, loss, missed slot, extra transfer or change in
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
   and lateness are inclusive. Each command must still fit its slot.
+  The console queues each whole reply before draining. Its reported
+  high-water mark must cover the longest prior reply, counting one LF.
   The runner compares console byte deltas with the actual protocol frames,
   checks the driver state and settings, and reconciles physical attempts
   and elapsed callback time. No retries, recovery, edits or restoration.

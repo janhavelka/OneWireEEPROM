@@ -646,6 +646,23 @@ class Campaign(unittest.TestCase):
         self.run_plan(p, io, "inconclusive")
         self.assertEqual(io.frames, ["version"])
 
+    def test_queue_high_water_covers_complete_replies(self):
+        p = fixture()
+        self.run_plan(p)
+        script = Script(self.directory)
+        # Preserve frame widths, byte deltas and monotonicity. Only the
+        # complete records already received disprove this reported peak.
+        for i in range(1, p["samples"] + 3):
+            console = decode(script.row("diag", i)["raw"][0].encode())["console"]
+            self.assertGreater(console[-1], 1000)
+            script.change("diag", i, console=console[:-1] + [1000])
+        for limit, outcome, reason in ((1000, "failed", "console limits"),
+                                       (p["queue_max"], "inconclusive", "inconsistent console high-water mark")):
+            io = Synthetic(script)
+            result = self.run_plan(dict(p, queue_max=limit), io, outcome)
+            self.assertEqual((result["samples"], result["reason"]), (0, reason))
+            self.assertFalse(any(b" crc " in frame for frame in io.sent))
+
     def test_limits_counters_and_first_failure(self):
         p = fixture("page")
         self.run_plan(p)

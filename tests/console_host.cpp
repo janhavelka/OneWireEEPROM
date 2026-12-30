@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         if (!fixturePlan || fixturePlan->risk != Risk::Maintenance || !number(argv[3], sequence)) return 2;
     } else if (argc != 1 && (argc != 2 || std::string_view(argv[1]) != "--campaign")) return 2;
 #ifdef ONEWIRE_TEST_PACKED
-    onewireeeprom::test::CampaignFake fixture(style, onewireeeprom::sourceRevision());
+    onewireeeprom::test::CampaignFake fixture(style, onewireeeprom::sourceRevision(), onewireeeprom::version());
 #else
     onewireeeprom::test::CampaignFake fixture(style);
 #endif

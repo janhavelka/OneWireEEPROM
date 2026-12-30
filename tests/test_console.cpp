@@ -139,6 +139,16 @@ void diagnostics() {
     CHECK(h.has("2d01020304050657") && h.has("2301020304050628") && h.has("\"complete\":1"));
     h.select();
     auto calls = h.f.wireCalls();
+    // The owner resolves port 1, but the ROM is absent there. Do not mix
+    // its route with the selected ROM or discard the previous selection.
+    for (auto line : {"select 1 2301020304050776", "target 1 2301020304050776"}) {
+        h.command(line);
+        CHECK(h.has("InvalidArgument") && h.has("\"port\":0,\"backend\":0") &&
+              h.has("\"connection\":0,\"configuration\":0,\"master\":0,\"epoch\":0,\"profile\":0,\"rom\":null"));
+        h.command("status");
+        CHECK(h.has("\"port\":0,\"backend\":1") && h.has("\"rom\":\"2d01020304050657\"") &&
+              h.f.wireCalls() == calls);
+    }
     h.command("status"); CHECK(h.has("\"geometry\":[128,32,8]") && h.has("\"health_success_percent\":100"));
     h.command("diag");
     CHECK(h.has("\"rom_crc_valid\":1") && h.has("\"family\":45") && h.has("\"serial\":\"010203040506\"") &&

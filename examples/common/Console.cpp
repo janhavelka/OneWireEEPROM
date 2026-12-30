@@ -649,7 +649,8 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     auto& status = reply.outcome.transfer.primary;
     auto& route = reply.target.route;
     const bool idle = job_.state() == Job::State::Idle;
-    const bool isSelected = selected(reply.target);
+    // Explicit lookups must not inherit fields from the previous selection.
+    const bool isSelected = cmd.id != CommandId::Select && cmd.id != CommandId::Discover && selected(reply.target);
     if (!idle && cmd.risk != Risk::Passive && cmd.id != CommandId::Job) {
         status = busy;
     } else switch (cmd.id) {
@@ -732,7 +733,11 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             !hooks_.route || !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), listed) ||
             !hooks_.target(hooks_.context, static_cast<std::uint32_t>(port), rom, reply.target) ||
             !validTarget(reply.target, static_cast<std::uint32_t>(port), rom) ||
-            !equalRoute(listed, route)) { status = invalid; break; }
+            !equalRoute(listed, route)) {
+            reply.target = {}; // A failed owner lookup may have filled only the route.
+            status = invalid;
+            break;
+        }
         selected_ = true;
         target_ = reply.target;
         break;
@@ -740,10 +745,9 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
     case CommandId::Discover: case CommandId::Probe: case CommandId::Init: case CommandId::Recover: {
         if (cmd.id == CommandId::Discover) {
             std::uint64_t port{};
-            reply.target = {};
             if (!number(args.values[0], port, 7) || !hooks_.route ||
                 !hooks_.route(hooks_.context, static_cast<std::uint32_t>(port), route) ||
-                route.port != port) { status = invalid; break; }
+                route.port != port) { route = {}; status = invalid; break; }
         } else if (!isSelected) { status = stale; break; }
         if (route.speed != WireSpeed::Standard) { status = unsupported; break; }
         if (!route.bus || !hooks_.observe) { status = denied; break; }
