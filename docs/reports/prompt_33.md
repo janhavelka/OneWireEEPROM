@@ -4,17 +4,20 @@
 | --- | --- |
 | Stage | 33 |
 | Status | COMPLETE |
-| Revision | 0d9d1b17b76b1c94c51e2a0a82503f9c370d38b7 |
+| Revision | 5100174a5af054fa447e8fb16d9a91f833258346 |
 | Outputs | `bench-runner` |
 | Checks | PASS |
 
 ## Evidence
 
-Tested the working diff on the inspected AgentCore checkpoint above.
-Its tree equals `72704bd`. There were no later repairs or outstanding
-tracked or untracked edits on resume. Rebuilt the console including
-the polling, drain, conditional expectation and owner release repairs.
-No portable driver, firmware source, grant or physical device changed.
+The [independent review](#independent-checkpoint-review) tested
+`5100174` plus the uncommitted changes to the four `scripts/hil_*.py`
+modules, `scripts/test_hil.py`, `tests/support/CampaignFake.h`, the
+runner guide and stage records. The original implementation used
+`0d9d1b17b76b1c94c51e2a0a82503f9c370d38b7`, which has the same tree
+as `72704bd`. The console includes the polling, drain, conditional
+expectation and owner release repairs. No portable driver, firmware
+source, grant or physical device changed in this review.
 
 ### Inputs and scope
 
@@ -78,7 +81,7 @@ frame limit and a 30 s CTest timeout. The campaign test timeout is 120 s.
 CMake, run_host_tests, its negative controls, the checkout inventory and
 the runner workflow register the suites including sanitizer builds.
 
-### Local verification
+### Original local verification
 
 Used console Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest 4.0.1.
 Logs below are under ignored `build/a33`. Configure each DIR with
@@ -143,7 +146,73 @@ controls. Repeated the full metadata suite. Checked the first failure
 path for stale preimages separately from uncertain copies. A stale
 result releases the provisional debit only after conclusive evidence
 of zero attempts. Missing responses preserve it and prohibit any next step.
-The separate AgentCore review remains external. Stage 33 is software.
+Stage 33 is a software producer.
+
+### Independent checkpoint review
+
+On 2026-12-30 reread [the assignment](../prompts/33_bench-runner.md),
+its linked assurance and CLI rules and the complete `72704bd..5100174`
+change. Local `main` was two commits ahead of the stored upstream ref.
+No later edits, untracked work or unrelated changes were present.
+Rechecked the pinned peer guards, timeouts, soak and durable checkpoints
+read-only, the stage 30 protocol changes through this checkout, both
+original [wire sequences](../first-profile-evidence.md#ordinary-edit-at-0027)
+and the [runner parity rows](../peer-api.md). All new evidence below
+is under ignored `build/r33`. The runner source digest in the tested
+journal is `eb1a063d33478760bc03c6ba193bd2928c8ac942ab63c695751e4833443298c0`.
+
+- **Admission.** `probe.py` and `before.log` reproduced two fake copies
+  when the restore was called update and its authority was removed.
+  `changes` now rejects even a partial return of changed bytes to their
+  backup under a different command. It keeps both calculated ranges on
+  budget, backup and expectation refusals. A1 had accepted the A2+
+  10,000 µs timeout. Checked its 12,500 µs minimum and the other
+  exact [hold intervals](../../src/Profile.cpp) at and below the limit.
+  A valid but incompatible family, and Arduino with IDF backend 1,
+  previously passed dry run. The positive Arduino fixture uses backend 2.
+  The mismatched combinations now fail before transport startup.
+- **Uncertainty.** A callback could alter the intended payload in place
+  and cause one copy before the readback failure. `frozen_call` isolates
+  callback inputs and rejects changes. `final.log` shows zero copies.
+  `test_partial_mutation_loses_framing` uses an in-memory endpoint.
+  A short mutation write preserves the timestamped pending debit and
+  backup, then closes without reading a stale prompt or sending anything
+  else. Paused jobs share the original timeout through `job step`.
+- **Observation.** The original runner accepted a stalled clock, wrong
+  discovery identity, inconsistent driver state, missing progress,
+  incorrect hold and altered counters that still increased. Rechecked
+  those faults in `final.log`. `Runner.diagnostics` compares RX and TX
+  deltas to protocol bytes, including LF before Windows translation,
+  and checks callback time against command totals. The native fake
+  excludes its fixed 1 ms polling increments. A slot without enough
+  remaining time refuses further dispatch. The valid reference passed
+  before and after the fixes.
+- **Trace and replay.** `CampaignFake::startCampaign` observes each
+  bus separately. `check_trace` verifies the line mask, staged unit,
+  stage and copy addresses and ordered scratchpad and power callbacks
+  between preimage and verification reads. `test_wire_and_staged_image`
+  changes each independently while keeping the terminal counts. All
+  five cases stop with the provisional debit. The summary identifies
+  the workload and digest of the private records before finalization.
+  Replay recomputes it and rejects a missing or changed summary.
+  `test_bounded_journal` adds seed 3318, 32 insertions and 32
+  truncations of a complete journal under the fixture's 8 MiB cap.
+
+### Review verification
+
+Used the Windows console interpreter and compiler versions in
+[original local verification](#original-local-verification).
+Checked the retained CMake flags and Python executable before reusing
+the three build directories. Logs in this table are under `build/r33`.
+
+| Scope | Results and reproduction |
+| --- | --- |
+| Native | Repeated the build, `run_host_tests.py`, compiled replay and ROM example commands above. Release, Debug with GCC analysis and Trap each passed 45/45, replay and example. See `*-build.log` and `*-verified.log`. No suppressions. |
+| Focused | The four registered console and runner suites passed in `focus-ctest.log`. Ran `python scripts/test_hil.py build/a33/Release/console_host.exe` and repeated with `--fuzz`. Passed 21 campaign tests and two parser tests in `campaign.log` and `fuzz.log`. |
+| Command line | Repeated the [page example](../bench-runner.md#try-a-simulated-soak) with a fresh `page-run`. Simulation and replay agreed on three samples and 3168 bytes, exit 0. Requiring live evidence returned 2. A 2048-byte minimum heap returned 3. Replaying the original `build/a33/page-run` with changed runner sources returned 4. See `cli.log` and `threshold.log`. |
+| Packaging | Repeated `scripts/check_package.py build/r33/pack --offline` through the managed 6.1.19 installation and the isolated Release procedure above in `build/r33/client`. Verified both stored archive identities and 72 consumer and eight support members. Client 1/1 passed in `client.log`. No review change is exported. Rechecked the consumer files, Doxyfile and generator inputs for the retained Doxygen result. |
+| Repository | `python scripts/test_check_promptset.py` passed 282 cases and registration controls in `prompt-tests.log`. Version metadata, both prompt checks, repository and whitespace checks passed. The two offline handoff commands retain exit 0 and 2 respectively, with hardware unauthorized. See `checks.log`. |
+| Runtime limits | Compiled the revised host with the workflow's combined instrumentation flags. The executable probe still lacks MinGW libasan and libubsan. See `sanitized-host.obj` and `link-probe.log`. Linux sanitizer execution remains unverified. |
 
 ## Next action
 
@@ -173,6 +242,11 @@ requirements stand. AgentCore owns the pending Git operations.
   },
   "reopened": null,
   "evidence": [
+    {"reference": "build/r33/before.log, original false passes and changed payload resulting in one simulated copy at 5100174", "result": "FAIL"},
+    {"reference": "build/r33/final.log, campaign.log and fuzz.log, corrected controls, 21 campaign and two parser tests", "result": "PASS"},
+    {"reference": "build/r33/Release-verified.log, Debug-verified.log and Trap-verified.log, 45/45 each plus replay and example", "result": "PASS"},
+    {"reference": "build/r33/cli.log, threshold.log, pack.log, client.log, prompt-tests.log and checks.log on the review diff", "result": "PASS"},
+    {"reference": "build/r33/link-probe.log, combined Windows runtime libraries unavailable", "result": "BLOCKED"},
     {"reference": "build/a33/Release-verified.log, Debug-verified.log and Trap-verified.log, native suites, console replay and example", "result": "PASS"},
     {"reference": "build/a33/pack.log, packed-client.log and doxygen.log, working-copy archives, client and documentation", "result": "PASS"},
     {"reference": "build/a33/Release-final.log, Debug-final.log, Trap-final.log, cli.log and metadata.log, runner, replay, fuzz and registration checks", "result": "PASS"},

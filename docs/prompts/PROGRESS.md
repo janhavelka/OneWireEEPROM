@@ -29,6 +29,11 @@ verified the buffered UART loss repair at `72a2151`. The
 and client controls on S3 and S2. All routes stop at target linked.
 Stage 37 owns independent review of the metadata differences and
 conditional S3 programming callbacks.
+The [stage 33 review](../reports/prompt_33.md#independent-checkpoint-review)
+verified the [offline runner](../bench-runner.md) on both geometries and
+three simulated routes. It checks read-only soak limits, frozen maintenance
+steps, per-unit wear and replay. Stages 55 and 66 own capture integration
+and rehearsal. The software handoff grants no hardware access.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 

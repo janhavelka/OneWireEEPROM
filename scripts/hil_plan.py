@@ -3,7 +3,8 @@
 from collections import Counter
 import re
 
-from hil_protocol import CHANGES, FRAME, IDENTITY, TARGET, Stop, check, encode, extent, negotiate, uint
+from hil_protocol import (CHANGES, COPY_HOLD_US, FRAME, IDENTITY, TARGET, Stop, check, encode,
+                          extent, negotiate, uint)
 
 ROW = "2d01020304050657"
 PAGE = "2301020304050628"
@@ -30,7 +31,11 @@ def fixture(name="row"):
                 mode="soak", benchmark_rounds=1, stress=1, maintenance=None)
 
 
-def admit(condition, reason):
+def admit(condition, reason, spans=None):
+    if not condition and spans:
+        error = Stop(reason, "rejected")
+        error.ranges = spans
+        raise error
     check(condition, reason, "rejected")
 
 
@@ -41,7 +46,8 @@ def binary(value, maximum):
 
 
 def reference(value):
-    return isinstance(value, str) and 0 < len(value) <= 128 and value.isprintable()
+    return (isinstance(value, str) and 0 < len(value) <= 128 and value.isprintable()
+            and value == value.strip())
 
 
 def changes(p, baseline):
@@ -57,7 +63,7 @@ def changes(p, baseline):
           encode(grant["binding"]) == encode({k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")}),
           "stale maintenance grant")
     admit(uint(grant["ticket"], minimum=1) and p["operations"] & 8, "missing edit authority")
-    admit(p["timeout_us"] >= (10000 if p["unit"] == 8 else 5000), "insufficient hold time")
+    hold = COPY_HOLD_US[p["profile"]]
     if p["mode"] == "program-soak":
         admit(reference(grant["soak_ref"]) and grant["soak_ref"] not in (grant["ref"], p["grant"]),
               "separate programming soak authority")
@@ -71,40 +77,45 @@ def changes(p, baseline):
     attempts, restores = Counter(), Counter()
     jobs = []
     for step in steps:
-        admit(set(step) == {"command", "offset", "data", "expected"} and
+        admit(isinstance(step, dict) and {"command", "offset", "data"} <= set(step) and
               step["command"] in CHANGES, "unrecognized maintenance step")
         command, offset = step["command"], step["offset"]
         data = binary(step["data"], capacity)
         admit(uint(offset), "edit offset")
         start, size = extent(offset, len(data), width)
-        if not (low <= start and start + size <= low + length and low + length <= capacity):
-            error = Stop("outside ordinary grant", "rejected")
-            error.ranges = dict(request=[offset, len(data)], exposure=[start, size])
-            raise error
+        spans = dict(request=[offset, len(data)], exposure=[start, size])
+        admit(low <= start and start + size <= low + length and low + length <= capacity,
+              "outside ordinary grant", spans)
+        admit(hold is not None and p["timeout_us"] >= hold, "insufficient hold time", spans)
+        admit(grant["backup"] == baseline[low:low + length].hex(), "invalid backup", spans)
         before = image[start:start + size]
-        admit(step["expected"] == before.hex(), "stale or missing full unit")
+        admit(set(step) == {"command", "offset", "data", "expected"} and step["expected"] == before.hex(),
+              "stale or missing full unit", spans)
         if command == "restore":
             admit(reference(grant["restore_ref"]) and
                   grant["restore_ref"] not in (grant["ref"], p["grant"], grant["soak_ref"]) and
                   offset == start and len(data) == size and data == baseline[start:start + size],
-                  "restoration authority or contents")
+                  "restoration authority or contents", spans)
+        else:
+            # A second ordinary command must not bypass a revoked restore
+            # by changing the spelling or writing the backup piecemeal.
+            admit(not any(old != new == original for old, new, original in
+                          zip(image[offset:], data, baseline[offset:])), "disguised restoration", spans)
         image[offset:offset + len(data)] = data
         for base in range(start, start + size, width):
             left, right = max(offset, base), min(offset + len(data), base + width)
             restoring = command == "restore"
-            admit(not restores[base] and (not restoring or attempts[base]), "invalid restore order")
+            admit(not restores[base] and (not restoring or attempts[base]), "invalid restore order", spans)
             (restores if restoring else attempts)[base] += 1
-            jobs.append(dict(command=command, request=[offset, len(data)], exposure=[start, size],
+            # Include possible no-ops, one restoration and two recovery
+            # attempts for an interrupted original DS24B33 page.
+            reserve = attempts[base] + 1 + (2 if width == 32 else 0)
+            admit(uint(grant["cycles"].get(str(base)), minimum=reserve), "insufficient per-unit reserve", spans)
+            admit(len(jobs) < 64, "job bound", spans)
+            jobs.append(dict(command=command, **spans,
                              caller=[left, right - left], risk=[base, width],
                              before=before[base - start:base - start + width].hex(),
                              after=image[base:base + width].hex(), data=image[left:right].hex()))
-    admit(len(jobs) <= 64 and grant["backup"] == baseline[low:low + length].hex(), "backup or job bound")
-    for base, count in attempts.items():
-        cycles = grant["cycles"].get(str(base))
-        # Reserve even a possible no-op. One independent restoration, and
-        # two additional recovery attempts for an interrupted original page.
-        reserve = count + 1 + (2 if width == 32 else 0)
-        admit(uint(cycles, minimum=reserve), "insufficient per-unit reserve")
     return jobs
 
 
@@ -141,6 +152,8 @@ def validate_plan(p):
             for _ in range(8):
                 crc = (crc >> 1) ^ (0x8c if crc & 1 else 0)
         admit(len(value) == 8 and not crc and value[0], "ROM CRC")
+    # Family can rule out a selection. It cannot establish the exact part.
+    admit(p["rom"][:2] == ("23" if p["profile"] == 4 else "2d"), "profile family mismatch")
     baseline = binary(p["baseline"], capacity)
     admit(len(baseline) == capacity, "incomplete reference")
     jobs = changes(p, baseline)

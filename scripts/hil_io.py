@@ -23,6 +23,15 @@ def revision():
                            ("hil.py", "hil_campaign.py", "hil_plan.py", "hil_protocol.py", "hil_io.py")))
 
 
+def frozen_call(callback, *args):
+    """Keep the plan and pending debit private to the runner, even after return."""
+    snapshot = encode(args)
+    supplied = decode(snapshot)
+    result = callback(*supplied)
+    check(encode(supplied) == snapshot, "owner changed frozen inputs", "rejected")
+    return result
+
+
 def sync(stream, data):
     check(stream.write(data) == len(data), "short checkpoint")
     stream.flush()
@@ -64,6 +73,7 @@ class Journal:
         path = self.path / "backup.bin"
         if create:
             self.used += len(image)
+            check(self.used <= self.limit, "storage cap")
             if not self.replay:
                 with path.open("xb") as stream:
                     sync(stream, image)
@@ -77,13 +87,17 @@ class Journal:
             check(stream.read(len(image) + 1) == image, "unverified backup", "rejected")
 
     def finish(self, result, summary):
-        if not self.replay:
-            self.used += len(summary)
-            with (self.path / "summary.md").open("xb") as stream:
-                sync(stream, summary)
+        self.used += len(summary)
+        check(self.used <= self.limit, "storage cap")
         self.record({"final": result, "digest": self.hash.hexdigest()})
+        path = self.path / "summary.md"
         if self.replay:
             check(not self.file.read(1), "trailing evidence")
+            with path.open("rb") as stream:
+                check(stream.read(len(summary) + 1) == summary, "stale summary")
+        else:
+            with path.open("xb") as stream:
+                sync(stream, summary)
 
 
 class FakeClock:
@@ -134,6 +148,8 @@ class Native:
                 self.process.wait()
             self.thread.join(timeout=3)
             self.process.stdout.close()
+        check(not self.thread.is_alive() and self.responses.qsize() == 1
+              and self.responses.get_nowait() == b"", "trailing native output")
 
     def current(self, plan, command, step):
         return True
@@ -179,11 +195,13 @@ class Live:
 
     def open(self, plan):
         check(plan["framework"] != "native" and plan["endpoint"] != "fake" and
-              self.owner.verify_image(plan) and self.current(plan, "version", None),
+              frozen_call(self.owner.verify_image, plan) is True and
+              frozen_call(self.current, plan, "version", None) is True,
               "physical identity or authority", "rejected")
-        policy = self.owner.modem_policy(plan)
+        policy = frozen_call(self.owner.modem_policy, plan)
         check(len(policy) == 2 and all(type(x) is bool for x in policy), "modem policy", "rejected")
         self.endpoint.configure(plan["endpoint"], *policy)
+        check(frozen_call(self.current, plan, "version", None) is True, "authority withdrawn", "rejected")
         self.endpoint.open()
         self.opened = True
 
@@ -194,16 +212,19 @@ class Live:
 
     def setup(self, plan, sequence, step):
         if step is not None:
-            check(self.owner.reserve(plan, sequence, step), "owner reservation", "rejected")
+            check(self.owner.reserve(plan, sequence, step) is True, "owner reservation", "rejected")
         return b""
 
     def exchange(self, frame, timeout, setup=b""):
         port = self.endpoint
-        check(port.clean(), "unsolicited input or loss")
         end = self.clock.now() + timeout
-        check(port.write(frame, timeout) == len(frame), "short outbound write")
+        check(port.clean() is True, "unsolicited input or loss")
         left = end - self.clock.now()
-        check(left > 0, "write timeout")
+        check(0 < left <= timeout, "pre-write timeout")
+        check(port.write(frame, left) == len(frame), "short outbound write")
+        write_budget = left
+        left = end - self.clock.now()
+        check(0 < left <= write_budget, "write timeout")
         raw = port.readline(FRAME + 1, left)
-        check(port.clean(), "extra bytes or loss")
+        check(port.clean() is True, "extra bytes or loss")
         return [raw], None

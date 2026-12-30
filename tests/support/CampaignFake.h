@@ -11,32 +11,64 @@ namespace onewireeeprom::test {
 struct CampaignFake : ConsoleFake {
     using ConsoleFake::ConsoleFake;
     std::array<std::uint8_t, 32> expected{}, payload{};
+    struct Observation {
+        CampaignFake* fixture{};
+        unsigned port{};
+    } observers[2]{};
     struct Counts {
         unsigned calls{}, searches{}, triplets{}, resets{}, stages{}, triggers{}, holds{}, recoveries{};
         std::array<unsigned, 128> offsets{};
         std::size_t count{}, matches{};
         RomId rom{};
         bool mixed{};
+        unsigned lines{};
+        struct Effect {
+            const char* name{};
+            std::size_t priorReads{};
+            unsigned address{};
+        };
+        std::array<Effect, 6> effects{};
+        std::size_t used{}, stagedSize{};
+        std::array<std::uint8_t, 32> staged{};
+        void record(const char* name, unsigned address = 0) {
+            if (used < effects.size()) effects[used++] = {name, count, address};
+            else mixed = true;
+        }
     } trace;
 
     void startCampaign() {
         campaign = heapAvailable = true;
-        for (auto* bus : {&first, &second}) {
-            bus->trace.observer = this;
-            bus->trace.observe = [](void* context, const Event& event) {
-                auto& f = *static_cast<CampaignFake*>(context);
+        for (unsigned port = 0; port < 2; ++port) {
+            observers[port] = {this, port};
+            auto& stream = bridge(port).trace;
+            stream.observer = &observers[port];
+            stream.observe = [](void* context, const Event& event) {
+                const auto& source = *static_cast<Observation*>(context);
+                auto& f = *source.fixture;
                 f.observeEvent(event);
                 auto& t = f.trace;
+                t.lines |= 1u << source.port;
                 ++t.calls;
                 if (event.op == Op::Triplet) ++t.triplets;
                 if (event.op == Op::Reset) ++t.resets;
-                if (event.op == Op::Final) ++t.triggers;
-                if (event.op == Op::Complete) ++t.holds;
+                if (event.op == Op::Arm) t.record("arm");
+                if (event.op == Op::Final) { ++t.triggers; t.record("trigger"); }
+                if (event.op == Op::Complete) { ++t.holds; t.record("complete"); }
                 if (event.op == Op::Recover) ++t.recoveries;
                 if (event.op != Op::Write) return;
                 const auto& d = event.data;
                 if (event.transferred == 1 && d[0] == 0xf0) ++t.searches;
-                if (event.transferred == 3 && d[0] == 0x0f) ++t.stages;
+                if (event.transferred == 3 && d[0] == 0x0f) {
+                    ++t.stages;
+                    t.record("stage", d[1] + 256u * d[2]);
+                }
+                if (event.transferred == 8 || event.transferred == 32) {
+                    if (t.stagedSize) t.mixed = true;
+                    t.stagedSize = event.transferred;
+                    std::copy_n(d.begin(), t.stagedSize, t.staged.begin());
+                }
+                if (event.transferred == 1 && d[0] == 0xaa) t.record("inspect");
+                if (event.transferred == 3 && d[0] == 0x55) t.record("copy", d[1] + 256u * d[2]);
                 if (event.transferred == 3 && d[0] == 0xf0) {
                     if (t.count < t.offsets.size()) t.offsets[t.count++] = d[1] + 256u * d[2];
                     else t.mixed = true;
@@ -55,7 +87,14 @@ struct CampaignFake : ConsoleFake {
         std::printf("#[%u,%u,%u,%u,%u,%u,%u,%u,%zu,\"", t.calls, t.searches, t.triplets, t.resets,
                     t.stages, t.triggers, t.holds, t.recoveries, t.matches);
         if (t.matches) for (auto b : t.rom) std::printf("%02x", unsigned(b));
-        std::printf("\",%u,[", unsigned(t.mixed));
+        std::printf("\",%u,%u,[", unsigned(t.mixed), t.lines);
+        for (std::size_t n = 0; n < t.used; ++n) {
+            const auto& e = t.effects[n];
+            std::printf("%s[\"%s\",%zu,%u]", n ? "," : "", e.name, e.priorReads, e.address);
+        }
+        std::printf("],\"");
+        for (std::size_t n = 0; n < t.stagedSize; ++n) std::printf("%02x", unsigned(t.staged[n]));
+        std::printf("\",[");
         for (std::size_t n = 0; n < t.count; ++n) std::printf("%s%u", n ? "," : "", t.offsets[n]);
         std::puts("]]");
         trace = {};

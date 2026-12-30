@@ -178,10 +178,68 @@ class Campaign(unittest.TestCase):
                     self.assertEqual(first["request"], [p["unit"] - 1, 2])
 
     def test_authorized_diagnostics(self):
-        for command in CHANGES[:-1]:
-            result = self.run_plan(programming(command=command))
-            self.assertEqual(result["debits"], {"0": 2})
-            self.assertEqual([r["command"] for r in self.io.rows if r["confirmed"]], [command, "restore"])
+        for name in ("row", "page"):
+            for command in CHANGES[:-1]:
+                result = self.run_plan(programming(name, command))
+                self.assertEqual(result["debits"], {"0": 2})
+                self.assertEqual([r["command"] for r in self.io.rows if r["confirmed"]], [command, "restore"])
+            result = self.run_plan(programming(name, "update", equal=True))
+            self.assertEqual(result["debits"], {"0": 0})
+            self.assertFalse(any(t[4] or t[5] for t in self.io.traces))
+
+    def test_disguised_restore_and_hold(self):
+        for name in ("row", "page"):
+            p = programming(name)
+            grant = p["maintenance"]
+            grant["restore_ref"] = None
+            grant["cycles"]["0"] += 1
+            restore = grant["steps"][1]
+            restore["command"] = "update"
+            for partial in (False, True):
+                if partial:
+                    restore.update(offset=p["unit"] - 1, data=restore["data"][-2:])
+                self.rejected(p)
+                self.assertEqual(execute(p)["reason"], "disguised restoration")
+        for profile, hold in ((1, 12500), (2, 10000), (4, 5000)):
+            p = programming("page" if profile == 4 else "row")
+            p["maintenance"]["binding"]["profile"] = p["profile"] = profile
+            self.rejected(dict(p, timeout_us=hold - 1))
+            self.assertEqual(execute(dict(p, timeout_us=hold))["outcome"], "complete")
+
+    def test_frozen_plan_and_paused_deadline(self):
+        class Changed(Instrumented):
+            def current(self, plan, command, step):
+                if command == "scratch":
+                    if self.fault == "payload":
+                        step["data"] = "fa"
+                    else:
+                        plan["maintenance"]["cycles"]["0"] += 1
+                return True
+
+        for fault in ("payload", "grant"):
+            io = Changed(fault)
+            r = self.run_plan(programming(), io, "rejected")
+            self.assertEqual(r["reason"], "owner changed frozen inputs")
+            self.assertFalse(any(t[4] or t[5] for t in io.traces))
+            self.assertFalse(any(f.startswith("scratch") for f in io.frames))
+
+        class Paused(Instrumented):
+            def exchange(self, frame, timeout, setup=b""):
+                if b" job step " in frame:
+                    self.remaining = timeout
+                result = super().exchange(frame, timeout, setup)
+                if b" scratch " in frame:
+                    self.clock.us += TIMEOUT - 1001000
+                if b" job step " in frame:
+                    self.clock.us += 1000000
+                return result
+
+        io = Paused()
+        r = self.run_plan(programming(), io, "inconclusive")
+        self.assertEqual(io.remaining, 1000000)
+        self.assertEqual((r["reason"], r["debits"]), ("paused command timeout", {"0": 1}))
+        self.assertTrue(io.frames[-1].startswith("job step "))
+        self.assertEqual(sum(t[5] for t in io.traces), 1)
 
     def test_native_step_cancel_and_short_deadline(self):
         for name in ("row", "page"):
@@ -303,6 +361,30 @@ class Campaign(unittest.TestCase):
             self.assertEqual(r["debits"], {"0": 1})
             self.assertIn(b"job step", io.sent[-1])
 
+    def test_wire_and_staged_image(self):
+        # Both fake lines have the same page ROM. The address, full staged
+        # image and order of callbacks are independent of terminal counts.
+        p = programming("page")
+        self.run_plan(p)
+        original = Script(self.directory)
+        for fault in ("line", "address", "order", "neighbor", "early"):
+            script = deepcopy(original)
+            trace = next(x["trace"] for x in script.replies if len(x["raw"]) == 2)
+            if fault == "line":
+                trace[11] = 1
+            elif fault == "address":
+                trace[12][2][2] += 32
+            elif fault == "order":
+                trace[12].reverse()
+            elif fault == "early":
+                trace[12][0][1] -= 1
+            else:
+                trace[13] = "ff" + trace[13][2:]
+            io = Synthetic(script)
+            r = self.run_plan(p, io, "inconclusive")
+            self.assertEqual((r["reason"], r["debits"]), ("physical trace", {"0": 1}))
+            self.assertIn(b"job step", io.sent[-1])
+
     def test_bounds_and_programming_gates(self):
         for field in ("duration_us", "cadence_us", "total_us", "timeout_us", "byte_cap", "storage_cap",
                       "samples", "operations", "connection", "telemetry", "limit"):
@@ -326,9 +408,13 @@ class Campaign(unittest.TestCase):
             bad = deepcopy(p)
             bad["maintenance"][field] = value
             self.rejected(bad)
-            if field == "region":
+            if field in ("region", "cycles", "backup"):
                 refusal = execute(bad)
                 self.assertEqual((refusal["request"], refusal["exposure"]), ([31, 2], [0, 64]))
+        bad = deepcopy(p)
+        del bad["maintenance"]["steps"][0]["expected"]
+        self.rejected(bad)
+        self.assertEqual(execute(bad)["exposure"], [0, 64])
         for expected in ("", "ff" * 64, "00"):
             bad = deepcopy(p)
             bad["maintenance"]["steps"][0]["expected"] = expected
@@ -377,6 +463,12 @@ class Campaign(unittest.TestCase):
         directory = self.directory
         path = directory / "private.jsonl"
         original = path.read_bytes()
+        summary = directory / "summary.md"
+        saved = summary.read_bytes()
+        self.assertIn(decode(original.splitlines()[-1])["digest"].encode(), saved)
+        summary.write_bytes(saved.replace(b"complete", b"failed"))
+        self.assertEqual(execute(p, directory, replay=True)["reason"], "stale summary")
+        summary.write_bytes(saved)
         for drift in (dict(p, setup="other"), dict(p, baseline="ff" * 128), dict(p, free_min=899)):
             self.assertNotEqual(execute(drift, directory, replay=True)["outcome"], "complete")
         lines = original.splitlines(keepends=True)
@@ -394,10 +486,14 @@ class Campaign(unittest.TestCase):
         p = fixture()
         self.run_plan(p)
         source = Script(self.directory)
-        for framework, build in (("esp-idf", "idf-esp32s3"), ("arduino", "multi-esp32s2")):
-            board = dict(p, framework=framework, build=build, stress=0, mode="observe")
+        self.rejected(dict(p, rom=p["inventory"][1]))
+        for framework, build, backend in (("esp-idf", "idf-esp32s3", 1), ("arduino", "multi-esp32s2", 2)):
+            board = dict(p, framework=framework, build=build, stress=0, mode="observe",
+                         backend=backend, ports=[[0, backend, 0, 7]])
             self.assertEqual(execute(board)["outcome"], "complete")
-            handshake = dict(decode(source.replies[0]["raw"][0].encode()), build=build)
+            wrong = 3 - backend
+            self.rejected(dict(board, backend=wrong, ports=[[0, wrong, 0, 7]]))
+            handshake = dict(decode(source.replies[0]["raw"][0].encode()), build=build, ports=board["ports"])
             negotiate(handshake, board)
             with self.assertRaises(Stop):
                 negotiate(handshake, dict(board, framework="native"))
@@ -421,12 +517,47 @@ class Campaign(unittest.TestCase):
             self.assertEqual(len(io.sent), 1)
         for command, changes in (("diag", dict(job=19)), ("select", dict(connection=2)),
                                  ("init", dict(rom=p["inventory"][1])),
+                                 ("discover", dict(epoch=1, profile=4, rom=p["inventory"][1])),
                                  ("discover", dict(observations=[[p["rom"], "Ok"]] * 3))):
             s = deepcopy(source)
             s.change(command, **changes)
             io = Synthetic(s)
             self.run_plan(p, io, "inconclusive")
             self.assertEqual(io.sent[-1].split()[3].decode(), command)
+
+    def test_monotonic_but_wrong_diagnostics(self):
+        p = fixture()
+        self.run_plan(p)
+        source = Script(self.directory)
+        for field in ("state", "copy_hold_us", "startup_us", "progress", "staged_offline_threshold",
+                      "console_rx", "console_tx", "transfer_us"):
+            s = deepcopy(source)
+            value = decode(s.row("diag", 2)["raw"][0].encode())
+            if field.startswith("console_"):
+                value["console"][1 if field == "console_rx" else 2] -= 1
+            elif field == "transfer_us":
+                value["telemetry"][7] -= 1
+            elif field == "progress":
+                del value[field]
+            else:
+                value[field] -= 1
+            s.row("diag", 2)["raw"][0] = encode(value).decode() + "\n"
+            io = Synthetic(s)
+            outcome = "failed" if field in ("console_rx", "console_tx", "transfer_us") else "inconclusive"
+            result = self.run_plan(p, io, outcome)
+            self.assertEqual(result["samples"], 0)
+            self.assertEqual(io.sent[-1].split()[3], b"diag")
+
+        class Stalled(Instrumented):
+            def exchange(self, *args):
+                now = self.clock.us
+                answer = super().exchange(*args)
+                self.clock.us = now
+                return answer
+
+        io = Stalled()
+        self.run_plan(p, io, "inconclusive")
+        self.assertEqual(io.frames, ["version"])
 
     def test_limits_counters_and_first_failure(self):
         p = fixture("page")
@@ -470,6 +601,17 @@ class Campaign(unittest.TestCase):
         self.assertEqual(io.frames[-1], "heap")
         self.assertFalse(any(any(t[4:8]) for t in io.traces))
 
+        class Late(Instrumented):
+            def current(self, plan, command, step):
+                if command == "crc":
+                    self.clock.us += plan["cadence_us"]
+                return True
+
+        io = Late()
+        r = self.run_plan(p, io, "failed")
+        self.assertEqual((r["samples"], r["reason"]), (0, "sample overrun"))
+        self.assertFalse(any(line.startswith("crc ") for line in io.frames))
+
         class Slow(Instrumented):
             def exchange(self, frame, timeout, setup=b""):
                 result = super().exchange(frame, timeout, setup)
@@ -512,6 +654,8 @@ class Campaign(unittest.TestCase):
                 self.calls.append("open")
 
             def clean(self):
+                if self.fail == "deadline":
+                    clock.us += TIMEOUT
                 return self.fail != "noise"
 
             def write(self, data, timeout):
@@ -526,18 +670,82 @@ class Campaign(unittest.TestCase):
             def close(self):
                 self.calls.append("close")
 
-        for failure in ("denied", "wrong-image", "noise", "short", "stale"):
+        for failure in ("denied", "wrong-image", "noise", "deadline", "short", "stale"):
             stub = Stub(failure)
-            io = Live(stub, stub, FakeClock())
+            clock = FakeClock()
+            io = Live(stub, stub, clock)
             result = execute(p, self.root / failure, io, require_live=True)
             self.assertFalse(result["live_pass"])
             if failure in ("denied", "wrong-image"):
                 self.assertFalse(stub.calls)
             else:
                 self.assertEqual(stub.calls[:2], [(p["endpoint"], False, False), "open"])
-                self.assertEqual(stub.calls[2:-1], [] if failure == "noise" else
+                self.assertEqual(stub.calls[2:-1], [] if failure in ("noise", "deadline") else
                                  [b"1 0 1 version\n"] + (["read"] if failure == "stale" else []))
                 self.assertEqual(stub.calls[-1], "close")
+
+    def test_partial_mutation_loses_framing(self):
+        p = programming()
+        self.run_plan(p)
+        replies = iter(Script(self.directory).replies)
+        # A closed in-memory endpoint with an old prompt behind a short
+        # write. Reading it, sending a newline or issuing cleanup is unsafe.
+        p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only",
+                 source="a" * 40, grant="owner-test")
+        p["maintenance"]["binding"] = {k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")}
+        clock = FakeClock()
+        actions = []
+
+        class Stub:
+            def verify_image(self, plan):
+                return True
+
+            def current(self, plan, command, step):
+                return True
+
+            def modem_policy(self, plan):
+                return False, False
+
+            def configure(self, port, dtr, rts):
+                actions.append("configure")
+
+            def open(self):
+                actions.append("open")
+
+            def clean(self):
+                return True
+
+            def reserve(self, plan, sequence, step):
+                actions.append("reserve")
+                return True
+
+            def write(self, data, timeout):
+                actions.append(data)
+                return len(data) - int(b" scratch " in data)
+
+            def readline(self, limit, timeout):
+                if b" scratch " in actions[-1]:
+                    raise AssertionError("read stale prompt after short write")
+                clock.us += 1000
+                r = decode(next(replies)["raw"][0].encode())
+                return encode(dict(r, build=p["build"], source=p["source"])) + b"\n"
+
+            def close(self):
+                actions.append("close")
+
+        stub = Stub()
+        directory = self.root / "short"
+        result = execute(p, directory, Live(stub, stub, clock), require_live=True)
+        self.assertFalse(result["live_pass"])
+        self.assertEqual((result["outcome"], result["reason"]), ("inconclusive", "short outbound write"))
+        self.assertEqual(result["debits"], {"0": 1})
+        self.assertEqual(actions[-3], "reserve")
+        self.assertIn(b" scratch ", actions[-2])
+        self.assertEqual(actions[-1], "close")
+        pending, stopped = Script(directory).events[-2:]
+        self.assertEqual(pending["pending"], stopped["stopped"]["pending"])
+        self.assertGreater(pending["at"], 0)
+        self.assertEqual((directory / "backup.bin").read_bytes().hex(), p["baseline"])
 
     def test_live_boundary_and_exit_status(self):
         p = fixture()
@@ -557,6 +765,24 @@ class Campaign(unittest.TestCase):
 
 
 class Parser(unittest.TestCase):
+    def test_bounded_journal(self):
+        p = fixture()
+        with workspace(EXE.parent) as root:
+            path = root / "journal"
+            self.assertEqual(execute(p, path, Native(EXE))["outcome"], "complete")
+            log = path / "private.jsonl"
+            valid = log.read_bytes()
+            self.assertLess(len(valid), p["storage_cap"])
+            rng = random.Random(3318)
+            with patch("subprocess.Popen", side_effect=AssertionError):
+                self.assertEqual(execute(p, path, replay=True)["outcome"], "complete")
+                for _ in range(32):
+                    cut = rng.randrange(len(valid))
+                    log.write_bytes(valid[:cut] + b"\0" + valid[cut:])
+                    self.assertNotEqual(execute(p, path, replay=True)["outcome"], "complete")
+                    log.write_bytes(valid[:cut])
+                    self.assertNotEqual(execute(p, path, replay=True)["outcome"], "complete")
+
     def test_bounded_frames(self):
         p = fixture()
         io = Native(EXE)

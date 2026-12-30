@@ -14,6 +14,8 @@ IDENTITY = ("build", "source", "version", "boot", "session")
 ROUTE = ("port", "backend", "speed", "connection", "configuration", "master")
 TARGET = (*ROUTE, "epoch", "profile", "rom")
 LIMITS = ("max_line", "max_job_bytes", "limit", "max_units", "ports", "profiles")
+# Minimum uninterrupted holds in the standard-speed registry, by exact profile.
+COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000}
 
 
 class Stop(ValueError):
@@ -105,8 +107,12 @@ def negotiate(r, plan):
     build = r["build"]
     framework = {"idf": "esp-idf", "basic": "arduino", "multi": "arduino",
                  "native": "native"}.get(build.partition("-")[0])
-    check(framework == plan["framework"] and re.fullmatch("[0-9a-f]{40}", r["source"]),
+    check(framework == plan["framework"] and re.fullmatch("[0-9a-f]{40}", r["source"])
+          and r["source"] != "0" * 40,
           "framework or source", "rejected")
+    backend = 2 if framework == "arduino" else 1
+    check(all(port <= 7 and provider == backend and speed == 0 and mask <= 15
+              for port, provider, speed, mask in r["ports"]), "invalid port capability", "rejected")
     # Match the entire static selection, then intersect both masks for this route.
     ports = [row for row in r["ports"] if row[:3] == [plan[k] for k in ROUTE[:3]]]
     profiles = [row for row in r["profiles"] if row[:2] == [plan["profile"], plan["speed"]]]
@@ -185,14 +191,24 @@ def edit_result(r, step, width):
     return offsets
 
 
-def check_trace(trace, plan, pairs=(), scans=0, changed=0, recovery=0):
+def check_trace(trace, plan, pairs=(), scans=0, edit=None, recovery=0):
     """Match native callback counts, targeted ROM and acquisition order independently."""
     reads = [address for address in pairs for _ in range(2)]
+    changed = int(edit is not None)
+    effects = []
+    if edit:
+        base = edit["risk"][0]
+        # Two preimages, plus two control reads on DS2431. The entire
+        # scratchpad sequence must precede both verification reads.
+        prior = 4 if plan["unit"] == 8 else 2
+        effects = [[name, prior, base if name in ("stage", "copy") else 0]
+                   for name in ("stage", "inspect", "copy", "arm", "trigger", "complete")]
     searches = scans + 2 * len(reads) + changed
     matches = len(reads) + 3 * changed
     calls = (3 if searches or recovery else 0) + 66 * scans + 136 * len(reads) + recovery
     calls += (91 if plan["unit"] == 8 else 90) * changed
     expected = [calls, searches, 64 * searches, searches + matches, changed, changed, changed,
-                recovery, matches, plan["rom"] if matches else "", 0, reads]
+                recovery, matches, plan["rom"] if matches else "", 0,
+                1 << plan["port"] if calls else 0, effects, edit["after"] if edit else "", reads]
     check(encode(trace) == encode(expected), "physical trace")
     return searches, len(reads)

@@ -55,7 +55,10 @@ for an independently established profile.
   whole-image CRC32 and both F0 acquisitions per unit, and checks diagnostics
   and heap. No failed read, loss, missed slot, extra transfer or change in
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
-  and lateness are inclusive. No retries, recovery, edits or restoration.
+  and lateness are inclusive. Each command must still fit its slot.
+  The runner compares console byte deltas with the actual protocol frames,
+  checks the driver state and settings, and reconciles physical attempts
+  and elapsed callback time. No retries, recovery, edits or restoration.
 - `observe` runs one to eight benchmark rounds. It compares full reads,
   checksums, last-unit verification, text across a boundary, watch and
   optional read-only stress. `procedures` adds simulation-only rejection,
@@ -70,7 +73,11 @@ for an independently established profile.
   reservations first and charges before sending. Reserve one attempt per
   step even for equality, one restoration per exposed unit, and two
   recovery attempts per original DS24B33 page. Only an explicit restore
-  with its own authority may put the backed-up image back.
+  with its own authority may put changed bytes back, even one at a time.
+  The timeout must cover at least the registered copy hold of 12,500 µs
+  for DS2431 A1, 10,000 µs for A2+ or 5,000 µs for original DS24B33.
+  The owner and driver must also allow for transfer and safe release.
+  A manual step keeps the original command deadline.
   `program-soak` exercises the additional grant and cycle gates in dry
   run only. A programming workload is never admitted by the read-only soak.
 
@@ -82,10 +89,13 @@ the original grants separately. `private.jsonl` contains the plan, runner
 source digest, baseline digest, monotonic timestamps, exact frames, native
 callback observations, pending and resolved debits, and final digest.
 `backup.bin` contains the verified preimage for a programming run.
-A missing final record or a stale digest precludes success. The digest
-detects drift. It does not authenticate a recorder. Only `summary.md`
-is intended for redacted review. It reports per-command times and the
-slowest operation. The fake host clock advances in 1 ms increments between
+Replay requires the same runner sources, complete final record and matching
+`summary.md`. The summary is the redacted review copy. Its SHA-256 covers
+the private records preceding finalization, including the frozen options
+and baseline digest. It reports per-command times and the slowest operation.
+The digest detects drift. It does not authenticate a recorder. Keep the
+original run intact. Do not edit an old transcript to match a new runner.
+The fake host clock advances in 1 ms increments between
 replies and jumps to scheduled waits. Device times come from the simulated
 transport. Neither measures board latency.
 
@@ -95,7 +105,10 @@ Supply a monotonic microsecond clock with bounded waits, a closed byte
 endpoint with loss detection, and a private owner implementing image
 verification, pre-open modem policy, current grant checks and per-step
 reservation. Bind the exact firmware image, SDK and configuration in
-`verify_image`. The console build token distinguishes framework families.
+`verify_image`. The supplied IDF shell uses backend 1 and Arduino uses
+backend 2. Grant and image checks must return the Boolean value true.
+The runner passes copies to owner callbacks. A callback that changes
+the plan or step invalidates the run.
 The owner must enforce expiry and revocation during waits and holds,
 install the full conditional step for its exact session and sequence and
 persist wear across campaigns. The terminal ticket alone carries no grant.
