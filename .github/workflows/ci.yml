@@ -160,6 +160,58 @@ jobs:
             ${{ runner.temp }}/records/*/owe_*.elf
             ${{ runner.temp }}/records/*/owe_*.bin
 
+  arduino:
+    name: arduino/${{ matrix.board }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: esp32-s3-devkitc-1
+            chip: s3
+          - board: esp32-s2-saola-1
+            chip: s2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Provision pinned tools before building
+        run: |
+          python3 -m venv build-tools
+          build-tools/bin/python -m pip install --disable-pip-version-check platformio==6.1.19
+          mkdir "$RUNNER_TEMP/provision"
+          cat >"$RUNNER_TEMP/provision/platformio.ini" <<'EOF'
+          [env:tools]
+          platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip
+          framework = arduino
+          board = ${{ matrix.board }}
+          EOF
+          build-tools/bin/pio pkg install --global --tool platformio/tool-scons@4.40801.0
+          build-tools/bin/pio pkg install -d "$RUNNER_TEMP/provision" -e tools
+      - name: Verify the two packages, pinned Git tree and clean offline links
+        run: |
+          build-tools/bin/python scripts/check_package.py "$RUNNER_TEMP/package" --offline --candidate "$GITHUB_SHA"
+          build-tools/bin/python scripts/check_arduino.py "$RUNNER_TEMP/package" "$RUNNER_TEMP/records" \
+            --board "${{ matrix.chip }}" --candidate "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: arduino-${{ matrix.board }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/records/*/*.csv
+            ${{ runner.temp }}/records/*/*.log
+            ${{ runner.temp }}/records/*/*.json
+            ${{ runner.temp }}/records/*/platformio.ini
+            ${{ runner.temp }}/records/*/*-?/*.txt
+            ${{ runner.temp }}/records/*/*-?/sdkconfig*
+            ${{ runner.temp }}/records/*/*-?/dependencies.lock
+            ${{ runner.temp }}/records/*/*-?/firmware.map
+            ${{ runner.temp }}/records/*/*-?/firmware.elf
+            ${{ runner.temp }}/records/*/*-?/firmware.bin
+            ${{ runner.temp }}/records/*/*-?/**/*.cpp.o
+
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -179,6 +231,7 @@ jobs:
           python3 scripts/check_repository.py
           python3 scripts/test_check_promptset.py
           python3 scripts/test_check_idf.py
+          python3 scripts/test_check_arduino.py
           git diff --check
       - name: Configure native foundation
         run: >-

@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""Build and inspect offline PlatformIO clients. No upload or monitor targets."""
+import argparse
+import collections
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+
+from check_idf import (ADAPTER, CORE, capture, digest, inspect_example, inspect_gpio,
+                       inspect_transport, read, size_record)
+from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
+                           git, verify_archive, verify_candidate)
+
+ROOT = Path(__file__).resolve().parents[1]
+BOARDS = {"s3": "esp32-s3-devkitc-1", "s2": "esp32-s2-saola-1"}
+MODES = ("core", "optin", "basic", "multi")
+PLATFORM = ("https://github.com/pioarduino/platform-espressif32/releases/download/"
+            "55.03.311/platform-espressif32.zip")
+
+
+def require(condition, code, detail):
+    if not condition:
+        raise ValueError(f"[ARDUINO_{code}] {detail}")
+
+
+def offline():
+    env = dict(os.environ, PLATFORMIO_OFFLINE="1", PIP_NO_INDEX="1", UV_OFFLINE="1",
+               PLATFORMIO_SETTING_ENABLE_TELEMETRY="no", PYTHONUTF8="1")
+    for kind in ("PLATFORMIO", "PLATFORMS", "LIBRARIES"):
+        env[f"PLATFORMIO_SETTING_CHECK_{kind}_INTERVAL"] = "0"
+    # pioarduino 55.03.311 otherwise overrides offline detection in CI.
+    env.pop("GITHUB_ACTIONS", None)
+    for key in ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FILTER", "PLATFORMIO_BUILD_DIR",
+                "PLATFORMIO_LIB_EXTRA_DIRS", "PLATFORMIO_BUILD_CACHE_DIR", "CPATH", "CPLUS_INCLUDE_PATH"):
+        env.pop(key, None)
+    return env
+
+
+def project(package, directory, ref=None):
+    directory.mkdir(parents=True)
+    library = directory / "OneWireEEPROM"
+    if ref:
+        # Materialize tracked files only, including development sources that
+        # must never be selected. No checkout, fetch or working tree changes.
+        with tarfile.open(fileobj=io.BytesIO(git(ROOT, "archive", ref))) as archive:
+            for entry in archive:
+                if entry.isfile():
+                    target = library / entry.name
+                    require(target.resolve().is_relative_to(library), "PATH", entry.name)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(archive.extractfile(entry).read())
+    else:
+        shutil.copytree(package / "client/OneWireEEPROM", library)
+    shutil.copyfile(library / "examples/arduino/platformio.ini", directory / "platformio.ini")
+    shutil.copytree(ROOT / "tests/arduino_client", directory / "client")
+
+
+def build(directory, board, modes):
+    env = offline()
+    pio = [str(ROOT / "scripts/pio.cmd")] if os.name == "nt" else [sys.executable, "-m", "platformio"]
+
+    def run(log, *args):
+        with (directory / log).open("wb") as stream:
+            subprocess.run([*pio, *args], env=env, cwd=directory, check=True,
+                           stdout=stream, stderr=subprocess.STDOUT if log.endswith(".log") else None)
+
+    run("config.json", "project", "config", "--json-output")
+    for mode in modes:
+        name = f"{board}-{mode}"
+        selection(json.loads(read(directory / "config.json")), name)
+        # Retain both clean links. Move only our generated environment
+        # directory so the next run sees exactly the same empty path.
+        for attempt in (1, 2):
+            output = directory / ".pio/build" / name
+            destination = directory / f"{name}-{attempt}"
+            require(not output.exists() and not destination.exists(), "STALE", output)
+            print(f"Building {name} pass {attempt}", flush=True)
+            run(f"{name}-{attempt}.log", "run", "-e", name, "-j", "8")
+            for suffix in ("elf", "map", "bin"):
+                require((output / ("firmware." + suffix)).is_file(), "OUTPUT", output)
+            require(output.resolve() == output and destination.resolve() == destination and
+                    output.is_relative_to(directory), "PATH", output)
+            output.rename(destination)
+        # A change in the project checksum can cause PlatformIO to
+        # auto-clean on compiledb. Preserve the actual outputs first.
+        run(f"{name}-db.log", "run", "-e", name, "-t", "compiledb")
+        shutil.copyfile(directory / "compile_commands.json", directory / f"{name}.json")
+
+
+PINS = {"framework-arduinoespressif32": "3.3.11", "framework-arduinoespressif32-libs": "5.5.5+sha.b774170ff46",
+        "toolchain-xtensa-esp-elf": "14.2.0+20260121", "tool-esptoolpy": "5.3.0"}
+SHELL = ["common/Console.cpp", "common/Protocol.cpp", "common/Job.cpp", "common/esp32/ArduinoShell.cpp"]
+ENTRY = {"basic": "01_basic_bringup_cli", "multi": "02_multi_device_cli"}
+
+
+def toolchain(core, board):
+    platform = core / "platforms/espressif32"
+    metadata = json.loads(read(platform / ".piopm"))
+    require(metadata["spec"]["uri"] == PLATFORM and metadata["version"] == "55.3.311" and
+            json.loads(read(platform / "platform.json"))["version"] == "55.03.311", "PIN", platform)
+    for package, version in {**PINS, "tool-scons": "4.40801.0"}.items():
+        path = core / "packages" / package
+        for manifest in (".piopm", "package.json"):
+            require(json.loads(read(path / manifest))["version"] == version, "PIN", path / manifest)
+    sdk = core / "packages/framework-arduinoespressif32-libs" / ("esp32" + board)
+    require(read(sdk / "versions.txt").splitlines()[:3] == [
+        "lib-builder: master ee57070", "esp-idf: v5.5.5 b774170ff46", "arduino: master 0d7a8614b"],
+        "PIN", sdk / "versions.txt")
+    require((platform / "boards" / (BOARDS[board] + ".json")).is_file(), "BOARD", BOARDS[board])
+    return sdk
+
+
+def configuration(header, board):
+    values = dict(re.findall(r"^#define CONFIG_(\w+) (.+)$", header, re.M))
+    expected = {"IDF_TARGET": f'"esp32{board}"', "IDF_TARGET_ARCH_XTENSA": "1",
+                "IDF_TARGET_ESP32" + board.upper(): "1", "ESP_DEFAULT_CPU_FREQ_MHZ": "240",
+                "FREERTOS_HZ": "1000", "COMPILER_OPTIMIZATION_SIZE": "1", "ESP_TIMER_INTERRUPT_LEVEL": "1",
+                "ARDUINO_RUNNING_CORE": "1" if board == "s3" else "0", "ARDUINO_LOOP_STACK_SIZE": "8192",
+                "FREERTOS_UNICORE": "1" if board == "s2" else None, "ESP_INTR_IN_IRAM": "1",
+                "ESP_TIMER_IN_IRAM": "1", "ESP_CONSOLE_UART_DEFAULT": "1", "ESP_CONSOLE_UART_NUM": "0",
+                "ESP_CONSOLE_UART_BAUDRATE": "115200", "LOG_DEFAULT_LEVEL": "1", "ARDUHAL_LOG_DEFAULT_LEVEL": "1",
+                "PM_ENABLE": None, "ARDUINO_ISR_IRAM": None, "GPIO_CTRL_FUNC_IN_IRAM": None,
+                "RMT_TX_ISR_CACHE_SAFE": None, "RMT_RX_ISR_CACHE_SAFE": None, "RMT_OBJ_CACHE_SAFE": "1"}
+    for key, value in expected.items():
+        require(values.get(key) == value, "CONFIG", f"{board} CONFIG_{key} expected {value}")
+
+
+def selection(config, name):
+    board, mode = name.split("-")
+    deps = ["symlink://OneWireEEPROM"]
+    if mode != "core":
+        deps.append("symlink://OneWireEEPROM/backends/esp32/arduino")
+    options = dict(dict(config)["env:" + name])
+    require(options.get("board") == BOARDS[board] and options.get("platform") == PLATFORM and
+            options.get("framework") == ["arduino"] and options.get("lib_ldf_mode") == "off" and
+            options.get("lib_deps") == deps, "ENV", name)
+    flags = "-DARDUINO_LOOP_STACK_SIZE=16384" + (" -DONEWIRE_TEST_GPIO" if mode == "optin" else "")
+    require(" ".join(options["build_flags"]) == flags, "FLAGS", name)
+    files = ["client/main.cpp"]
+    if mode in ENTRY:
+        files = ["OneWireEEPROM/examples/" + path for path in [*SHELL, ENTRY[mode] + "/main.cpp"]]
+    filters = " ".join(options["build_src_filter"]).split()
+    require(sorted(filters) == sorted(f"+<{source}>" for source in files), "FILTER", f"{name} {filters}")
+    return files
+
+
+def providers(project_dir, core, name, files, entries, log, link):
+    board, mode = name.split("-")
+    sdk = core / "packages/framework-arduinoespressif32-libs" / ("esp32" + board)
+    framework = core / "packages/framework-arduinoespressif32/cores/esp32"
+    sources = [*files, *(f"OneWireEEPROM/src/{source}.cpp" for source in CORE)]
+    if mode != "core":
+        sources.extend(f"OneWireEEPROM/backends/esp32/arduino/src/{source}.cpp" for source in ADAPTER)
+    seen, objects, checked = [], [], set()
+    outputs = {}
+    prefix = f".pio/build/{name}/"
+    for entry in entries:
+        base = Path(entry["directory"]).resolve()
+        source = (base / entry["file"]).resolve()
+        output = entry["output"].replace("\\", "/")
+        cmd = entry["command"].replace("\\", "/")
+        require(base == project_dir and output.startswith(prefix) and ".." not in output and
+                cmd.count(" -o " + output + " ") == 1 and
+                output.endswith("/" + source.name + ".o"), "INPUT", source)
+        compiler = Path(cmd.split(" -o ", 1)[0].strip('"'))
+        require(compiler.stem in (f"xtensa-esp32{board}-elf-gcc", f"xtensa-esp32{board}-elf-g++") and
+                (compiler.parent == Path(".") or compiler.parent == core / "packages/toolchain-xtensa-esp-elf/bin") and
+                "-DPLATFORMIO=60119" in cmd and
+                re.findall(r"(?:^| )-O\S+", cmd) == [" -Os"] and
+                re.findall(r"-DF_CPU=\S+", cmd) == ["-DF_CPU=240000000L"] and
+                re.findall(r"-DARDUINO_LOOP_STACK_SIZE=\S+", cmd) == ["-DARDUINO_LOOP_STACK_SIZE=16384"] and
+                ("-DONEWIRE_TEST_GPIO" in cmd) == (mode == "optin") and
+                not re.search(r" -[DU](?:CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_CDC_ON_BOOT|NO_GLOBAL_SERIAL)", cmd),
+                "FLAGS", source)
+        require(f"-I{sdk.as_posix()}/qio_qspi/include " in cmd, "SDK", source)
+        if source.is_relative_to(framework):
+            require(output.startswith(prefix + "FrameworkArduino/"), "INPUT", output)
+            continue
+        require(source.is_relative_to(project_dir), "INPUT", source)
+        relative = source.relative_to(project_dir).as_posix()
+        require(relative in sources and cmd.endswith(" " + relative) and
+                not output.startswith(prefix + "FrameworkArduino/"), "INPUT", source)
+        includes = re.findall(r'(?:^|\s)-I(?:"([^"]+)"|(\S+))', cmd)
+        for quoted, plain in includes:
+            if (quoted or plain) in checked:
+                continue
+            checked.add(quoted or plain)
+            path = (base / (quoted or plain)).resolve()
+            require(path.is_relative_to(project_dir) or path.is_relative_to(core / "packages"), "INCLUDE", path)
+        seen.append(relative)
+        objects.append(output)
+        outputs[source.name] = output[len(prefix):]
+    require(sorted(seen) == sorted(sources), "SOURCES", f"{name} {seen}")
+    compiled = [p.replace("\\", "/") for p in re.findall(r"^Compiling (.+\.o)$", log, re.M)]
+    require(collections.Counter(compiled) == collections.Counter(
+        e["output"].replace("\\", "/") for e in entries), "COMPILE", name)
+    loaded = re.findall(r"^LOAD (.+)$", link.replace("\\", "/"), re.M)
+    require(sorted(p for p in loaded if p.endswith((".o", ".obj"))) == sorted(objects), "LINK", name)
+    for path in loaded:
+        if path.endswith(".a") and path != prefix + "libFrameworkArduino.a":
+            require(Path(path).resolve().is_relative_to(core / "packages"), "ARCHIVE", path)
+    names = "|".join([*CORE, *ADAPTER, "ArduinoShell", "Console", "Protocol", "Job"])
+    require(not re.search(r"\.a\((?:[^()\n]+/)?(?:" + names + r")\.cpp\.(?:o|obj)\)", link),
+            "PROVIDER", name)
+    return outputs
+
+
+def instructions(dump, elf, symbols):
+    # Xtensa instructions have variable length. In -Os builds, linear
+    # decoding after a jump can consume alignment padding and part of the
+    # next instruction. Decode again at each missing branch destination.
+    match = re.search(r"^([0-9a-f]+)\s+g\s+F\s+\.iram0\.text\s+(\w+)\s+owe_gpio_window$", symbols, re.M)
+    require(match, "WINDOW", elf)
+    entry, length = (int(value, 16) for value in match.groups())
+    end = entry + length
+    pending = [entry]
+    decoded = {}
+    visited = {}
+    while pending:
+        pc = pending.pop()
+        while pc not in visited:
+            require(entry <= pc < end, "BRANCH", hex(pc))
+            if pc not in decoded:
+                block = capture(dump, "-d", "--start-address=" + hex(pc), "--stop-address=" + hex(end), elf)
+                for line in block.splitlines():
+                    row = re.match(r"^([0-9a-f]+):\s+([0-9a-f]+)\s+(\S+)", line)
+                    if row:
+                        decoded[int(row[1], 16)] = (line, len(row[2]) // 2, row[3])
+                require(pc in decoded, "DECODE", hex(pc))
+            line, size, op = decoded[pc]
+            require(size in (2, 3) and not op.startswith((".", "call", "loop", "jx")), "OPCODE", line)
+            visited[pc] = line
+            if op == "retw.n":
+                break
+            if op.startswith("b") or op == "j":
+                target = re.search(r"\s([0-9a-f]+) <owe_gpio_window(?:\+0x\w+)?>", line)
+                require(target, "BRANCH", line)
+                pending.append(int(target[1], 16))
+                if op == "j":
+                    break
+            pc += size
+    result = f"{entry:x} <owe_gpio_window>:\n" + "\n".join(visited[k] for k in sorted(visited))
+    require("retw.n" in result and "memw" in result and "s32i" in result and "l32i" in result,
+            "WINDOW", elf)
+    return result
+
+
+def metadata(image, elf_hash):
+    # esp_app_desc_t at the first segment payload, and the 3.3.11
+    # chip-debug-report.cpp:215 string pair. Check the checksums before
+    # attributing any differences to build metadata.
+    require(image[:1] == b"\xe9" and image[23] == 1 and image[32:36] == b"2T\xcd\xab" and
+            image[176:208] == bytes.fromhex(elf_hash), "DESCRIPTOR", elf_hash)
+    offset = 24
+    checksum = 0xef
+    for _ in range(image[1]):
+        size = struct.unpack_from("<I", image, offset + 4)[0]
+        offset += 8
+        for byte in image[offset:offset + size]:
+            checksum ^= byte
+        offset += size
+    require((offset | 15) == len(image) - 33 and image[-33] == checksum and
+            hashlib.sha256(image[:-32]).digest() == image[-32:], "CHECKSUM", elf_hash)
+    fields = {"elf_sha256": (176, 208), "xor": (len(image) - 33, len(image) - 32),
+              "sha256": (len(image) - 32, len(image))}
+    stamp = re.search(rb"Software Info:\n\0(\d\d:\d\d:\d\d)\0([A-Z][a-z]{2} [ \d]\d \d{4})\0"
+                      rb"  Compile Date/Time : %s %s\n\0", image)
+    if stamp:
+        fields.update(time=stamp.span(1), date=stamp.span(2))
+    return fields
+
+
+def compare(first, second, fields):
+    require(len(first) == len(second), "LENGTH", f"{len(first)} vs {len(second)}")
+    changes = collections.defaultdict(list)
+    for i, (a, b) in enumerate(zip(first, second)):
+        if a != b:
+            key = next((name for name, (start, end) in fields.items() if start <= i < end), None)
+            require(key, "DIFFERENCE", f"offset {i}")
+            changes[key].append(i)
+    return dict(changes)
+
+
+def registers(symbols, window, board):
+    gpio, restore = {"s3": ("60004000", "40001c38"), "s2": ("3f404000", "4001a8c0")}[board]
+    for name, address in (("GPIO", gpio), ("_xtos_set_intlevel", restore)):
+        require(re.search(r"^" + address + r"\s+g\s+\*ABS\*\s+00000000\s+" + name + "$", symbols, re.M),
+                "ADDRESS", name)
+    literals = [line for line in window.splitlines() if "l32r" in line]
+    require(len(literals) == 1 and f"({gpio} <GPIO>)" in literals[0], "LITERAL", "GPIO register block")
+
+
+def shell_entry(symbols, setup, mode):
+    # The core calls serialEventRun even in sketches without event handlers.
+    # A linked handler could consume bytes before the polling owner sees them.
+    require(not re.search(r"\b(?:serialEvent\d*|USBSerialEvent|HWCDCSerialEvent)\(", symbols),
+            "UART", "competing serial event handler")
+    argument = 1 if mode == "multi" else 0
+    require(re.search(rf"\bmovi\.n\s+a10, {argument}\n[^\n]*\bcall8\s+\w+ "
+                      r"<_ZN13onewireeeprom7example10beginShellEb>", setup), "ENTRY", mode)
+
+
+def inspect(directory, core, board, mode, revision, attempt):
+    name = f"{board}-{mode}"
+    out = directory / f"{name}-{attempt}"
+    log = read(out.with_suffix(".log"))
+    binary, elf, link = (out / ("firmware." + ext) for ext in ("bin", "elf", "map"))
+    require("1 succeeded" in log and "esptool v5.3.0" in log and
+            not re.search(r"unknown (?:kconfig|symbol)|unrecognized (?:symbol|option)|ignored assignment", log, re.I),
+            "BUILD", name)
+    for pkg, version in PINS.items():
+        require(f"{pkg} @ {version}" in log, "PIN", f"{name} {pkg}")
+    files = selection(json.loads(read(directory / "config.json")), name)
+    entries = json.loads(read(directory / (name + ".json")))
+    mapping = read(link)
+    outputs = providers(directory, core, name, files, entries, log, mapping)
+    for path in outputs.values():
+        require((out / path).is_file(), "OBJECT", path)
+    tool = core / "packages/toolchain-xtensa-esp-elf/bin" / f"xtensa-esp32{board}-elf-"
+    dump = str(tool) + "objdump"
+    compiler = capture(str(tool) + "g++", "--version").splitlines()[0]
+    require("14.2.0" in compiler, "COMPILER", compiler)
+    symbols = capture(dump, "-htC", elf)
+    (out / "symbols.txt").write_text(symbols, encoding="utf-8")
+    transport = capture(dump, "-ftC", out / outputs["Transport.cpp"])
+    (out / "transport.txt").write_text(transport, encoding="utf-8")
+    inspect_transport(transport, True)
+    image = binary.read_bytes()
+    require(revision.encode() + b"\0" in image, "REVISION", name)
+    for symbol in ("sourceRevision", "version"):
+        require(symbols.count(f"onewireeeprom::{symbol}(") == 1, "SYMBOL", symbol)
+    for symbol in ("setup", "loop"):
+        require(len(re.findall(r"^\w+\s+g\s+F\s+\S+\s+\w+\s+" + symbol + r"\(\)$", symbols, re.M)) == 1,
+                "SYMBOL", symbol)
+    stack = capture(dump, "-d", "--disassemble=_Z27getArduinoLoopTaskStackSizev", elf)
+    (out / "stack.txt").write_text(stack, encoding="utf-8")
+    require(re.search(r"movi\.n\s+a2, 1\n[^\n]+slli\s+a2, a2, 14\n[^\n]+retw\.n", stack),
+            "STACK", name)
+    require(("onewireeeprom::idf::" in symbols) == (mode != "core"), "SYMBOL", name)
+    if mode in ENTRY:
+        inspect_example(symbols, "configureArduino")
+        setup = capture(dump, "-d", "--disassemble=_Z5setupv", elf)
+        (out / "setup.txt").write_text(setup, encoding="utf-8")
+        shell_entry(symbols, setup, mode)
+        for forbidden in ("uart_driver_install", "HardwareSerial::begin(", "example::configureBoard("):
+            require(forbidden not in symbols, "UART", forbidden)
+        for symbol in ("beginShell", "pollShell"):
+            require("onewireeeprom::example::" + symbol + "(" in symbols, "SYMBOL", symbol)
+    if mode != "core":
+        for symbol in ("begin", "acquire", "unlock", "quarantine", "recover", "reset", "read", "write",
+                       "wait", "arm", "disarm", "finalSlot", "complete"):
+            require("onewireeeprom::idf::Master::" + symbol + "(" in symbols, "SYMBOL", symbol)
+        require(re.search(r"\.iram1\.\d+\s+0x\w+\s+0x\w+\s+.*Gpio.cpp.o\s+0x\w+\s+owe_gpio_window\b",
+                          mapping), "MAP", name)
+        gpio = out / outputs["Gpio.cpp"]
+        obj = capture(dump, "-tdr", "--special-syms", gpio)
+        relocs = capture(dump, "-r", gpio)
+        window = instructions(dump, elf, symbols)
+        (out / "gpio.txt").write_text(obj + relocs + window, encoding="utf-8")
+        inspect_gpio(obj, relocs, symbols, window, False, True)
+        registers(symbols, window, board)
+    sizes = size_record(symbols)
+    record = dict(board=BOARDS[board], mode=mode, attempt=attempt, revision=revision, compiler=compiler,
+                  stack=16384, **sizes, image_bytes=len(image), image=digest(binary), elf=digest(elf), map=digest(link))
+    return record, image, metadata(image, record["elf"])
+
+
+def pack_adapter(root, output):
+    """Separate overlay retaining the common implementation's relative paths."""
+    import platformio
+    from platformio.package.pack import PackagePacker
+
+    require(platformio.__version__ == "6.1.19", "PIN", platformio.__version__)
+    members = {"LICENSE", "backends/esp32/arduino/library.json",
+               "backends/esp32/idf/include/OneWireIdf.h",
+               "backends/esp32/arduino/src/Master.cpp", "backends/esp32/arduino/src/Gpio.cpp",
+               "backends/esp32/common/Master.inc", "backends/esp32/common/Gpio.inc"}
+    dirty = output / "dirty"
+    copy_members(root, dirty, members)
+    (dirty / "backends/esp32/arduino/src/untracked.cpp").write_text("excluded\n", encoding="ascii")
+    (dirty / "private.txt").write_text("excluded\n", encoding="ascii")
+    archive = output / "arduino.tar.gz"
+    PackagePacker(str(dirty)).create_tarball(str(dirty), str(archive), {"export": {"include": sorted(members)}})
+    identity = verify_archive(root, archive, output / "unpacked", members)
+    (output / "identity.json").write_text(json.dumps(identity, indent=2), encoding="utf-8")
+
+
+def check_inputs(package, directory, from_git):
+    root = directory / "OneWireEEPROM"
+    packed = package / "client/OneWireEEPROM"
+    for name in sorted(CONSUMER_FILES):
+        expected = (packed / name).read_bytes()
+        if from_git and name == REVISION:
+            expected = (ROOT / REVISION).read_bytes()
+        path = root / name
+        require(path.resolve() == path and path.read_bytes() == expected, "SOURCE", name)
+    for path, source in ((directory / "platformio.ini", root / "examples/arduino/platformio.ini"),
+                         (directory / "client/main.cpp", ROOT / "tests/arduino_client/main.cpp")):
+        require(path.read_bytes() == source.read_bytes(), "SOURCE", path)
+
+
+def inspect_board(package, directory, core, board, candidate, from_git=False):
+    check_inputs(package, directory, from_git)
+    sdk = toolchain(core, board)
+    header = sdk / "qio_qspi/include/sdkconfig.h"
+    configuration(read(header), board)
+    records = []
+    baseline = {}
+    for mode in (["optin"] if from_git else MODES):
+        name = f"{board}-{mode}"
+        results = []
+        for attempt in (1, 2):
+            revision = "unverified" if from_git else candidate
+            record, image, fields = inspect(directory, core, board, mode, revision, attempt)
+            destination = directory / f"{name}-{attempt}"
+            for source in (header, sdk / "sdkconfig", sdk / "versions.txt", sdk / "dependencies.lock"):
+                shutil.copyfile(source, destination / source.name)
+            record.update(setup="arduino-" + name, origin="git" if from_git else "archive",
+                          candidate=candidate, platform="55.03.311", arduino="3.3.11", idf="5.5.5 b774170ff46",
+                          profiles="1/2/3/4", sdkconfig=digest(header), dependencies=digest(sdk / "dependencies.lock"),
+                          ini=digest(directory / "platformio.ini"))
+            if mode == "core":
+                baseline = record.copy()
+            for field in ("text", "rodata", "data", "bss", "image_bytes"):
+                record["delta_" + field] = record[field] - baseline[field] if baseline else ""
+            records.append(record)
+            results.append((image, fields))
+        (a, first), (b, second) = results
+        require(first == second, "FIELDS", name)
+        offsets = compare(a, b, first)
+        (directory / f"{name}-offsets.json").write_text(json.dumps(offsets, indent=2), encoding="utf-8")
+        for record in records[-2:]:
+            record["differences"] = " ".join(
+                f"{key}=" + ",".join(str(i) for i in indices) for key, indices in offsets.items())
+        print(f"PASS {name} {records[-1]['origin']}, two links, differences {list(offsets)}", flush=True)
+    with (directory / f"{board}.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=records[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(records)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--board", choices=BOARDS, required=True)
+    parser.add_argument("--candidate", required=True, help="full HEAD used to make the package and Git snapshot")
+    args = parser.parse_args()
+    core = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")).resolve()
+    toolchain(core, args.board)
+    package = args.archive.resolve()
+    identity = json.loads(read(package / "archive-identity.json"))
+    require(identity["candidate"] == args.candidate, "CANDIDATE", args.candidate)
+    check_extracted_candidate(package, verify_candidate(ROOT, args.candidate), args.candidate)
+    output = args.output.resolve()
+    output.mkdir(parents=True)
+    pack_adapter(package / "client/OneWireEEPROM", output / "adapter")
+    for from_git in (False, True):
+        directory = output / ("git" if from_git else "packed")
+        project(package, directory, args.candidate if from_git else None)
+        check_inputs(package, directory, from_git)
+        build(directory, args.board, ["optin"] if from_git else MODES)
+        inspect_board(package, directory, core, args.board, args.candidate, from_git)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"ERROR: {error}")

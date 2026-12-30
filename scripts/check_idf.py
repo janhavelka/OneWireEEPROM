@@ -146,12 +146,12 @@ def inspect_transport(obj, xtensa):
             "SYMBOL", "TransportCall::command in Transport.cpp")
 
 
-def inspect_example(symbols):
+def inspect_example(symbols, hook="configureBoard"):
     # A local helper such as poweredBit's lambda cannot stand in for its
     # public entry point. The distributed app must retain the weak hook.
     functions = set(re.findall(r"^\w+\s+([gw])\s+F\s+\S+\s+\w+\s+onewireeeprom::([\w:]+)\(",
                                symbols, re.M))
-    require(("w", "example::configureBoard") in functions, "SYMBOL", "weak configureBoard")
+    require(("w", "example::" + hook) in functions, "SYMBOL", "weak " + hook)
     for name in ("Bus::search", "Bus::checkTarget", "Driver::runRead", "Driver::runWrite",
                  "TransportCall::poweredBit", "idf::Master::end", "idf::Master::connector",
                  "example::Console::feed", "example::Console::drain", "example::Console::poll",

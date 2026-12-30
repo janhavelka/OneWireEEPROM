@@ -16,6 +16,8 @@ The same driver reads and writes all 512 ordinary bytes of a simulated
 original DS24B33 and supports a separate, bounded interrupted-page
 recovery operation. The opt-in [ESP-IDF GPIO master](docs/esp-idf.md)
 includes a passive console and requires a board contract for wire access.
+The [Arduino guide](docs/arduino.md) covers the separate PlatformIO
+adapter and single-line and multi-device examples for S3 and S2.
 TEDS codecs belong to the separate
 [TEDS](https://github.com/janhavelka/TEDS) library. No chip driver or physical board is qualified yet.
 
@@ -105,8 +107,8 @@ Tests cover published CRC-8 values, CRC-16 vectors, incremental calculation and
 single-bit corruption. See [test provenance](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/README.md).
 
 CMake also provides core-only ESP-IDF component registration. PlatformIO metadata
-selects the same portable source. Add the separate GPIO component explicitly
-for ESP-IDF. See the verification record for build and qualification limits.
+selects the same portable source. Select the GPIO adapter explicitly
+in each SDK. See the verification record for build and qualification limits.
 
 ## Interpreting results
 

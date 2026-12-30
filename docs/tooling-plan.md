@@ -107,9 +107,15 @@ to extracted packages with exactly one core and the selected backend.
   default and PM repeat digests, maps, symbols, configurations and sizes
   in OUT. Compare the [recorded local builds](reports/idf-31.csv) by
   target, SDK and mode. Stage 36 independently repeats them.
-- Stage 32 uses PlatformIO Core 6.1.19 and pioarduino 55.03.311
-  (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and esp32-s2-saola-1.
-  Verify actual SDK configuration, linked provider and size at 37.
+- [Stage 32](reports/prompt_32.md) uses PlatformIO Core 6.1.19 and
+  pioarduino 55.03.311 (bundled IDF 5.5.5) on esp32-s3-devkitc-1 and
+  esp32-s2-saola-1. With both packages and tools provisioned, select
+  the Core directory and use its console Python. Run
+  `python scripts/check_arduino.py PACK OUT --board s3 --candidate SHA`
+  on the verified archive. Repeat for `s2` with a fresh output directory.
+  The [guide](arduino.md) describes the two local source layouts.
+  Compare the [records](reports/arduino-32.csv), including the exact
+  binary differences, in 37 before accepting any image.
 - Stages 56–59 need separate private authorization, exact setups and
   measured timing and power evidence. Device selection, product admission
   and independent interoperability remain separate decisions.

@@ -12,6 +12,8 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add opt-in Arduino GPIO registration and two PlatformIO console
+  examples for ESP32-S3 and ESP32-S2. Both start with wire access disabled.
 - Add a separate ESP-IDF GPIO master and a passive-by-default UART
   shell. Copy needs an independent external sequencer and board evidence.
 - Add a bounded console and parser-free jobs in `examples/common`.

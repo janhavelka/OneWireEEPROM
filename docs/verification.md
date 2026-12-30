@@ -63,7 +63,9 @@ and the [slot client](../tests/core_client.cpp) against passive bounds.
 [Stage 28](reports/prompt_28.md) records independent native builds, the
 ordinary and diagnostic fault sweeps, peer coexistence and host resource sizes.
 [Stage 31](reports/prompt_31.md) separates ESP-IDF host simulations
-and local links from exact candidate and board evidence. Physical reads,
+and local links from exact candidate and board evidence.
+[Stage 32](reports/prompt_32.md) covers the PlatformIO shells and
+the bundled SDK separately. Physical reads,
 programming, TEDS and external interoperability remain unverified.
 Check CI results for the exact remote commit.
 

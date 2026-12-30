@@ -16,4 +16,7 @@ defines the frame, capabilities and owner callbacks.
 
 The [ESP-IDF shell](../docs/esp-idf.md) starts without wire pins or grants.
 Override the board hook only for a reviewed application configuration.
-The PlatformIO/Arduino example remains planned.
+The [Arduino build guide](../docs/arduino.md) uses the same console
+with [basic](01_basic_bringup_cli/main.cpp) and
+[multi-device](02_multi_device_cli/main.cpp) entry points.
+Both require explicit board configuration for wire operations.

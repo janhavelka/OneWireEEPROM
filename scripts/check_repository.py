@@ -94,6 +94,7 @@ REQUIRED = (
     "scripts/test_check_arduino.py",
     "tests/test_arduino.cpp",
     "tests/support/ArduinoRegisters.h",
+    "docs/reports/arduino-32.csv",
     "docs/esp-idf.md", "backends/esp32/idf/include/OneWireIdf.h", "backends/esp32/idf/Master.cpp",
     "backends/esp32/idf/Gpio.cpp", "backends/esp32/idf/CMakeLists.txt", "backends/esp32/idf/Sources.cmake",
     "examples/esp_idf/CMakeLists.txt", "examples/esp_idf/sdkconfig.defaults", "examples/esp_idf/main/Board.h",
@@ -401,7 +402,7 @@ def main() -> int:
     documents = {}
     for path in files():
         if path.name != "Doxyfile" and path.suffix not in {
-                ".md", ".json", ".h", ".hpp", ".c", ".cpp", ".py", ".yml"}:
+                ".md", ".json", ".h", ".hpp", ".c", ".cpp", ".inc", ".ini", ".py", ".yml"}:
             continue
         label = path.relative_to(ROOT).as_posix()
         try:

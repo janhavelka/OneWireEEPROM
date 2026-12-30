@@ -17,3 +17,4 @@ Doxyfile text eol=lf
 *.yml text eol=lf
 *.json text eol=lf
 docs/reports/idf-31.csv text eol=lf
+docs/reports/arduino-32.csv text eol=lf

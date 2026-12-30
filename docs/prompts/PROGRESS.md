@@ -23,6 +23,10 @@ The [core regression](../reports/prompt_31.md#esp-transport-regression)
 verifies the checkout and package on Xtensa and RISC-V. The repaired
 shell passed the retained-lease replay. All 14 example configurations
 reproduced their images. No wire pins are assigned. Stage 36 owns backend review.
+[Stage 32](../reports/prompt_32.md) links the passive Arduino shells
+on S3 and S2 at `f402aaa`. The [20 build records](../reports/arduino-32.csv)
+include both attempts and every changed offset. Stage 37 owns review
+of the image differences and conditional S3 programming callbacks.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -60,7 +64,7 @@ remain open.
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
-| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | NOT_STARTED |
+| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | NOT_STARTED |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | NOT_STARTED |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |

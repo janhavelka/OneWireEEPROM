@@ -278,7 +278,8 @@ def check_public_pages(output):
     expected_private.extend((IDF_HEADER, "onewireeeprom::idf::Master::" + s) for s in IDF_PRIVATE.split())
     require("DOC_PRIVATE", sorted(private) == sorted(expected_private), f"private declarations changed: {private}")
     require("DOC_MEMBERS", sorted(members) == sorted(expected), f"public declarations changed: {members}")
-    for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md", "docs/esp-idf.md"):
+    for page in ("examples/README.md", "SECURITY.md", "docs/irreversible-operations.md", "docs/esp-idf.md",
+                 "docs/arduino.md"):
         require("DOC_LINK", page in linked, f"missing generated link to {page}")
     print(f"PASS: {len(headers)} headers, {len(members)} declarations, example, security and protection links")
 

@@ -144,6 +144,13 @@ def check_source_layout(root, package):
                 "srcFilter": [f"+<{Path(name).name}>" for name in source_files]}
     if package.get("build") != expected:
         raise CheckError("PACKAGE_LAYOUT", "library.json: portable PlatformIO source filters differ")
+    adapter = "backends/esp32/arduino/library.json"
+    if decode_json((root / adapter).read_text(encoding="utf-8")) != {
+            "name": "OneWireEEPROM-Arduino", "version": package["version"], "license": "MIT",
+            "frameworks": ["arduino"], "platforms": ["espressif32"],
+            "build": {"includeDir": "../idf/include", "srcDir": "src",
+                      "srcFilter": ["+<Gpio.cpp>", "+<Master.cpp>"]}}:
+        raise CheckError("PACKAGE_ADAPTER", f"{adapter}: unexpected opt-in registration")
 
 
 def check_distribution_text(root):

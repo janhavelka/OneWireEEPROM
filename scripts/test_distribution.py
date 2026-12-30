@@ -53,7 +53,8 @@ def reject(code, function, *args):
 
 
 def check_versions(base):
-    metadata = {HEADER, "library.json", "Doxyfile", "CHANGELOG.md", "cmake/OneWireEEPROMVersion.cmake"}
+    adapter = "backends/esp32/arduino/library.json"
+    metadata = {HEADER, "library.json", adapter, "Doxyfile", "CHANGELOG.md", "cmake/OneWireEEPROMVersion.cmake"}
     for kind, expected in (("patch", "0.1.1-dev.1"), ("minor", "0.2.0-dev.1"), ("major", "1.0.0-dev.1")):
         root = base / kind
         copy_members(ROOT, root, metadata)
@@ -68,7 +69,7 @@ def check_versions(base):
     check_version(root)
     if read_version(root)["version"] != "0.1.1":
         raise RuntimeError("explicit stable promotion failed")
-    for name in (HEADER, "Doxyfile", "CHANGELOG.md", "cmake/OneWireEEPROMVersion.cmake", "idf_component.yml"):
+    for name in (HEADER, adapter, "Doxyfile", "CHANGELOG.md", "cmake/OneWireEEPROMVersion.cmake", "idf_component.yml"):
         path = root / name
         original = path.read_bytes()
         path.write_bytes(original.replace(b"0.1.1", b"0.1.1-dev.1"))

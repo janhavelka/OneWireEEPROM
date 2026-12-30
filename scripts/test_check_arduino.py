@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Offline controls for the PlatformIO compiler, link and image evidence."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import unittest
+from unittest.mock import patch
+
+from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, compare, configuration, instructions,
+                           metadata, providers, registers, selection, shell_entry)
+from check_package import check_source_layout, copy_members
+from check_promptset import workspace
+
+
+class ArduinoChecks(unittest.TestCase):
+    def test_shell_entry(self):
+        symbols = "42013d7c  w    F .flash.text 00000048 serialEventRun()\n"
+        for mode, value in (("basic", 0), ("multi", 1)):
+            setup = (f"4200dbf3: movi.n a10, {value}\n"
+                     "4200dbf5: call8 42013aa0 <_ZN13onewireeeprom7example10beginShellEb>\n")
+            shell_entry(symbols, setup, mode)
+            with self.assertRaisesRegex(ValueError, "ARDUINO_ENTRY.*" + mode):
+                shell_entry(symbols, setup.replace(f"a10, {value}", f"a10, {1 - value}"), mode)
+            for handler in ("serialEvent", "serialEvent1", "USBSerialEvent", "HWCDCSerialEvent"):
+                with self.assertRaisesRegex(ValueError, "ARDUINO_UART.*event"):
+                    shell_entry(symbols + handler + "()", setup, mode)
+
+    def test_adapter_registration(self):
+        adapter = "backends/esp32/arduino/library.json"
+        manifest = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))
+        with workspace(ROOT) as root:
+            copy_members(ROOT, root, ["CMakeLists.txt", "cmake/OneWireEEPROMSources.cmake", adapter])
+            check_source_layout(root, manifest)
+            registration = json.loads((root / adapter).read_text(encoding="utf-8"))
+            for filters in (["+<Master.cpp>"], ["+<*.cpp>"], ["+<Gpio.cpp>", "+<Master.cpp>", "+<other.cpp>"]):
+                registration["build"]["srcFilter"] = filters
+                (root / adapter).write_text(json.dumps(registration), encoding="utf-8")
+                with self.subTest(filters=filters), self.assertRaisesRegex(ValueError, "PACKAGE_ADAPTER.*" + adapter):
+                    check_source_layout(root, manifest)
+
+    def test_inheritance(self):
+        for board, ident in BOARDS.items():
+            name = board + "-basic"
+            files = ["OneWireEEPROM/examples/" + path for path in
+                     ("common/Job.cpp", "common/Protocol.cpp", "common/Console.cpp",
+                      "common/esp32/ArduinoShell.cpp", "01_basic_bringup_cli/main.cpp")]
+            env = dict(platform=PLATFORM, board=ident, framework=["arduino"], lib_ldf_mode="off",
+                       build_flags=["-DARDUINO_LOOP_STACK_SIZE=16384"],
+                       lib_deps=["symlink://OneWireEEPROM", "symlink://OneWireEEPROM/backends/esp32/arduino"],
+                       build_src_filter=[" ".join(f"+<{f}>" for f in files)])
+            config = {"env:" + name: env}
+            self.assertCountEqual(files, selection(config, name))
+            for key, value, reason in (
+                ("platform", PLATFORM.replace("311", "310"), "ENV"), ("board", "other", "ENV"),
+                ("lib_deps", env["lib_deps"][:1], "ENV"), ("build_flags", ["-DCORE_DEBUG_LEVEL=9"], "FLAGS"),
+                ("build_src_filter", env["build_src_filter"] + ["+<client/main.cpp>"], "FILTER"),
+                ("build_src_filter", ["+<**/*.cpp>"], "FILTER")):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ARDUINO_" + reason + ".*" + name):
+                    selection({"env:" + name: {**env, key: value}}, name)
+
+    def test_providers(self):
+        project = Path("build/fixture").resolve()
+        core = project.parent / "cache"
+        name = "s3-core"
+        flags = (f"xtensa-esp32s3-elf-g++ -Os -DPLATFORMIO=60119 -DF_CPU=240000000L "
+                 f"-DARDUINO_LOOP_STACK_SIZE=16384 -I{core.as_posix()}/packages/"
+                 "framework-arduinoespressif32-libs/esp32s3/qio_qspi/include ")
+        files = ["client/main.cpp"]
+
+        def entry(source):
+            path = ".pio/build/s3-core/" + source + ".o"
+            return dict(directory=str(project), file=source, output=path,
+                        command=flags.replace(" -Os", " -o " + path + " -Os") + source)
+
+        rows = [entry(f"OneWireEEPROM/src/{key}.cpp") for key in CORE] + [entry(files[0])]
+        log = "".join(f"Compiling {e['output']}\n" for e in rows)
+        link = log.replace("Compiling ", "LOAD ")
+
+        def check(inputs=rows, compilation=log, mapping=link):
+            return providers(project, core, name, files, inputs, compilation, mapping)
+
+        self.assertIn("Transport.cpp", check())
+        for bad in ("OneWireEEPROM/examples/esp_idf/main/main.cpp", "other/main.cpp",
+                    "OneWireEEPROM/backends/esp32/arduino/src/Master.cpp", "../checkout/src/Bus.cpp"):
+            with self.subTest(source=bad), self.assertRaisesRegex(ValueError, "ARDUINO_INPUT.*cpp"):
+                check(rows + [entry(bad)])
+        for bad, reason in ((rows[:-1], "SOURCES"), (rows + rows[-1:], "SOURCES")):
+            with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason + ".*s3-core"):
+                check(bad)
+        for flag, reason in (("-I../checkout/include", "INCLUDE.*checkout"), ("-O0", "FLAGS.*Bus"),
+                             ("-DCONFIG_PM_ENABLE=1", "FLAGS.*Bus"), ("-DONEWIRE_TEST_GPIO", "FLAGS.*Bus")):
+            bad = {**rows[0], "command": rows[0]["command"].replace(" -Os ", f" -Os {flag} ")}
+            with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
+                check([bad, *rows[1:]])
+        with self.assertRaisesRegex(ValueError, "ARDUINO_COMPILE.*s3-core"):
+            check(compilation=log.replace("Transport", "Other"))
+        for bad, reason in (("LOAD other.o\n", "LINK.*s3-core"), ("LOAD other.a\n", "ARCHIVE.*other"),
+                            ("hidden.a(Master.cpp.o)\n", "PROVIDER.*s3-core")):
+            with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
+                check(mapping=link + bad)
+
+    def test_configuration(self):
+        options = dict(IDF_TARGET='"esp32s3"', IDF_TARGET_ARCH_XTENSA=1, IDF_TARGET_ESP32S3=1,
+                       ESP_DEFAULT_CPU_FREQ_MHZ=240, FREERTOS_HZ=1000, COMPILER_OPTIMIZATION_SIZE=1,
+                       ESP_TIMER_INTERRUPT_LEVEL=1, ARDUINO_RUNNING_CORE=1, ARDUINO_LOOP_STACK_SIZE=8192,
+                       ESP_INTR_IN_IRAM=1, ESP_TIMER_IN_IRAM=1, ESP_CONSOLE_UART_DEFAULT=1,
+                       ESP_CONSOLE_UART_NUM=0, ESP_CONSOLE_UART_BAUDRATE=115200, LOG_DEFAULT_LEVEL=1,
+                       ARDUHAL_LOG_DEFAULT_LEVEL=1, RMT_OBJ_CACHE_SAFE=1)
+
+        def check(**values):
+            configuration("".join(f"#define CONFIG_{key} {value}\n" for key, value in values.items()), "s3")
+
+        check(**options)
+        for key in (*options, "PM_ENABLE", "FREERTOS_UNICORE", "RMT_TX_ISR_CACHE_SAFE",
+                    "RMT_RX_ISR_CACHE_SAFE", "ARDUINO_ISR_IRAM", "GPIO_CTRL_FUNC_IN_IRAM"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ARDUINO_CONFIG.*CONFIG_" + key):
+                check(**{**options, key: 3})
+
+    def test_unaligned_jump(self):
+        symbol = "1000 g F .iram0.text 11 owe_gpio_window\n"
+        start = ("1000: 123456 j 1005 <owe_gpio_window+0x5>\n"
+                 "1003: 123456 l32r a0, 42000000\n")
+        tail = ("1005: 123456 memw\n1008: 123456 l32i a1, a2, 0\n"
+                "100b: 123456 s32i a1, a2, 0\n100e: 1234 retw.n\n")
+        with patch("check_arduino.capture", side_effect=[start, tail]):
+            self.assertNotIn("42000000", instructions("dump", "app.elf", symbol))
+        with patch("check_arduino.capture", side_effect=[start, tail.replace("memw", "call8 helper")]):
+            with self.assertRaisesRegex(ValueError, "ARDUINO_OPCODE.*helper"):
+                instructions("dump", "app.elf", symbol)
+        with patch("check_arduino.capture", return_value=start.replace("1005", "1020")):
+            with self.assertRaisesRegex(ValueError, "ARDUINO_BRANCH.*1020"):
+                instructions("dump", "app.elf", symbol)
+
+    def test_registers(self):
+        for board, address, restore in (("s2", "3f404000", "4001a8c0"), ("s3", "60004000", "40001c38")):
+            symbols = (f"{address} g *ABS* 00000000 GPIO\n"
+                       f"{restore} g *ABS* 00000000 _xtos_set_intlevel\n")
+            code = f"l32r a13, 40374404 <_iram_text_start> ({address} <GPIO>)\n"
+            registers(symbols, code, board)
+            for name in ("GPIO", "_xtos_set_intlevel"):
+                with self.assertRaisesRegex(ValueError, "ARDUINO_ADDRESS.*" + name):
+                    registers(symbols.replace(name, "absent"), code, board)
+            with self.assertRaisesRegex(ValueError, "ARDUINO_LITERAL.*GPIO"):
+                registers(symbols, code + "l32r a1, 42000000\n", board)
+
+    def test_image(self):
+        def fixture(elf, second=b"1", other=0):
+            data = bytearray(320)
+            data[:2] = b"\xe9\x01"
+            data[23] = 1
+            struct.pack_into("<I", data, 28, 248)
+            data[32:36] = b"2T\xcd\xab"
+            data[176:208] = elf
+            stamp = b"Software Info:\n\00001:02:0" + second + b"\0Jul 20 2026\0  Compile Date/Time : %s %s\n\0"
+            data[208:208 + len(stamp)] = stamp
+            data[279] = other
+            data[287] = 0xef
+            for byte in data[32:280]:
+                data[287] ^= byte
+            data[288:] = hashlib.sha256(data[:288]).digest()
+            return data
+
+        a = fixture(bytes(32))
+        b = fixture(bytes(range(32)), b"2")
+        fields = metadata(a, bytes(32).hex())
+        self.assertEqual(metadata(b, bytes(range(32)).hex()), fields)
+        self.assertEqual(compare(a, a, fields), {})
+        self.assertIn("time", compare(a, b, fields))
+        with self.assertRaisesRegex(ValueError, "ARDUINO_DIFFERENCE.*279"):
+            compare(a, fixture(bytes(32), other=1), fields)
+        with self.assertRaisesRegex(ValueError, "ARDUINO_DESCRIPTOR"):
+            metadata(b, bytes(32).hex())
+        a[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, "ARDUINO_CHECKSUM"):
+            metadata(a, bytes(32).hex())
+
+
+if __name__ == "__main__":
+    unittest.main()

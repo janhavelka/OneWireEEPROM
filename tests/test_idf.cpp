@@ -170,18 +170,24 @@ void registers() {
     Fixture f;
     auto& board = f.owner.setup.board;
     const auto platform = gpioPlatform();
+    constexpr unsigned mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+    CHECK(platform.supportsBypass == bool(CONFIG_IDF_TARGET_ESP32S3));
+#if CONFIG_PM_ENABLE
     CHECK(f.owner.start(platform).is(Err::InvalidArgument));
     board.frequencyLock = &f;
+#endif
     board.data = GPIO_NUM_MAX;
     CHECK(f.owner.start(platform).is(Err::InvalidArgument));
     board.data = 4;
+#if CONFIG_PM_ENABLE
     regs.acquire = 1;
     CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
     regs.acquire = 0;
+#endif
     regs.mhz = 80;
     CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
-    regs.mhz = 160;
-    CHECK(f.owner.start(platform).ok() && regs.locks == 1 && !regs.writes);
+    regs.mhz = mhz;
+    CHECK(f.owner.start(platform).ok() && regs.locks == CONFIG_PM_ENABLE && !regs.writes);
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
         const auto count = regs.writes;
         regs.sampleLow = action == Pulse::Read || action == Pulse::Reset;
@@ -192,13 +198,13 @@ void registers() {
         if (action == Pulse::Idle) CHECK(regs.writes == count);
         else {
             const auto low = action == Pulse::Reset ? 520u : action == Pulse::Zero ? 65u : 7u;
-            CHECK(regs.writes == count + 2 && regs.high - regs.low >= low * 160);
-            CHECK(regs.high - regs.low <= low * 160 + 2);
-            const auto duration = (action == Pulse::Reset ? 1020u : 85u) * 160;
+            CHECK(regs.writes == count + 2 && regs.high - regs.low >= low * mhz);
+            CHECK(regs.high - regs.low <= low * mhz + 2);
+            const auto duration = (action == Pulse::Reset ? 1020u : 85u) * mhz;
             CHECK(regs.counter - regs.low >= duration && regs.counter - regs.low <= duration + 2);
-            if (action == Pulse::Reset) CHECK(regs.low - start >= 12u * 160);
+            if (action == Pulse::Reset) CHECK(regs.low - start >= 12u * mhz);
             if (regs.sampleLow) {
-                const auto sample = (action == Pulse::Reset ? 590u : 12u) * 160;
+                const auto sample = (action == Pulse::Reset ? 590u : 12u) * mhz;
                 CHECK(!observed.sample && regs.firstSample - regs.low >= sample);
                 CHECK(regs.firstSample - regs.low <= sample + 2);
             }
@@ -206,7 +212,7 @@ void registers() {
     }
     // A counter jump across a sample deadline invalidates the slot,
     // even if the line was already released.
-    regs.jumpAt = regs.counter + 12u * 160;
+    regs.jumpAt = regs.counter + 12u * mhz;
     CHECK(!platform.pulse(board, Pulse::Read).timely);
     CHECK(regs.released && !regs.depth && regs.masked == regs.restored);
     regs.jumpAt = ~0u;
@@ -214,7 +220,7 @@ void registers() {
     // and terminal wait respectively. Every path restores the prior mask.
     for (unsigned point : {6u, 13u, 550u, 900u, 1030u}) {
         regs.counter = 0;
-        regs.stallAt = point * 160;
+        regs.stallAt = point * mhz;
         const auto observed = platform.pulse(board, Pulse::Reset);
         CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
         CHECK(regs.masked == regs.restored);
@@ -222,16 +228,20 @@ void registers() {
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero}) {
         for (unsigned point : {4u, 11u, 74u, 84u}) {
             regs.counter = 0;
-            regs.stallAt = point * 160;
+            regs.stallAt = point * mhz;
             const auto observed = platform.pulse(board, action);
             CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
             CHECK(regs.masked == regs.restored);
         }
     }
+#if CONFIG_PM_ENABLE
     regs.release = 1;
     CHECK(Owner::stop(&f.owner, {}).is(Err::Transport) && regs.locks == 1);
     regs.release = 0;
     CHECK(f.owner.master.end().ok() && !regs.locks);
+#else
+    CHECK(Owner::stop(&f.owner, {}).ok() && !regs.locks);
+#endif
 }
 
 void routing() {
@@ -688,6 +698,9 @@ void shell() {
 }
 } // namespace
 
+#ifdef OWE_TEST_ARDUINO
+int testArduino();
+#endif
 int main() {
     registers();
     routing();
@@ -701,5 +714,8 @@ int main() {
     shell();
     shellRead();
     shellRecovery();
+#ifdef OWE_TEST_ARDUINO
+    failures += testArduino();
+#endif
     return failures ? 1 : 0;
 }

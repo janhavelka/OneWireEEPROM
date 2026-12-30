@@ -2,9 +2,11 @@
 #pragma once
 
 // Host-only register model for the synchronous Gpio.cpp boundary.
+#ifndef OWE_TEST_ARDUINO
 #define CONFIG_PM_ENABLE 1
 #define CONFIG_IDF_TARGET_ESP32S3 1
 #define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 160
+#endif
 #define IRAM_ATTR
 #define FORCE_INLINE_ATTR inline
 #define GPIO_IS_VALID_OUTPUT_GPIO(pin) ((pin) >= 0 && (pin) < GPIO_NUM_MAX)
@@ -12,10 +14,10 @@
 
 using gpio_num_t = int;
 using esp_pm_lock_handle_t = void*;
-constexpr int ESP_OK = 0, GPIO_NUM_MAX = 49;
+constexpr int ESP_OK = 0, GPIO_NUM_MAX = CONFIG_IDF_TARGET_ESP32S3 ? 49 : 47;
 inline int GPIO;
 struct RegisterModel {
-    int mhz{160}, acquire{}, release{}, locks{}, depth{};
+    int mhz{CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ}, acquire{}, release{}, locks{}, depth{};
     unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
     unsigned firstSample{}, jumpAt{~0u};
     bool released{true}, failed{}, hint{}, samplePending{}, sampleLow{};
