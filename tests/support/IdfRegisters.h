@@ -9,12 +9,16 @@
 #endif
 #define IRAM_ATTR
 #define FORCE_INLINE_ATTR inline
-#define GPIO_IS_VALID_OUTPUT_GPIO(pin) ((pin) >= 0 && (pin) < GPIO_NUM_MAX)
-#define GPIO_IS_VALID_GPIO(pin) GPIO_IS_VALID_OUTPUT_GPIO(pin)
-
 using gpio_num_t = int;
 using esp_pm_lock_handle_t = void*;
 constexpr int ESP_OK = 0, GPIO_NUM_MAX = CONFIG_IDF_TARGET_ESP32S3 ? 49 : 47;
+// S2 and S3 soc_caps.h exclude GPIO22..25. Only S2 restricts 46 to input.
+constexpr bool GPIO_IS_VALID_GPIO(int pin) {
+    return pin >= 0 && pin < GPIO_NUM_MAX && (pin < 22 || pin > 25);
+}
+constexpr bool GPIO_IS_VALID_OUTPUT_GPIO(int pin) {
+    return GPIO_IS_VALID_GPIO(pin) && (CONFIG_IDF_TARGET_ESP32S3 || pin != 46);
+}
 inline int GPIO;
 struct RegisterModel {
     int mhz{CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ}, acquire{}, release{}, locks{}, depth{};
@@ -43,8 +47,8 @@ inline void portCLEAR_INTERRUPT_MASK_FROM_ISR(unsigned level) {
     if (--regs.depth != static_cast<int>(level)) regs.failed = true;
 }
 inline unsigned esp_cpu_get_cycle_count() {
-    if (regs.counter == regs.jumpAt) regs.counter += 2 * CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
-    if (regs.counter != regs.stallAt) ++regs.counter;
+    if (regs.jumpAt != ~0u && regs.counter == regs.jumpAt) regs.counter += 2 * CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+    if (regs.stallAt == ~0u || regs.counter != regs.stallAt) ++regs.counter;
     return regs.counter;
 }
 inline bool gpio_ll_get_level(const int*, unsigned) {

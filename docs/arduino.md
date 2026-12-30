@@ -104,6 +104,10 @@ until all work, recovery and teardown have finished.
   at most 64 bytes and drains up to 256 bytes subject to FIFO space.
   It yields for one tick outside wire callbacks. Space commands by
   complete terminal replies. No background wire worker runs.
+  An overflow, framing or parity indication invalidates the partial
+  command and all input already buffered, including queued line endings.
+  Stop sending, let the FIFO drain and send a fresh LF to resynchronize.
+  Discard the incomplete trace. Check the session before proceeding.
 - Start protocol 1 with `1 0 1 version` and LF. Use the returned
   session and increasing sequence numbers. Check `heap` (internal
   8-bit-capable bytes), `console` and `xfer_stats`. Missing metrics

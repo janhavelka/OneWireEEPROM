@@ -159,7 +159,9 @@ public:
     void feed(std::uint8_t, std::uint32_t nowUs);
     void poll(std::uint32_t nowUs);
     void drain(WriteSome, void*, std::uint32_t nowUs);
-    void receiveLoss();
+    // Count the next buffered bytes as received, but ignore all of their
+    // delimiters. Only a subsequent LF can end the damaged line.
+    void receiveLoss(std::size_t buffered = 0);
     void disconnect(std::uint32_t nowUs);
     void reconnect(std::uint64_t newSession, std::uint32_t nowUs);
     void setRxObservable(bool value) { stats_.rxObservable = value; }
@@ -184,6 +186,7 @@ private:
     Style style_{};
     Settings settings_{}, staged_{};
     LineParser parser_{};
+    std::size_t damagedBytes_{};
     ConsoleStats stats_{};
     std::array<char, 12288> tx_{};
     Record record_{}, fields_{};

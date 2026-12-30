@@ -39,9 +39,13 @@ void service(Console& console, Clock now) {
     for (unsigned i = 0; i < 64 && uart_ll_get_rxfifo_len(uart); ++i) {
         std::uint8_t b{};
         uart_ll_read_rxfifo(uart, &b, 1);
-        if (uart_ll_get_intraw_mask(uart) & loss) {
-            uart_ll_clr_intsts_mask(uart, loss);
-            console.receiveLoss();
+        if (const auto errors = uart_ll_get_intraw_mask(uart) & loss) {
+            // A sticky flag doesn't locate the bad byte. A lone LF can
+            // end the damaged line. With a backlog, don't trust any LF
+            // in the batch, even when it spans several service calls.
+            uart_ll_clr_intsts_mask(uart, errors);
+            const auto backlog = uart_ll_get_rxfifo_len(uart);
+            console.receiveLoss(backlog ? 1 + backlog : 0);
         }
         console.feed(b, now());
     }

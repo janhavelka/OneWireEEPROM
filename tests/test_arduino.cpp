@@ -107,6 +107,37 @@ void replay() {
     CHECK(serial.output.find(",0," + std::to_string(dropped + 20000) + ",0,0,") != std::string::npos);
 }
 
+void bufferedLoss() {
+    // The sticky UART flag identifies no particular byte. An LF ahead
+    // of the error cannot make another already buffered command safe.
+    for (unsigned bit : {1u, 2u, 4u}) {
+        serial = {};
+        Hooks hooks{};
+        hooks.heap = heap;
+        Console session({version(), sourceRevision(), 1, 1, "loss"}, hooks);
+        session.setRxObservable(true);
+        serial.room = 256;
+        serial.input = "1 0 1 version\n";
+        service(session, esp_timer_get_time);
+        for (unsigned i = 0; i < 64 && session.stats().queued; ++i) service(session, esp_timer_get_time);
+        CHECK(!session.stats().queued);
+        serial.output.clear();
+        const auto initial = session.stats().rx;
+        const std::string damaged = "\n1 1 2 heap\n" + std::string(55, ' ') + "\n1 1 3 heap\n1 1 4 he";
+        serial.input = damaged;
+        serial.error = bit;
+        service(session, esp_timer_get_time);
+        CHECK(serial.input.size() == damaged.size() - 64);
+        service(session, esp_timer_get_time);
+        CHECK(serial.input.empty() && !serial.error && !serial.invalid);
+        CHECK(!serial.calls && serial.output.empty() && !session.stats().queued);
+        CHECK(session.stats().overflow == 1 && session.stats().rx == initial + damaged.size());
+        serial.input = "ap\n1 1 5 heap\n";
+        service(session, esp_timer_get_time);
+        CHECK(serial.calls == 1 && !serial.invalid);
+    }
+}
+
 // Exercise the Arduino owner with the same physical slot model as the
 // native engine, including a real discrepancy on line zero.
 struct LineModel {
@@ -230,6 +261,7 @@ void topology() {
 
 int testArduino() {
     replay();
+    bufferedLoss();
     topology();
     return failures;
 }

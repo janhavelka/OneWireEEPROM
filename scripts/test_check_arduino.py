@@ -7,13 +7,30 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, compare, configuration, instructions,
-                           metadata, providers, registers, selection, shell_entry)
-from check_package import check_source_layout, copy_members
+from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, check_inputs, compare, configuration,
+                           dependencies, instructions, metadata, project, providers, registers,
+                           selection, shell_entry)
+from check_package import CONSUMER_FILES, check_source_layout, copy_members
 from check_promptset import workspace
 
 
 class ArduinoChecks(unittest.TestCase):
+    def test_candidate_client(self):
+        with workspace(ROOT) as root:
+            package = root / "pack"
+            directory = root / "project"
+            copy_members(ROOT, package / "client/OneWireEEPROM", CONSUMER_FILES)
+            candidate = "a" * 40
+            (package / "archive-identity.json").write_text(json.dumps({"candidate": candidate}), encoding="ascii")
+            project(package, directory)
+            source = "tests/arduino_client/main.cpp"
+            with patch("check_arduino.git", return_value=(ROOT / source).read_bytes()) as blob:
+                check_inputs(package, directory, False)
+                blob.assert_called_once_with(ROOT, "cat-file", "blob", candidate + ":" + source)
+                blob.return_value += b"// different client\n"
+                with self.assertRaisesRegex(ValueError, "ARDUINO_SOURCE.*arduino_client/main.cpp"):
+                    check_inputs(package, directory, False)
+
     def test_shell_entry(self):
         symbols = "42013d7c  w    F .flash.text 00000048 serialEventRun()\n"
         for mode, value in (("basic", 0), ("multi", 1)):
@@ -64,6 +81,7 @@ class ArduinoChecks(unittest.TestCase):
         core = project.parent / "cache"
         name = "s3-core"
         flags = (f"xtensa-esp32s3-elf-g++ -Os -DPLATFORMIO=60119 -DF_CPU=240000000L "
+                 "-DARDUINO_RUNNING_CORE=1 -DARDUINO_USB_MODE=1 -DARDUINO_ESP32S3_DEV "
                  f"-DARDUINO_LOOP_STACK_SIZE=16384 -I{core.as_posix()}/packages/"
                  "framework-arduinoespressif32-libs/esp32s3/qio_qspi/include ")
         files = ["client/main.cpp"]
@@ -81,6 +99,22 @@ class ArduinoChecks(unittest.TestCase):
             return providers(project, core, name, files, inputs, compilation, mapping)
 
         self.assertIn("Transport.cpp", check())
+        framework = entry("main.cpp")
+        source = (core / "packages/framework-arduinoespressif32/cores/esp32/main.cpp").as_posix()
+        framework["file"] = source
+        framework["output"] = ".pio/build/s3-core/FrameworkArduino/main.cpp.o"
+        framework["command"] = flags.replace(" -Os", " -o " + framework["output"] + " -Os") + source
+        compiled = log + "Compiling " + framework["output"] + "\n"
+        check([*rows, framework], compiled)
+        for before, after, reason in (
+                ("RUNNING_CORE=1", "RUNNING_CORE=0", "FLAGS"),
+                (" -Os ", " -Os -UF_CPU ", "FLAGS"),
+                (" -Os ", " -Os -I../checkout ", "INCLUDE"),
+                (" -Os ", " -Os -include ../checkout/config.h ", "INCLUDE"),
+                (source, "OneWireEEPROM/examples/esp_idf/main/main.cpp", "INPUT")):
+            bad = {**framework, "command": framework["command"].replace(before, after)}
+            with self.subTest(after=after), self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
+                check([*rows, bad], compiled)
         for bad in ("OneWireEEPROM/examples/esp_idf/main/main.cpp", "other/main.cpp",
                     "OneWireEEPROM/backends/esp32/arduino/src/Master.cpp", "../checkout/src/Bus.cpp"):
             with self.subTest(source=bad), self.assertRaisesRegex(ValueError, "ARDUINO_INPUT.*cpp"):
@@ -99,6 +133,40 @@ class ArduinoChecks(unittest.TestCase):
                             ("hidden.a(Master.cpp.o)\n", "PROVIDER.*s3-core")):
             with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
                 check(mapping=link + bad)
+
+    def test_compiler_dependencies(self):
+        with workspace(ROOT) as root:
+            project = root / "project"
+            out = project / "s2-multi-1"
+            core = root / "core"
+            sdk = core / "packages/framework-arduinoespressif32-libs/esp32s2"
+            startup = core / "packages/framework-arduinoespressif32/cores/esp32/main.cpp"
+            entries = []
+
+            def add(obj, source, header):
+                target = ".pio/build/s2-multi/" + obj + ".cpp.o"
+                entries.append(dict(file=source, output=target))
+                path = out / (obj + ".cpp.d")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(f"{target}: {source} \\\n {header}\n", encoding="utf-8")
+                return path
+
+            main = add("FrameworkArduino/main", startup.as_posix(), sdk.as_posix() + "/qio_qspi/include/sdkconfig.h")
+            directory = "OneWireEEPROM/backends/esp32/arduino/src/"
+            gpio = add("lib/Gpio", directory + "Gpio.cpp", directory + "../../common/Gpio.inc")
+            add("lib/Master", directory + "Master.cpp", directory + "../../common/Master.inc")
+            dependencies(project, out, core, "s2-multi", entries)
+            for path, before, after, reason in (
+                    (main, "qio_qspi", "wrong", "SDK"),
+                    (gpio, "../../common/Gpio.inc", "../../common/Master.inc", "SHARED"),
+                    (gpio, directory + "../../common/Gpio.inc", "../checkout/Gpio.inc", "DEPENDENCY"),
+                    (gpio, directory + "../../common/Gpio.inc", "OneWireEEPROM/examples/esp_idf/main/Owner.h", "DEPENDENCY"),
+                    (gpio, directory + "../../common/Gpio.inc", "", "SHARED")):
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original.replace(before, after), encoding="utf-8")
+                with self.subTest(after=after), self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
+                    dependencies(project, out, core, "s2-multi", entries)
+                path.write_text(original, encoding="utf-8")
 
     def test_configuration(self):
         options = dict(IDF_TARGET='"esp32s3"', IDF_TARGET_ARCH_XTENSA=1, IDF_TARGET_ESP32S3=1,

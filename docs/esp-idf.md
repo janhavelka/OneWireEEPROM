@@ -72,6 +72,10 @@ writers and invalidate partial input on session loss. End the driver and
 bus before releasing the master and board resources. Retain the owner on
 failed shutdown.
 
+On UART overflow, framing or parity loss the parser rejects the current
+command and all queued fragments. Stop sending, allow the FIFO to drain
+and send a fresh LF before resuming. Discard the incomplete trace.
+
 If a read loses idle evidence, keep the same owner and binding. Take
 the terminal job result with `job take <sequence>`. After confirming
 that recovery is safe, authorize `recover` on the selected route. The

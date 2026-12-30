@@ -61,7 +61,7 @@ def project(package, directory, ref=None):
     else:
         shutil.copytree(package / "client/OneWireEEPROM", library)
     shutil.copyfile(library / "examples/arduino/platformio.ini", directory / "platformio.ini")
-    shutil.copytree(ROOT / "tests/arduino_client", directory / "client")
+    copy_members(ROOT / "tests/arduino_client", directory / "client", ["main.cpp"])
 
 
 def build(directory, board, modes):
@@ -163,6 +163,12 @@ def providers(project_dir, core, name, files, entries, log, link):
     seen, objects, checked = [], [], set()
     outputs = {}
     prefix = f".pio/build/{name}/"
+    defines = ["-DPLATFORMIO=60119", "-DF_CPU=240000000L", "-DARDUINO_LOOP_STACK_SIZE=16384",
+               "-DARDUINO_ESP32" + board.upper() + "_DEV"]
+    if board == "s3":
+        defines.extend(["-DARDUINO_RUNNING_CORE=1", "-DARDUINO_USB_MODE=1"])
+    if mode == "optin":
+        defines.append("-DONEWIRE_TEST_GPIO")
     for entry in entries:
         base = Path(entry["directory"]).resolve()
         source = (base / entry["file"]).resolve()
@@ -170,18 +176,25 @@ def providers(project_dir, core, name, files, entries, log, link):
         cmd = entry["command"].replace("\\", "/")
         require(base == project_dir and output.startswith(prefix) and ".." not in output and
                 cmd.count(" -o " + output + " ") == 1 and
+                cmd.endswith(" " + entry["file"].replace("\\", "/")) and
                 output.endswith("/" + source.name + ".o"), "INPUT", source)
         compiler = Path(cmd.split(" -o ", 1)[0].strip('"'))
         require(compiler.stem in (f"xtensa-esp32{board}-elf-gcc", f"xtensa-esp32{board}-elf-g++") and
                 (compiler.parent == Path(".") or compiler.parent == core / "packages/toolchain-xtensa-esp-elf/bin") and
-                "-DPLATFORMIO=60119" in cmd and
                 re.findall(r"(?:^| )-O\S+", cmd) == [" -Os"] and
-                re.findall(r"-DF_CPU=\S+", cmd) == ["-DF_CPU=240000000L"] and
-                re.findall(r"-DARDUINO_LOOP_STACK_SIZE=\S+", cmd) == ["-DARDUINO_LOOP_STACK_SIZE=16384"] and
-                ("-DONEWIRE_TEST_GPIO" in cmd) == (mode == "optin") and
-                not re.search(r" -[DU](?:CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_CDC_ON_BOOT|NO_GLOBAL_SERIAL)", cmd),
+                sorted(re.findall(r"(?<!\S)-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_TEST_GPIO|ARDUINO_"
+                                  r"(?:LOOP_STACK_SIZE|RUNNING_CORE|USB_MODE|ESP32S[23]_DEV))\b\S*", cmd))
+                == sorted(defines) and
+                not re.search(r" -[DU](?:\s|CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_\w*ON_BOOT|NO_GLOBAL_)", cmd),
                 "FLAGS", source)
         require(f"-I{sdk.as_posix()}/qio_qspi/include " in cmd, "SDK", source)
+        includes = re.findall(r'(?:^|\s)-(?:I|isystem|iquote|idirafter|include|imacros)\s*(?:"([^"]+)"|(\S+))', cmd)
+        for quoted, plain in includes:
+            if (quoted or plain) in checked:
+                continue
+            checked.add(quoted or plain)
+            path = (base / (quoted or plain)).resolve()
+            require(path.is_relative_to(project_dir) or path.is_relative_to(core / "packages"), "INCLUDE", path)
         if source.is_relative_to(framework):
             require(output.startswith(prefix + "FrameworkArduino/"), "INPUT", output)
             continue
@@ -189,13 +202,6 @@ def providers(project_dir, core, name, files, entries, log, link):
         relative = source.relative_to(project_dir).as_posix()
         require(relative in sources and cmd.endswith(" " + relative) and
                 not output.startswith(prefix + "FrameworkArduino/"), "INPUT", source)
-        includes = re.findall(r'(?:^|\s)-I(?:"([^"]+)"|(\S+))', cmd)
-        for quoted, plain in includes:
-            if (quoted or plain) in checked:
-                continue
-            checked.add(quoted or plain)
-            path = (base / (quoted or plain)).resolve()
-            require(path.is_relative_to(project_dir) or path.is_relative_to(core / "packages"), "INCLUDE", path)
         seen.append(relative)
         objects.append(output)
         outputs[source.name] = output[len(prefix):]
@@ -212,6 +218,46 @@ def providers(project_dir, core, name, files, entries, log, link):
     require(not re.search(r"\.a\((?:[^()\n]+/)?(?:" + names + r")\.cpp\.(?:o|obj)\)", link),
             "PROVIDER", name)
     return outputs
+
+
+def dependencies(directory, out, core, name, entries):
+    """Check the inputs GCC actually read, including the private shared sources."""
+    board, mode = name.split("-")
+    prefix = f".pio/build/{name}/"
+    sdk = core / "packages/framework-arduinoespressif32-libs" / ("esp32" + board)
+    framework = core / "packages/framework-arduinoespressif32"
+    library = directory / "OneWireEEPROM"
+    startup = framework / "cores/esp32/main.cpp"
+    seen = []
+    for entry in entries:
+        target = entry["output"].replace("\\", "/")
+        source = directory / entry["file"]
+        if target.startswith(prefix + "FrameworkArduino/") and source != startup:
+            continue
+        path = (out / target.removeprefix(prefix)).with_suffix(".d")
+        require(path.is_file(), "DEPENDENCY", path)
+        output, _, inputs = read(path).replace("\\\n", " ").partition(": ")
+        files = [directory / os.path.normpath(token.replace("\\ ", " "))
+                 for token in re.findall(r"(?:\\ |\S)+", inputs)]
+        require(output == target and files and files[0] == source, "DEPENDENCY", path)
+        if source == startup:
+            require(sdk / "qio_qspi/include/sdkconfig.h" in files, "SDK", path)
+            seen.append("startup")
+        for header in files[1:]:
+            if header.is_relative_to(sdk) or header.is_relative_to(framework):
+                require(header.name != "sdkconfig.h" or header == sdk / "qio_qspi/include/sdkconfig.h",
+                        "SDK", header)
+                continue
+            require(header.is_relative_to(library) and header.relative_to(library).as_posix() in CONSUMER_FILES
+                    and header.suffix in (".h", ".inc") and not header.is_relative_to(library / "examples/esp_idf"),
+                    "DEPENDENCY", header)
+            if header.suffix == ".inc":
+                require(header == library / "backends/esp32/common" / (source.stem + ".inc"),
+                        "SHARED", header)
+                seen.append(header.stem)
+            elif header.is_relative_to(library / "backends"):
+                require(mode != "core", "DEPENDENCY", header)
+    require(sorted(seen) == sorted(["startup"] + ([] if mode == "core" else ADAPTER)), "SHARED", name)
 
 
 def instructions(dump, elf, symbols):
@@ -323,6 +369,7 @@ def inspect(directory, core, board, mode, revision, attempt):
     entries = json.loads(read(directory / (name + ".json")))
     mapping = read(link)
     outputs = providers(directory, core, name, files, entries, log, mapping)
+    dependencies(directory, out, core, name, entries)
     for path in outputs.values():
         require((out / path).is_file(), "OBJECT", path)
     tool = core / "packages/toolchain-xtensa-esp-elf/bin" / f"xtensa-esp32{board}-elf-"
@@ -406,6 +453,11 @@ def check_inputs(package, directory, from_git):
     for path, source in ((directory / "platformio.ini", root / "examples/arduino/platformio.ini"),
                          (directory / "client/main.cpp", ROOT / "tests/arduino_client/main.cpp")):
         require(path.read_bytes() == source.read_bytes(), "SOURCE", path)
+    candidate = json.loads(read(package / "archive-identity.json"))["candidate"]
+    if candidate:
+        client = "tests/arduino_client/main.cpp"
+        require((directory / "client/main.cpp").read_bytes() == git(ROOT, "cat-file", "blob", candidate + ":" + client),
+                "SOURCE", client)
 
 
 def inspect_board(package, directory, core, board, candidate, from_git=False):

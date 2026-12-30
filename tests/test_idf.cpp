@@ -178,6 +178,19 @@ void registers() {
 #endif
     board.data = GPIO_NUM_MAX;
     CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+    for (int pin = 22; pin <= 25; ++pin) {
+        board.data = pin;
+        CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+        board.data = 4;
+        board.detect = pin;
+        CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+        board.detect = -1;
+    }
+#if !CONFIG_IDF_TARGET_ESP32S3
+    board.data = 46;
+    CHECK(f.owner.start(platform).is(Err::InvalidArgument));
+#endif
+    CHECK(!regs.locks && !regs.writes);
     board.data = 4;
 #if CONFIG_PM_ENABLE
     regs.acquire = 1;
@@ -188,6 +201,14 @@ void registers() {
     CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
     regs.mhz = mhz;
     CHECK(f.owner.start(platform).ok() && regs.locks == CONFIG_PM_ENABLE && !regs.writes);
+    // Distinguish a held-low bus from a reset with no responders.
+    regs.released = false;
+    const auto stuck = platform.pulse(board, Pulse::Reset);
+    CHECK(!stuck.idle && !stuck.timely && !regs.writes && !regs.depth && regs.masked == regs.restored);
+    regs.released = true;
+    regs.counter = UINT32_MAX - 100u * mhz;
+    const auto absent = platform.pulse(board, Pulse::Reset);
+    CHECK(absent.sample && absent.idle && absent.timely && regs.released && regs.counter < 1020u * mhz);
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
         const auto count = regs.writes;
         regs.sampleLow = action == Pulse::Read || action == Pulse::Reset;

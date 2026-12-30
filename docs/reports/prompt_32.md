@@ -3,14 +3,20 @@
 | Field | Value |
 | --- | --- |
 | Stage | 32 |
-| Status | COMPLETE |
-| Revision | f402aaaf1c21c7273942d0abbe965c2b1e695811 |
+| Status | PARTIAL |
+| Revision | 54b4dee11164204d30adc24e10684a74fc0c4325 |
 | Outputs | `arduino-backend` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
 
-### Candidate and inputs
+Reopened 2026-12-30 during independent review at `54b4dee`. The UART
+loss repair changes all four shell images. The following candidate
+evidence, [CSV](arduino-32.csv) and scope identify the historical
+`f402aaa` builds only. No row supplies a handoff for the repaired code
+until the [new committed builds](#next-action) pass.
+
+### Original candidate and inputs
 
 On 2026-12-30 the first prompt check selected 32 with CI deferred.
 Inspected the clean `main` checkpoint `f402aaa`, its parent `b7162e9`,
@@ -22,14 +28,15 @@ profiles and limits from [26](prompt_26.md), package procedure from
 repair and subsequent test and object inspection changes through
 `b7162e9`. Kept the repaired owner and exercised both callers.
 
-All firmware records below use the committed checkpoint. The pending
-diff adds host tests and their CMake registration, structural and package
-checks, CI, user documentation and evidence. Compared the extracted
+The original firmware records use the committed checkpoint. The
+follow-up `dc4a095` added host tests and their CMake registration,
+structural and package checks, CI, user documentation and evidence. Compared the extracted
 candidate and native support files against Git blobs and the two
 consumer exports against each other. Only the revision member,
 host CMake file, README files, changelog and Arduino guide differ
-between candidate and working exports. No compiled target input,
-board setting, sketch or client changed. The working export reports
+between that candidate and the original working export. No compiled
+target input, board setting, sketch or client changed in that commit.
+The original working export reports
 `unverified`. These image identities do not transfer to a later commit.
 
 ### Implementation and parity
@@ -289,9 +296,9 @@ to 37.
 
 ### Capability ledger
 
-At `f402aaa` the two conformance checks and host regressions establish
+At `f402aaa` the two conformance checks and host regressions established
 **code path bounded** under the stated board contract. The 20 scope
-keys below reach **target linked**. Resolve each setup by its matching
+keys below reached **target linked**. Resolve each setup by its matching
 `setup` in the CSV, `origin=archive`, `attempt=1`. Attempt 2 is the
 comparison build. Core and opt-in clients are controls only.
 
@@ -356,11 +363,98 @@ review. It does not replace the independent audit at 37.
   Resume the corresponding jobs on the exact pushed candidate when
   CI is restored. Merge and release gates remain in force.
 
+### Independent checkpoint review
+
+Reviewed `b7162e9..54b4dee` and the repair diff on 2026-12-30.
+`54b4dee` and `dc4a095` share tree `0bf5bef`. Local `main` was three
+commits ahead of the stored upstream ref. No initial working changes,
+untracked inputs or unrelated edits. Stage 32 is a software producer.
+The independent scopes at 37 remain outstanding.
+
+- Rechecked the consumer handoffs from 26, 29 and 30 through the
+  stage 31 recovery changes. Compared both common implementations with
+  the IDF sources at `b7162e9` and checked the four peer pins above
+  read-only. Reconstructed the `f402aaa` inputs from Git, including the
+  308 files in the local reference tree. Verified the three archive
+  inventories, payloads and fingerprints, 42 retained IDF object hashes,
+  both SDK configurations, actual compiler dependencies and all fields
+  in the 20 CSV rows. This reinspection verifies only those artifacts.
+- **Buffered receive loss.** With an LF before the affected bytes, the
+  first LF cleared the parser error and a later queued command ran.
+  `bufferedLoss` in [test_arduino.cpp](../../tests/test_arduino.cpp)
+  failed in both shells for each of overflow, framing and parity loss.
+  [Uart.h](../../examples/common/esp32/Uart.h) clears the observed bits
+  and supplies the affected byte count to
+  [Console::receiveLoss](../../examples/common/Console.cpp).
+  `Console::feed` counts those bytes but ignores queued delimiters
+  across the 64-byte polling boundary. A lone damaged LF still ends its
+  line. With a backlog, a fresh LF ends the damaged input. The regression
+  requires zero queued replies or heap calls from two buffered commands
+  and a split tail, one loss indication, exact RX bytes and one fresh
+  command. The existing no-argument native call retains its behavior.
+- **Compiler inputs.** Four mutations of the retained S3 framework
+  command passed the original checker. Changing the loop core, undefining
+  the clock, adding a checkout include or substituting the native IDF entry
+  now fails in [providers](../../scripts/check_arduino.py). `dependencies`
+  checks the GCC dependency files from both links, the framework startup
+  SDK header, package boundaries and one inclusion of each private
+  implementation in the matching adapter object. The client must match
+  its Git blob. CI retains the C++ dependency files. The new controls
+  also reject a swapped include, missing common source and stale client.
+- **Pins and clock.** Compared `SOC_GPIO_VALID_GPIO_MASK` and
+  `SOC_GPIO_VALID_OUTPUT_GPIO_MASK` in bundled IDF `b774170ff46`,
+  S3 `soc_caps.h` lines 187–189 and S2 lines 171–173.
+  [IdfRegisters.h](../../tests/support/IdfRegisters.h) now models
+  unavailable GPIO22–25 and input-only S2 GPIO46. Disabled fault
+  injection no longer simulates a jump at UINT32_MAX.
+  [registers](../../tests/test_idf.cpp) checks refusal before locks
+  or output, stuck-low refusal with balanced masks and clean absence
+  across a cycle counter wrap.
+
+Local review artifacts are under ignored `build/r32`. Used console
+Python 3.12.10 and the same pinned tools and Windows wrapper as above.
+
+| Scope | Procedure and result |
+| --- | --- |
+| Archive controls | `python scripts/check_package.py build/r32/pack --offline --candidate 54b4dee11164204d30adc24e10684a74fc0c4325` passed. Omitting the expected revision rejected the first client configuration. With the SHA and version supplied per [distribution](../distribution.md), direct and installed passed 1/1 each and relocated with support passed 2/2. `check_versions` and `verify_windows_wrapper` passed. |
+| Repair package | `python scripts/check_package.py build/r32/final --offline` passed 72 consumer and eight support members. `pack_adapter` verified the separate seven-member overlay. Direct and installed Release clients passed 1/1 each with `0.1.0-dev.1 unverified`. Matching test support still requires a verified SHA and was rejected. The CRC example passed. |
+| Shared callers | Rebuilt `app_main` and the three console units from the repair package with the retained stage 31 flags in all 14 SDK configurations. `idf-replay.py` and `idf.log` cover 56/56 compilations. The packed stage 31 UART model with the 1 kHz tick definitions passed its four-frame replay in `final/uart-model/output.log`. No new native IDF link claim. |
+| Host | Repeated the strict build commands above in `build/r32/Release` and `Debug` including Debug GCC analysis. The two shells, IDF transport, conformance and profiles passed 5/5, full suites 43/43 each, CRC example and compiled native replay passed in both. See `verified-Release.log` and `verified-Debug.log`. |
+| External native client | Used `scripts/prepare_native_client.py` and the workflow's strict flags and `scripts/run_host_tests.py` with `--suite client`. Release and Debug each passed 4/4 in `test-client-Release.log` and `test-client-Debug.log`. |
+| Structural checks | `python scripts/test_check_arduino.py` passed 10 groups, `python scripts/test_check_idf.py` passed nine. See `struct-before.log`, `struct-after.log` and `confirmed.log` for the four mutation probes and 20 rechecked records. Parsed both Arduino job entries locally. Remote jobs remain unverified under D052. |
+| Documentation | Ran `scripts/check_doxygen.py` in a fresh copy under `build/r32/doc`. Doxygen 1.13.2 passed 15 headers, 835 declarations, links and negative controls. |
+| Repository | `python scripts/test_check_promptset.py` passed 282 cases and the host, export and source controls (`prompt-tests.log`). `python scripts/generate_version.py check`, both prompt checks, repository and Git whitespace checks passed. |
+
+**Working firmware.** With `PLATFORMIO_CORE_DIR=build/a32/pio` resolved
+to its absolute path, ran its console Python on `build/r32/final-links.py`
+and `build/r32/check-working.py`. These used the checker’s `project`,
+`build` and `inspect` on the unverified archive for both examples.
+Checked all unpacked inputs against the final diff. Both clean attempts
+in each environment passed the final structural checks. The eight
+rows in `build/r32/working.csv` include the image, ELF, map, configuration
+and dependency hashes and each changed byte offset. Only the time,
+ELF digest, segment XOR and image digest differed within each pair.
+Sizes in bytes were identical across attempts and shells on each board.
+
+| Board | Text | Read-only data | Data | BSS | Image |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| esp32-s3-devkitc-1 | 271835 | 69876 | 17894 | 47168 | 359728 |
+| esp32-s2-saola-1 | 245090 | 65632 | 13182 | 46808 | 328080 |
+
+These binaries embed `unverified`. The repaired console and UART files
+are absent from the committed candidate inputs. `verify_candidate`
+correctly rejected the changed export at `54b4dee`. Per the
+[candidate rule](../prompts/VERIFICATION.md#candidate-archive-identity)
+the original image identities cannot close this review.
+
 ## Next action
 
-AgentCore owns synchronization and Git writes. Local `main` was one
-commit ahead of the stored upstream ref before this uncommitted diff.
-Use the shared engine for runner replay at 33. At 37 repeat the package,
+AgentCore owns synchronization and Git writes. At its committed repair
+run `python scripts/check_package.py PACK --offline --candidate SHA`
+and `python scripts/check_arduino.py PACK OUT --board s3 --candidate SHA`.
+Repeat for `s2` with a fresh OUT. Check the packed clients, replace
+the historical CSV and scope with the verified candidate rows and update
+the review, index and progress together. At 37 repeat the package,
 filters, SDK checks, builds and parity review. Apply D050 to every
 changed image. Require independent acceptance before 56–57 for standard
 speed. Keep overdrive with 65, 54 and 58. Physical campaigns and
@@ -376,8 +470,24 @@ their dependent audit remain open. No hardware access was performed.
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": null,
+  "reopened": "2026-12-30",
   "evidence": [
+    {
+      "reference": "build/r32/before.log, bufferedLoss reproduced queued dispatch in both original shells",
+      "result": "FAIL"
+    },
+    {
+      "reference": "build/r32/verified-Release.log, verified-Debug.log, final/uart-model/output.log, idf.log and doxygen.log on the repair diff",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/r32/final/archive-identity.json, final-links.log, working.csv and working.log, eight unverified shell links with structural checks",
+      "result": "PASS"
+    },
+    {
+      "reference": "Committed repair package, full two-board matrix and updated row identities await the AgentCore commit",
+      "result": "NOT RUN"
+    },
     {
       "reference": "build/a32/hRelease.log and hDebug.log, 43 native tests each and transcript checks",
       "result": "PASS"
@@ -399,7 +509,7 @@ their dependent audit remain open. No hardware access was performed.
       "result": "PASS"
     },
     {
-      "reference": "scripts/test_check_arduino.py and scripts/test_check_idf.py, 8 and 9 groups",
+      "reference": "scripts/test_check_arduino.py and scripts/test_check_idf.py, 10 and 9 groups, build/r32/confirmed.log for the original links",
       "result": "PASS"
     },
     {

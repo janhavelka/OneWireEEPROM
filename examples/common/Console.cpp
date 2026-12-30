@@ -185,7 +185,11 @@ void Console::drain(WriteSome write, void* context, std::uint32_t now) {
     }
 }
 
-void Console::receiveLoss() { add(stats_.overflow); parser_.discard(); }
+void Console::receiveLoss(std::size_t buffered) {
+    add(stats_.overflow);
+    damagedBytes_ = std::max(damagedBytes_, buffered);
+    parser_.discard();
+}
 
 void Console::disconnect(std::uint32_t now) {
     add(stats_.lost, stats_.queued);
@@ -255,6 +259,11 @@ void Console::publish(Request request, Reply reply, const Record* extra) {
 
 void Console::feed(std::uint8_t byte, std::uint32_t now) {
     add(stats_.rx);
+    if (damagedBytes_) {
+        --damagedBytes_;
+        parser_.discard();
+        return;
+    }
     if (!stats_.connected || !build_.session || !build_.boot) return;
     const auto event = parser_.push(byte);
     if (event == LineEvent::Rejected) { add(stats_.rejectedLines); return; }

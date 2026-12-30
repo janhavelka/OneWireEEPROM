@@ -211,6 +211,7 @@ jobs:
             ${{ runner.temp }}/records/*/*-?/firmware.elf
             ${{ runner.temp }}/records/*/*-?/firmware.bin
             ${{ runner.temp }}/records/*/*-?/**/*.cpp.o
+            ${{ runner.temp }}/records/*/*-?/**/*.cpp.d
 
   native:
     runs-on: ubuntu-24.04
