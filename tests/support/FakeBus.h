@@ -121,7 +121,7 @@ enum class Fault {
     ExpiredArm, ExpiryRace, ReusedArm, LostTrigger, LateActivation, EarlyRelease, LateRelease, StaleCompletion,
     LateReturn, ShortFinalClock, UnexpectedFloor, MissingFinal, CancelAtCutoff, ReleaseTimeout, Flip, RevisePage,
     OmitRx, // Clock a full block but leave the indexed byte of the destination untouched.
-    Disconnect, LongSelect, LostChannelReadback
+    Disconnect, LongSelect, LostChannelReadback, WrongPhase, UnexpectedCopy
 };
 
 struct Injection {

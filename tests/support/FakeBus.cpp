@@ -104,8 +104,10 @@ void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address
     frame[3 + i] = value;
     frame[2] = static_cast<std::uint8_t>(offset | (i == 7 ? 0u : 0x20u));
     scratchCrc(script, i + 1);
-    if (i != 7 || address > 128 || script.copies >= script.replies.size()) return;
-    script.staged = true;
+    if (i != 7 || address > 128) return;
+    const bool recorded = script.copies < script.replies.size();
+    script.staged = script.modelProtection || recorded;
+    if (!recorded) return; // Only the literal fixture needs a queued reply.
     auto& reply = script.replies[script.copies];
     if (script.modelProtection) {
         reply.scratchpad = script.live; // Preserve the pre-copy trace, including its CRC.
@@ -321,14 +323,15 @@ bool Wire::slot(bool released) {
                 auto& script = *device.script;
                 auto& frame = script.live.readFrame;
                 const unsigned address = frame[0];
-                if (!script.staged || script.copies >= script.replies.size() ||
+                if (!script.staged || (!script.modelProtection && script.copies >= script.replies.size()) ||
                     address > 128 || address % 8 || frame[1] || (frame[2] & 0x7f) != 7 ||
                     command != (0x55u | (address << 8) | (unsigned{frame[2]} << 24))) continue;
                 auto& controls = device.image->controls;
                 if (script.modelProtection && frozen(controls[4]) &&
                     (address == 128 || controls[address / 32] == 0x55)) continue;
-                const auto& reply = script.replies[script.copies++];
-                const auto* data = script.modelProtection ? frame.data() + 3 : reply.stored.data();
+                const auto* data = script.modelProtection ? frame.data() + 3 :
+                    script.replies[script.copies].stored.data();
+                ++script.copies;
                 if (address == 128) std::copy_n(data, 8, controls.begin());
                 else std::copy_n(data, 8, device.image->bytes.begin() + address);
                 frame[2] |= 0x80;
@@ -349,7 +352,8 @@ bool Wire::slot(bool released) {
             }
             if (!device.script || !device.script->copies) continue;
             auto& script = *device.script;
-            const auto response = script.replies[script.copies - 1].completion;
+            const auto response = script.copies <= script.replies.size() ?
+                script.replies[script.copies - 1].completion : CopyReply{}.completion;
             high &= (response & (1u << slots)) != 0;
             if (slots == 7) ++script.completions;
         }
@@ -678,6 +682,8 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
     if (e.fault == Fault::Excess) ++e.reply.count; // Lie only in the report.
     if (e.fault == Fault::ShortSuccess) e.reply.count = e.faultIndex;
     switch (e.fault) {
+    case Fault::WrongPhase: e.reply.phase = ProtocolPhase::Reset; break;
+    case Fault::UnexpectedCopy: e.reply.copy = CopyState::Possible; break;
     case Fault::MissingFinal:
         if (op == Op::Final && e.transferred) e.reply = {};
         break;
@@ -689,6 +695,7 @@ Reply FakeBus::invoke(void* p, const Dispatch& d, Op op, bool argument, std::uin
         else e.reply.floorUs = 0;
         break;
     case Fault::LateReturn:
+        if (op == Op::Unlock) bus.time_.advance(d.limitUs + 1);
         if (op == Op::Final && e.reply.status.ok()) {
             // The slot and autonomous timers are already committed.
             bus.time_.advance(d.remainingUs);

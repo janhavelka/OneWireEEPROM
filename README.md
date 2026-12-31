@@ -277,6 +277,15 @@ caller stops. Inspect both dispatch and release evidence. No physical
 programming path is qualified. Switched power with a zero start offset
 remains limited to synthetic tests.
 
+An owner borrowing out a reservation across calls must validate each
+direct acquire, select and unlock with `checkControlReply`. This public
+entry point reuses the driver's callback evidence rules because examples
+cannot include its private session code. Recheck `checkOwner` with the
+live snapshot, envelope, connection and ROM before selection. Inspect the
+master independently. Roll back an acquired key once when safe and keep
+release errors separate from completed work. See
+[the job owner](examples/common/Job.cpp).
+
 These are low-level callbacks. No profile, line qualification, selection
 or write authorization is inferred. See the
 [backend obligations](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#checked-callbacks)

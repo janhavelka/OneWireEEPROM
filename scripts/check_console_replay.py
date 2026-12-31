@@ -24,6 +24,18 @@ def records(transcript, sequences):
 
 def check(executable, optional=()):
     startup = ["1 0 1 version", "1 1 2 select 0 2d01020304050657", "1 1 3 init"]
+    diagnostics = records(run(executable, [
+        *startup, "1 1 4 probe 2301020304050628", "1 1 5 page 127", "1 1 6 stats",
+        "1 1 7 timeout 19999", "1 1 8 select 0 2d01020304050657", "1 1 9 timeout",
+        "1 1 10 init", "1 1 11 read 2 0 1 0 1", "1 1 12 job take 11", "1 1 13 stats",
+        "1 1 14 stats reset", "1 1 15 stats", "1 1 16 status",
+    ]), list(range(1, 17)))
+    if (any(r["status"] != "Ok" for r in diagnostics.values()) or diagnostics[4]["target_responded"] != 1
+            or diagnostics[5]["page"] != [120, 7, 1] or diagnostics[6]["telemetry"][1] != 2
+            or diagnostics[9]["callback_us"] != 19999 or diagnostics[9]["deadline_us"] != 120000000
+            or diagnostics[13]["jobs"] != [1, 0, 1] or diagnostics[15]["jobs"] != [0, 0, 0]
+            or diagnostics[15]["telemetry"] != [0] * 8 or diagnostics[16]["health_success"] != 2):
+        raise ValueError("wrong probe, geometry, timeout or statistics baseline")
     # Preserve malformed CRs across the Windows process boundary.
     damaged = [*startup, "1 1 4 write 2 0 1 19 1 1 1\r\r", "1 1 5 diag"]
     diag = records(run(executable, damaged, "--fake-plan", "update", "4"), [1, 2, 3, 5])[5]
@@ -84,6 +96,11 @@ def check(executable, optional=()):
             "1 1 8 job take 4", f"1 1 9 {command} 2 0 1 19 1 1 1",
         ], "--fake-plan", command, "4"), list(range(1, 10)))
         result = approved[4]
+        if command == "stress_mix":
+            steps = result["step_evidence"]
+            if ([s[0] for s in steps] != [0, 3, 2, 5, 3, 3, 2] or result["probes"] != 1 or
+                    steps[3][1] <= 0 or steps[3][2:] != [1, 0, 0, 0] or result["tx"] != 383):
+                raise ValueError("missing independent mixed probe")
         if (result["status"], result["confirmed"], result["skipped"], result["backup_retained"]) != (
             "Ok", copies, skipped, 1
         ):

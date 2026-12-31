@@ -72,6 +72,8 @@ Platform gpioPlatform();
 
 /// Stationary master for one serialized owner and one line.
 struct Master {
+    /// Minimum dispatch budget for a reset, before owner and interlock overhead.
+    static constexpr std::uint32_t resetBudgetUs = 1100;
     /// Construct an inactive master.
     Master() = default;
     /// Identity cannot be copied.

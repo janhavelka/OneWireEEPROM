@@ -18,6 +18,8 @@ inline constexpr std::array<std::uint8_t, 8> ConsoleControls{255,255,255,255,255
 inline constexpr Region ConsoleControlRegion{RegionKind::Control, {128, 8}};
 
 struct ConsoleFake {
+    static constexpr std::uint32_t callbackMaxUs = 20000;
+    std::optional<Region> partition{};
     Time time{};
     Upstream upstream{};
     FakeBus first{time, upstream, Power::Continuous};
@@ -87,7 +89,7 @@ struct ConsoleFake {
             ports[n].circuit = &circuit;
             ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
             ports[n].maxTxBytes = ports[n].maxRxBytes = 32;
-            ports[n].callbackUs = 20000;
+            ports[n].callbackUs = callbackMaxUs;
             const auto bound = buses[n].bind({ports[n], claims[n], 2, false, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture bus %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
@@ -115,7 +117,7 @@ struct ConsoleFake {
     bool route(std::uint32_t port, demo::Route& route) {
         if (port > 1 || !buses[port].binding().epoch) return false;
         auto& current = wire(port).owner;
-        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, 15};
+        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, 15, {}, ports[port].callbackUs, callbackMaxUs};
         return true;
     }
 
@@ -127,7 +129,7 @@ struct ConsoleFake {
         target.driver = &drivers[n];
         target.source = {buses[port].binding(), ports[port].line, target.route.connection, rom,
                          snapshot.config.identity, snapshot.config.window, 27};
-        target.ordinary = {RegionKind::Ordinary, {0, n ? 512u : 128u}};
+        target.ordinary = partition.value_or(Region{RegionKind::Ordinary, {0, n ? 512u : 128u}});
         return true;
     }
 
@@ -187,6 +189,8 @@ struct ConsoleFake {
         privateSteps[privateCount++] = {{0, length}, UnitAction::Edit, {payload, length}, {backup.data(), 8}};
         if (command != CommandId::Benchmark)
             privateSteps[privateCount++] = {{0, length}, UnitAction::Verify, {payload, length}};
+        if (command == CommandId::Mixed)
+            privateSteps[privateCount++] = {{}, UnitAction::Probe};
         if (command == CommandId::TransferDemo || command == CommandId::Mixed || command == CommandId::Suite) {
             // Equal update first, then a different verified fill. Both
             // carry the full expected image from the preceding planned edit.
@@ -277,7 +281,13 @@ private:
     static const demo::JobUnit* previewHook(void* c, const demo::Target& target, demo::CommandId command,
                                             std::size_t& count) {
         const auto& f = self(c);
-        if (command != f.admittedCommand || target.route.port || target.source.rom != ConsoleRow) return nullptr;
+        const auto& original = f.authorizedTarget;
+        if (command != f.admittedCommand || target.route.port != f.authorizedPort ||
+            target.source.rom != f.authorizedRom || target.driver != original.driver ||
+            target.source.binding.epoch != original.source.binding.epoch ||
+            target.route.connection != original.route.connection ||
+            target.route.configuration != original.route.configuration || target.route.master != original.route.master)
+            return nullptr;
         count = f.privateCount;
         return f.privateSteps.data();
     }
@@ -286,6 +296,13 @@ private:
         // Retire claims and owner generations before publishing a change.
         const auto port = target.route.port;
         if (f.retained(port)) return Status::Error(Err::Busy, "Retained job lease");
+        if (settings.callbackUs) {
+            auto proposed = f.ports[port];
+            proposed.callbackUs = settings.callbackUs;
+            TransportBounds bounds{};
+            if (proposed.callbackUs > callbackMaxUs || !estimate(proposed, {}, bounds).ok())
+                return Status::Error(Err::InvalidArgument, "Callback budget");
+        }
         const auto firstDriver = port ? 2u : 0u;
         const auto end = port ? 3u : 2u;
         Config configurations[2]{};
@@ -295,6 +312,7 @@ private:
             if (!closed.ok()) return closed;
         }
         auto& owner = f.wire(port).owner;
+        if (settings.callbackUs) f.ports[port].callbackUs = settings.callbackUs;
         ++owner.connection;
         ++owner.configuration;
         f.ports[port].line.configuration = owner.configuration;
@@ -303,7 +321,7 @@ private:
         auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2, false, clientSelection});
         for (auto i = firstDriver; i < end && result.ok(); ++i) {
             auto config = configurations[i - firstDriver];
-            config.offlineThreshold = settings.offlineThreshold;
+            if (!settings.callbackUs) config.offlineThreshold = settings.offlineThreshold;
             result = f.drivers[i].bind(f.buses[port], config);
         }
         return result;

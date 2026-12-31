@@ -16,7 +16,7 @@ enum class CommandId {
     Help, Version, Status, Last, Profile, Discover, Select, Probe, Init, Recover, Shutdown,
     Settings, Set, Read, Text, Find, Strings, Verify, Crc, Selftest, Stress, Watch, Protection, Lock,
     Update, Fill, Scratch, TypedDemo, Suite, TransferDemo, Mixed, Benchmark, Restore,
-    Job, XferStats, XferAssert, XferReset, Console, Heap, Color, Verbose, Diag, Preview
+    Job, XferStats, XferAssert, XferReset, Console, Heap, Color, Verbose, Diag, Preview, Page, Timeout, Stats
 };
 enum class Risk { Passive, Control, Observe, Maintenance };
 struct Command {
@@ -64,6 +64,8 @@ struct Route {
     std::uint64_t connection{}, configuration{}, master{};
     unsigned operations{}; // Backend capability mask using MemoryOp bit positions.
     std::optional<bool> connector{};
+    std::uint32_t callbackUs{}, ceilingUs{};
+    std::optional<RomId> probeRom{}; // Explicit probe operand for owner admission.
 };
 
 struct Target {
@@ -81,6 +83,7 @@ struct Settings {
     std::uint32_t deadlineUs{120000000};
     std::uint16_t limit{512};
     std::uint8_t offlineThreshold{3};
+    std::uint32_t callbackUs{}; // Nonzero only for a separate timeout request.
 };
 
 struct XferStats {
@@ -205,7 +208,8 @@ private:
     Target target_{};
     Reply pending_{}, last_{};
     Request pendingRequest_{};
-    XferStats baseline_{};
+    XferStats baseline_{}, statsBaseline_{};
+    std::uint64_t jobs_{}, successes_{}, jobBase_{}, successBase_{};
     Job job_{};
     std::array<JobUnit, MaxJobUnits> units_{};
     std::array<UnitResult, MaxJobUnits> records_{};

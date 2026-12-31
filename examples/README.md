@@ -14,6 +14,16 @@ The host uses only simulated devices. It starts without maintenance
 authority. The [console contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/CLI_CONTRACT.md)
 defines the frame, capabilities and owner callbacks.
 
+On a selected route, `probe 2301020304050628` checks that ROM without
+changing selection or health. The observation policy must check
+`Route::probeRom` for an explicit address. `page 127` reports the
+physical programming unit, position and remaining bytes. While idle,
+inspect `timeout` and `stats`. Use `timeout callback_us` to rebind the
+line within its backend ceiling, then select and initialize again.
+`stats reset` changes the job and adapter display baselines only.
+The native `stress_mix` demo includes a separate probe after its first
+verified edit. Both firmware owners keep maintenance disabled.
+
 Keep polling and draining under output pressure. A matching cancel,
 an active job's transition to manual mode and sequence exhaustion take
 effect even with a full queue. Their replies and the job result wait for

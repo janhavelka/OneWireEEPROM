@@ -4,7 +4,7 @@ from collections import Counter
 import subprocess
 
 from hil_io import Journal, Live, Native, NativeReplyError, digest, frozen_call, revision
-from hil_plan import admit, validate_plan
+from hil_plan import SWEEP_US, admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
                           encode, exact, extent, minimum_wire_us, negotiate, read_result, uint, wire_counts)
@@ -37,7 +37,7 @@ class Runner:
         self.delta = [0] * 7
         self.transfer_min = self.transfer_us = self.progress = 0
         self.console_rx = self.console_tx = self.queue_peak = 0
-        self.timeout = 120000000
+        self.timeout = SWEEP_US[-1]
         self.selected = False
         self.sample_due = self.slot_end = None
 
@@ -181,6 +181,7 @@ class Runner:
         queued = sum(len(line) - int(line.endswith("\r\n")) for line in raw)
         self.console_tx += queued
         self.queue_peak = max(self.queue_peak, queued)
+        check(self.queue_peak <= min(self.p["queue_max"], TX_CAPACITY), "console limits", "failed")
         if step and self.native and not raw:
             # Only acquire/select before the explicit step. The job result
             # follows the acknowledgement and retains its own sequence.
@@ -188,6 +189,17 @@ class Runner:
             check(elapsed >= 1000, "inconsistent simulated duration")
             check(encode(trace) == encode(paused), "unexpected work while paused")
             return self.exchange(f"job step {self.seq}", resume=self.seq, original=event)
+        # A mixed unit starts with a separate borrowed probe. Require its
+        # exact trace and acknowledgement before authorizing the edit.
+        mixed = resume and active["command"] == "stress_mix"
+        if mixed and self.seq == resume + 1 and len(raw) == 1:
+            ack = campaign_terminal(raw[0].encode("ascii"), self.p, self.seq, "job")
+            exact(ack, status="Ok", **self.binding, **EMPTY)
+            expected = [66, 1, 64, 1, 0, 0, 0, 0, 0, "", 0, 1 << self.p["port"], [], "", []]
+            check(elapsed >= 1000, "inconsistent simulated duration")
+            check(encode(trace) == encode(expected), "mixed probe trace")
+            self.timing.append([self.seq, command, elapsed, 0])
+            return self.exchange(line, resume=resume, original=original)
         check(len(raw) == (2 if resume else 1), "missing or extra response")
         r = campaign_terminal(raw[0].encode("ascii"), self.p, self.seq, command)
         if resume:
@@ -199,9 +211,12 @@ class Runner:
             r = campaign_terminal(raw[1].encode("ascii"), self.p, resume, command)
             check(isinstance(trace, list) and trace and uint(trace[0]), "invalid callback count")
             trace = [trace[0] + 2, *trace[1:]]
+            if mixed:
+                check(self.seq == resume + 2 and all(uint(n) for n in trace[:4]), "missing mixed probe")
+                for i, count in enumerate((66, 1, 64, 1)):
+                    trace[i] += count
         elif step and self.native:
             check(r["status"] != "Ok", "unrequested automatic edit")
-        check(self.queue_peak <= min(self.p["queue_max"], TX_CAPACITY), "console limits", "failed")
         if command == "discover":
             exact(r, epoch=0, profile=0, rom=None, **{k: self.binding[k] for k in ROUTE})
         elif self.selected or command == "select":
@@ -221,7 +236,8 @@ class Runner:
         command = line.split()[0]
         check((command in CHANGES) == bool(step), "maintenance gate", "rejected")
         r, trace, elapsed = self.exchange(line, step)
-        scans = recovery = changed = 0
+        scans = int(command == "stress_mix")
+        recovery = changed = 0
         pairs = []
         if refusal:
             # Range planning fails before Job::start can acquire or roll back a lease.
@@ -229,9 +245,9 @@ class Runner:
         elif r["status"] != "Ok":
             if step and r["status"] == "StalePreimage":
                 offsets = edit_result(r, step, self.width)
-                self.check_timing(r, elapsed, len(offsets))
+                self.check_timing(r, elapsed, len(offsets), scans)
                 if self.native:
-                    check_trace(trace, self.p, offsets)
+                    check_trace(trace, self.p, offsets, scans)
                 self.resolve(r, step)
             elif command in (*JOBS, *CHANGES):
                 try:
@@ -294,7 +310,7 @@ class Runner:
         rows = r["step_evidence"]
         if step:
             action = 4 if r["command"] == "restore" else 3
-            limit = 1
+            limit = 1 + int(r["command"] == "stress_mix")
             _, max_tx, max_rx = edit_counts(self.width, True)
         else:
             action = 2 if r["command"] == "verify" else 1
@@ -305,10 +321,14 @@ class Runner:
             exact(r, reads=r["steps"], edits=0, restores=0, accepted=0, completed=0, verified=0,
                   skipped=0, backup_retained=0, units=[])
         check(isinstance(rows, list) and len(rows) == r["steps"] <= limit, "invalid step count")
-        pairs = changed = 0
+        pairs = changed = scans = 0
         for i, row in enumerate(rows):
             check(isinstance(row, list) and len(row) == 6 and all(uint(n) for n in row), "invalid step")
             kind, _, tx, rx, acquisitions, code = row
+            if step and limit == 2 and i == 0:
+                check(kind == 5 and not code and (tx, rx, acquisitions) == (1, 0, 0), "invalid probe")
+                scans = 1
+                continue
             check(kind == action and code <= 19 and (not code or i == len(rows) - 1), "invalid step status")
             check(tx <= max_tx and rx <= max_rx and acquisitions <= (0 if step else 2), "invalid step counts")
             if step:
@@ -336,13 +356,12 @@ class Runner:
                 exact(r, rounds=succeeded // group)
             check(covered(succeeded) <= r["corroborated_bytes"] <= r["bytes"] <= covered(pairs)
                   and r["bytes"] == r["raw_bytes"] + r["corroborated_bytes"], "invalid read coverage")
-        # A maintenance job has only one row even when it needs multiple pairs.
-        self.check_timing(r, elapsed, pairs, changed=changed, completed=rows[:pairs])
+        self.check_timing(r, elapsed, pairs, scans, changed, completed=rows[:pairs + scans])
 
     def check_timing(self, r, elapsed, pairs, scans=0, changed=0, *, completed=None):
         rows = r["step_evidence"]
-        # console_host polls once per automatic dispatch. A manual edit
-        # has one paused poll before the explicit step. Neither is bus time.
+        # console_host advances 1 ms per dispatch, including each
+        # paused poll before a manual step. This is outside the bus time.
         active = r["elapsed_us"] - (1000 * len(rows) if self.native else 0)
         if completed is None:
             completed = rows
@@ -355,8 +374,11 @@ class Runner:
         check(all(uint(row[1]) for row in rows) and sum(row[1] for row in rows) <= active,
               "operation timing")
         editing = r["command"] in CHANGES
-        for _, duration, tx, rx, _, _ in completed:
-            minimum = minimum_wire_us(self.p, tx, rx, pairs if editing else 1, changed=changed)
+        for action, duration, tx, rx, _, _ in completed:
+            if action == 5:
+                minimum = minimum_wire_us(self.p, tx, rx, 0, scans=1)
+            else:
+                minimum = minimum_wire_us(self.p, tx, rx, pairs if editing else 1, changed=changed)
             check(duration >= minimum - allowance(minimum), "impossible step duration")
         return active
 
@@ -480,6 +502,10 @@ class Runner:
     def program(self):
         self.log.backup(self.backup, create=True)
         for step in self.jobs:
+            sweep = self.p["mode"] == "program-timeouts"
+            if sweep:
+                self.setting(step["deadline_us"])
+                exact(step["binding"], **self.binding)
             base = step["risk"][0]
             check(self.image[base:base + self.width].hex() == step["before"], "stale expectation", "rejected")
             self.read("read", base, self.width)
@@ -491,7 +517,7 @@ class Runner:
             if self.native:
                 self.command("job auto 1")
             self.image[base:base + self.width] = bytes.fromhex(step["after"])
-            self.read("read", base, self.width)
+            self.read("verify" if sweep else "read", base, self.width)
             self.diagnostics()
         self.log.backup(self.backup)
 
@@ -514,18 +540,20 @@ class Runner:
         self.selected = False
         self.select()
         self.read()
-        original = self.timeout
-        for timeout in (100000000, 110000000, original):
-            self.command(f"set {timeout} {self.p['limit']} 3")
-            self.selected = False
-            for key in ("connection", "configuration", "epoch"):
-                self.binding[key] += 1
-            self.health = 0
-            self.timeout = timeout
-            self.select()
-            self.read("selftest")
-            self.read("stress", 0, self.width)
-            self.diagnostics()
+        for timeout in SWEEP_US:
+            self.setting(timeout)
+
+    def setting(self, timeout):
+        self.command(f"set {timeout} {self.p['limit']} 3")
+        self.selected = False
+        for key in ("connection", "configuration", "epoch"):
+            self.binding[key] += 1
+        self.health = 0
+        self.timeout = timeout
+        self.select()
+        self.read("selftest")
+        self.read("stress", 0, self.width)
+        self.diagnostics()
 
     def run(self):
         negotiate(self.command("version"), self.p)
@@ -596,7 +624,7 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
             log.record(dict(header, origin=origin))
         admit(origin in ("live", "native") and (origin == "native") == (p["framework"] == "native"),
               "wrong evidence origin")
-        admit(origin == "native" or p["mode"] != "procedures", "simulation only")
+        admit(origin == "native" or p["mode"] not in ("procedures", "program-timeouts"), "simulation only")
         runner = Runner(p, baseline, jobs, log, transport, origin)
         if not replay:
             opened = True

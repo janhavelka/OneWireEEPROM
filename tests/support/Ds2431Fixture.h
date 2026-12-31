@@ -111,8 +111,8 @@ struct Fixture {
         history = {source, driver.getSettings().generation, open, {0, 128}};
         if (loan) {
             const Dispatch take{port.line, &key, ProtocolPhase::Select, 50, 10};
-            CHECK(port.acquire(port.context, take).status.ok());
-            CHECK(port.select(port.context, take).status.ok());
+            CHECK(checkControlReply(port.acquire(port.context, take), take.phase).ok());
+            CHECK(checkControlReply(port.select(port.context, take), take.phase).ok());
         }
         trace.size = trace.total = 0;
         time.caller = UINT32_MAX - 100;
@@ -169,7 +169,7 @@ struct Fixture {
             if (request.borrowed) {
                 CHECK(state.lease == &key);
                 const Dispatch drop{port.line, &key, ProtocolPhase::Cleanup, 5, 5};
-                CHECK(port.unlock(port.context, drop).status.ok());
+                CHECK(checkControlReply(port.unlock(port.context, drop), drop.phase).ok());
             } else CHECK(!state.lease);
             CHECK(driver.end().ok() && bus.end().ok());
         }

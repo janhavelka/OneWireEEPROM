@@ -824,7 +824,16 @@ void shellRecovery() {
     issue("1 1 14 status\n", "\"cleanup\":null,\"release\":null");
     issue("1 1 15 last\n", "\"cleanup\":[\"Ok\",0],\"release\":[\"StaleBinding\",0]");
     CHECK(!port.master(port.context).lease && f.pulses == 606);
-    issue("1 1 16 shutdown\n", ok);
+    issue("1 1 16 page 127\n", "\"page\":[120,7,1]");
+    issue("1 1 17 timeout 1501\n", "InvalidArgument");
+    issue("1 1 18 timeout 1099\n", "InvalidArgument");
+    CHECK(owner.driver.isOnline());
+    issue("1 1 19 timeout 1400\n", ok);
+    CHECK(owner.port.callbackUs == 1400 && !owner.driver.isInitialized() && f.pulses == 606);
+    issue("1 1 20 select 0 2d01020304050657\n", ok);
+    issue("1 1 21 stats reset\n", ok);
+    issue("1 1 22 init\n", ok);
+    issue("1 1 23 shutdown\n", ok);
     CHECK(f.closed == 1 && !owner.driver.isBound());
 }
 

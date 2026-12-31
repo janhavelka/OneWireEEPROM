@@ -226,8 +226,9 @@ void admissionRollback() {
     const auto result = f.run();
     CHECK(result.primary.is(Err::StaleBinding) && result.status().is(Err::StaleBinding));
     CHECK(result.cleanup && result.cleanup->is(Err::Transport) && result.lease.key == &f.keys[0]);
-    CHECK(f.unsafe[0] && f.first.trace.total == before + 3 && !f.saves && !f.approvals);
+    CHECK(f.unsafe[0] && f.first.trace.total == before + 4 && !f.saves && !f.approvals);
     CHECK(f.routes[0].master(f.routes[0].context).lease == result.lease.key);
+    CHECK(f.routes[0].master(f.routes[0].context).assist == Assist::Uncertain);
 }
 
 void boundaries() {

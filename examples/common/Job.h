@@ -8,7 +8,7 @@ namespace onewireeeprom::example {
 inline constexpr std::size_t MaxJobUnits = 64;
 inline constexpr std::size_t MaxJobBytes = 512;
 
-enum class UnitAction { Read, Corroborate, Verify, Edit, Restore };
+enum class UnitAction { Read, Corroborate, Verify, Edit, Restore, Probe };
 
 struct Bytes {
     const std::uint8_t* data{};
@@ -90,7 +90,7 @@ struct JobResult {
     std::optional<Status> release{};
     std::size_t steps{}, bytes{}, acquisitions{}, rawBytes{}, corroboratedBytes{};
     std::size_t accepted{}, completed{}, verified{}, skipped{}, confirmed{}, possible{};
-    std::size_t reads{}, edits{}, restores{};
+    std::size_t reads{}, edits{}, restores{}, probes{};
     std::optional<Range> requested{}, exposed{}; // Bounding spans of admitted edits.
     std::optional<Range> failed{}, uncertain{};
     std::optional<Mismatch> mismatch{};

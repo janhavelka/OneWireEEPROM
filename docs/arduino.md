@@ -129,6 +129,11 @@ until all work, recovery and teardown have finished.
   procedure](esp-idf.md#owner-and-console) on failure. Shutdown applies
   to the selected line, including all its ROM claims.
 
+Use the [shared diagnostics](../examples/README.md) on either line.
+The same [owner rules](esp-idf.md#owner-and-console) apply to addressed
+probes and callback budgets. A timeout change rebinds only the selected
+line. Job and available adapter statistics span the console session.
+
 ## Timing and copy limits
 
 Apply the [standard-speed bounds and sequencer contract](esp-idf.md#admission)

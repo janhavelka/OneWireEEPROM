@@ -43,6 +43,23 @@ def programming(name="row", command="scratch", *, equal=False, crossing=False):
     return p
 
 
+def timeout_program(name):
+    p = programming(name, "fill")
+    p["mode"] = "program-timeouts"
+    grant = p["maintenance"]
+    grant.update(steps=[], cycles={"0": 6 if p["unit"] == 32 else 4})
+    before = grant["backup"]
+    binding = grant["binding"].copy()
+    for i, timeout in enumerate((100000000, 110000000, 120000000)):
+        for key in ("connection", "configuration", "epoch"):
+            binding[key] += 1
+        data = bytes([160 + i] * p["unit"]).hex()
+        grant["steps"].append(dict(command="fill", offset=0, data=data, expected=before,
+                                   deadline_us=timeout, binding=binding.copy(), ref=f"fill-{i}"))
+        before = data
+    return p
+
+
 class Instrumented(Native):
     """Faults behind the compiled console. Retain the actual frames even on reply loss."""
 
@@ -268,6 +285,51 @@ class Campaign(unittest.TestCase):
                 replay = execute(p, self.directory, replay=True)
                 self.assertEqual(replay, dict(result, mode="replay"))
 
+    def test_program_timeout_sweep(self):
+        for name in ("row", "page", "shared"):
+            p = timeout_program(name)
+            result = self.run_plan(p)
+            self.assertEqual(result["debits"], {"0": 3})
+            fills = [r for r in self.io.rows if r["command"] == "fill"]
+            self.assertEqual([(r["connection"], r["configuration"], r["epoch"], r["verified"],
+                               r["confirmed"]) for r in fills], [(i, i, i, p["unit"], 1) for i in (2, 3, 4)])
+            self.assertEqual([x for x in self.io.frames if x.startswith("set ")],
+                             [f"set {n}000000 512 3" for n in (100, 110, 120)])
+            self.assertEqual(sum(x.startswith("verify ") for x in self.io.frames), 3)
+            self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+            r = self.run_plan(p, Instrumented("lost", 2), "inconclusive")
+            self.assertEqual(r["debits"], {"0": 2})
+            self.assertEqual(self.io.steps, 2)
+            self.assertFalse(any(x.startswith("restore ") for x in self.io.frames))
+            self.assertTrue(self.io.frames[-1].startswith("job step "))
+            for key, value in (("binding", p["maintenance"]["binding"]), ("ref", "fill-0"),
+                               ("deadline_us", 1), ("data", "a1"), ("command", "restore")):
+                bad = deepcopy(p)
+                bad["maintenance"]["steps"][1][key] = value
+                self.rejected(bad)
+            for key, value in (("backup", ""), ("cycles", {"0": 3}), ("region", [1, p["unit"]])):
+                bad = deepcopy(p)
+                bad["maintenance"][key] = value
+                self.rejected(bad)
+            self.rejected(dict(p, timeout_us=4999))
+            self.rejected(dict(p, mode="procedures"))
+
+    def test_copy_history_boundary(self):
+        for name in ("row", "page"):
+            p = programming(name, "update")
+            p.update(total_us=1000000000, byte_cap=262144, storage_cap=16 << 20)
+            grant = p["maintenance"]
+            before = bytearray.fromhex(grant["backup"])
+            grant.update(steps=[], cycles={"0": 35})
+            for value in range(128, 160):
+                grant["steps"].append(dict(command="update", offset=0, data=f"{value:02x}", expected=before.hex()))
+                before[0] = value
+            self.run_plan(p)
+            rows = [r for r in self.io.rows if r["command"] == "update"]
+            self.assertEqual(len(rows), 32)
+            for n in (16, 17, 32):
+                self.assertEqual((rows[n-1]["confirmed"], rows[n-1]["verified"]), (1, 1))
+
     def test_conditional_crossing_restore_and_equality(self):
         for name in ("row", "page", "shared"):
             for equal, crossing in ((False, True), (True, False)):
@@ -290,6 +352,10 @@ class Campaign(unittest.TestCase):
                 result = self.run_plan(programming(name, command))
                 self.assertEqual(result["debits"], {"0": 2})
                 self.assertEqual([r["command"] for r in self.io.rows if r["confirmed"]], [command, "restore"])
+            mixed = Instrumented("interrupt")
+            self.run_plan(programming(name, "stress_mix"), mixed, "inconclusive")
+            self.assertEqual((mixed.rows[-1]["probes"], mixed.rows[-1]["possible"]), (1, 1))
+            self.assertEqual(mixed.steps, 2)
             result = self.run_plan(programming(name, "update", equal=True))
             self.assertEqual(result["debits"], {"0": 0})
             self.assertFalse(any(t[4] or t[5] for t in self.io.traces))
@@ -332,19 +398,29 @@ class Campaign(unittest.TestCase):
                 if not automatic:
                     self.assertEqual(replies, [])
                     self.assertEqual(trace[:8], [2] + [0] * 7)  # Acquire and route only.
+                    if name == "stress_mix":
+                        (ack,), probe = send(f"job step {request}")
+                        exact(terminal(ack, p, seq, "job"), status="Ok", tx=0, rx=0)
+                        self.assertEqual(probe[:9], [66, 1, 64, 1, 0, 0, 0, 0, 0])
                     (ack, raw), trace = send(f"job step {request}")
                     exact(terminal(ack, p, seq, "job"), status="Ok", tx=0, rx=0)
                     trace[0] += 2
                 else:
                     (raw,) = replies
                 row = terminal(raw, p, request, name)
+                mixed = int(name == "stress_mix")
                 action = 4 if restore else 3
+                if mixed:
+                    exact(row, probes=1)
+                    self.assertEqual(row["step_evidence"][0], [5, 16268, 1, 0, 0, 0])
                 exact(row, status="Ok", primary=["Ok", 0], cleanup=["Ok", 0], release=["Ok", 0],
-                      requested=[39, 1], exposed=[32, 8], steps=1, skipped=0, confirmed=1, possible=0,
+                      requested=[39, 1], exposed=[32, 8], steps=1 + mixed, skipped=0, confirmed=1, possible=0,
                       accepted=1, completed=1, verified=1, uncertain=None, failed=None, mismatch=None,
-                      backup_retained=1, units=[[32, 8, "Confirmed", action, 8, 0]], tx=128, rx=64,
+                      backup_retained=1, units=[[32, 8, "Confirmed", action, 8, 0]], tx=128 + mixed, rx=64,
                       edits=int(not restore), restores=int(restore))
-                self.assertEqual(trace[:12], [910, 13, 832, 22, 1, 1, 1, 0, 9, p["rom"], 0, 1])
+                extra = mixed if automatic else 0
+                self.assertEqual(trace[:12], [910 + 66 * extra, 13 + extra, 832 + 64 * extra,
+                                              22 + extra, 1, 1, 1, 0, 9, p["rom"], 0, 1])
                 self.assertEqual(trace[-2:], [after, [128, 128, 32, 32, 32, 32]])
                 immediate(f"job take {request}")
                 record = {k: v for k, v in row.items() if k != "sequence"}
@@ -367,6 +443,44 @@ class Campaign(unittest.TestCase):
         for command in CHANGES[:-1]:
             compare(command, 0)
             compare(command, 1)
+
+    def test_mixed_probe_budget(self):
+        p = programming(command="stress_mix")
+        p["total_us"] = (20 + 2 * 11) * p["timeout_us"]
+        self.rejected(p)
+        p["total_us"] += p["timeout_us"]
+        self.assertEqual(execute(p)["outcome"], "complete")
+
+    def test_mixed_probe_before_edit(self):
+        p = programming(command="stress_mix")
+        script = self.recording(p)
+        probe = next(event for event in script.replies if event["trace"][:4] == [66, 1, 64, 1])
+        probe["raw"][0] = probe["raw"][0].replace("{", "{" + " " * 3900, 1)
+        io = Synthetic(script)
+        result = self.run_plan(dict(p, queue_max=4096), io, "inconclusive")
+        self.assertEqual(result["reason"], "console limits")
+        self.assertEqual(sum(b" job step " in frame for frame in io.sent), 1)
+        self.assertEqual(result["debits"], {"0": 1})
+
+    def test_mixed_preview_binding(self):
+        p = fixture("page")
+        io = Native(EXE)
+        io.open(p)
+        try:
+            for seq, line in enumerate(("version", f"select 1 {p['rom']}", "init", "preview stress_mix",
+                                        f"select 0 {fixture()['rom']}", "preview stress_mix"), 1):
+                setup = f"@grant 1 4 stress_mix 7 0 {p['baseline'][:64]} aa\n".encode() if seq == 4 else b""
+                (raw,), trace = io.exchange(f"1 {int(seq != 1)} {seq} {line}\n".encode(), TIMEOUT, setup)
+                reply = terminal(raw, p, seq, line.split()[0])
+                if seq in (4, 6):
+                    self.assertFalse(trace[0])
+                    if seq == 4:
+                        exact(reply, status="Ok", plan=[[5, 0, 0], [3, 0, 1]])
+                    else:
+                        exact(reply, status="Protocol")
+                        self.assertNotIn("plan", reply)
+        finally:
+            io.close()
 
     def test_grant_cannot_replace_borrowed_images(self):
         start = ["1 0 1 version", f"1 1 2 select 0 {fixture()['rom']}", "1 1 3 init", "1 1 4 job auto 0",

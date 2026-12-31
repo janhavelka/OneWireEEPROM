@@ -160,7 +160,10 @@ struct CampaignFake : ConsoleFake {
                     armed = true;
                 } else if ((kind == "interrupt" && c.fault == Fault::Interrupted) ||
                            (kind == "disconnect" && c.event == path.trigger && c.fault == Fault::Disconnect)) {
-                    bus.faults[0] = {bus.trace.total + c.event, c.fault};
+                    // A mixed campaign precedes the edit with one borrowed
+                    // reset, Search ROM opcode and 64 triplets.
+                    const auto probe = permit && admittedCommand == demo::CommandId::Mixed ? 66u : 0u;
+                    bus.faults[0] = {bus.trace.total + probe + c.event, c.fault};
                     armed = true;
                 }
             });
@@ -179,8 +182,11 @@ struct CampaignFake : ConsoleFake {
         const auto length = after.size() / 2;
         const auto action = command->id == demo::CommandId::Restore ?
             demo::UnitAction::Restore : demo::UnitAction::Edit;
-        privateSteps[0] = {{offset, length}, action, {payload.data(), length}, {expected.data(), width}};
-        privateCount = copiesReserved = 1;
+        privateCount = 0;
+        if (command->id == demo::CommandId::Mixed)
+            privateSteps[privateCount++] = {{}, demo::UnitAction::Probe};
+        privateSteps[privateCount++] = {{offset, length}, action, {payload.data(), length}, {expected.data(), width}};
+        copiesReserved = 1;
         authorizedRom = page ? ConsolePage : ConsoleRow;
         authorizedPort = port;
         editRegion = Region{RegionKind::Ordinary, {offset - offset % width, width}};

@@ -125,20 +125,39 @@ Status acquireJobLease(const Transport& port, const void* key, const MemorySourc
                        Deadline deadline, std::uint32_t jobUs, BorrowedLease& lease) {
     lease = {};
     const auto before = port.master(port.context);
-    if (before.lease || before.assist != Assist::Off)
+    if (!key || !before.generation || before.identity != port.line.master ||
+        source.route.master != port.line.master || source.route.channel != port.line.channel ||
+        source.route.configuration != port.line.configuration || !port.envelope ||
+        source.window.envelopeId != port.envelope->id) return stale;
+    if (before.lease || before.reserved || before.assist != Assist::Off)
         return Status::Error(Err::Busy, "Master unavailable");
-    const auto left = remaining(deadline, port.nowUs(port.context));
-    if (left < jobUs + (port.shared ? 3ULL : 2ULL) * port.callbackUs) return timeout;
-    Dispatch call{port.line, key, ProtocolPhase::Select, left, port.callbackUs};
-    auto status = port.acquire(port.context, call).status;
-    if (port.master(port.context).lease != key) return status.ok() ? stale : status;
-    if (status.ok() && port.shared) {
-        call.remainingUs = remaining(deadline, port.nowUs(port.context));
-        status = port.select(port.context, call).status;
-    }
-    const auto after = port.master(port.context);
-    lease = {key, source.binding, source.connection, after.generation, deadline};
-    if (status.ok() && (after.lease != key || after.assist != Assist::Off)) return stale;
+    Dispatch call{port.line, key, ProtocolPhase::Select, 0, port.callbackUs, port.envelope};
+    const auto current = [&] {
+        return checkOwner(port.owner(port.ownerContext), call, source.connection, source.rom);
+    };
+    const auto setup = [&](Control callback, unsigned remainingCalls) {
+        const auto start = port.nowUs(port.context);
+        call.remainingUs = remaining(deadline, start);
+        if (call.remainingUs < jobUs + std::uint64_t{remainingCalls} * port.callbackUs) return timeout;
+        const auto status = checkControlReply(callback(port.context, call), call.phase);
+        const auto elapsed = port.nowUs(port.context) - start;
+        const auto live = current();
+        const auto state = port.master(port.context);
+        // Even a malformed or failed acquisition can leave a real key.
+        if (state.lease == key) lease = {key, source.binding, source.connection, before.generation, deadline};
+        if (!status.ok()) return status;
+        if (elapsed > port.callbackUs) return timeout;
+        if (state.identity != before.identity || state.generation != before.generation) return stale;
+        if (state.lease != key || !state.reserved || state.reserved->master != port.line.master ||
+            state.reserved->channel != port.line.channel ||
+            state.reserved->configuration != port.line.configuration)
+            return Status::Error(Err::Busy, "Reservation changed");
+        if (state.assist != Assist::Off) return Status::Error(Err::PowerUnavailable, "Unsafe lease");
+        return live;
+    };
+    auto status = current();
+    if (status.ok()) status = setup(port.acquire, port.shared ? 3u : 2u);
+    if (status.ok() && port.shared) status = setup(port.select, 2);
     return status;
 }
 
@@ -149,9 +168,11 @@ JobRelease releaseJobLease(const Transport& port, const void* key, const Borrowe
     if (before.assist != Assist::Off)
         return {Status::Error(Err::Busy, "Recovery required"), true};
     const Dispatch call{port.line, key, ProtocolPhase::Cleanup, 0, port.callbackUs};
-    const auto status = port.unlock(port.context, call).status;
+    const auto start = port.nowUs(port.context);
+    auto status = checkControlReply(port.unlock(port.context, call), call.phase);
+    if (status.ok() && port.nowUs(port.context) - start > call.limitUs) status = timeout;
     const auto after = port.master(port.context);
-    if (after.lease || after.assist != Assist::Off) {
+    if (after.lease || after.reserved || after.assist != Assist::Off) {
         port.quarantine(port.context);
         return {status.ok() ? Status::Error(Err::Uncertain, "Unconfirmed release") : status, true};
     }
@@ -169,6 +190,14 @@ JobAdmission Job::start(const JobSpec& spec, JobOwner owner) {
     std::size_t bytes{}, outputBytes{}, copies{}, recordSlots{};
     for (std::size_t i = 0; i < spec.count; ++i) {
         const auto& unit = spec.units[i];
+        if (unit.action == UnitAction::Probe) {
+            if (spec.checksum || unit.span.offset || unit.span.length || unit.payload.size || unit.expected.size)
+                return invalid;
+            const auto status = spec.driver->estimateCheck(false, true, budgets_[i]);
+            if (!status.ok()) return status;
+            if (!addBounds(total, budgets_[i]) || (i && !charge(total.jobUs, spec.intervalUs))) return timeout;
+            continue;
+        }
         const auto req = request(spec, unit);
         MemoryPlan plan{};
         auto status = planMemory(req, plan);
@@ -309,7 +338,14 @@ bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch, Statu
     const BusRequest call{spec.source.binding, spec.source.connection, spec.deadline, job.budgets_[i], job.lease_};
     ++result.steps;
     StepEvidence evidence{};
-    if (editing(unit.action)) {
+    if (unit.action == UnitAction::Probe) {
+        ++result.probes;
+        const auto probe = spec.driver->probe(call);
+        merge(result.transfer, probe);
+        evidence.tx = probe.txBytes;
+        evidence.rx = probe.rxBytes;
+        status = probe.status();
+    } else if (editing(unit.action)) {
         const bool restoring = unit.action == UnitAction::Restore;
         if (restoring) ++result.restores;
         else ++result.edits;

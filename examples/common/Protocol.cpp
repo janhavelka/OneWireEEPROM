@@ -15,10 +15,13 @@ constexpr Command commands[]{
     {CommandId::Profile,"profile","profiles","common","",0,0,Risk::Passive},
     {CommandId::Discover,"discover","scan","routing","port",1,1,Risk::Observe},
     {CommandId::Select,"select","target","routing","port ROM",2,2,Risk::Control},
-    {CommandId::Probe,"probe","ping","routing","",0,0,Risk::Observe},
+    {CommandId::Probe,"probe","ping","routing","[ROM]",0,1,Risk::Observe},
     {CommandId::Init,"init","begin","routing","",0,0,Risk::Observe},
     {CommandId::Recover,"recover","","routing","",0,0,Risk::Observe},
     {CommandId::Shutdown,"shutdown","end","routing","",0,0,Risk::Control},
+    {CommandId::Page,"page","","common","offset",1,1,Risk::Passive},
+    {CommandId::Timeout,"timeout","","common","[callback_us]",0,1,Risk::Control},
+    {CommandId::Stats,"stats","","telemetry","[reset]",0,1,Risk::Control},
     {CommandId::Settings,"settings","get","common","",0,0,Risk::Passive},
     {CommandId::Set,"set","","common","deadline_us max_bytes offline_threshold",3,3,Risk::Control},
     {CommandId::Read,"read","dump","read","target offset length",5,5,Risk::Observe},
@@ -237,6 +240,7 @@ void emitResult(Record& out, BuildIdentity build, Request request, const Reply& 
     if (r.crc) out.add("\"%08x\"", unsigned(*r.crc)); else out.add("null");
     out.add(",\"edit_status\":"); status(out, r.editOutcome);
     out.add(",\"restore_status\":"); status(out, r.restoreOutcome);
+    if (r.probes) out.add(",\"probes\":%zu", r.probes);
     out.add(",\"backup_retained\":%u,\"step_evidence\":[", unsigned(r.backupRetained));
     for (std::size_t i = 0; i < reply.count && reply.evidence; ++i) {
         const auto& step = reply.evidence[i];

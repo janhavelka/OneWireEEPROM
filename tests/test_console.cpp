@@ -104,6 +104,63 @@ struct Harness {
     void take(std::uint64_t id) { jobCommand("take", id); CHECK(has("\"status\":\"Ok\"")); }
 };
 
+void extraDiagnostics() {
+    Harness h;
+    h.start(); h.select();
+    const auto health = h.f.drivers[0].getSettings().totalSuccess;
+    h.command("probe 2301020304050628");
+    CHECK(h.has("\"target_responded\":1") && h.has("\"probe_rom\":\"2301020304050628\""));
+    h.f.wire(0).devices[1].present = false;
+    h.command("probe 2301020304050628");
+    CHECK(h.has("NoDevice") && h.has("\"target_responded\":0"));
+    h.command("status");
+    CHECK(h.has("\"rom\":\"2d01020304050657\"") && h.f.drivers[0].getSettings().totalSuccess == health);
+    auto calls = h.f.wireCalls();
+    for (auto bad : {"probe 2301020304050629", "probe 0 2301020304050628", "page -1",
+                     "timeout 0", "timeout 20001", "timeout 1", "stats clear", "stats reset 0"}) {
+        h.command(bad); CHECK(h.has("InvalidArgument"));
+    }
+    h.f.partition = Region{RegionKind::Ordinary, {19, 16}};
+    h.command("select 0 2d01020304050657");
+    h.command("page 6"); CHECK(h.has("\"page\":[24,1,7]"));
+    h.command("page 16"); CHECK(h.has("OutOfRange"));
+    h.f.partition.reset();
+    h.command("select 0 2d01020304050657");
+    h.command("page 127"); CHECK(h.has("\"page\":[120,7,1]"));
+    h.command("page 128"); CHECK(h.has("OutOfRange"));
+    h.command("timeout"); CHECK(h.has("\"callback_us\":20000"));
+    CHECK(calls == h.f.wireCalls());
+    h.command("timeout 19999"); CHECK(h.has("\"status\":\"Ok\""));
+    h.command("init"); CHECK(h.has("StaleBinding") && calls == h.f.wireCalls());
+    h.select();
+    h.command("timeout"); CHECK(h.has("\"callback_us\":19999") && h.has("\"deadline_us\":120000000"));
+    h.command("read 2 0 1 0 1");
+    const auto id = h.seq;
+    h.command("timeout 20000"); CHECK(h.has("Busy"));
+    h.command("stats reset"); CHECK(h.has("Busy"));
+    h.finish(); h.take(id);
+    h.command("read 2 0 1 0 1");
+    const auto cancelled = h.seq;
+    h.jobCommand("cancel", cancelled);
+    h.take(cancelled);
+    calls = h.f.wireCalls();
+    h.command("stats"); CHECK(h.has("\"jobs\":[1,1,2]"));
+    h.f.campaign = true;
+    h.command("stats reset"); CHECK(h.has("Protected"));
+    h.f.campaign = false;
+    const auto counters = h.f.stats.values;
+    h.command("stats reset"); CHECK(h.has("\"status\":\"Ok\""));
+    h.command("stats"); CHECK(h.has("\"jobs\":[0,0,0]") && h.has("\"telemetry\":[0,0,0,0,0,0,0,0]"));
+    CHECK(h.f.stats.values == counters && h.f.drivers[0].getSettings().totalSuccess == 2);
+    h.command("last"); CHECK(h.has("Cancelled"));
+    h.f.observed = false;
+    h.command("stats reset"); CHECK(h.has("\"status\":\"Ok\""));
+    h.command("stats"); CHECK(h.has("\"telemetry\":null"));
+    h.f.observed = true;
+    h.command("stats"); CHECK(h.has("\"telemetry\":null"));
+    CHECK(calls == h.f.wireCalls());
+}
+
 void diagnostics() {
     Harness h;
     h.start();
@@ -461,6 +518,7 @@ void approvedDemos() {
         preview.add("preview %s", name);
         h.command({preview.data.data(), preview.size});
         CHECK(h.has("\"plan\":[[") && h.f.permit && h.f.wireCalls() == traffic);
+        if (command->id == CommandId::Mixed) CHECK(h.has("[2,0,8],[5,0,0],[3,0,8]"));
         const auto counters = h.f.stats.values;
         h.editCommand(name);
         const auto id = h.seq;
@@ -477,9 +535,37 @@ void approvedDemos() {
         if (command->id == CommandId::TypedDemo)
             CHECK(h.f.row.bytes[0] == 0x34 && h.f.row.bytes[1] == 0x12 &&
                   h.f.row.bytes[2] == 0x12 && h.f.row.bytes[3] == 0x34);
-        if (command->id == CommandId::Mixed) CHECK(h.f.console.job().result().skipped == 8);
+        if (command->id == CommandId::Mixed) {
+            CHECK(result.skipped == 8 && result.steps == 7 && result.confirmed == 2);
+            CHECK(h.f.stats.values[1] - counters[1] == 45 && result.transfer.txBytes == 383);
+            CHECK(h.has("[5,16268,1,0,0,0]") && h.f.drivers[0].getSettings().totalSuccess == 7);
+        }
         h.take(id);
+        if (command->id == CommandId::Mixed) {
+            const auto prior = h.f.stats.values;
+            h.command("stats reset");
+            h.command("stats"); CHECK(h.has("\"jobs\":[0,0,0]"));
+            h.command("last"); CHECK(h.has("\"confirmed\":2") && h.has("\"backup_retained\":1"));
+            CHECK(h.f.script.copies == 2 && h.f.stats.values == prior && h.f.backup[0] == 0);
+        }
     }
+}
+
+void mixedProbeFailure() {
+    Harness h;
+    h.start(); h.select();
+    CHECK(h.f.prepareDemo(CommandId::Mixed, h.seq + 1));
+    h.editCommand("stress_mix");
+    h.poll(); h.poll(); h.poll();
+    CHECK(h.f.script.copies == 1 && h.f.console.job().result().steps == 3);
+    const auto health = h.f.drivers[0].getSettings();
+    h.f.wire(0).devices[0].present = false;
+    h.poll();
+    const auto& result = h.f.console.job().result();
+    CHECK(result.status().is(Err::NoDevice) && result.probes == 1 && result.steps == 4);
+    CHECK(result.confirmed == 1 && result.verified == 8 && h.f.script.stages == 1 && h.f.releaseCalls == 1);
+    const auto after = h.f.drivers[0].getSettings();
+    CHECK(after.totalSuccess == health.totalSuccess && after.totalFailures == health.totalFailures);
 }
 
 void deniedPlan() {
@@ -536,6 +622,31 @@ void failSelftestRelease(void* context, const Event& event) {
 }
 
 void admissionRollback() {
+    for (bool page : {false, true}) {
+        for (auto fault : {Fault::Cancel, Fault::Replace, Fault::Revoke, Fault::WithdrawAssurance,
+                           Fault::Excess, Fault::BridgeReset}) {
+            Harness h;
+            h.start(); h.select(page);
+            const auto first = h.f.wireCalls();
+            h.f.first.faults[0] = {first, fault};
+            h.command(page ? "read 4 0 1 0 1" : "read 2 0 1 0 1");
+            CHECK(h.has(fault == Fault::Cancel ? "Cancelled" : fault == Fault::Excess ? "Protocol" :
+                        fault == Fault::Replace || fault == Fault::BridgeReset ? "StaleBinding" : "Protected"));
+            const bool unsafe = fault == Fault::BridgeReset;
+            CHECK(h.f.releaseCalls == 1 && h.f.retained(0) == unsafe);
+            CHECK(h.f.wireCalls() == first + (unsafe ? 1u : 2u));
+        }
+    }
+    {
+        Harness h;
+        h.start(); h.select();
+        const auto first = h.f.wireCalls();
+        h.f.first.faults[0] = {first, Fault::Replace, 0, Err::Timeout};
+        h.f.first.faults[1] = {first + 1, Fault::Excess};
+        h.command("read 2 0 1 0 1");
+        CHECK(h.has("\"primary\":[\"Timeout\",-7]") && h.has("\"release\":[\"Protocol\",0]"));
+        CHECK(h.f.wireCalls() == first + 2 && h.f.releaseCalls == 1 && !h.f.retained(0));
+    }
     for (bool mismatch : {false, true}) {
         for (bool fail : {false, true}) {
             Harness h;
@@ -879,6 +990,7 @@ int main(int argc, char** argv) {
     else if (argc != 1) return 2;
     else {
         frameLimit();
+        extraDiagnostics();
         diagnostics();
         disabledMode();
         pacing();
@@ -891,6 +1003,7 @@ int main(int argc, char** argv) {
         maintenance(false, false);
         maintenance(true);
         approvedDemos();
+        mixedProbeFailure();
         admissionRollback();
         deniedPlan();
         acquisitionFailures();

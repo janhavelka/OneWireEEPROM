@@ -432,6 +432,16 @@ void verification() {
 }
 
 void completionEvidence() {
+    // Literal fixtures cannot invent a seventeenth reply, even when
+    // the incoming bytes happen to have a valid dynamic scratchpad CRC.
+    {
+        Fixture f;
+        f.script.copies = f.script.replies.size();
+        const auto before = f.image.bytes;
+        const auto result = f.run();
+        CHECK(!result.status().ok() && !result.confirmedCopies && !f.script.staged);
+        CHECK(f.image.bytes == before && f.script.copies == 16 && !f.script.completions);
+    }
     for (auto fault : {Fault::ShortSuccess, Fault::Excess, Fault::BackendFull}) {
         Fixture f;
         f.fault(completion, fault);

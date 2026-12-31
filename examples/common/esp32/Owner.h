@@ -47,7 +47,8 @@ struct Owner {
         if (!live.connection || live.configuration != o.port.line.configuration ||
             live.envelopeId != o.port.envelope->id || !state.generation) return false;
         // Only ordinary and control reads in this shell.
-        route = {&o.bus, 0, 1, WireSpeed::Standard, live.connection, live.configuration, state.generation, 7};
+        route = {&o.bus, 0, 1, WireSpeed::Standard, live.connection, live.configuration, state.generation, 7,
+                 {}, o.port.callbackUs, o.master.transport().callbackUs};
         return o.master.connector(route.connector).ok();
     }
     static bool target(void* c, std::uint32_t portId, RomId rom, Target& target) {
@@ -66,6 +67,24 @@ struct Owner {
                           const MemoryRequest* memory, MemoryGrant& grant) {
         auto& o = self(c);
         return o.setup.allow(o.setup.board.context, request, command, r, memory, grant);
+    }
+    static Status configure(void* c, const Target& target, Settings settings) {
+        auto& o = self(c);
+        if (!settings.callbackUs || target.route.bus != &o.bus ||
+            settings.callbackUs > o.master.transport().callbackUs)
+            return Status::Error(Err::Protected, "Callback budget only");
+        if (settings.callbackUs < idf::Master::resetBudgetUs)
+            return Status::Error(Err::InvalidArgument, "Insufficient reset budget");
+        auto proposed = o.port;
+        proposed.callbackUs = settings.callbackUs;
+        // Bus::bind validates the complete timing envelope and idle state
+        // before retiring both claims. Keep the hardware descriptor intact.
+        auto status = o.bus.bind({proposed, o.slots, 2, false, o.setup.target.selection});
+        if (!status.ok()) return status;
+        o.port = proposed;
+        status = o.driver.bind(o.bus, o.setup.target);
+        if (status.ok() && o.setup.peer) status = o.peer.bind(o.bus, *o.setup.peer);
+        return status;
     }
     static Status stop(void* c, const Route&) {
         auto& o = self(c);
@@ -94,6 +113,11 @@ struct Owner {
     }
     static Status admit(void* c, const JobSpec& spec, const TransportBounds& bounds, BorrowedLease& lease) {
         auto& o = self(c);
+        // This shell admits observation jobs only. Mixed maintenance,
+        // including a probe step under its lease, stays with the host.
+        for (std::size_t i = 0; i < spec.count; ++i)
+            if (spec.units[i].action != UnitAction::Corroborate && spec.units[i].action != UnitAction::Verify)
+                return Status::Error(Err::Protected, "Observation jobs only");
         const auto status = current(c, spec, 0);
         if (!status.ok()) return status;
         const auto acquired = acquireJobLease(o.port, &o.key, spec.source, spec.deadline, bounds.jobUs, lease);
@@ -137,7 +161,7 @@ struct Owner {
             passive.heap = heap;
             return passive;
         }
-        return {this, route, target, observe, nullptr, nullptr, stop, telemetry, heap,
+        return {this, route, target, observe, nullptr, configure, stop, telemetry, heap,
                 nullptr, {this, admit, current, release, clock}, nullptr, recoveryLease};
     }
 };

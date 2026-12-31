@@ -10,6 +10,7 @@ ROW = "2d01020304050657"
 PAGE = "2301020304050628"
 PROFILES = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
 MAX_STORAGE = 64 << 20
+SWEEP_US = (100000000, 110000000, 120000000)
 
 
 def fixture(name="row"):
@@ -53,7 +54,7 @@ def reference(value):
 def changes(p, baseline):
     """Expand a caller edit into bounded, independently conditional unit jobs."""
     grant = p["maintenance"]
-    if p["mode"] not in ("program", "program-soak"):
+    if p["mode"] not in ("program", "program-soak", "program-timeouts"):
         admit(grant is None, "observation forbids maintenance")
         return []
     admit(isinstance(grant, dict) and set(grant) == {
@@ -76,7 +77,13 @@ def changes(p, baseline):
     image = bytearray(baseline)
     attempts, restores = Counter(), Counter()
     jobs = []
-    for step in steps:
+    sweep = p["mode"] == "program-timeouts"
+    if sweep:
+        admit(p["framework"] == "native" and p["endpoint"] == "fake" and len(steps) == len(SWEEP_US),
+              "simulation only, one fill per setting")
+        binding = grant["binding"].copy()
+        refs = {p["grant"], grant["ref"]}
+    for index, step in enumerate(steps):
         admit(isinstance(step, dict) and {"command", "offset", "data"} <= set(step) and
               step["command"] in CHANGES, "unrecognized maintenance step")
         command, offset = step["command"], step["offset"]
@@ -89,7 +96,20 @@ def changes(p, baseline):
         admit(hold is not None and p["timeout_us"] >= hold, "insufficient hold time", spans)
         admit(grant["backup"] == baseline[low:low + length].hex(), "invalid backup", spans)
         before = image[start:start + size]
-        admit(set(step) == {"command", "offset", "data", "expected"} and step["expected"] == before.hex(),
+        fields = {"command", "offset", "data", "expected"}
+        approval = {}
+        if sweep:
+            fields.update(("ref", "deadline_us", "binding"))
+            for key in ("connection", "configuration", "epoch"):
+                binding[key] += 1
+            admit(command == "fill" and offset == start and len(data) == width and len(set(data)) == 1
+                  and step.get("deadline_us") == SWEEP_US[index] and SWEEP_US[index] >= hold
+                  and reference(step.get("ref")) and step["ref"] not in refs
+                  and step["ref"] not in (grant["restore_ref"], grant["soak_ref"])
+                  and encode(step.get("binding")) == encode(binding), "invalid timeout fill grant", spans)
+            refs.add(step["ref"])
+            approval = dict(ref=step["ref"], deadline_us=step["deadline_us"], binding=binding.copy())
+        admit(set(step) == fields and step["expected"] == before.hex(),
               "stale or missing full unit", spans)
         if command == "restore":
             admit(reference(grant["restore_ref"]) and
@@ -112,7 +132,7 @@ def changes(p, baseline):
             reserve = attempts[base] + 1 + (2 if width == 32 else 0)
             admit(uint(grant["cycles"].get(str(base)), minimum=reserve), "insufficient per-unit reserve", spans)
             admit(len(jobs) < 64, "job bound", spans)
-            jobs.append(dict(command=command, **spans,
+            jobs.append(dict(command=command, **spans, **approval,
                              caller=[left, right - left], risk=[base, width],
                              before=before[base - start:base - start + width].hex(),
                              after=image[base:base + width].hex(), data=image[left:right].hex()))
@@ -121,7 +141,7 @@ def changes(p, baseline):
 
 def validate_plan(p):
     admit(isinstance(p, dict) and p.keys() == fixture().keys() and len(encode(p)) <= 65536, "plan fields")
-    admit(p["schema"] == 1 and p["mode"] in ("observe", "soak", "procedures", "program", "program-soak"),
+    admit(p["schema"] == 1 and p["mode"] in ("observe", "soak", "procedures", "program", "program-soak", "program-timeouts"),
           "unknown plan")
     for k in ("fixture", "endpoint", "setup", "grant", "pool", "framework", "build", "source", "version"):
         admit(reference(p[k]), "missing identity")
@@ -167,7 +187,10 @@ def validate_plan(p):
     if soak:
         admit(5 * timeout + late <= duration - (samples - 1) * cadence and
               5 * timeout + late <= cadence, "infeasible cadence")
-    bound = 20 + 11 * len(jobs)
+    # Each mixed job also needs a separately acknowledged probe step.
+    bound = 20 + 11 * len(jobs) + sum(job["command"] == "stress_mix" for job in jobs)
+    if p["mode"] == "program-timeouts":
+        bound += 11 * len(SWEEP_US)  # set, select, init, selftest, stress, diagnostics and verify
     if p["mode"] in ("observe", "procedures"):
         bound += 16 * p["benchmark_rounds"] + (36 if p["mode"] == "procedures" else 0)
     admit(timeout * bound + (duration + late if soak else 0) <= p["total_us"], "infeasible deadline")

@@ -139,7 +139,7 @@ Reply Master::pulse(const Dispatch& d, Pulse kind) {
     const bool idle = kind == Pulse::Idle;
     if (state_.assist != Assist::Off && !(idle && state_.assist == Assist::Uncertain))
         return {busy, d.phase};
-    const auto required = resetSlot ? 1100u : 150u;
+    const auto required = resetSlot ? resetBudgetUs : 150u;
     if (budget(d) < required) return {timeout, d.phase};
     const auto start = now(this);
     if (board_.bypass && !board_.bypass->safe(board_.context)) {

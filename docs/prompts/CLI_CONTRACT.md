@@ -174,7 +174,11 @@ sequences. ANSI is available only for human output.
 | `help`, `version`, `profile`, `status`, `last`, `settings`, `diag` | `help [topic-or-command]`. The others take no operands. All are passive. `diag` includes status, console and transfer snapshots. |
 | `preview` | `command` names a maintenance entry. Show the selected owner's proposed steps without payloads, reservation, grant or traffic. |
 | `discover`, `select` | `discover port` inventories up to eight ROM observations. `select port rom` chooses an owner-listed route and ROM without traffic. Port IDs are 0–7. |
-| `probe`, `init`, `recover`, `shutdown` | No operands. Use the selected route. Recovery uses the fresh owner admission and retires the selection. Shutdown is an explicit owner action. |
+| `probe` | `[ROM]` on the selected route. With no operand probe the selected driver as before. With a full CRC-valid operand pass it to the observation owner in `Route::probeRom` and use one `Bus::checkTarget` pass. Keep the selected ROM and both drivers' health unchanged, including on absence. |
+| `page` | `offset` in the selected ordinary partition. Use `nextUnit` with the programming boundary. A byte must exist at that offset. No traffic on success or refusal. |
+| `timeout` | `[callback_us]` while idle. Query or stage and apply a positive per-route callback budget within the backend ceiling and qualified waveform bounds. Success on a change retires the binding. Select and initialize again. The original job deadline remains independent. |
+| `stats` | `[reset]` while idle. Reset only the local display baselines for completed jobs and available transfer counters outside campaigns. Preserve health, the last result, wear, durable records and the independent `xfer_stats` baseline. |
+| `init`, `recover`, `shutdown` | No operands. Use the selected route. Recovery uses the fresh owner admission and retires the selection. Shutdown is an explicit owner action. |
 | `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The byte limit covers the sum of all requested steps, including repeats, verification and the whole selftest. Control queries require eight bytes. The owner applies the change and retires the binding. |
 | `read`, `text`, `crc` | `target offset length`. The console uses corroborated data. `crc` calls the stage 27 range helper. Read returns hex. Text returns a JSON-escaped ASCII representation. |
 | `verify`, `find` | Append `expected_hex` or `hex_pattern` to `target offset length`. Verify compares each requested slice. Find returns the first matching chip offset. |
@@ -192,6 +196,15 @@ Speed zero is Standard. Backend IDs come from the owner. Offsets are
 partition-relative at admission and chip-relative in result ranges and
 mismatches. Byte payloads are hexadecimal pairs. The line size also
 bounds literal comparisons and search patterns.
+
+The new operands and commands extend protocol 1. Discover them with
+`help`. Existing valid frames retain their grammar, including the three
+operands of `set`. The original diagnostics and handshake retain their
+field sets. Mixed plans need an updated reader for the additional probe
+action and its count. The owner defines the plan and the generic framing
+is unchanged, so there is no version bump. Inspect `preview stress_mix`
+before using that demo. A reader limited to actions 0 through 4 must
+decline the mixed plan.
 
 ## Protocol 1 terminal JSON
 
@@ -234,7 +247,11 @@ A failed lookup for `select` or `discover` reports an unresolved route
   `step_evidence` lists `[action,elapsed_us,tx,rx,acquisitions,status_code]`
   in dispatch order. Actions are raw read, corroborated read, verify,
   edit and restore, numbered 0–4. `backup_retained` reflects the
-  admitted owner backup. Maintenance `requested` and `exposed` are
+  admitted owner backup. A mixed plan adds action 5, a targeted probe
+  with zero span and no memory acquisition. Its terminal includes
+  `probes` when dispatched. Count its step, elapsed time and wire bytes
+  even on failure. It runs between whole operations on the same lease
+  and never updates health. Maintenance `requested` and `exposed` are
   bounding spans of the admitted edits and may include gaps between units.
   `rounds` counts read sweeps in which every step succeeded.
 - `last` returns the last operation summary with its original
@@ -256,6 +273,21 @@ A failed lookup for `select` or `discover` reports an unresolved route
   wire-order `serial` and `rom_crc_valid` separately from
   `observed_present`. Profile timing uses `startup_us` and
   `copy_hold_us`. An unavailable copy interval gives null.
+- An addressed probe adds `probe_rom` in wire order. The base `rom`
+  stays selected. Check the status before using `target_responded`.
+  `page` returns `page` as [physical unit start, offset within unit,
+  bytes to unit end] in bytes, independent of partition permissions.
+  `timeout` returns `callback_us`, `callback_max_us`, the last staged
+  `staged_callback_us` (zero when unset), and `deadline_us`. All are
+  microseconds. The route and its owner supply the active and maximum
+  budgets. Rebinding validates timing before the new budget takes effect.
+- `stats` returns `jobs` as [successful, failed, total] since the display
+  baseline, or null at saturation. Count each admitted job once on
+  termination, including cancellation and release failure, independent
+  of output delivery and take. Immediate commands and refusals before
+  admission do not count. Adapter measurements use the telemetry format
+  below, relative to their own saved snapshot. If a reset misses the
+  adapter sample, show null until a new reset captures one.
 - `telemetry` contains the eight values after the epoch in
   `xfer_assert`, or null. The fake counts admitted requests, Search
   ROM commands, memory read blocks, triggered copies, actual TX and

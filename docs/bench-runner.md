@@ -105,7 +105,23 @@ for an independently established profile.
   queues its acknowledgement and the job result before draining either.
   If their combined size exceeds the limit, the runner stops with the
   debit pending and sends no restore.
-  `program-soak` exercises the additional grant and cycle gates in dry
+  The native single-unit `stress_mix` grant adds a targeted probe before
+  the conditional edit. The runner checks its separate manual step,
+  callback trace and acknowledgement before advancing on the original
+  deadline. Validate step timing in the terminal result.
+- `program-timeouts` is a simulation-only maintenance sweep. See
+  `timeout_program` in [the runner tests](../scripts/test_hil.py).
+  Use the same backup, whole-unit authority, hold and cumulative wear
+  rules as `program`. Supply three aligned, one-unit uniform `fill`
+  steps. Each needs its own `ref`, full post-rebind `binding` and
+  `deadline_us` of 100000000, 110000000 and 120000000 respectively.
+  The last setting returns to the initial deadline. Each change advances
+  connection, configuration and bus epoch once. Reselect, initialize,
+  selftest, stress and check diagnostics before a fresh single-use grant.
+  Check the expected unit, fill conditionally and verify the whole unit.
+  Stop at the first discrepancy or missing reply. Keep the backup and
+  unresolved debit without retry, automatic restore or further settings.
+- `program-soak` exercises the additional grant and cycle gates in dry
   run only. A programming workload is never admitted by the read-only soak.
 
 ## Evidence and owner boundary

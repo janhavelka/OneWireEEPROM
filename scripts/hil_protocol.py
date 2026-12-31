@@ -118,7 +118,9 @@ def campaign_terminal(raw, plan, sequence, command):
     """Only accept fields emitted for this command by the protocol 1 console."""
     r = terminal(raw, plan, sequence, command)
     allowed = BASE_FIELDS.copy()
-    if command == "version":
+    if command == "stress_mix":
+        allowed.add("probes")
+    elif command == "version":
         allowed.update(LIMITS)
     elif command == "discover":
         allowed.update(("observations", "complete", "resumable"))
@@ -234,13 +236,16 @@ def edit_result(r, step, width):
                     release=OK, cleanup=OK if changed else None, elapsed_us=r["elapsed_us"],
                     units=[[unit, width, "Confirmed" if changed else "Unsent", action,
                             width if changed else 0, int(not changed)]],
-                    step_evidence=[[action, r["step_evidence"][0][1], tx, rx, 0, 0]])
+                    step_evidence=[[action, r["step_evidence"][-1][1], tx, rx, 0, 0]])
+    if step["command"] == "stress_mix":
+        expected.update(steps=2, probes=1, tx=tx + 1)
+        expected["step_evidence"].insert(0, [5, r["step_evidence"][0][1], 1, 0, 0, 0])
     if stale:
         # A debit may be returned only with conclusive, unstaged refusal.
         expected.update(primary=["StalePreimage", 0], phase="Compare", failed=[unit, width],
                         completed=0, verified=0, skipped=0)
         expected["units"][0][-1] = 0
-        expected["step_evidence"][0][-1] = 17  # protocol 1 Err::StalePreimage
+        expected["step_evidence"][-1][-1] = 17  # protocol 1 Err::StalePreimage
     expected["restore_status" if restoring else "edit_status"] = expected["primary"]
     exact(r, **expected)
     return offsets

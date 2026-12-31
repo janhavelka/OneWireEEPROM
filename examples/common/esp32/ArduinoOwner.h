@@ -62,6 +62,10 @@ struct ArduinoOwner {
         auto* o = line(c, r.bus);
         return o ? Owner::observe(o, request, command, r, memory, grant) : stale();
     }
+    static Status configure(void* c, const Target& target, Settings settings) {
+        auto* o = line(c, target.route.bus);
+        return o ? Owner::configure(o, target, settings) : stale();
+    }
     static Status stop(void* c, const Route& r) {
         auto* o = line(c, r.bus);
         return o ? Owner::stop(o, r) : stale();
@@ -95,7 +99,7 @@ struct ArduinoOwner {
             passive.heap = heap;
             return passive;
         }
-        return {this, route, target, observe, nullptr, nullptr, stop, telemetry, heap,
+        return {this, route, target, observe, nullptr, configure, stop, telemetry, heap,
                 nullptr, {this, admit, current, release, clock}, nullptr, recoveryLease};
     }
 };

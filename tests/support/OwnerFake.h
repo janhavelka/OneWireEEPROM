@@ -108,17 +108,10 @@ private:
     static Status release(void* c, const Port& p, const BorrowedLease& lease) noexcept {
         auto& t = get(c);
         auto& route = t.f.routes[t.line()];
-        const auto before = route.master(route.context);
-        if (before.assist != Assist::Off || before.lease != lease.key || lease.key != &t.f.keys[t.line()]) {
+        const auto released = example::releaseJobLease(route, &t.f.keys[t.line()], lease);
+        if (!released.status.ok()) {
             isolate(c);
-            return Status::Error(Err::Uncertain, "Retain disputed fixture lease");
-        }
-        const Dispatch call{route.line, lease.key, ProtocolPhase::Cleanup, 0, route.callbackUs};
-        const auto status = route.unlock(route.context, call).status;
-        const auto after = route.master(route.context);
-        if (!status.ok() || after.lease || after.assist != Assist::Off) {
-            isolate(c);
-            return status.ok() ? Status::Error(Err::Uncertain, "Unsafe fixture release") : status;
+            return released.status;
         }
         return p.check();
     }

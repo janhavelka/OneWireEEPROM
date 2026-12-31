@@ -114,6 +114,15 @@ search. A failed idle check retains the lease and prevents shutdown.
 Inspect both cleanup and release, and select the target again after
 recovery. Never retry a memory operation as part of recovery.
 
+The shared [console](../examples/README.md) exposes the passive unit
+query and idle job statistics. Review `Route::probeRom` in the board's
+observation callback before admitting an addressed probe. `timeout`
+accepts only callback budgets that fit the line timing and the original
+1500 microsecond ceiling. Allow at least 1100 microseconds for reset
+plus the owner and interlock overhead. A successful change retires both claims on
+that line. Select and initialize again. The firmware owner keeps
+maintenance and the host's three-operand `set` disabled.
+
 ## Admission
 
 Standard speed only. The cycle window targets 520 µs reset low, 70 µs

@@ -909,6 +909,32 @@ void lateResult() {
 }
 
 void admissionRollback() {
+    for (unsigned part : {0u, 1u}) {
+        Fixture good(part);
+        CHECK(good.run().status().ok());
+        const auto unlock = good.first.trace.total - 1;
+        {
+            Fixture late(part);
+            late.first.faults[0] = {unlock, Fault::LateReturn};
+            const auto report = late.run();
+            CHECK(report.release && report.release->is(Err::Timeout) && report.job.verified == 1);
+            CHECK(late.disk.saved.debit() == 1 && late.pending && late.first.trace.total == unlock + 1);
+        }
+        for (auto fault : {Fault::Excess, Fault::WrongPhase, Fault::UnexpectedCopy, Fault::UnexpectedFloor}) {
+            for (std::size_t at : {0u, 1u}) {
+                Fixture f(part);
+                f.first.faults[0] = {at, fault};
+                CHECK(f.start().is(Err::Protocol) && !f.owner.id());
+                CHECK(f.releasedAt && f.first.trace.total == at + 2 && !f.stages() && !f.pending);
+            }
+            Fixture f(part);
+            f.first.faults[0] = {unlock, fault};
+            const auto report = f.run();
+            CHECK(report.status().is(Err::Protocol) && report.release && report.release->is(Err::Protocol));
+            CHECK(report.job.confirmed == 1 && report.job.verified == 1 && f.disk.saved.debit() == 1);
+            CHECK(f.pending && f.disk.blocked() && f.unsafe[0] && f.first.trace.total == unlock + 1);
+        }
+    }
     for (bool fail : {false, true}) {
         Fixture acquired;
         acquired.first.faults[0] = {0, Fault::BackendFull};
@@ -916,7 +942,9 @@ void admissionRollback() {
         CHECK(acquired.start().is(Err::BufferTooSmall) && !acquired.owner.id());
         const auto& record = acquired.owner.record();
         CHECK(record.failure.detail == -17 && record.release && record.release->ok() == !fail);
-        CHECK(acquired.first.trace.total == 2 && acquired.unsafe[0] == fail && !acquired.pending);
+        CHECK(acquired.first.trace.events[1].op == Op::Unlock);
+        if (fail) CHECK(acquired.first.trace.events[2].op == Op::Quarantine);
+        CHECK(acquired.first.trace.total == (fail ? 3u : 2u) && acquired.unsafe[0] == fail && !acquired.pending);
     }
 
     Fixture f;
@@ -925,7 +953,7 @@ void admissionRollback() {
     CHECK(f.start().is(Err::StaleBinding) && !f.owner.id());
     const auto& log = f.owner.record();
     CHECK(log.failure.is(Err::StaleBinding) && log.release && log.release->is(Err::Transport));
-    CHECK(f.unsafe[0] && f.first.trace.total == 3 && !f.pending && !f.copies());
+    CHECK(f.unsafe[0] && f.first.trace.total == 4 && !f.pending && !f.copies());
 
     Fixture rejected;
     rejected.multi();
@@ -944,7 +972,7 @@ void admissionRollback() {
     reboot.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
     const auto r = reboot.restart(old);
     CHECK(r.status().is(Err::StaleBinding) && r.release && r.release->is(Err::Transport));
-    CHECK(reboot.unsafe[0] && reboot.first.trace.total == 3 && reboot.pending && !r.closed);
+    CHECK(reboot.unsafe[0] && reboot.first.trace.total == 4 && reboot.pending && !r.closed);
     CHECK(reboot.disk.saved.failure.is(Err::Protected));
 }
 

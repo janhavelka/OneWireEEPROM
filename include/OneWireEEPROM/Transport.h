@@ -185,6 +185,15 @@ struct Dispatch {
     std::uint64_t armId{};         ///< Match the current arm on final, disarm and completion.
 };
 
+/// Validate a direct acquire, select or unlock reply with the driver's
+/// zero-count control rules. The owner must still confirm master state.
+Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept;
+
+/// Check the live owner snapshot before ordinary dispatch. Supply the
+/// qualified envelope and required ROM for a target-specific lease.
+Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connection,
+                  std::optional<RomId> requiredRom) noexcept;
+
 /// Synthetic or derived copy requirement. Voltage limits are passive comparisons only.
 struct CopyRequirement {
     std::uint32_t loadUa{};      ///< Maximum target current. The circuit supplies all other loads.

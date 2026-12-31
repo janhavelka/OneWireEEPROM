@@ -214,6 +214,10 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
 }
 } // namespace
 
+Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept {
+    return checked(reply, phase);
+}
+
 bool LineEnvelope::valid() const noexcept {
 #ifdef OWE_OVERDRIVE_TRACE
     if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
