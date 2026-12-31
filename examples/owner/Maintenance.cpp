@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace onewireeeprom::example {
+namespace onewireeeprom::example::maintenance {
 namespace {
 constexpr auto invalid = Status::Error(Err::InvalidArgument, "Invalid owner plan");
 constexpr auto denied = Status::Error(Err::Protected, "No maintenance authority");
@@ -165,6 +165,11 @@ Status Owner::prepare() noexcept {
         status = append({k * 32u, 32}, Phase::Ordinary, true);
     }
     if (!status.ok() || r.pages != n + 1 || r.order[n] != 0) return invalid;
+    // The verified order bounds pages by order.size(), including both visits to page zero.
+    const auto required = r.pages * r.temporary.size();
+    if (required > MaxJobBytes)
+        return Status::Error(Err::InvalidArgument, "Page order exceeds 512-byte job limit",
+                             static_cast<std::int32_t>(required));
     return append({0, 32}, Phase::Final, true);
 }
 
@@ -208,7 +213,7 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
         // Equal page images still require a fresh, complete comparison.
         status = limits({});
         if (status.ok()) status = admit();
-        if (!status.ok()) return status;
+        if (!status.ok()) return rejectStart(status);
         sequence = seq;
         active_ = true;
         finish(status);
@@ -256,13 +261,7 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
     status = job_.start(spec_, owner);
     // A pending save can commit even if its acknowledgement never arrives.
     if (status.ok() || report_.storage) sequence = seq;
-    if (!status.ok()) {
-        if (held_) {
-            report_.release = port_.release(lease_);
-            held_ = false;
-        }
-        return status;
-    }
+    if (!status.ok()) return rejectStart(status);
     lastPoll_ = p.now();
     active_ = true;
     return status;
@@ -287,7 +286,10 @@ Status Owner::limits(const TransportBounds& steps) noexcept {
         const auto whole = cost(MemoryOp::Corroborate, port_.region, port_.region.physical, 2);
         const auto* part = resolveProfile(port_.source.identity, port_.source.rom);
         const auto lock = part->controls ? cost(MemoryOp::ReadControls, controls, {0, 8}, 2 * log_.count + 1) : 0;
-        initial += whole + lock + s.saveUs;
+        // The initial owner allowance covers Original. Budget Approved and,
+        // for a multi-page edit, the candidate separately from readback.
+        initial += whole + lock + s.saveUs + s.ownerUs;
+        if (log_.entries[0].phase == Phase::Temporary) initial += s.ownerUs;
         tail += whole + s.saveUs;
         extra += 2ULL * (lock + s.saveUs) +
             cost(MemoryOp::Corroborate, port_.region, {0, part->unitBytes}, log_.count);
@@ -351,8 +353,22 @@ Status Owner::compare(Range span, const std::uint8_t* expected, bool once) noexc
     return port_.check();
 }
 
+Status Owner::rejectStart(Status status) noexcept {
+    if (held_) {
+        report_.release = port_.release(lease_);
+        held_ = false;
+        if (!report_.release->ok()) port_.quarantine();
+    }
+    // No active slot to take. Leave the admission evidence in record().
+    log_.failure = status;
+    log_.release = report_.release;
+    return status;
+}
+
 Status Owner::admit() noexcept {
-    auto status = port_.reserve(schedule_.deadline, lease_);
+    const auto admission = port_.reserve(schedule_.deadline, lease_);
+    report_.release = admission.rollback;
+    auto status = admission.primary;
     if (!status.ok()) return status;
     held_ = true;
     if (editing()) {
@@ -360,8 +376,10 @@ Status Owner::admit() noexcept {
         const auto& r = log_.request;
         status = compare({0, length}, r.original.data(), false);
         if (status.ok() && log_.count) status = inspect();
-        if (status.ok() && (!services_.validate(services_.context, Validate::Original, {bytes_.data(), length}) ||
-            !services_.validate(services_.context, Validate::Approved, {r.approved.data(), length}))) status = rejected;
+        if (status.ok() && (!services_.valid(Validate::Original, {bytes_.data(), length}, r) ||
+            !services_.valid(Validate::Approved, {r.approved.data(), length}, r))) status = rejected;
+        if (status.ok() && log_.entries[0].phase == Phase::Temporary &&
+            !services_.valid(Validate::Temporary, {r.temporary.data(), r.temporary.size()}, r)) status = rejected;
         if (status.ok()) status = port_.check();
         if (status.ok() && log_.count) {
             if (port_.busy()) status = busy;
@@ -372,10 +390,6 @@ Status Owner::admit() noexcept {
             status = save(Save::Pending);
             pending_ = status.ok();
         }
-    }
-    if (!status.ok()) {
-        report_.release = port_.release(lease_);
-        held_ = false;
     }
     return status;
 }
@@ -418,7 +432,7 @@ Status Owner::page(std::size_t i) noexcept {
     const auto status = compare({at, 32}, intended(log_.request, entry.phase, at), false);
     if (!status.ok()) return status;
     if (entry.phase == Phase::Temporary &&
-        !services_.validate(services_.context, Validate::Temporary, {bytes_.data(), 32})) return rejected;
+        !services_.valid(Validate::Temporary, {bytes_.data(), 32}, log_.request)) return rejected;
     return port_.check();
 }
 
@@ -430,8 +444,8 @@ void Owner::finish(Status status) noexcept {
     if (status.ok() && editing() && log_.count) {
         status = live(log_.count - 1, tailUs_);
         if (status.ok()) status = compare(port_.region.physical, log_.request.approved.data(), false);
-        if (status.ok() && !services_.validate(services_.context, Validate::Final,
-            {bytes_.data(), port_.region.physical.length})) status = rejected;
+        if (status.ok() && !services_.valid(Validate::Final,
+            {bytes_.data(), port_.region.physical.length}, log_.request)) status = rejected;
         if (status.ok()) status = live(log_.count - 1, schedule_.saveUs + std::uint64_t{port_.callbackUs});
     }
     report_.release = port_.release(lease_);
@@ -526,7 +540,9 @@ ReviewResult reconcile(const Port& p, std::uint64_t id, Schedule s, Review hooks
         return {stale};
     if (remaining(s.deadline, p.now()) < total - s.ownerUs) return {timeout};
     BorrowedLease lease{};
-    result.primary = p.reserve(s.deadline, lease);
+    const auto admission = p.reserve(s.deadline, lease);
+    result.primary = admission.primary;
+    result.release = admission.rollback;
     if (!result.primary.ok()) return result;
     Image image{};
     std::array<std::uint8_t, 64> scratch{};
@@ -538,7 +554,7 @@ ReviewResult reconcile(const Port& p, std::uint64_t id, Schedule s, Review hooks
     const auto length = p.region.physical.length;
     if (std::equal(image.begin(), image.begin() + length, log.request.original.begin())) result.match = Match::Original;
     else if (std::equal(image.begin(), image.begin() + length, log.request.approved.begin())) result.match = Match::Approved;
-    if (!svc.validate(svc.context, Validate::Review, {image.data(), length})) result.primary = rejected;
+    if (!svc.valid(Validate::Review, {image.data(), length}, log.request)) result.primary = rejected;
     else if (result.match == Match::Neither || log.unresolved())
         result.primary = Status::Error(Err::Uncertain, "Pending chip effects or mixed image");
     else if (!p.check().ok() || !p.busy()) result.primary = stale;
@@ -556,4 +572,4 @@ ReviewResult reconcile(const Port& p, std::uint64_t id, Schedule s, Review hooks
     return result;
 }
 
-} // namespace onewireeeprom::example
+} // namespace onewireeeprom::example::maintenance

@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 namespace {
 using namespace onewireeeprom;
 using namespace onewireeeprom::example;
+using namespace onewireeeprom::example::maintenance;
 using namespace onewireeeprom::test;
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%d: %s\n", __LINE__, #x); std::exit(1); } } while (false)
@@ -59,7 +61,7 @@ struct Fixture : OwnerFake {
     std::size_t stop{}, reservations{}, outcomes{}, deniedIndex{SIZE_MAX}, stagesAtAck{};
     std::optional<Validate> reject{};
     bool authorized{true}, fresh{}, attended{}, drifted{}, inStep{}, powerGood{true};
-    std::size_t validations{}, ackFrames{}, reviewCalls{};
+    std::size_t validations{}, ackFrames{}, reviewCalls{}, approvals{};
     std::array<std::size_t, MaxJobUnits> framesAtSave{}, framesAtReturn{}, framesAtDriver{}, framesAtCopy{};
     std::array<unsigned, 384> addresses{};
     std::uint64_t ackTime{}, releasedAt{}, started{};
@@ -137,6 +139,7 @@ struct Fixture : OwnerFake {
 
     static bool permit(void* c, const Journal& j, std::size_t i) noexcept {
         auto& f = self(c);
+        ++f.approvals;
         if (f.inStep) f.framesAtDriver[i] = f.frames(); // Last live check before writeOnce.
         return f.authorized && f.powerGood && i != f.deniedIndex && j.count <= f.schedule.copies &&
             (!f.pending || f.disk.samePlan(j));
@@ -187,14 +190,17 @@ struct Fixture : OwnerFake {
         return true;
     }
 
-    static bool validate(void* c, Validate stage, Bytes data) noexcept {
+    static bool validate(void* c, Validate stage, Bytes data, Bytes original) noexcept {
         auto& f = self(c);
         ++f.validations;
         if (stage == Validate::Temporary) {
-            CHECK(data.size == 32);
+            CHECK(data.size == 32 && original.size == 32);
+            CHECK(f.pending ? f.outcomes && f.copies() == 1 : !f.disk.saved.id && !f.stages());
+            if (f.fault == Incident::Unlock && f.reject == stage)
+                f.first.faults[0] = {f.first.trace.total, Fault::Fail};
             unsigned sum{};
             for (std::size_t i = 0; i < data.size; ++i) sum += data.data[i];
-            if (sum % 2 == 0 || !std::equal(data.data, data.data + 31, f.request.original.begin())) return false;
+            if (sum % 2 == 0 || !std::equal(data.data, data.data + 31, original.data)) return false;
         } else CHECK(data.size == f.port.region.physical.length);
         return f.reject != stage;
     }
@@ -311,7 +317,7 @@ void footprints() {
         checkFrames(many, !index, true);
         const unsigned expected[]{0,64,96,0};
         const auto width = index ? 1u : 4u;
-        CHECK(many.reservations == 4 * width && many.validations == 4);
+        CHECK(many.reservations == 4 * width && many.validations == 5);
         for (unsigned i = 0; i < many.reservations; ++i) {
             const auto& e = many.disk.saved.entries[i];
             CHECK(e.physical.offset == expected[i / width] + 8 * (i % width));
@@ -320,6 +326,71 @@ void footprints() {
         }
         CHECK(many.image[31] == 0 && many.image[70] == 2 && many.image[97] == 3);
     }
+}
+
+void pageBudget() {
+    for (bool changeZero : {false, true}) {
+        for (unsigned steps : {16u, 17u}) {
+            Fixture f;
+            f.multi();
+            auto& q = f.request;
+            q.pages = steps;
+            q.order = {};
+            q.approved.fill(0);
+            if (changeZero) q.approved[0] = 2;
+            for (unsigned i = 1; i < 16 && i + 1 < steps; ++i) {
+                q.order[i] = i;
+                q.approved[32 * i] = 2;
+            }
+            if (steps == 16) {
+                const auto r = f.run();
+                CHECK(r.status().ok() && r.job.verified == 512 && f.copies() == 16);
+                CHECK(f.pages[0].bytes == q.approved && !f.pending);
+            } else {
+                const auto status = f.start();
+                CHECK(status.is(Err::InvalidArgument) && status.detail == 544);
+                CHECK(std::strstr(status.msg, "512") && !f.approvals);
+                CHECK(!f.first.trace.total && !f.pending && !f.reservations && !f.copies());
+            }
+        }
+    }
+}
+
+void temporaryValidation() {
+    for (unsigned index : {0u, 1u}) {
+        for (unsigned wrong = 0; wrong < 4; ++wrong) {
+            Fixture f(index);
+            f.multi();
+            if (wrong == 3) f.request.temporary[31] = 2; // Valid parity, unchanged payload.
+            else if (wrong == 2) f.reject = Validate::Temporary;
+            else f.request.temporary[3] = static_cast<std::uint8_t>(wrong + 1);
+            CHECK(f.start().is(Err::Protocol));
+            CHECK(f.validations == 3 && !f.pending && !f.disk.saved.id && !f.reservations);
+            CHECK(!f.stages() && !f.copies() && f.releasedAt && !f.owner.id());
+            CHECK(std::equal(f.image, f.image + f.port.region.physical.length, f.request.original.begin()));
+        }
+
+        Fixture f(index);
+        f.multi();
+        CHECK(f.start().ok() && f.validations == 3 && f.pending);
+        f.reject = Validate::Temporary; // Fail only the independent readback check.
+        const auto key = f.owner.id();
+        for (unsigned i = 0; i < (index ? 1u : 4u); ++i) CHECK(f.owner.poll(key));
+        CHECK(f.owner.take(key, f.result) && f.result.status().is(Err::Protocol));
+        CHECK(f.validations == 4 && f.pending && f.copies() == 1 && f.result.job.verified == 32);
+        CHECK(f.disk.saved.debit() == 1 && f.image[31] == 1 && !f.image[70]);
+    }
+
+    // Increasing the service bound by one microsecond must cover Original,
+    // Approved and Temporary at admission, four polls and final validation.
+    Fixture a, b;
+    a.multi();
+    b.multi();
+    ++b.schedule.ownerUs;
+    const auto first = a.run();
+    const auto second = b.run();
+    CHECK(first.status().ok() && second.status().ok());
+    CHECK(second.bounds.jobUs >= first.bounds.jobUs + 8);
 }
 
 void refusals() {
@@ -349,15 +420,6 @@ void refusals() {
         }
         CHECK(!f.start().ok() && !f.pending && !f.stages() && !f.reservations);
         if (mode) CHECK(!f.first.trace.total);
-    }
-    for (unsigned wrong = 0; wrong < 4; ++wrong) {
-        Fixture f;
-        f.multi();
-        if (wrong == 3) f.request.temporary[31] = 2; // Valid parity, unchanged payload.
-        else if (wrong == 2) f.reject = Validate::Temporary;
-        else f.request.temporary[3] = static_cast<std::uint8_t>(wrong + 1);
-        CHECK(f.run().status().is(Err::Protocol) && f.pending && f.copies() == 1);
-        CHECK(f.validations == 3 && !f.image[70] && f.reservations == 1);
     }
     for (unsigned step = 0; step < 4; ++step) {
         Fixture f;
@@ -694,6 +756,36 @@ void lateResult() {
     CHECK(!f.result.job.confirmed && f.disk.saved.debit() == 1 && f.copies() == 1);
 }
 
+void admissionRollback() {
+    Fixture f;
+    f.changeOnAcquire = true;
+    f.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
+    CHECK(f.start().is(Err::StaleBinding) && !f.owner.id());
+    const auto& log = f.owner.record();
+    CHECK(log.failure.is(Err::StaleBinding) && log.release && log.release->is(Err::Transport));
+    CHECK(f.unsafe[0] && f.first.trace.total == 3 && !f.pending && !f.copies());
+
+    Fixture rejected;
+    rejected.multi();
+    rejected.reject = Validate::Temporary;
+    rejected.fault = Incident::Unlock;
+    CHECK(rejected.start().is(Err::Protocol) && !rejected.owner.id());
+    const auto& failed = rejected.owner.record();
+    CHECK(failed.failure.is(Err::Protocol) && failed.release && failed.release->is(Err::Transport));
+    CHECK(rejected.unsafe[0] && !rejected.pending && !rejected.copies());
+
+    Fixture old;
+    old.fault = Incident::Revoke;
+    CHECK(old.run().status().is(Err::Protected));
+    Fixture reboot;
+    reboot.mismatchLease = true;
+    reboot.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
+    const auto r = reboot.restart(old);
+    CHECK(r.status().is(Err::StaleBinding) && r.release && r.release->is(Err::Transport));
+    CHECK(reboot.unsafe[0] && reboot.first.trace.total == 3 && reboot.pending && !r.closed);
+    CHECK(reboot.disk.saved.failure.is(Err::Protected));
+}
+
 void cleanupAndControls() {
     Fixture failed;
     failed.fault = Incident::Unlock;
@@ -773,9 +865,11 @@ void damagedBackup(unsigned field) {
 void changedPlan() {
     Fixture f;
     f.multi();
+    f.image[3] = f.request.original[3] = f.request.approved[3] = f.request.temporary[3] = 2;
     CHECK(f.start().ok());
     const auto key = f.owner.id();
     f.request.temporary.fill(42); // Caller edits cannot change the active slot.
+    f.request.original.fill(42);
     CHECK(f.owner.poll(key) && f.image[31] == 1);
     f.disk.saved.request.original[64] ^= 1;
     const auto calls = f.first.trace.total;
@@ -788,6 +882,9 @@ void changedPlan() {
 } // namespace
 
 int main() {
+    temporaryValidation();
+    admissionRollback();
+    pageBudget();
     for (bool choice : {false, true}) {
         pendingRead(choice);
         lostPending(choice);

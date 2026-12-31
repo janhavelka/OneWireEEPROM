@@ -329,6 +329,34 @@ void windows() {
     CHECK(t.f.first.trace.total == 3 + frame * 4);
 }
 
+void admissionRollback() {
+    for (bool fail : {true, false}) {
+        Test t(1);
+        t.f.changeOnAcquire = fail;
+        t.f.mismatchLease = !fail;
+        if (fail) t.f.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
+        const auto r = t.run();
+        CHECK(r.primary.is(Err::StaleBinding) && r.status().is(Err::StaleBinding));
+        CHECK(r.release && r.release->ok() == !fail && !r.restoration);
+        if (fail) CHECK(r.release->is(Err::Transport) && r.release->detail == -7);
+        const auto& route = t.f.routes[0];
+        CHECK(route.master(route.context).lease == (fail ? &t.f.keys[0] : nullptr));
+        CHECK(t.f.unsafe[0] == fail && t.locks == 1 && t.unlocks == 1 && !t.frames);
+    }
+
+    Test selection;
+    selection.f.first.faults[0] = {1, Fault::Fail, 0, Err::Timeout};
+    selection.f.first.faults[1] = {2, Fault::Fail, 0, Err::Transport};
+    const auto failed = selection.run();
+    CHECK(failed.status().is(Err::Timeout) && failed.release && failed.release->is(Err::Transport));
+    CHECK(selection.unlocks == 1 && selection.f.unsafe[0] && !selection.frames);
+
+    Test t;
+    t.f.first.faults[0] = {0, Fault::Fail};
+    const auto r = t.run();
+    CHECK(r.primary.is(Err::Transport) && !r.release && !t.unlocks);
+}
+
 void unlockFailure() {
     Test t;
     t.f.first.faults[0] = {2 + 2 * frame, Fault::Fail};
@@ -353,6 +381,7 @@ int main() {
     for (auto change : {Change::None, Change::Connection, Change::Content, Change::Pending, Change::Restore,
                         Change::Last, Change::AfterRelease, Change::Late})
         sharedLine(change);
+    admissionRollback();
     unlockFailure();
     windows();
 }

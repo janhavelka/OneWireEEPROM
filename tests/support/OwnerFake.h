@@ -27,6 +27,7 @@ struct OwnerFake {
     Ds24b33Image pages[2]{};
     Port ports[3]{};
     bool pending{}, unsafe[2]{};
+    bool changeOnAcquire{}, mismatchLease{};
     std::uint64_t revisions[3]{1, 1, 1};
     char keys[2]{};
     struct Context {
@@ -131,7 +132,9 @@ private:
         call.remainingUs = remaining(d, p.now());
         status = route.select(route.context, call).status;
         lease = {call.lease, p.source.binding, p.source.connection, p.generation, d};
-        if (!status.ok()) release(c, p, lease);
+        if (!status.ok()) return status;
+        if (t.f.changeOnAcquire) ++t.f.revisions[t.index];
+        else if (t.f.mismatchLease) ++lease.generation;
         return status;
     }
     inline static constexpr Port::Hooks hooks{current, busy, clock, reserve, release, isolate};

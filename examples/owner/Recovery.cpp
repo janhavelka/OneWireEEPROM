@@ -50,8 +50,12 @@ Status run(const Port& port, InterruptedPage prior, const RecoveryOwner& owner,
         record.attempts[0].request || record.attempts[1].request) return refused;
     if (port.now() - start > service) return expired;
     BorrowedLease lease{};
-    status = port.reserve(deadline, lease);
-    if (!status.ok()) return status;
+    const auto admission = port.reserve(deadline, lease);
+    if (!admission.primary.ok()) {
+        result.cleanup = admission.rollback;
+        if (result.cleanup && !result.cleanup->ok()) result.lease = lease;
+        return admission.primary;
+    }
     result.lease = lease;
     const auto call = [&](const MemoryPlan& plan) {
         return BusRequest{port.source.binding, port.source.connection, deadline, plan.bounds, result.lease};
@@ -117,9 +121,9 @@ Status run(const Port& port, InterruptedPage prior, const RecoveryOwner& owner,
 RecoveryStatus recoverInterrupted(const Port& port, const InterruptedPage& prior, RecoveryOwner owner) noexcept {
     RecoveryStatus result{};
     result.primary = run(port, prior, owner, result);
-    if (result.lease.key) {
+    if (result.lease.key && !result.cleanup) {
         result.cleanup = port.release(result.lease);
-        if (!result.cleanup.ok()) port.quarantine();
+        if (!result.cleanup->ok()) port.quarantine();
         if (port.now() - owner.deadline.startUs > owner.deadline.budgetUs && result.primary.ok())
             result.primary = expired;
     }

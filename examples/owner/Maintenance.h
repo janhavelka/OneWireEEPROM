@@ -3,7 +3,7 @@
 
 #include "Port.h"
 
-namespace onewireeeprom::example {
+namespace onewireeeprom::example::maintenance {
 
 using Image = std::array<std::uint8_t, MaxJobBytes>;
 using PageImage = std::array<std::uint8_t, 32>;
@@ -69,7 +69,13 @@ struct Services {
     // this plan and index. Check the stored backup after each save.
     bool (*allow)(void*, const Journal&, std::size_t) noexcept{};
     bool (*save)(void*, Save, const Journal&) noexcept{};
-    bool (*validate)(void*, Validate, Bytes) noexcept{};
+    // Compare each image with the corresponding immutable original bytes.
+    // Temporary runs on both the proposed page and its actual readback.
+    bool (*validate)(void*, Validate, Bytes image, Bytes original) noexcept{};
+
+    bool valid(Validate stage, Bytes image, const Request& request) const noexcept {
+        return validate(context, stage, image, {request.original.data(), image.size});
+    }
 };
 
 struct Schedule {
@@ -117,6 +123,7 @@ private:
     Status limits(const TransportBounds&) noexcept;
     Status inspect() noexcept;
     Status admit() noexcept;
+    Status rejectStart(Status) noexcept;
     Status before(std::size_t) noexcept;
     Status live(std::size_t, std::uint64_t) const noexcept;
     Status save(Save) noexcept;
@@ -160,4 +167,4 @@ struct ReviewResult {
 };
 ReviewResult reconcile(const Port&, std::uint64_t, Schedule, Review, Journal& loaded) noexcept;
 
-} // namespace onewireeeprom::example
+} // namespace onewireeeprom::example::maintenance

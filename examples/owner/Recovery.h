@@ -52,12 +52,13 @@ struct RecoveryOwner {
 };
 
 struct RecoveryStatus {
-    Status primary{}, cleanup{};
+    Status primary{};
+    std::optional<Status> cleanup{}; // Rollback during admission or final release.
     bool saved{}; // Last append acknowledged, independent of chip outcome.
     std::optional<RecoveryAttempt> last{}; // Volatile evidence even on save failure.
     BorrowedLease lease{}; // For the owner to resolve a failed release.
 
-    Status status() const noexcept { return primary.ok() ? cleanup : primary; }
+    Status status() const noexcept { return primary.ok() && cleanup ? *cleanup : primary; }
 };
 
 // One bounded maintenance window. Never called by read-only reconciliation.

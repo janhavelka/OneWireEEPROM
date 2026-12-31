@@ -70,7 +70,8 @@ struct Fixture : OwnerFake {
         }
         const Deadline deadline{port.now(), window};
         BorrowedLease lease{};
-        CHECK(port.reserve(deadline, lease).ok());
+        const auto admission = port.reserve(deadline, lease);
+        CHECK(admission.primary.ok() && !admission.rollback);
         const MemoryRequest request{port.source, MemoryOp::Edit, port.region, original.edit, true};
         MemoryPlan plan{};
         CHECK(planMemory(request, plan).ok());
@@ -207,7 +208,7 @@ void secondInterruption() {
     Fixture f;
     f.interruptSecond = true;
     const auto result = f.run();
-    CHECK(result.primary.is(Err::Transport) && !result.cleanup.ok() && f.unsafe[0] && result.saved);
+    CHECK(result.primary.is(Err::Transport) && result.cleanup && !result.cleanup->ok() && f.unsafe[0] && result.saved);
     const auto& d = f.durable;
     CHECK(f.saves == 5 && d.reserved == 2 && d.wear() == 2 && f.interrupted == 2);
     CHECK(d.attempts[0].unit.copy == CopyState::Confirmed && d.attempts[0].outcome->verified == 0);
@@ -215,6 +216,18 @@ void secondInterruption() {
     CHECK(f.image.stages == 3 && f.image.copies == 3 && f.image.completions == 1);
     f.restore(result.lease);
     f.restart();
+}
+
+void admissionRollback() {
+    Fixture f;
+    const auto before = f.first.trace.total;
+    f.changeOnAcquire = true;
+    f.first.faults[0] = {before + 2, Fault::Fail, 0, Err::Transport};
+    const auto result = f.run();
+    CHECK(result.primary.is(Err::StaleBinding) && result.status().is(Err::StaleBinding));
+    CHECK(result.cleanup && result.cleanup->is(Err::Transport) && result.lease.key == &f.keys[0]);
+    CHECK(f.unsafe[0] && f.first.trace.total == before + 3 && !f.saves && !f.approvals);
+    CHECK(f.routes[0].master(f.routes[0].context).lease == result.lease.key);
 }
 
 void boundaries() {
@@ -244,6 +257,7 @@ void boundaries() {
 } // namespace
 
 int main() {
+    admissionRollback();
     success();
     persistence();
     secondInterruption();

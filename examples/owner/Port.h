@@ -35,6 +35,8 @@ struct Port {
         Status (*current)(void*, const Port&) noexcept;
         bool (*pending)(void*) noexcept;
         std::uint32_t (*clock)(void*) noexcept;
+        // Return the key as soon as acquired, including on selection failure.
+        // Leave rollback to reserve. An empty key on error means no lease.
         Status (*acquire)(void*, const Port&, Deadline, BorrowedLease&) noexcept;
         Status (*unlock)(void*, const Port&, const BorrowedLease&) noexcept;
         void (*isolate)(void*) noexcept;
@@ -51,20 +53,27 @@ struct Port {
     bool busy() const noexcept { return !hooks || !hooks->pending || hooks->pending(context); }
     std::uint32_t now() const noexcept { return hooks && hooks->clock ? hooks->clock(context) : 0; }
     void quarantine() const noexcept { hooks->isolate(context); }
-    Status reserve(Deadline d, BorrowedLease& lease) const noexcept {
+    struct Admission {
+        Status primary{};
+        std::optional<Status> rollback{}; // Present only if reserve attempted release.
+    };
+    Admission reserve(Deadline d, BorrowedLease& lease) const noexcept {
         const auto status = check();
-        if (!status.ok()) return status;
-        const auto acquired = hooks->acquire(context, *this, d, lease);
-        if (!acquired.ok()) return acquired;
-        if (lease.key && lease.binding.bus == source.binding.bus && lease.binding.epoch == source.binding.epoch &&
-            lease.connection == source.connection && lease.generation == generation &&
-            lease.deadline.startUs == d.startUs && lease.deadline.budgetUs == d.budgetUs) {
-            const auto current = check();
-            if (!current.ok() && !release(lease).ok()) quarantine();
-            return current;
+        if (!status.ok()) return {status};
+        lease = {};
+        auto primary = hooks->acquire(context, *this, d, lease);
+        if (!primary.ok() && !lease.key) return {primary};
+        if (primary.ok()) {
+            const bool matches = lease.key && lease.binding.bus == source.binding.bus &&
+                lease.binding.epoch == source.binding.epoch && lease.connection == source.connection &&
+                lease.generation == generation && lease.deadline.startUs == d.startUs &&
+                lease.deadline.budgetUs == d.budgetUs;
+            primary = matches ? check() : Status::Error(Err::StaleBinding, "Lease mismatch");
         }
-        if (!release(lease).ok()) quarantine();
-        return Status::Error(Err::StaleBinding, "Lease mismatch");
+        if (primary.ok()) return {primary};
+        const auto rollback = release(lease);
+        if (!rollback.ok()) quarantine();
+        return {primary, rollback};
     }
     Status release(const BorrowedLease& lease) const noexcept {
         return hooks->unlock(context, *this, lease);

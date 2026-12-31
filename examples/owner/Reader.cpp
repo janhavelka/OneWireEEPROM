@@ -169,7 +169,9 @@ CaptureReport capture(const Capture& plan, Deadline d, Windows windows,
         return report;
     }
     BorrowedLease lease{};
-    status = first.reserve(d, lease);
+    const auto admission = first.reserve(d, lease);
+    status = admission.primary;
+    report.release = admission.rollback;
     if (!status.ok()) return report;
     if (plan.measurement) status = transition(plan, false);
     for (auto* images : {&scratch.first, &scratch.second}) {

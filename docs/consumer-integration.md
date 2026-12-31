@@ -184,6 +184,20 @@ success. Use the observation hook for each `MemoryRead`, including a
 failed frame. `CaptureReport` holds the last observation per source,
 physical byte totals, release and restoration separately.
 
+`Port::reserve` returns the primary admission status and an optional
+`rollback`. The acquire hook must return the held key even on selection
+failure and leave rollback to the port. If selection fails, the lease
+mismatches or the source changes after acquisition, the port attempts
+release once. A failed rollback quarantines the port.
+Capture and reconciliation expose that attempt in `release`, even on
+success. After a failed maintenance admission, inspect
+`record().failure` and `record().release` before reusing the slot. There
+is no active job to take. Recovery reports the attempt in its optional
+`cleanup` and keeps the key available on failure. An absent result means
+the port attempted no release. Keep the primary cause even if release
+fails. The simulated unlock also checks the live source. Check actual
+ownership before recovery because that check can fail after unlocking.
+
 | Local result | Proposed TEDS ReadStatus |
 | --- | --- |
 | Ok, InvalidArgument, OutOfRange, BufferTooSmall, NoDevice, UnsupportedProfile, Timeout, Cancelled | Same name |
@@ -319,9 +333,11 @@ one changed page write and verify just that page before final image verification
 For multiple changed pages TEDS supplies temporary page 0 with original
 payload and invalid checksum, distinct from both original and approved
 pages. Reject an unavailable physical page 0 or unsupported order before
-mutation. Verify the entire temporary page and require TEDS to confirm
-checksum failure. Write and verify each other changed page, then approved
-page 0. Compare each final page 0 unit against its temporary state, even
+mutation. Before saving pending work, pass the immutable candidate and
+original page 0 to the external validator. Require the original payload
+and a failing checksum. Repeat that validation on the full verified
+readback before advancing. Write and verify each other changed page,
+then approved page 0. Compare each final page 0 unit against its temporary state, even
 when the original matched the approved page. Interruption can leave a
 checksum-valid image. No atomicity guarantee follows.
 
@@ -335,12 +351,24 @@ image. No adapter or handoff test locks a part.
 ### Running the simulated owner
 
 The [maintenance tests](../tests/owner_maintenance.cpp) supply opaque
-images, synthetic parity and an in-memory store. `Owner` copies the
+images, synthetic parity and an in-memory store. Include `Maintenance.h`
+and use `onewireeeprom::example::maintenance::Owner` and its sibling
+`Request` alongside the separate console and ESP32 types. Share one
+serialized bus owner across both clients. The maintenance owner copies the
 request into a stationary slot. The job references those bytes through
 cleanup. The polled example accepts a whole ordinary region with an
 explicit subrange, and caps the sum of step lengths at 512 bytes, including
-repeats. A page plan exceeding that limit fails before reservation.
-Page order is ascending between the two page 0 steps. DS2431 checks
+repeats. For multiple changed pages, count 32 bytes each for temporary
+and final page 0, even when page 0 ends unchanged. Up to 14 other
+changed pages fit in ascending order. This covers every DS2431 page
+combination. On original DS24B33, changing all 15 nonzero pages takes
+17 steps (544 bytes) with or without a page 0 change. Before per-step
+approval or bus reservation, `start` returns `Err::InvalidArgument` with
+the 512-byte limit in `msg` and required bytes in `detail`.
+
+The last argument to `Services::validate` supplies the corresponding
+original bytes. Budget a separate `Schedule::ownerUs` for the extra
+`Validate::Temporary` call during admission. DS2431 checks
 the supplied control history and requires all pages in its scope open.
 Poll gaps, each save including its acknowledgment, and all other owner
 work per dispatch need independent upper bounds. The lease spans the
