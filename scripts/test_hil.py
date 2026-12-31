@@ -1022,6 +1022,14 @@ class Parser(unittest.TestCase):
             io.close()
         good = replies[0]
         negotiate(terminal(good, p, 1, "version"), p)
+        # Record::add reserves a trailing NUL. The console emits a single
+        # LF before any host-side newline translation.
+        body = good.rstrip(b"\r\n")
+        for ending in (b"\n", b"\r\n"):
+            largest = body[:-1].ljust(6141) + b"}" + ending
+            negotiate(terminal(largest, p, 1, "version"), p)
+            with self.assertRaisesRegex(Stop, "record capacity"):
+                terminal(body[:-1].ljust(6142) + b"}" + ending, p, 1, "version")
         rng = random.Random(3317)
         with patch("subprocess.Popen", side_effect=AssertionError):
             for key in ("sequence", "session"):

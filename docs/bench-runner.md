@@ -57,7 +57,8 @@ for an independently established profile.
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
   and lateness are inclusive. Each command must still fit its slot.
   The reported queue high-water mark must cover all records queued
-  together by any prior dispatch, counting one LF per record.
+  together by any prior dispatch, counting one LF per record. Each record
+  must fit the formatter's 6,143-byte output limit including that LF.
   The diagnostic snapshot precedes its reply. The preceding reply must
   have drained, and byte counts must cover all observed frames. A fresh
   native process starts with transfer epoch 1 and zero activity. Its byte

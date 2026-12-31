@@ -711,7 +711,8 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             if (p->copy) out.add("%u", unsigned(p->copy->holdUs)); else out.add("null");
         }
         out.add(",\"connector\":");
-        if (route.connector) out.add("%u", unsigned(*route.connector)); else out.add("null");
+        if (isSelected && route.connector) out.add("%u", unsigned(*route.connector));
+        else out.add("null");
         out.add(",\"observed_present\":");
         if (snapshot.present) out.add("%u", unsigned(*snapshot.present)); else out.add("null");
         break;

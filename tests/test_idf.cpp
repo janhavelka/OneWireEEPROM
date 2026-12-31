@@ -699,6 +699,9 @@ void retiredBoard() {
         auto& owner = f.owner;
         CHECK(serviceClock<idleClock>(&owner) == idleClock());
         CHECK(!consoleHooks<idleClock>(owner, nullptr).telemetry);
+        owner.setup.board.detect = 5;
+        owner.setup.board.detectHigh = true;
+        f.detect = true;
         CHECK(f.begin().ok());
         f.tick = 1;
         f.shutdownFailure = fail;
@@ -718,14 +721,19 @@ void retiredBoard() {
             CHECK(!console.stats().queued && std::strstr(out.text.data(), expected));
         };
         issue("1 0 1 version\n", "\"status\":\"Ok\"");
-        CHECK(Owner::stop(&owner, {}).ok() == !fail);
+        issue("1 1 2 select 0 2d01020304050657\n", "\"status\":\"Ok\"");
+        issue("1 1 3 diag\n", "\"connector\":1");
+        issue("1 1 4 shutdown\n", fail ? "\"status\":\"Transport\"" : "\"status\":\"Ok\"");
         CHECK(!owner.bus.binding().epoch && f.closed == 1);
         const auto retired = f.time;
         CHECK(serviceClock<idleClock>(&owner) == idleClock());
         CHECK(!hooks.telemetry(&owner, stats) && f.time == retired);
+        issue("1 1 5 diag\n", "\"connector\":null");
+        issue("1 1 6 settings\n", "\"connector\":null");
+        issue("1 1 7 status\n", "\"connector\":null");
         // Even a refused observation computes elapsed time through job.now.
-        issue("1 1 2 discover 0\n", "\"status\":\"InvalidArgument\"");
-        issue("1 1 3 probe\n", "\"status\":\"StaleBinding\"");
+        issue("1 1 8 discover 0\n", "\"status\":\"InvalidArgument\"");
+        issue("1 1 9 probe\n", "\"status\":\"StaleBinding\"");
         CHECK(f.time == retired && !f.pulses);
         Route route{};
         CHECK(!Owner::route(&owner, 0, route));

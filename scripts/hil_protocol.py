@@ -6,6 +6,7 @@ import zlib
 
 MAX_ID = (1 << 64) - 1
 FRAME = 16384
+RECORD_CAPACITY = 6144  # Console.h Record::data, including LF and trailing NUL.
 OK = ["Ok", 0]
 CHANGES = ("update", "scratch", "fill", "typed_demo", "xfer_demo", "rw_suite",
            "stress_mix", "randbench", "restore")
@@ -72,6 +73,7 @@ def correlated(raw, identity, sequence):
     """Exactly one complete terminal, never a search for JSON in a noisy stream."""
     check(0 < len(raw) <= FRAME and raw.endswith(b"\n") and raw.count(b"\n") == 1, "framing")
     line = raw[:-1].removesuffix(b"\r")
+    check(len(line) + 2 <= RECORD_CAPACITY, "record capacity")
     check(line.startswith(b"{") and line.endswith(b"}") and all(32 <= x <= 126 for x in line),
           "machine bytes")
     r = decode(line)
