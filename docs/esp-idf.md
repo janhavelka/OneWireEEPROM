@@ -69,8 +69,12 @@ The shell offers read-only commands. It stages bounded output and samples
 internal byte-addressable heap statistics. UART0 is polled directly with
 a bounded FIFO service quota. The owner must exclude competing console
 writers and invalidate partial input on session loss. End the driver and
-bus before releasing the master and board resources. Retain the owner on
-failed shutdown.
+bus before releasing the master and board resources. When the bus unbinds,
+the UART switches to the system timer and stops sampling board telemetry.
+Retain the owner on failed shutdown. If platform cleanup fails after the
+bus has unbound, the route stays closed. Do not retry through the console
+or reuse the pins. The board owner must supervise a safe teardown before
+releasing the context or restarting the application.
 
 On UART overflow, framing or parity loss the parser rejects the current
 command and all queued fragments. Stop sending, allow the FIFO to drain

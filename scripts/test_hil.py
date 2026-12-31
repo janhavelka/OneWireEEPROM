@@ -11,8 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from check_promptset import workspace
-from hil_campaign import EXIT, execute
-from hil_io import FakeClock, Live, Native
+from hil_campaign import EXIT, Runner, execute
+from hil_io import FakeClock, Journal, Live, Native
 from hil_plan import IDENTITY, TARGET, fixture
 from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, negotiate, terminal)
 
@@ -663,6 +663,86 @@ class Campaign(unittest.TestCase):
             result = self.run_plan(dict(p, queue_max=limit), io, outcome)
             self.assertEqual((result["samples"], result["reason"]), (0, reason))
             self.assertFalse(any(b" crc " in frame for frame in io.sent))
+
+    def test_serialized_console_accounting(self):
+        for plan in (fixture(), programming()):
+            self.run_plan(plan)
+            original = Script(self.directory)
+            # Preserve widths and deltas. Only comparison with the actual
+            # frames can disprove a constant offset from the first report.
+            for index, delta in ((1, -10), (2, -100), (1, 1), (2, 1), (8, 1)):
+                with self.subTest(mode=plan["mode"], index=index, delta=delta):
+                    script = deepcopy(original)
+                    for i in range(5 if plan["mode"] == "program" else plan["samples"] + 3):
+                        event = script.row("diag", i)
+                        counts = decode(event["raw"][0].encode())["console"]
+                        counts[index] += delta
+                        script.change("diag", i, console=counts)
+                    io = Synthetic(script)
+                    result = self.run_plan(plan, io, "inconclusive")
+                    self.assertEqual(len(io.sent), 2)
+                    self.assertFalse(result["debits"])
+
+            for field in ("copy", "failure", "epoch"):
+                with self.subTest(mode=plan["mode"], field=field):
+                    script = deepcopy(original)
+                    for i in range(5 if plan["mode"] == "program" else plan["samples"] + 3):
+                        if field == "epoch":
+                            script.change("diag", i, counter_epoch=2)
+                        else:
+                            stats = decode(script.row("diag", i)["raw"][0].encode())["telemetry"]
+                            stats[3 if field == "copy" else 6] += 1
+                            script.change("diag", i, telemetry=stats)
+                    io = Synthetic(script)
+                    self.run_plan(plan, io, "inconclusive")
+                    self.assertEqual(len(io.sent), 2)
+
+            # Both replies to a manual step have drained by the time the
+            # next diagnostic is requested. Never restore on stale evidence.
+            script = deepcopy(original)
+            counts = decode(script.row("diag", 2)["raw"][0].encode())["console"]
+            counts[7] = 1
+            script.change("diag", 2, console=counts)
+            io = Synthetic(script)
+            result = self.run_plan(plan, io, "inconclusive")
+            self.assertEqual(result["reason"], "inconsistent console accounting")
+            self.assertEqual(result["debits"], {"0": 1} if plan["mode"] == "program" else {})
+            self.assertFalse(any(b" restore " in frame for frame in io.sent))
+
+    def test_persistent_console_baseline(self):
+        plan = fixture()
+        self.run_plan(plan)
+        original = Script(self.directory)
+        for event in original.replies:
+            event["trace"] = None
+
+        # Exercise only the persistent-counter rules against synthetic
+        # exchanges. No endpoint, live verdict or external input.
+        plan["queue_max"] = 16384
+        for label, rx, tx, peak in (("prior", 10, 2, 997), ("full", 10, 20000, 12288),
+                                    ("short-rx", -1, 2, 997), ("short-tx", 10, -1, 997),
+                                    ("combined", 10, 2, 999), ("oversize", 10, 20000, 12289),
+                                    ("excess", 10, 2, 8000)):
+            script = deepcopy(original)
+            for i in range(plan["samples"] + 3):
+                raw = script.row("diag", i)["raw"][0]
+                counts = decode(raw.encode())["console"]
+                counts[1] += rx
+                counts[2] += tx
+                counts[8] = max(counts[8], 997 if i == 0 and label == "excess" else peak)
+                script.change("diag", i, console=counts)
+                # Count the added digits in subsequent transmission totals.
+                tx += len(script.row("diag", i)["raw"][0].rstrip()) - len(raw.rstrip())
+            log = Journal(self.root / label, plan)
+            self.addCleanup(log.file.close)
+            runner = Runner(plan, bytes.fromhex(plan["baseline"]), [], log, Synthetic(script), "live")
+            if label in ("prior", "full"):
+                runner.run()
+                self.assertEqual(runner.samples, plan["samples"])
+            else:
+                with self.assertRaisesRegex(Stop, "inconsistent console"):
+                    runner.run()
+                self.assertEqual(runner.samples, 0)
 
     def test_manual_step_queue_includes_both_records(self):
         p = programming()

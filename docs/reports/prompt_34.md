@@ -3,12 +3,21 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | BLOCKED |
+| Status | PARTIAL |
 | Revision | 485a5b801894e18797cf018492708763dfeeaace |
 | Outputs | `audit-software` |
-| Checks | BLOCKED |
+| Checks | FAIL |
 
 ## Evidence
+
+2026-12-31. Two fresh independent reviewers checked the manual step
+repair at `a302880` (same tree at `665eb92`). Both observed a false
+pass for undrained bytes in a diagnostic on a serialized exchange.
+The working changes reject this state before restoration. The second
+review also identified a false peak across two separate exchanges
+and impossible initial transfers on a fresh native process. The six
+focused campaign cases now pass. Repeat the packed checks and review
+the corrections before accepting this audit.
 
 Reopened on 2026-12-31 for a native manual-step queue defect found at
 `485a5b8`. The [checkpoint review](#independent-checkpoint-review)

@@ -58,7 +58,13 @@ for an independently established profile.
   and lateness are inclusive. Each command must still fit its slot.
   The reported queue high-water mark must cover all records queued
   together by any prior dispatch, counting one LF per record.
-  The runner compares console byte deltas with the actual protocol frames,
+  The diagnostic snapshot precedes its reply. The preceding reply must
+  have drained, and byte counts must cover all observed frames. A fresh
+  native process starts with transfer epoch 1 and zero activity. Its byte
+  totals and peak must match exactly. A persistent endpoint can have
+  earlier traffic. Its initial peak cannot combine that traffic with the
+  version reply or exceed the 12,288-byte console queue.
+  The runner compares byte deltas with the actual protocol frames,
   checks the driver state and settings, and reconciles physical attempts
   and elapsed callback time. No retries, recovery, edits or restoration.
 - `observe` runs one to eight benchmark rounds. It compares full reads,

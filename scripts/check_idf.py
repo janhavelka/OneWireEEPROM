@@ -58,11 +58,15 @@ def configuration(cfg, target, pm):
     expected = {"IDF_TARGET": target, "PM_ENABLE": pm, "APP_REPRODUCIBLE_BUILD": True,
                 "ESP_DEFAULT_CPU_FREQ_MHZ": CLOCKS[target], "FREERTOS_HZ": 1000,
                 "ESP_MAIN_TASK_STACK_SIZE": 16384, "COMPILER_OPTIMIZATION_PERF": True,
+                "ESP_MAIN_TASK_AFFINITY": 0, "ESP_MAIN_TASK_AFFINITY_CPU0": True,
                 "GPIO_CTRL_FUNC_IN_IRAM": True, "ESP_TIMER_INTERRUPT_LEVEL": 1,
                 "ESP_TIMER_IN_IRAM": True, "ESP_CONSOLE_UART_NUM": 0,
                 "ESP_CONSOLE_UART_DEFAULT": True, "LOG_DEFAULT_LEVEL_NONE": True}
-    if target != "esp32s2":
-        expected["ESP_CONSOLE_SECONDARY_NONE"] = True
+    if target == "esp32s2":
+        expected.update(FREERTOS_SYSTICK_USES_CCOUNT=True, FREERTOS_CORETIMER_0=True)
+    else:
+        expected.update(ESP_CONSOLE_SECONDARY_NONE=True, FREERTOS_SYSTICK_USES_SYSTIMER=True,
+                        FREERTOS_CORETIMER_SYSTIMER_LVL1=True)
     if target in ("esp32p4", "esp32s31"):
         expected["HAL_GPIO_USE_ROM_IMPL"] = False
         expected["SOC_INT_CLIC_SUPPORTED"] = True
@@ -99,7 +103,9 @@ def providers(entries, link, root, mode):
         if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents or client in path.parents):
             require(sources.get(name) == path, "SOURCE", path)
             flags = command.split()
-            require("-O2" in flags, "OPT", path)
+            # GCC applies the last optimization level on the command line.
+            levels = [flag for flag in flags if flag.startswith("-O")]
+            require(levels and levels[-1] == "-O2", "OPT", path)
             if custom:
                 require("-DONEWIRE_EEPROM_OVERDRIVE=0" in flags, "OPTION", path)
             if mode != "example" and name in ("main", "entry"):

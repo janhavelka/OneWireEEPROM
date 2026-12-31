@@ -10,6 +10,7 @@ from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, 
                           read_result, terminal, uint)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
+TX_CAPACITY = 12288  # examples/common/Console.h, Console::tx_
 
 
 class Runner:
@@ -138,7 +139,7 @@ class Runner:
             trace = [trace[0] + 2, *trace[1:]]
         elif step and self.native:
             check(r["status"] != "Ok", "unrequested automatic edit")
-        check(self.queue_peak <= self.p["queue_max"], "console limits", "failed")
+        check(self.queue_peak <= min(self.p["queue_max"], TX_CAPACITY), "console limits", "failed")
         if command == "discover":
             exact(r, epoch=0, profile=0, rom=None, **{k: self.binding[k] for k in ROUTE})
         elif self.selected or command == "select":
@@ -252,6 +253,18 @@ class Runner:
         check(len(counters) == 8 and len(console) == 9 and uint(r["counter_epoch"], minimum=1)
               and all(uint(n) for n in (*counters, *console, r["rejected_lines"])), "unobservable counters")
         check(console[0] == 1 and console[7] <= console[8] <= p["queue_max"], "console limits", "failed")
+        # Each request follows a complete reply. The diagnostic has not
+        # queued its own reply yet. Only a persistent endpoint can have
+        # traffic and a high-water mark from before this campaign.
+        check(console[7] == 0, "inconsistent console accounting")
+        if startup:
+            if self.native:
+                exact(r, counter_epoch=1, telemetry=[0] * 8)
+                check(console[1:7] == [self.console_rx, self.tx_before_reply, 0, 0, 0, 0]
+                      and r["rejected_lines"] == 0, "inconsistent console accounting")
+            else:
+                check(console[1] >= self.console_rx and console[2] >= self.tx_before_reply,
+                      "inconsistent console accounting")
         if self.counters is not None:
             exact(r, counter_epoch=self.counter_epoch, rejected_lines=self.rejected)
             expected = [n + delta for n, delta in zip(self.counters, self.delta)]
@@ -261,7 +274,14 @@ class Runner:
             check(console[1] - self.console[1] == self.console_rx - self.last_rx and
                   console[2] - self.console[2] == self.tx_before_reply - self.last_tx and
                   console[3:7] == self.console[3:7] and console[8] >= self.console[8], "console loss", "failed")
-        check(console[8] >= prior_peak, "inconsistent console high-water mark")
+        if startup and not self.native:
+            # Earlier output cannot overlap the version reply on a clean endpoint.
+            earlier = console[2] - self.tx_before_reply + console[4]
+            check(prior_peak <= console[8] <= min(TX_CAPACITY, max(earlier, prior_peak)),
+                  "inconsistent console high-water mark")
+        else:
+            expected_peak = prior_peak if startup else max(self.console[8], prior_peak)
+            check(console[8] == expected_peak, "inconsistent console high-water mark")
         self.last_rx, self.last_tx = self.console_rx, self.tx_before_reply
         self.counters, self.console = counters, console
         self.counter_epoch, self.rejected = r["counter_epoch"], r["rejected_lines"]

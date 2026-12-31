@@ -26,7 +26,9 @@ class Artifacts(unittest.TestCase):
                    ESP_DEFAULT_CPU_FREQ_MHZ=160, FREERTOS_HZ=1000, ESP_MAIN_TASK_STACK_SIZE=16384,
                    COMPILER_OPTIMIZATION_PERF=True, GPIO_CTRL_FUNC_IN_IRAM=True,
                    ESP_TIMER_INTERRUPT_LEVEL=1, ESP_CONSOLE_UART_DEFAULT=True, LOG_DEFAULT_LEVEL_NONE=True,
-                   ESP_TIMER_IN_IRAM=True, ESP_CONSOLE_UART_NUM=0, ESP_CONSOLE_SECONDARY_NONE=True)
+                   ESP_TIMER_IN_IRAM=True, ESP_CONSOLE_UART_NUM=0, ESP_CONSOLE_SECONDARY_NONE=True,
+                   ESP_MAIN_TASK_AFFINITY=0, ESP_MAIN_TASK_AFFINITY_CPU0=True,
+                   FREERTOS_SYSTICK_USES_SYSTIMER=True, FREERTOS_CORETIMER_SYSTIMER_LVL1=True)
         configuration(cfg, "esp32s3", True)
         for key in cfg:
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
@@ -34,6 +36,14 @@ class Artifacts(unittest.TestCase):
         p4 = dict(cfg, IDF_TARGET="esp32p4", ESP_DEFAULT_CPU_FREQ_MHZ=400,
                   HAL_GPIO_USE_ROM_IMPL=False, SOC_INT_CLIC_SUPPORTED=True, ESP32P4_SELECTS_REV_LESS_V3=False)
         configuration(p4, "esp32p4", True)
+        s2 = dict(cfg, IDF_TARGET="esp32s2", FREERTOS_SYSTICK_USES_CCOUNT=True, FREERTOS_CORETIMER_0=True)
+        for key in ("ESP_CONSOLE_SECONDARY_NONE", "FREERTOS_SYSTICK_USES_SYSTIMER",
+                    "FREERTOS_CORETIMER_SYSTIMER_LVL1"):
+            del s2[key]
+        configuration(s2, "esp32s2", True)
+        for key in ("FREERTOS_SYSTICK_USES_CCOUNT", "FREERTOS_CORETIMER_0"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
+                configuration({**s2, key: False}, "esp32s2", True)
         for key in ("HAL_GPIO_USE_ROM_IMPL", "SOC_INT_CLIC_SUPPORTED", "ESP32P4_SELECTS_REV_LESS_V3"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
                 configuration({**p4, key: not p4[key]}, "esp32p4", True)
@@ -46,6 +56,8 @@ class Artifacts(unittest.TestCase):
             sources.append(dict(file=str(path), command="g++ -O2"))
         link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
+        with self.assertRaisesRegex(ValueError, "IDF_OPT.*Gpio.cpp"):
+            providers(sources[:-1] + [dict(sources[-1], command="g++ -O2 -O0")], link, root, "optin")
         self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
         absent = client(root, "-DONEWIRE_TEST_ABSENT")
         self.assertFalse(providers(absent, "", root, "absent"))

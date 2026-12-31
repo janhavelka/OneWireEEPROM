@@ -686,6 +686,43 @@ void shellRecovery() {
     CHECK(f.closed == 1 && !owner.driver.isBound());
 }
 
+#ifndef OWE_TEST_ARDUINO
+std::uint32_t idleClock() { return 123456; }
+bool countTelemetry(void* c, XferStats&) {
+    ++Fixture::self(c).time;
+    return true;
+}
+
+void retiredBoard() {
+    for (bool fail : {false, true}) {
+        Fixture f;
+        auto& owner = f.owner;
+        CHECK(serviceClock(owner, idleClock) == idleClock());
+        CHECK(!consoleHooks(owner, nullptr).telemetry);
+        CHECK(f.begin().ok());
+        f.tick = 1;
+        f.shutdownFailure = fail;
+        owner.setup.telemetry = countTelemetry;
+        const auto hooks = consoleHooks(owner, nullptr);
+        XferStats stats{};
+        CHECK(hooks.telemetry);
+        if (!hooks.telemetry) return;
+        CHECK(serviceClock(owner, idleClock) != idleClock() && hooks.telemetry(&owner, stats));
+        CHECK(Owner::stop(&owner, {}).ok() == !fail);
+        CHECK(!owner.bus.binding().epoch && f.closed == 1);
+        const auto retired = f.time;
+        CHECK(serviceClock(owner, idleClock) == idleClock());
+        CHECK(!hooks.telemetry(&owner, stats) && f.time == retired);
+        Route route{};
+        CHECK(!Owner::route(&owner, 0, route));
+        if (fail) {
+            f.shutdownFailure = false;
+            CHECK(owner.master.end().ok() && f.closed == 2);
+        }
+    }
+}
+#endif
+
 void shell() {
     Fixture f;
     const auto passive = f.owner.hooks(nullptr);
@@ -723,6 +760,9 @@ void shell() {
 int testArduino();
 #endif
 int main() {
+#ifndef OWE_TEST_ARDUINO
+    retiredBoard();
+#endif
     registers();
     routing();
     memory();

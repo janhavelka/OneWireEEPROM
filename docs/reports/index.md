@@ -40,7 +40,8 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 31 | [report](prompt_31.md) | e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7 | COMPLETE |
 | 32 | [report](prompt_32.md) | 72a215160df26d0eea3ffacbb968a6ef783e0333 | COMPLETE |
 | 33 | [report](prompt_33.md) | 5100174a5af054fa447e8fb16d9a91f833258346 | COMPLETE |
-| 34 | [report](prompt_34.md) | 485a5b801894e18797cf018492708763dfeeaace | BLOCKED |
+| 34 | [report](prompt_34.md) | 485a5b801894e18797cf018492708763dfeeaace | PARTIAL |
+| 36 | [report](prompt_36.md) | 665eb926975dc2524957601f12a7c387b8228c9d | PARTIAL |
 
 ## Checkpoint format
 
