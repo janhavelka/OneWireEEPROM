@@ -21,10 +21,10 @@ IDF_STRUCTS = {
     "Board": ("data detect detectHigh context owner clock errorNs riseNs recoveryNs startupUs "
               "configuration envelopeId frequencyLock bypass"),
     "Observation": "sample idle timely",
-    "Platform": "begin end pulse detect supportsBypass",
+    "Platform": "cleanupRequired begin end pulse detect supportsBypass",
     "Master": "Master Master operator= begin end transport connector",
 }
-IDF_PRIVATE = ("board_ platform_ state_ envelope_ port_ active_ ticket_ armedAt_ self snapshot now "
+IDF_PRIVATE = ("board_ platform_ state_ envelope_ port_ active_ cleanup_ ticket_ armedAt_ self snapshot now "
                "quarantine acquire unlock recover reset read write wait arm disarm finalSlot complete "
                "route owns pulse")
 STRUCTS = {
