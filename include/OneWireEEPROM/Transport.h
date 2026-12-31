@@ -328,6 +328,9 @@ struct TransportCall {
     /// @return Admission and acquisition or borrowed reservation check.
     Status open(const Transport& transport, TransportPlan plan, TransportBounds limits,
                 Deadline deadline, std::uint64_t connection, const void* lease) noexcept;
+    /// A temporary descriptor would expire before finish.
+    Status open(const Transport&&, TransportPlan, TransportBounds,
+                Deadline, std::uint64_t, const void*) noexcept = delete;
     /// @param present Valid only on success, false for clean absence.
     /// @return Reset observation status.
     Status reset(bool& present) noexcept;

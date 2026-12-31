@@ -82,6 +82,20 @@ struct Device : Fixture {
     }
 };
 
+void staleRegister() {
+    Device f;
+    ProtectionPermit permit;
+    f.select(permit, MemoryOp::EditUser, {6, 1});
+    f.image.controls[7] ^= 1; // A preserved neighbor changed after authorization.
+    const auto w = f.driver.editUserBytes(f.job(), f.request, permit, f.storage).write;
+    const auto& row = f.records[0];
+    CHECK(w.status().is(Err::StalePreimage) && w.transfer.phase == ProtocolPhase::Compare);
+    CHECK(f.image.frames == 2 && w.transfer.rxBytes == 16);
+    CHECK(row.compare && row.compare->is(Err::StalePreimage));
+    CHECK(w.failed && w.failed->offset == 128 && w.failed->length == 8);
+    CHECK(!row.attempt && !row.write && !row.skipped && !f.script.stages && !w.wear());
+}
+
 void preparation() {
     // Independent stage 3 vector D, including four mandatory equal copies.
     constexpr unsigned crc[][4]{{0x8f, 0x05, 0xa8, 0x52}, {0x0e, 0xef, 0x82, 0x32},
@@ -594,6 +608,7 @@ void isolation() {
 } // namespace
 
 int main() {
+    staleRegister();
     preparation();
     continuity();
     otherWriter();

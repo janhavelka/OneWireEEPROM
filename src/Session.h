@@ -58,7 +58,7 @@ struct WireStamp {
 };
 
 void recordHealth(SettingsSnapshot& settings, Status status, std::uint32_t timeUs,
-                  WireStamp entry, bool unsafe) noexcept;
+                  WireStamp entry, bool unsafe, bool sourceLost) noexcept;
 
 enum class RomCommand : std::uint8_t { Match = 0x55, Read = 0x33, Skip = 0xcc, Resume = 0xa5 };
 

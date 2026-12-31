@@ -223,7 +223,10 @@ for the difference between raw and corroborated reads.
 
 Supply a `Transport` for one configured line. Keep the descriptor,
 contexts and reservation key alive through safe release, including any
-recovery. The serialized owner controls scheduling, authorization,
+recovery. If a getter returns a value, name it first with
+`const auto transport = master.transport();` and pass `transport` to
+`TransportCall::open`. The call borrows the descriptor through `finish`.
+The serialized owner controls scheduling, authorization,
 hardware and power. Each callback must terminate independently within
 its bound, quiesce hardware access to buffers and return exactly once.
 Never re-enter, retain arguments, retry or implicitly recover. Always
@@ -432,12 +435,17 @@ An unsupported scalar representation returns `Err::UnsupportedProfile`
 before traffic. A width error returns `Err::InvalidArgument`. Both leave
 the planned physical risk in the write result when it can be calculated.
 
-With the same two-byte DS2431 request and a fresh job, decode bytes 7
-and 8 directly. The bytes `34 12` give `0x1234`.
+For the original DS24B33 crossing above, use a `Corroborate` request for
+`{255, 2}`, a grant covering `{224, 64}` and a job sized for that plan.
+Pass the workspace as the fifth argument. The bytes `34 12` give `0x1234`.
+A raw `Read` can omit the workspace. Corroboration on DS2431 needs
+16 scratch bytes instead.
 
 ~~~cpp
+std::uint8_t scratch[64]{};
 std::uint16_t value{};
-const auto result = driver.readValue<ByteOrder::Little>(job, request, grant, value);
+const auto result = driver.readValue<ByteOrder::Little>(
+    job, request, grant, value, ReadWorkspace{scratch, sizeof scratch});
 if (result.status().ok()) {
     // The complete value is available here.
 }
@@ -470,6 +478,51 @@ buffers and expects a payload for a nonempty ordinary edit. Fill supplies
 the value during merge. Keep inputs immutable and scratch and records
 exclusive and disjoint through synchronous return.
 All edits reserve for every exposed unit, including an eventual equal skip.
+
+### Conditional edit on a simulated original DS24B33
+
+The host test supplies an initialized `test::OwnerFake& fake` from
+`tests/support/OwnerFake.h` and a `CHECK` that stops on failure.
+Its serialized owner approves one copy on chip bytes 32–63. The port's
+`check()` checks the Bus epoch, route configuration, attachment
+(`source.connection`), master generation (`p.generation`) and live
+content revision (`source.content`). Check again before delivery.
+
+~~~cpp
+using namespace onewireeeprom;
+auto& p = fake.ports[1];
+CHECK(!p.busy() && p.check().ok());
+auto& driver = *p.driver;
+const Deadline deadline{p.now(), 500000000};
+const example::Windows limits{500000000, 500000000, 500000000, 4, 500000000};
+const auto job = [&] (const MemoryRequest& q) {
+    MemoryPlan plan{};
+    CHECK(planMemory(q, plan).ok() && limits.fits(plan.bounds, deadline, p.now()));
+    return BusRequest{q.source.binding, q.source.connection, deadline, plan.bounds};
+};
+const Region page{RegionKind::Ordinary, {32, 32}};
+const MemoryRequest read{p.source, MemoryOp::Corroborate, p.region, page.physical};
+const MemoryGrant inspect{p.source, read.operation, page};
+std::uint8_t original[32]{}, scratch[101]{};
+const auto before = driver.readOnce(job(read), read, inspect, {original, 32, scratch, 101});
+CHECK(before.status().ok() && before.result.validPrefix == 32 && p.check().ok());
+
+const MemoryRequest edit{p.source, MemoryOp::Edit, p.region, {34, 1}};
+const MemoryGrant change{p.source, edit.operation, page, {}, 1};
+const std::uint8_t value = 42;
+UnitResult unit{};
+MemoryStorage storage{&value, 1, scratch, 101, &unit, 1, original, 32};
+const auto written = driver.writeOnce(job(edit), edit, change, storage);
+CHECK(written.status().ok() && written.verified == 1 && p.check().ok());
+if (written.wear()) p.source.content = ++fake.revisions[1];
+CHECK(!p.busy() && p.check().ok());
+~~~
+
+The simulated partition starts at zero. Its request offsets equal chip
+addresses. The driver compares all 32 original bytes before skipping or
+staging. In firmware, follow the [durable handoff](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/consumer-integration.md#durable-handoff-by-physical-unit).
+Reserve wear before dispatch and retain the result and unit record even
+on failure. Keep uncertain changes pending and never retry automatically.
 
 ## Writing original DS24B33 pages
 

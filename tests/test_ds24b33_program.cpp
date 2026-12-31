@@ -354,6 +354,59 @@ void dispatch(bool loan) {
     }
 }
 
+void unlockHealth() {
+    for (bool replace : {false, true}) {
+        const auto checkHealth = [replace](const Writer& f, SettingsSnapshot before, Err cause) {
+            const auto after = f.driver.getSettings();
+            CHECK(after.lastStatus.is(cause) && after.lastError.is(cause));
+            CHECK(f.driver.isInitialized() == !replace && f.driver.isOnline() == !replace);
+            if (replace) {
+                CHECK(!after.present && after.state == DriverState::Degraded);
+                CHECK(after.totalSuccess == before.totalSuccess && after.lastOkUs == before.lastOkUs);
+                CHECK(after.totalFailures == before.totalFailures + 1 && after.consecutiveFailures == 1);
+            } else {
+                CHECK(after.totalSuccess == before.totalSuccess + 1 && !after.consecutiveFailures);
+                CHECK(after.totalFailures == before.totalFailures);
+            }
+        };
+        {
+            Writer f;
+            const auto before = f.driver.getSettings();
+            f.request.operation = f.grant.operation = MemoryOp::Corroborate;
+            if (replace) f.fault(0, Fault::Replace);
+            const auto v = f.driver.verify(f.job(), f.request, f.grant, f.input.data(), 1,
+                                           {f.scratch.data(), 64});
+            const auto& t = v.read.result.transfer;
+            CHECK(f.trace.events[0].op == Op::Unlock && f.image.frames == 2);
+            CHECK(t.primary.is(Err::VerifyMismatch) && t.cleanup && t.cleanup->ok());
+            CHECK(t.phase == ProtocolPhase::Compare && v.mismatch.has_value() == !replace);
+            checkHealth(f, before, Err::VerifyMismatch);
+        }
+        for (bool stale : {false, true}) {
+            Writer f;
+            const auto before = f.driver.getSettings();
+            Page page{};
+            std::copy_n(f.image.bytes.begin() + 32, 32, page.begin());
+            if (stale) {
+                page[31] ^= 1;
+                f.storage.expected = page.data();
+                f.storage.expectedBytes = page.size();
+            } else {
+                f.image.nextStored = page; // AAh completion, old page retained.
+            }
+            if (!stale) f.trace.skip += next; // Retain the unlock in the bounded trace.
+            if (replace) f.fault(0, Fault::Replace);
+            const auto w = f.run();
+            CHECK(f.trace.events[0].op == Op::Unlock && w.transfer.cleanup && w.transfer.cleanup->ok());
+            const auto cause = stale ? Err::StalePreimage : Err::VerifyMismatch;
+            CHECK(w.transfer.primary.is(cause) && !w.verified && w.confirmedCopies == (stale ? 0u : 1u));
+            CHECK(w.uncertain.has_value() == (replace && !stale));
+            if (!stale) CHECK(f.records[0].verify && f.records[0].verify->is(replace ? Err::StaleBinding : cause));
+            checkHealth(f, before, cause);
+        }
+    }
+}
+
 void verification() {
     for (auto pos : {first, second}) {
         {
@@ -438,6 +491,7 @@ int main() {
     completionEvidence();
     dispatch(false);
     dispatch(true);
+    unlockHealth();
     verification();
     return failures ? 1 : 0;
 }

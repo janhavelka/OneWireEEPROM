@@ -285,7 +285,7 @@ void saturation() {
     s.config = config;
     s.totalFailures = s.totalAbsences = s.totalSuccess = s.consecutiveFailures = UINT32_MAX - 1;
     const auto record = [&](Err cause) {
-        recordHealth(s, Status::Error(cause, "test"), 42, {}, false);
+        recordHealth(s, Status::Error(cause, "test"), 42, {}, false, false);
     };
     record(Err::Transport);
     record(Err::LineFault);
@@ -294,7 +294,7 @@ void saturation() {
     record(Err::NoDevice);
     record(Err::NoDevice);
     CHECK(s.totalAbsences == UINT32_MAX && !s.consecutiveFailures && s.present == false);
-    recordHealth(s, {}, 45, {}, false);
+    recordHealth(s, {}, 45, {}, false, false);
     record(Err::VerifyMismatch);
     CHECK(s.totalSuccess == UINT32_MAX && s.totalFailures == UINT32_MAX && s.present == true);
     CHECK(s.state == DriverState::Ready && !s.consecutiveFailures && s.lastError.is(Err::VerifyMismatch));

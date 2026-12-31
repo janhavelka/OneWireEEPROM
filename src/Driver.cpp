@@ -27,13 +27,13 @@ void Session::track(SettingsSnapshot& settings, WireStamp entry) const noexcept 
     const bool unsafe = (result_.cleanup && !result_.cleanup->ok()) ||
                         (call.dispatched_ && call.unsafe_);
     if (call.dispatched_ || unsafe)
-        recordHealth(settings, result_.status(), call.lastUs_, entry, unsafe);
+        recordHealth(settings, result_.status(), call.lastUs_, entry, unsafe, sourceLost());
 }
 
-// A semantic mismatch requires a trustworthy read, so it counts as good
-// transport but remains an error.
+// A semantic mismatch counts as good transport only while the source
+// remains trustworthy through cleanup. Keep the first cause in either case.
 void recordHealth(SettingsSnapshot& s, Status status, std::uint32_t timeUs,
-                  WireStamp entry, bool unsafe) noexcept {
+                  WireStamp entry, bool unsafe, bool sourceLost) noexcept {
     // Local validation and admission failures never reach this point.
     // Once dispatched, even BufferTooSmall can report a failed bridge.
     if (!unsafe && (status.is(Err::Cancelled) || status.is(Err::Protected) || status.is(Err::Busy)))
@@ -46,7 +46,8 @@ void recordHealth(SettingsSnapshot& s, Status status, std::uint32_t timeUs,
         s.lastError = status;
         s.lastErrorUs = timeUs;
     }
-    if (!unsafe && (status.ok() || status.is(Err::VerifyMismatch) || status.is(Err::StalePreimage))) {
+    if (!unsafe && !sourceLost &&
+        (status.ok() || status.is(Err::VerifyMismatch) || status.is(Err::StalePreimage))) {
         s.lastOkUs = timeUs;
         increment(s.totalSuccess);
         s.consecutiveFailures = 0;

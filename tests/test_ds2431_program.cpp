@@ -252,6 +252,7 @@ void refusals() {
         f.history.expected[6] ^= 1;
         const auto w = f.run();
         CHECK(w.status().is(Err::StalePreimage) && w.transfer.phase == ProtocolPhase::Compare);
+        CHECK(!f.records[0].compare && !w.failed); // The data row was never read.
         CHECK(f.image.frames == 2 && !w.wear() && !f.script.stages);
     }
     {
@@ -483,6 +484,7 @@ void lostAtClose() {
     f.fault(next, Fault::Revoke);
     const auto w = f.run();
     CHECK(w.transfer.primary.is(Err::VerifyMismatch) && w.uncertain && !w.verified && w.wear() == 1);
+    CHECK(!f.driver.isInitialized() && f.driver.getSettings().totalFailures == 1);
 }
 
 // Repeat the combined trigger and release failures with a verified 07h.

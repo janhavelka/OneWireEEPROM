@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 namespace {
 using namespace onewireeeprom;
@@ -27,6 +28,16 @@ static_assert(!std::is_copy_constructible_v<TransportCall> && !std::is_move_cons
 static_assert(std::is_same_v<decltype(Transport::finalSlot), Control>);
 static_assert(!std::is_invocable_v<decltype(Transport::finalSlot), void*, const Dispatch&, unsigned>);
 static_assert(!std::is_invocable_v<decltype(Transport::arm), void*, const Dispatch&, bool, unsigned, unsigned>);
+
+// Check overload resolution without ever running a dangling borrow.
+struct Open {
+    template<class T>
+    auto operator()(T&& port) const -> decltype(std::declval<TransportCall&>().open(
+        std::forward<T>(port), one, {}, {}, 1, &key));
+};
+static_assert(std::is_invocable_v<Open, Transport&> && std::is_invocable_v<Open, const Transport&>);
+static_assert(!std::is_invocable_v<Open, Transport>);
+static_assert(!std::is_invocable_v<Open, const Transport>);
 
 // Scripted callback observations only. No devices, bridge protocol or wire model.
 struct Probe {

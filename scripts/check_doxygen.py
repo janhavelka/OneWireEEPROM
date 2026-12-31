@@ -72,7 +72,7 @@ TRANSPORT = {
     "Occupancy": "totalUs longestUs",
     "TransportBounds": "jobUs blockingUs wire master cpu upstream power",
     "TransportPlan": "calls gapUs commands waitUs copy borrowed recovery",
-    "TransportCall": ("TransportCall TransportCall operator= open reset readBit writeBit readBlock "
+    "TransportCall": ("TransportCall TransportCall operator= open open reset readBit writeBit readBlock "
                       "writeBlock triplet setSpeed setApu wait poweredBit effect finish"),
 }
 BUS = {

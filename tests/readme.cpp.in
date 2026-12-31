@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+#include "OwnerFake.h"
+#include <cstdio>
+#include <cstdlib>
+
+using namespace onewireeeprom;
+using namespace onewireeeprom::test;
+
+#define CHECK(test) do { if (!(test)) { \
+    std::fprintf(stderr, "%d: %s\n", __LINE__, #test); std::exit(1); \
+} } while (false)
+
+void scalar(OwnerFake& fake) {
+    auto& p = fake.ports[1];
+    auto& driver = *p.driver;
+    CHECK(p.check().ok());
+    fake.pages[0].bytes[255] = 0x34;
+    fake.pages[0].bytes[256] = 0x12;
+    MemoryRequest request{p.source, MemoryOp::Corroborate, p.region, {255, 2}};
+    MemoryPlan plan{};
+    CHECK(planMemory(request, plan).ok());
+    const MemoryGrant grant{p.source, request.operation, {RegionKind::Ordinary, {224, 64}}};
+    const BusRequest job{p.source.binding, p.source.connection, {p.now(), plan.bounds.jobUs}, plan.bounds};
+@scalar_example@
+    CHECK(result.status().ok() && value == 0x1234 && result.result.validPrefix == 2);
+    CHECK(result.acquisitions == 4 && result.result.transfer.rxBytes == 128 && p.check().ok());
+}
+
+void conditional(OwnerFake& fake) {
+    const auto prior = fake.ports[1];
+@edit_example@
+    CHECK(fake.pages[0].bytes[34] == 42 && fake.pages[0].copies == 1);
+    CHECK(fake.ports[1].check().ok() && prior.check().is(Err::StaleBinding));
+}
+
+int main() {
+    OwnerFake fake;
+    scalar(fake);
+    conditional(fake);
+    for (auto& driver : fake.drivers) CHECK(driver.end().ok());
+    for (auto& bus : fake.buses) CHECK(bus.end().ok());
+}

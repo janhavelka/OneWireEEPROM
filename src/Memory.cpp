@@ -795,6 +795,8 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         check.ordinary = plan.extent;
         call.request_.phase = ProtocolPhase::Compare;
         status = provision ? checkTransition(controls, plan, *provision) : checkOrdinary(controls, check);
+        // For ordinary edits this row is only a prerequisite, not the unit being compared.
+        if (control) storage.records[0].compare = status;
         if (!status.ok()) return call.fail(status);
 
         if (control) {
@@ -808,7 +810,6 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
                 if (!std::all_of(comparison, comparison + page.length, [](std::uint8_t b) { return b == 0xff; }))
                     return call.fail(Status::Error(Err::StalePreimage, "Prepared page changed"));
             }
-            storage.records[0].compare = Status::Ok();
             return Status::Ok();
         }
     }
@@ -1702,6 +1703,8 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     result.transfer = session.finishSession(status);
     session.track(settings_, entry);
 
+    // The comparison happened even if source loss now suppresses its details.
+    if (compare && *sink->mismatch) result.transfer.phase = ProtocolPhase::Compare;
     // Cleanup alone can fail after a checked prefix. Lost authority or
     // identity invalidates the source, including at the final unlock.
     if (session.sourceLost() || (status.ok() && !result.transfer.primary.ok())) {
@@ -1711,10 +1714,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
         if (entry.binding.bus) result.failed = Range{0, result.requested};
         if (compare) sink->mismatch->reset();
     }
-    if (compare && *sink->mismatch) {
-        result.transfer.phase = ProtocolPhase::Compare;
-        result.transfer.index = (*sink->mismatch)->offset;
-    }
+    if (compare && *sink->mismatch) result.transfer.index = (*sink->mismatch)->offset;
     return read;
 }
 
