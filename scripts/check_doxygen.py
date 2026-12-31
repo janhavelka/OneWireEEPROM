@@ -22,7 +22,7 @@ IDF_STRUCTS = {
               "configuration envelopeId frequencyLock bypass"),
     "Observation": "sample idle timely",
     "Platform": "cleanupRequired begin end pulse detect supportsBypass",
-    "Master": "Master Master operator= begin end transport connector",
+    "Master": "Master Master operator= begin end transport connector resetBudgetUs",
 }
 IDF_PRIVATE = ("board_ platform_ state_ envelope_ port_ active_ cleanup_ ticket_ armedAt_ self snapshot now "
                "quarantine acquire unlock recover reset read write wait arm disarm finalSlot complete "
