@@ -92,7 +92,8 @@ class Script:
         self.replies = [e for e in self.events if "raw" in e]
 
     def row(self, command, index=0):
-        return [event for event in self.replies if decode(event["raw"][0].encode())["command"] == command][index]
+        return [event for event in self.replies
+                if event["raw"] and decode(event["raw"][0].encode())["command"] == command][index]
 
     def change(self, command, index=0, **changes):
         event = self.row(command, index)
@@ -662,6 +663,38 @@ class Campaign(unittest.TestCase):
             result = self.run_plan(dict(p, queue_max=limit), io, outcome)
             self.assertEqual((result["samples"], result["reason"]), (0, reason))
             self.assertFalse(any(b" crc " in frame for frame in io.sent))
+
+    def test_manual_step_queue_includes_both_records(self):
+        p = programming()
+        self.run_plan(p)
+        script = Script(self.directory)
+        # console_host drains only after dispatch queues both the job step
+        # acknowledgement and the original command's terminal record.
+        pair = next(event["raw"] for event in script.replies if len(event["raw"]) == 2)
+        peak = sum(len(line.rstrip("\r\n")) + 1 for line in pair)
+        for ending in ("\n", "\r\n"):
+            pair[:] = [line.rstrip("\r\n") + ending for line in pair]
+            self.run_plan(dict(p, queue_max=peak), Synthetic(script))
+
+        # Keep the byte counters and the reported peak monotone through
+        # both edits and final verification, one byte below the real peak.
+        for i in (2, 3, 4):
+            counters = decode(script.row("diag", i)["raw"][0].encode())["console"]
+            self.assertEqual(counters[-1], peak)
+            script.change("diag", i, console=counters[:-1] + [peak - 1])
+        io = Synthetic(script)
+        result = self.run_plan(dict(p, queue_max=peak - 1), io, "inconclusive")
+        self.assertEqual(result["reason"], "console limits")
+        self.assertEqual(result["pending"]["step"]["command"], "scratch")
+        self.assertEqual(result["debits"], {"0": 1})
+        self.assertIn(b" job step ", io.sent[-1])
+
+        # A generous limit must still reject an impossible diagnostic peak.
+        io = Synthetic(script)
+        result = self.run_plan(p, io, "inconclusive")
+        self.assertEqual(result["reason"], "inconsistent console high-water mark")
+        self.assertEqual(result["debits"], {"0": 1})
+        self.assertFalse(any(b" restore " in frame for frame in io.sent))
 
     def test_limits_counters_and_first_failure(self):
         p = fixture("page")

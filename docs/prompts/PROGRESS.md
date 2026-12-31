@@ -34,9 +34,11 @@ verified the [offline runner](../bench-runner.md) on both geometries and
 three simulated routes. It checks read-only soak limits, frozen maintenance
 steps, per-unit wear and replay. Stages 55 and 66 own capture integration
 and rehearsal. The software handoff grants no hardware access.
-The [stage 34 audit](../reports/prompt_34.md) verified both archives
-at `0dead0e`, isolated clients, helper fault traces and packed console
-handshakes. Both independent reviews cover the committed repairs.
+The [stage 34 audit](../reports/prompt_34.md#independent-checkpoint-review)
+reopened after a native manual step passed with an understated queue peak.
+Both archives at `485a5b8`, isolated clients and helper fault traces passed.
+The additional runner repair passed the queue regression. Handoff
+awaits both independent review scopes on this change.
 Runtime sanitizer jobs, hardware qualification and its independent review
 remain open.
 
@@ -76,7 +78,7 @@ remain open.
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
-| [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
+| [34](34_audit-software.md) | Review public API consistency and host evidence | BLOCKED [report](../reports/prompt_34.md) |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |
 | [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | NOT_STARTED |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | NOT_STARTED |

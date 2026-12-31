@@ -27,7 +27,7 @@ class Runner:
         self.pending = self.counters = self.console = self.heap = None
         self.delta = [0] * 7
         self.transfer_us = self.progress = 0
-        self.console_rx = self.console_tx = self.longest_reply = 0
+        self.console_rx = self.console_tx = self.queue_peak = 0
         self.timeout = 120000000
         self.selected = False
         self.sample_due = self.slot_end = None
@@ -114,10 +114,11 @@ class Runner:
         self.console_rx += len(frame)
         # Console counts its LF before Windows stdout translates it to CRLF.
         self.tx_before_reply = self.console_tx
-        for line in raw:
-            length = len(line) - int(line.endswith("\r\n"))
-            self.console_tx += length
-            self.longest_reply = max(self.longest_reply, length)
+        # A manual job step queues its acknowledgement and the job result
+        # in one dispatch. Neither can drain before the second is enqueued.
+        queued = sum(len(line) - int(line.endswith("\r\n")) for line in raw)
+        self.console_tx += queued
+        self.queue_peak = max(self.queue_peak, queued)
         if step and self.native and not raw:
             # Only acquire/select before the explicit step. The job result
             # follows the acknowledgement and retains its own sequence.
@@ -137,8 +138,7 @@ class Runner:
             trace = [trace[0] + 2, *trace[1:]]
         elif step and self.native:
             check(r["status"] != "Ok", "unrequested automatic edit")
-        # Console::enqueue stages each complete record before the first drain.
-        check(self.longest_reply <= self.p["queue_max"], "console limits", "failed")
+        check(self.queue_peak <= self.p["queue_max"], "console limits", "failed")
         if command == "discover":
             exact(r, epoch=0, profile=0, rom=None, **{k: self.binding[k] for k in ROUTE})
         elif self.selected or command == "select":
@@ -233,7 +233,7 @@ class Runner:
 
     def diagnostics(self, startup=False):
         # The snapshot predates enqueueing this diagnostic's own reply.
-        prior_peak = self.longest_reply
+        prior_peak = self.queue_peak
         r = self.command("diag")
         p = self.p
         exact(r, job=0, progress=self.progress, deadline_us=self.timeout, staged_deadline_us=self.timeout,

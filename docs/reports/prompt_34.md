@@ -3,12 +3,45 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | COMPLETE |
-| Revision | 0dead0e4d67fcd4d4a565aad93001e34c46cd158 |
+| Status | BLOCKED |
+| Revision | 485a5b801894e18797cf018492708763dfeeaace |
 | Outputs | `audit-software` |
-| Checks | PASS |
+| Checks | BLOCKED |
 
 ## Evidence
+
+Reopened on 2026-12-31 for a native manual-step queue defect found at
+`485a5b8`. The [checkpoint review](#independent-checkpoint-review)
+describes the additional working changes and review still required.
+
+### Checkpoint archives
+
+Ran `python scripts/check_package.py X/pack --offline --candidate
+485a5b801894e18797cf018492708763dfeeaace` with PlatformIO 6.1.19
+before the new API checks. Here X is the separate `sources/r34`
+directory and logs are under ignored `build/r34`. Compared both
+archives, extracted files and compact JSON fingerprints with Git
+and rechecked the prior pair in `sources/v34`. Only the generated
+revision fields changed. Both packages exclude the runner, its guide
+and its tests.
+
+| Archive at `485a5b8` | Sorted names SHA-256 | Unpacked contents SHA-256 |
+| --- | --- | --- |
+| Consumer, 72 | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `f2e48d0fa508ac4aed7b073a261125a92287a3caac07d0a96f8b290c964a2e72` |
+| Test support, 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `9d8b447e520d17c35c6618beae231168f1332bc31234873c2ac45ef75b5ff21e` |
+
+Tested the isolated consumer first, then the separate fake, installed
+and relocated clients, selection variants, PlatformIO native builds
+and negative controls below. Verified every generator input, marker-only
+delta, repack and isolated client against the retained stage 29
+fixtures `aa64af3` and `b74ab91` before rebuilding from those artifacts.
+The prior generator run remains applicable. Checked 27 link maps,
+including the six from the final packed handshake rerun, against the
+ten core sources. All used one provider. Mixed support and second
+providers failed before building. See `verify-old.log`, `verify.log`,
+`clients.log`, `variants.log`, `distribution.log` and `maps.log`.
+
+### Previous candidate
 
 On 2026-12-31 the `audit-software` review verified the committed repairs
 at `0dead0e` with freshly packed consumer and test-support archives.
@@ -30,7 +63,7 @@ The complete 14-file stage diff from `c2e1aea` has digest
 `cabc708112e706642d39120b86eda355de556e2027a9c3487c33154d46e219b1`.
 Both are SHA-256 over sorted UTF-8 repository paths, each followed
 by NUL and the binary file SHA-256. Exclude only this report, its
-index and progress. The two independent reviews therefore still apply.
+index and progress. The two independent reviews cover that committed diff.
 Compared both extracted trees with the repaired fixture `2a921cc`.
 Only `SourceRevision.h` and `TestSupportIdentity.cmake` differed.
 See `build/v34/inputs.log`. Earlier logs remain in `build/t34` and
@@ -134,7 +167,7 @@ and `38c200e8dc5a2fb8c20747e873193663d0ec2cb7639ecee56a568d397ff3bd4e`.
 
 ### Local checks
 
-Used the [stage 33 native commands](prompt_33.md#original-local-verification)
+At `0dead0e` used the [stage 33 native commands](prompt_33.md#original-local-verification)
 with MinGW Makefiles, strict conversion warnings as errors, exceptions
 and RTTI off. For each configuration ran `cmake --build DIR --parallel 2`,
 `python scripts/run_host_tests.py DIR -C CONFIG`, `rom_crc_example.exe`,
@@ -150,7 +183,7 @@ and RTTI off. For each configuration ran `cmake --build DIR --parallel 2`,
 | Packed console with `--campaign` outside Runner | PASS. Sent each of 23 maintenance spellings for byte 39 in manual and automatic mode on row, page and shared routes. All 138 matched canonical results, full staged images, read offsets and callback traces, with one terminal per accepted sequence. Each of 69 wrong-profile controls returned `UnsupportedProfile` with zero calls. See `packed-routes.log`. |
 | Negative controls | PASS. Removing write-page or changing update risk in an isolated command table failed `test_maintenance_spellings_and_polling`. Removing the expected image from job storage failed the paused StalePreimage assertions. Positive controls passed. See `aliases.log`, `catalogue.log`, `challenge.log` and `maps-final.log`. |
 | Documentation and registration | PASS `python scripts/check_doxygen.py` in the fresh copied inputs, Doxygen 1.13.2, 15 headers, 835 declarations, links and negative controls. `test_check_idf.py` 9 and `test_check_arduino.py` 10 passed. Workflow YAML and both package invocations parsed locally. `generate_version.py check` passed. `hil.py --plan` returned 0 and `--check-software` correctly returned 2. |
-| Repository | PASS `python scripts/test_check_promptset.py` (282 cases and registration, inventory and reference controls), `python scripts/check_promptset.py` with and without `--next`, `python scripts/check_repository.py`, `git diff --check` and `git diff --cached --check`. The next eligible prompt is 35. |
+| Repository | PASS `python scripts/test_check_promptset.py` (282 cases and registration, inventory and reference controls), `python scripts/check_promptset.py` with and without `--next`, `python scripts/check_repository.py`, `git diff --check` and `git diff --cached --check`. |
 
 ## Review
 
@@ -161,7 +194,7 @@ ten-file delta, including the final `hil_campaign.py` blob `2c41e87`.
 They used direct GCC builds after Ninja compiler detection stalled.
 On 2026-12-31, checked both scopes against the digests above and
 replayed 12 final synthetic transcripts from `build/a34-src2` and
-`build/a34-cli2` with the current runner. All reproduced the original
+`build/a34-cli2` with the committed runner. All reproduced the original
 outcome, reason and sample count (`build/v34/reviews.log`). This
 preserves the independent reviews of the repairs. The new archive
 checks cover the identities generated from the committed candidate.
@@ -212,14 +245,98 @@ staged threshold. See `before-authority.log`, `after-authority.log`,
 These additional refusals preserve the producer contracts. Earlier
 archive and SDK results remain historical at their recorded revisions.
 
+### Independent checkpoint review
+
+On 2026-12-31 checked the stage diff against `c2e1aea` and the
+records-only checkpoint `485a5b8`. The original two scope digests
+matched and all 12 synthetic replays reproduced their outcomes, sample
+counts and reasons before the new repair. See `build/r34/inputs.log`
+and `reviews.log`. Rebuilt the original host and reproduced the mixed
+selection, grant replacement, stale ticket, port threshold and queue
+errors. The checkpoint passed the same probes in `reproduce.log`.
+
+The DS2431 manual scratch step queued an 841-byte acknowledgement
+and a 911-byte job result before any drain. With both limit and
+reported peak set to 1,500 bytes the runner accepted the run, including
+restore. The console actually needed 1,752 bytes. The working change to
+[Runner.exchange](../../scripts/hil_campaign.py) counts all records in
+one dispatch, normalizing each line ending to LF. `Runner.diagnostics`
+uses the peak from prior dispatches. The [runner guide](../bench-runner.md)
+and `test_manual_step_queue_includes_both_records` in
+[test_hil.py](../../scripts/test_hil.py) cover this case.
+
+The three changed files above have digest
+`3481b242251a207748ea7cd5929164621ecc9e48b26f43b41509b2d214317744`
+using the path and content procedure above. The other changes are the
+report, index and progress. The two previous reviews cover the original
+repairs. The additional change affects a campaign verdict and needs
+fresh review. No independent reviewer dispatch tool was available.
+I performed the following two self-checks while keeping that gate open.
+
+- **Protocol and source.** Traced `jobControl` through `advance` and
+  `stepJob`. In [Console.cpp](../../examples/common/Console.cpp)
+  `dispatch` publishes the step acknowledgement then calls `terminal`
+  before [console_host](../../tests/console_host.cpp) can drain.
+  Direct packed checks matched each sequence and callback effect.
+  With single-digit sequences the two records occupied 840 + 910 bytes.
+  Automatic polling emitted just the 910-byte job result. The full
+  runner scenario uses two-digit sequences. Both results agree with
+  the observed counter deltas and peaks.
+- **Runner and consumer.** The new test failed on the checkpoint runner
+  with a false completion and passed after repair. With LF and CRLF,
+  the exact peak passed. One byte below it stopped at the step with
+  the backup and first debit retained. With a higher limit and a false
+  diagnostic peak, the run stopped at the diagnostic before restore.
+  Replayed complete and limited runs on row, page and shared routes.
+  Page and shared peaked at 2,238 bytes during a full read.
+  The earlier runner's journal was refused unchanged. See
+  `final/red.log`, `final/green.log`, `pair-after.log` and `final/direct.log`.
+
+The changed runner digest invalidates old transcripts for current replay.
+The 12 original review replays remain historical. Repeated the packed
+checks with the working runner. Each of the two fixtures and checkpoint
+completed three samples and replayed all 31 exchanges. Swapping the
+expected revision stopped after one passive request with zero callbacks.
+All six traces matched their pre-repair controls. See `final-packs.log`.
+
+Repeated the external tests in Release, analyzer and trap modes (4/4
+each), copied peer coexistence (5/5), full host Release sweep and
+the damaged and restored CRC run. The same 13,297 failures returned
+to zero. All 12 two-byte partial-write comparisons matched. Removing
+the full-unit expectation failed the paused preimage test. Verified
+43 commands and 38 aliases, 138 accepted maintenance cases and 69
+wrong-profile refusals outside Runner. See `ext-*.log`, `host-release.log`,
+`corrupt.log`, `partial.log`, `challenge.log`, `catalogue.log` and
+`packed-routes.log`.
+
+With the working change, `python scripts/test_hil.py DIR/console_host.exe`
+and `--fuzz` passed 25 campaign and two parser tests. Repeated the
+three native templates, dry runs, replay, rejection of live claims and
+nine threshold failures with zero samples. See `final/campaign.log`,
+`final/fuzz.log` and `final/thresholds.log`. Repeated
+`python scripts/run_host_tests.py DIR -C CONFIG` and
+`python scripts/check_console_replay.py DIR/console_host.exe` on
+the fresh Release build and the two unchanged Debug builds in
+`build/v34`. All three passed 45/45 and replay. Retained the Debug
+full sweeps after checking their inputs. See `final-*.log` and
+`final/inputs.log`.
+
+Repeated the repository checks above, including the 282 prompt tests,
+version metadata and both offline handoff commands. The software
+handoff remains pending and hardware unauthorized. Doxygen checked
+15 headers and 835 declarations. The IDF and Arduino checker suites
+passed 9 and 10 tests respectively. These are host checks.
+
 ## Next action
 
-Hand off the reviewed helpers, `stepJob`, fault cases and packaging
-procedure to [35](../prompts/35_consumer-handoff.md). Repack its own
-candidate and retest the owner example in isolation. AgentCore owns
-Git writes and synchronization. The local candidate was two commits
-ahead of the tracking ref. Only this report, its index and progress
-changed after packing.
+Run both [D021 reviews](../prompts/DELEGATION.md#audit-stages)
+concurrently on the repair. One should derive record boundaries and
+occupancy from the console contract and implementation. The other
+should challenge queue limits, replay, debit retention and restoration
+from the consumer side. Reproduce findings and repeat affected checks
+before handing off to [35](../prompts/35_consumer-handoff.md).
+AgentCore owns Git writes and synchronization. The checkpoint was
+three commits ahead of the local tracking ref.
 
 MinGW lacks libasan and libubsan. Instrumented objects compiled and
 `nm` found runtime references. Linked runtime checks need the Linux
@@ -245,7 +362,7 @@ audit or independent interoperability evidence were supplied.
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32",
     "33": "5100174a5af054fa447e8fb16d9a91f833258346"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
     {"reference": "build/t34/pack.log, clients.log, verify.log and distribution.log at 9692f7b", "result": "PASS"},
     {"reference": "build/t34/queue-before.log and mixed port and ROM on 9692f7b", "result": "FAIL"},
@@ -258,15 +375,23 @@ audit or independent interoperability evidence were supplied.
     {"reference": "build/v34/packed-routes.log, aliases.log, catalogue.log, thresholds.log, campaign.log and fuzz.log", "result": "PASS"},
     {"reference": "build/v34/api.log, prompt-tests.log, repository.log and offline handoff checks in Local checks", "result": "PASS"},
     {"reference": "build/v34/instrument.log, MinGW libasan and libubsan absent", "result": "BLOCKED"},
+    {"reference": "build/r34/inputs.log, reviews.log and reproduce.log before the additional repair", "result": "PASS"},
+    {"reference": "build/r34/pack.log, verify-old.log, verify.log, clients.log, variants.log, distribution.log and maps.log on 485a5b8", "result": "PASS"},
+    {"reference": "build/r34/ext-*.log, corrupt.log, partial.log, challenge.log, catalogue.log and packed-routes.log", "result": "PASS"},
+    {"reference": "build/r34/final/red.log at 485a5b8, synthetic manual step with an understated queue peak", "result": "FAIL"},
+    {"reference": "build/r34/final/green.log, direct.log, thresholds.log, campaign.log and fuzz.log plus build/r34/final-packs.log on the repair", "result": "PASS"},
+    {"reference": "build/r34/final-release.log, final-analysis.log and final-trap.log with the working runner", "result": "PASS"},
+    {"reference": "build/r34/api.log, idf.log, arduino.log and build/r34/final/prompt-tests.log, repository.log, plan.log and handoff.log", "result": "PASS"},
+    {"reference": "Independent review of the additional manual-step repair", "result": "BLOCKED"},
     {"reference": "Remote jobs deferred under OWE-D052, online CLI, SDK and physical verification", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": {
-    "candidate": "0dead0e4d67fcd4d4a565aad93001e34c46cd158",
+    "candidate": "485a5b801894e18797cf018492708763dfeeaace",
     "members_sha256": "acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551",
-    "contents_sha256": "f4a1ee8206c6defbacd0d31714155de151f0316a12794dfe3fb3cb5a902fec66"
+    "contents_sha256": "f2e48d0fa508ac4aed7b073a261125a92287a3caac07d0a96f8b290c964a2e72"
   },
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

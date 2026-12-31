@@ -56,8 +56,8 @@ for an independently established profile.
   and heap. No failed read, loss, missed slot, extra transfer or change in
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
   and lateness are inclusive. Each command must still fit its slot.
-  The console queues each whole reply before draining. Its reported
-  high-water mark must cover the longest prior reply, counting one LF.
+  The reported queue high-water mark must cover all records queued
+  together by any prior dispatch, counting one LF per record.
   The runner compares console byte deltas with the actual protocol frames,
   checks the driver state and settings, and reconciles physical attempts
   and elapsed callback time. No retries, recovery, edits or restoration.
@@ -79,7 +79,10 @@ for an independently established profile.
   The timeout must cover at least the registered copy hold of 12,500 µs
   for DS2431 A1, 10,000 µs for A2+ or 5,000 µs for original DS24B33.
   The owner and driver must also allow for transfer and safe release.
-  A manual step keeps the original command deadline.
+  A manual step keeps the original command deadline. The native console
+  queues its acknowledgement and the job result before draining either.
+  If their combined size exceeds the limit, the runner stops with the
+  debit pending and sends no restore.
   `program-soak` exercises the additional grant and cycle gates in dry
   run only. A programming workload is never admitted by the read-only soak.
 
