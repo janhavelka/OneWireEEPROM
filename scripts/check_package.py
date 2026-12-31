@@ -65,7 +65,8 @@ SUPPORT_IDENTITY = "TestSupportIdentity.cmake"
 SUPPORT_FILES = {
     "LICENSE", SUPPORT_IDENTITY, "tests/fake_client.cpp", "tests/support/FakeBus.cpp", "tests/support/FakeBus.h",
     "tests/support/LineTiming.h", "tests/support/LineWorksheet.h", "tests/support/TestLine.h",
-    "tests/support/OwnerFake.h", "tests/owner_read.cpp", "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp",
+    "tests/support/OwnerFake.h", "tests/support/LiveView.h",
+    "tests/owner_read.cpp", "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp",
 }
 CLIENT_FILES = ("CMakeLists.txt", "main.cpp", "adapter.cpp")
 # PlatformIO Core 6.1.19 appends these root names to the filters even

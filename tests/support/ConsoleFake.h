@@ -51,7 +51,7 @@ struct ConsoleFake {
     std::size_t copiesReserved{2};
     bool verifiedBackup{}, permit{}, live{true}, cancellation{}, campaign{}, observed{true}, heapAvailable{}, ready{};
     char keys[2]{};
-    bool mismatchLease{};
+    bool mismatchLease{}, replaceOnConfigure{};
     std::size_t releaseCalls{};
     WireSpeed speed{WireSpeed::Standard};
     demo::XferStats stats{1};
@@ -295,6 +295,11 @@ private:
         auto& f = self(c);
         // Retire claims and owner generations before publishing a change.
         const auto port = target.route.port;
+        if (f.replaceOnConfigure) ++f.wire(port).owner.connection;
+        demo::Route current{};
+        if (!f.route(port, current) || !demo::equalRoute(current, target.route) ||
+            target.source.binding.epoch != f.buses[port].binding().epoch)
+            return Status::Error(Err::StaleBinding, "Fixture target changed");
         if (f.retained(port)) return Status::Error(Err::Busy, "Retained job lease");
         if (settings.callbackUs) {
             auto proposed = f.ports[port];

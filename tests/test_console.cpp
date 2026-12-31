@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ConsoleFake.h"
+#include "LiveView.h"
 
 #include <cstdio>
 #include <cstring>
@@ -423,6 +424,30 @@ void reconfiguredPort() {
     }
 }
 
+void staleReconfiguration() {
+    for (auto request : {"timeout 19999", "set 120000000 512 1"}) {
+        Harness h;
+        h.start(); h.select();
+        auto& f = h.f;
+        const auto calls = f.wireCalls();
+        const auto epoch = f.buses[0].binding().epoch;
+        const auto connection = f.wire(0).owner.connection;
+        // Replaced after the console accepted its captured selection.
+        f.replaceOnConfigure = true;
+        h.command(request);
+        CHECK(h.has("\"status\":\"StaleBinding\"") && f.wire(0).owner.connection == connection + 1);
+        CHECK(f.ports[0].callbackUs == ConsoleFake::callbackMaxUs && f.buses[0].binding().epoch == epoch);
+        CHECK(f.drivers[0].isInitialized() && f.drivers[1].isBound() && f.wireCalls() == calls);
+        CHECK(f.drivers[0].getSettings().config.offlineThreshold == 3);
+        f.replaceOnConfigure = false;
+        h.command(request);
+        CHECK(h.has("StaleBinding") || h.has("InvalidArgument"));
+        h.command("select 0 2d01020304050657");
+        h.command(request);
+        CHECK(h.has("\"status\":\"Ok\"") && f.buses[0].binding().epoch != epoch);
+    }
+}
+
 void deniedAliases() {
     Harness h;
     h.start(); h.select();
@@ -697,6 +722,93 @@ void admissionRollback() {
     h.command("read 2 0 1 0 1");
     CHECK(h.has("\"primary\":[\"BufferTooSmall\",-17]") && h.has("\"release\":[\"Ok\",0]"));
     CHECK(h.f.releaseCalls == 1 && h.f.wireCalls() == calls + 2);
+}
+
+void disputedLease() {
+    using Change = LiveView::Change;
+    for (bool page : {false, true}) {
+        const auto* read = page ? "read 4 0 1 0 1" : "read 2 0 1 0 1";
+        for (auto op : {Op::Acquire, Op::Select}) {
+            for (auto change : {Change::Channel, Change::Master, Change::Lease}) {
+                Harness h;
+                h.start(); h.select(page);
+                LiveView view(h.f.ports[0], h.f.first, h.f.time, change);
+                view.after = op;
+                h.command(read);
+                CHECK(h.has(change == Change::Master ? "\"primary\":[\"StaleBinding\",0]" : "\"primary\":[\"Busy\",0]"));
+                CHECK(h.has("\"release\":[\"Uncertain\",0]") && h.has("\"cleanup\":[\"Uncertain\",0]"));
+                // Later snapshots show the exact key and scope again.
+                const auto state = h.f.ports[0].master(h.f.ports[0].context);
+                CHECK(state.lease == &h.f.keys[0] && state.reserved && state.assist == Assist::Uncertain);
+                CHECK(view.altered == 1 && !view.unlocks && view.latches == 1 && h.f.releaseCalls == 1);
+                const auto calls = h.f.wireCalls();
+                h.command(read);
+                CHECK(h.has("\"status\":\"Busy\"") && h.f.wireCalls() == calls && h.f.releaseCalls == 1);
+            }
+        }
+        for (auto change : {Change::Master, Change::Lease}) {
+            Harness h;
+            h.start(); h.select(page);
+            LiveView view(h.f.ports[0], h.f.first, h.f.time, change);
+            view.after = Op::Unlock;
+            h.command(read);
+            h.finish();
+            const auto& result = h.f.console.job().result();
+            const auto code = change == Change::Master ? Err::StaleBinding : Err::Uncertain;
+            CHECK(result.transfer.status().ok() && result.release && result.release->is(code));
+            CHECK(!result.status().ok() && view.altered == 1 && view.unlocks == 1 && !view.latches);
+            CHECK(!h.f.retained(0) && h.f.releaseCalls == 1);
+        }
+    }
+}
+
+// Passive checks on both sides belong to the callback bound.
+void leaseBounds() {
+    constexpr auto bound = ConsoleFake::callbackMaxUs;
+    static Control original;
+    static std::uint32_t limit;
+    for (auto op : {Op::Acquire, Op::Select, Op::Unlock}) {
+        for (bool before : {false, true}) {
+            for (std::uint32_t extra : {0u, 1u}) {
+                if (before && op == Op::Select) continue; // Shares the checks after acquisition.
+                Harness h;
+                h.start(); h.select();
+                auto& f = h.f;
+                auto& port = f.ports[0];
+                demo::Target target{};
+                CHECK(f.target(0, ConsoleRow, target));
+                f.wire(0).owner.exclusiveRom = ConsoleRow;
+                auto& entry = op == Op::Unlock ? port.unlock : port.acquire;
+                original = entry;
+                limit = 0;
+                entry = [](void* c, const Dispatch& d) noexcept { limit = d.limitUs; return original(c, d); };
+                LiveView view(port, f.first, f.time, LiveView::Change::Delay);
+                view.delayUs = before ? bound - 1 + extra : bound + extra;
+                if (!before) view.after = op;
+                const Deadline deadline{f.time.caller, 10 * bound};
+                BorrowedLease lease{};
+                view.armed = before && op == Op::Acquire;
+                const auto status = demo::acquireJobLease(port, &f.keys[0], target.source, deadline, 0, lease);
+                if (op == Op::Unlock) {
+                    CHECK(status.ok());
+                    view.armed = before;
+                } else {
+                    CHECK(extra ? status.is(Err::Timeout) : status.ok());
+                    CHECK((lease.key == nullptr) == (before && extra));
+                    if (!lease.key) {
+                        CHECK(!limit && !f.retained(0) && view.altered == 1);
+                        continue;
+                    }
+                }
+                CHECK(op == Op::Unlock || limit == (before ? 1u : bound));
+                const auto released = demo::releaseJobLease(port, &f.keys[0], lease);
+                // A late release is reported, but its completion remains known.
+                CHECK(op == Op::Unlock && extra ? released.status.is(Err::Timeout) : released.status.ok());
+                if (op == Op::Unlock) CHECK(limit == (before && !extra ? 1u : bound));
+                CHECK(!released.held && !f.retained(0) && view.altered == 1 && view.unlocks == 1 && !view.latches);
+            }
+        }
+    }
 }
 
 void acquisitionFailures() {
@@ -998,6 +1110,7 @@ int main(int argc, char** argv) {
         stopBeforeDispatch();
         blockedControls();
         reconfiguredPort();
+        staleReconfiguration();
         deniedAliases();
         maintenance(false);
         maintenance(false, false);
@@ -1005,6 +1118,8 @@ int main(int argc, char** argv) {
         approvedDemos();
         mixedProbeFailure();
         admissionRollback();
+        disputedLease();
+        leaseBounds();
         deniedPlan();
         acquisitionFailures();
         interruptedFill();

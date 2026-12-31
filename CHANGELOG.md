@@ -14,10 +14,14 @@ Hardware qualification remains open.
 
 - Add `checkControlReply` and `checkOwner` for owners that acquire the bus
   directly. The example owners now reject malformed callback replies and
-  stop before channel selection when authority is lost.
+  stop before channel selection when authority is lost. They keep a
+  disputed reservation for explicit recovery and charge the live checks
+  to the callback bound.
 - Add explicit ROM probes, programming-unit queries, callback budgets and
   idle job statistics to the console. The mixed demo includes a separate
   probe as step action 5, so readers of its results must accept it.
+- Reject a console `set` or `timeout` with `StaleBinding` if the
+  connection changed after its selection check.
 - Exercise conditional fill and verification in a simulation-only timeout
   sweep of the bench runner.
 - Add default-off ADI DS28E07 standard-speed data reads and paired

@@ -20,6 +20,9 @@ changing selection or health. The observation policy must check
 physical programming unit, position and remaining bytes. While idle,
 inspect `timeout` and `stats`. Use `timeout callback_us` to rebind the
 line within its backend ceiling, then select and initialize again.
+A `configure` hook must compare the captured route with the live one and
+return `StaleBinding` before changing anything if the connection was
+replaced.
 `stats reset` changes the job and adapter display baselines only.
 The native `stress_mix` demo includes a separate probe after its first
 verified edit. Both firmware owners keep maintenance disabled.

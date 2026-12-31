@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Maintenance.h"
+#include "LiveView.h"
 #include "OwnerFake.h"
 
 #include <algorithm>
@@ -934,6 +935,27 @@ void admissionRollback() {
             CHECK(report.job.confirmed == 1 && report.job.verified == 1 && f.disk.saved.debit() == 1);
             CHECK(f.pending && f.disk.blocked() && f.unsafe[0] && f.first.trace.total == unlock + 1);
         }
+        // One conflicting snapshot, followed by the expected key again.
+        for (auto change : {LiveView::Change::Channel, LiveView::Change::Master}) {
+            for (auto op : {Op::Acquire, Op::Select}) {
+                Fixture f(part);
+                LiveView view(f.routes[0], f.first, f.time, change);
+                view.after = op;
+                CHECK(f.start().is(change == LiveView::Change::Master ? Err::StaleBinding : Err::Busy));
+                const auto& record = f.owner.record();
+                CHECK(record.release && record.release->is(Err::Uncertain) && f.unsafe[0] && !f.pending);
+                CHECK(view.altered == 1 && !view.unlocks && view.latches == 1 && !f.stages());
+                CHECK(f.routes[0].master(f.routes[0].context).lease == &f.keys[0]);
+            }
+        }
+        Fixture replaced(part);
+        LiveView view(replaced.routes[0], replaced.first, replaced.time, LiveView::Change::Master);
+        view.after = Op::Unlock;
+        const auto report = replaced.run();
+        CHECK(report.release && report.release->is(Err::StaleBinding) && !report.status().ok());
+        CHECK(report.job.confirmed == 1 && report.job.verified == 1 && replaced.disk.saved.debit() == 1);
+        CHECK(replaced.pending && replaced.disk.blocked() && replaced.unsafe[0]);
+        CHECK(view.altered == 1 && view.unlocks == 1 && !view.latches);
     }
     for (bool fail : {false, true}) {
         Fixture acquired;

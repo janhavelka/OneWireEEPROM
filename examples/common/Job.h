@@ -69,7 +69,9 @@ struct JobAdmission {
 };
 
 // For owners that acquire the master directly. Report any new key even on
-// failure. Confirm release separately from any final source check.
+// failure. Confirm release separately from any final source check. A lease
+// with generation zero was disputed by a live snapshot. It is never
+// unlocked here and stays held for explicit recovery.
 Status acquireJobLease(const Transport&, const void* key, const MemorySource&, Deadline,
                        std::uint32_t jobUs, BorrowedLease&);
 JobRelease releaseJobLease(const Transport&, const void* key, const BorrowedLease&);

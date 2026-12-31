@@ -282,7 +282,10 @@ direct acquire, select and unlock with `checkControlReply`. This public
 entry point reuses the driver's callback evidence rules because examples
 cannot include its private session code. Recheck `checkOwner` with the
 live snapshot, envelope, connection and ROM before selection. Inspect the
-master independently. Roll back an acquired key once when safe and keep
+master independently. Charge the checks before and after a callback to
+its `callbackUs` bound. Roll back an acquired key once when safe. After
+any snapshot with a different master, key or reserved line, keep the
+reservation for explicit recovery even if a later one looks normal. Keep
 release errors separate from completed work. See
 [the job owner](examples/common/Job.cpp).
 

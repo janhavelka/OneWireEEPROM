@@ -774,6 +774,11 @@ void shellRecovery() {
         if (status.ok() && spec.id == 13) ++lease.generation;
         return status;
     };
+    // Reconnect between the console's selection check and its application.
+    hooks.configure = [](void* c, const Target& target, Settings settings) {
+        if (settings.callbackUs == 1350) ++Fixture::self(Owner::self(c).setup.board.context).live.connection;
+        return Owner::configure(c, target, settings);
+    };
     Console console({version(), sourceRevision(), 1, 1, "idf-test"}, hooks);
     const auto issue = [&](std::string_view input, const char* expected) {
         Output out{};
@@ -828,12 +833,16 @@ void shellRecovery() {
     issue("1 1 17 timeout 1501\n", "InvalidArgument");
     issue("1 1 18 timeout 1099\n", "InvalidArgument");
     CHECK(owner.driver.isOnline());
-    issue("1 1 19 timeout 1400\n", ok);
-    CHECK(owner.port.callbackUs == 1400 && !owner.driver.isInitialized() && f.pulses == 606);
+    const auto epoch = owner.bus.binding().epoch;
+    issue("1 1 19 timeout 1350\n", "\"status\":\"StaleBinding\"");
+    CHECK(owner.port.callbackUs == 1500 && owner.bus.binding().epoch == epoch && owner.driver.isInitialized());
     issue("1 1 20 select 0 2d01020304050657\n", ok);
-    issue("1 1 21 stats reset\n", ok);
-    issue("1 1 22 init\n", ok);
-    issue("1 1 23 shutdown\n", ok);
+    issue("1 1 21 timeout 1400\n", ok);
+    CHECK(owner.port.callbackUs == 1400 && !owner.driver.isInitialized() && f.pulses == 606);
+    issue("1 1 22 select 0 2d01020304050657\n", ok);
+    issue("1 1 23 stats reset\n", ok);
+    issue("1 1 24 init\n", ok);
+    issue("1 1 25 shutdown\n", ok);
     CHECK(f.closed == 1 && !owner.driver.isBound());
 }
 

@@ -75,6 +75,14 @@ struct Owner {
             return Status::Error(Err::Protected, "Callback budget only");
         if (settings.callbackUs < idf::Master::resetBudgetUs)
             return Status::Error(Err::InvalidArgument, "Insufficient reset budget");
+        // The shell may have renumbered this route. Never apply a request
+        // staged for an earlier connection to its replacement.
+        Route live{};
+        const bool found = route(c, 0, live);
+        live.port = target.route.port;
+        live.backend = target.route.backend;
+        if (!found || !equalRoute(live, target.route) || target.source.binding.epoch != o.bus.binding().epoch)
+            return Status::Error(Err::StaleBinding, "Connection changed");
         auto proposed = o.port;
         proposed.callbackUs = settings.callbackUs;
         // Bus::bind validates the complete timing envelope and idle state

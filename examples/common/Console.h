@@ -68,6 +68,13 @@ struct Route {
     std::optional<RomId> probeRom{}; // Explicit probe operand for owner admission.
 };
 
+// Owner binding only. Connector state and a probe operand can vary.
+inline bool equalRoute(const Route& a, const Route& b) {
+    return a.bus == b.bus && a.port == b.port && a.backend == b.backend && a.speed == b.speed &&
+           a.connection == b.connection && a.configuration == b.configuration && a.master == b.master &&
+           a.operations == b.operations && a.callbackUs == b.callbackUs && a.ceilingUs == b.ceilingUs;
+}
+
 struct Target {
     Route route{};
     Driver* driver{};
@@ -119,6 +126,7 @@ struct Hooks {
     // Supply immutable units and full per-unit expectations, ordinary grants,
     // checked control history and a per-unit cycle reservation.
     Status (*maintenance)(void*, const Maintenance&, JobSpec&, JobUnit*, std::size_t){};
+    // Compare the captured binding with the live one before any change.
     Status (*configure)(void*, const Target&, Settings){};
     Status (*shutdown)(void*, const Route&){};
     bool (*telemetry)(void*, XferStats&){};

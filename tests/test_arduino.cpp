@@ -266,6 +266,12 @@ void topology() {
         if (status.ok() && spec.id == 21) lease.binding = ArduinoOwner::self(c).lines[0].bus.binding();
         return status;
     };
+    // Reconnect between the console's selection check and its application.
+    hooks.configure = [](void* c, const Target& target, Settings settings) {
+        auto& board = ArduinoOwner::self(c).lines[1].setup.board;
+        if (settings.callbackUs == 1350) ++static_cast<LineModel*>(board.context)->wire.owner.connection;
+        return ArduinoOwner::configure(c, target, settings);
+    };
     Console cli({version(), sourceRevision(), 1, 1, "multi-model"}, hooks);
     const auto issue = [&](std::string_view line, const char* token = "\"status\":\"Ok\"") {
         std::string out;
@@ -317,17 +323,21 @@ void topology() {
     issue("1 1 22 last\n", "\"cleanup\":[\"Ok\",0],\"release\":[\"StaleBinding\",0]");
     CHECK(!second.port.master(second.port.context).lease && b.actions == before && a.actions == previous);
     issue("1 1 23 page 511\n", "\"page\":[480,31,1]");
-    issue("1 1 24 timeout 1400\n");
-    CHECK(second.port.callbackUs == 1400 && first.port.callbackUs == 1500 && !second.driver.isInitialized());
+    const auto epoch = second.bus.binding().epoch;
+    issue("1 1 24 timeout 1350\n", "\"status\":\"StaleBinding\"");
+    CHECK(second.port.callbackUs == 1500 && second.bus.binding().epoch == epoch && second.driver.isInitialized());
     issue("1 1 25 select 1 2301020304050628\n");
-    issue("1 1 26 stats reset\n");
-    issue("1 1 27 shutdown\n");
+    issue("1 1 26 timeout 1400\n");
+    CHECK(second.port.callbackUs == 1400 && first.port.callbackUs == 1500 && !second.driver.isInitialized());
+    issue("1 1 27 select 1 2301020304050628\n");
+    issue("1 1 28 stats reset\n");
+    issue("1 1 29 shutdown\n");
     CHECK(!ArduinoOwner::route(&owner, 1, route) && ArduinoOwner::route(&owner, 0, route));
     CHECK(ArduinoOwner::stop(&owner, route).ok() && a.closed == 2 && b.closed == 2);
     const auto actions = b.actions;
     const auto samples = a.samples;
     CHECK(ArduinoOwner::clock(&owner) == serial.now);
-    issue("1 1 28 diag\n", "\"telemetry\":null");
+    issue("1 1 30 diag\n", "\"telemetry\":null");
     CHECK(a.samples == samples + 1 && !b.samples && a.actions == previous && b.actions == actions);
     CHECK(!pageA.stages && !pageB.stages && !pageA.copies && !pageB.copies);
 }

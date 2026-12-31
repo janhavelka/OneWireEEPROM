@@ -57,12 +57,6 @@ bool argsNumbers(const Arguments& args, std::size_t start, std::uint64_t* values
     return true;
 }
 
-bool equalRoute(const Route& a, const Route& b) {
-    return a.bus == b.bus && a.port == b.port && a.backend == b.backend && a.speed == b.speed &&
-           a.connection == b.connection && a.configuration == b.configuration && a.master == b.master &&
-           a.operations == b.operations && a.callbackUs == b.callbackUs && a.ceilingUs == b.ceilingUs;
-}
-
 bool validTarget(const Target& target, std::uint32_t port, RomId rom) {
     const auto& route = target.route;
     const auto& source = target.source;
