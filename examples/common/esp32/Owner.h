@@ -128,9 +128,10 @@ struct Owner {
                 return Status::Error(Err::Protected, "Observation jobs only");
         const auto status = current(c, spec, 0);
         if (!status.ok()) return status;
-        const auto acquired = acquireJobLease(o.port, &o.key, spec.source, spec.deadline, bounds.jobUs, lease);
-        if (lease.key) o.leasedRom = spec.source.rom;
-        return acquired;
+        // Keep the ROM of a retained key. Otherwise record this one first,
+        // so recovery does not depend on what a failed acquisition reports.
+        if (o.port.master(o.port.context).lease != &o.key) o.leasedRom = spec.source.rom;
+        return acquireJobLease(o.port, &o.key, spec.source, spec.deadline, bounds.jobUs, lease);
     }
     static Status recoveryLease(void* c, BusRequest& request) {
         auto& o = self(c);

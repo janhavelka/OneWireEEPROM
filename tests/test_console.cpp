@@ -670,7 +670,27 @@ void admissionRollback() {
         h.f.first.faults[1] = {first + 1, Fault::Excess};
         h.command("read 2 0 1 0 1");
         CHECK(h.has("\"primary\":[\"Timeout\",-7]") && h.has("\"release\":[\"Protocol\",0]"));
-        CHECK(h.f.wireCalls() == first + 2 && h.f.releaseCalls == 1 && !h.f.retained(0));
+        CHECK(h.f.wireCalls() == first + 3 && h.f.releaseCalls == 1 && !h.f.retained(0));
+    }
+    {
+        Harness h;
+        h.start(); h.select();
+        const auto first = h.f.wireCalls();
+        h.f.first.faults[0] = {first + 1, Fault::Fail, 0, Err::Timeout};
+        h.f.first.faults[1] = {first + 2, Fault::Excess};
+        h.command("read 2 0 1 0 1");
+        CHECK(h.has("\"release\":[\"Protocol\",0]") && h.has("\"cleanup\":[\"Uncertain\",0]"));
+        // A malformed release leaves even a vacant master in quarantine.
+        const auto state = h.f.ports[0].master(h.f.ports[0].context);
+        CHECK(!state.lease && state.assist == Assist::Uncertain && h.f.wireCalls() == first + 4);
+        h.command("read 2 0 1 0 1");
+        CHECK(h.has("PowerUnavailable") && h.f.releaseCalls == 1 && !h.f.row.frames);
+        h.command("recover");
+        CHECK(h.has("\"status\":\"Ok\""));
+        h.select();
+        h.command("read 2 0 1 0 1");
+        h.finish();
+        CHECK(h.has("\"status\":\"Ok\"") && !h.f.retained(0));
     }
     for (bool mismatch : {false, true}) {
         for (bool fail : {false, true}) {
@@ -729,13 +749,19 @@ void disputedLease() {
     for (bool page : {false, true}) {
         const auto* read = page ? "read 4 0 1 0 1" : "read 2 0 1 0 1";
         for (auto op : {Op::Acquire, Op::Select}) {
-            for (auto change : {Change::Channel, Change::Master, Change::Lease}) {
+            for (auto change : {Change::Channel, Change::Master, Change::Lease, Change::Vacant, Change::Power})
+            for (bool failed : {false, true}) {
                 Harness h;
                 h.start(); h.select(page);
                 LiveView view(h.f.ports[0], h.f.first, h.f.time, change);
                 view.after = op;
+                // The backend takes the key even though it reports failure.
+                if (failed) h.f.first.faults[0] = {h.f.wireCalls() + (op == Op::Select), Fault::BackendFull};
                 h.command(read);
-                CHECK(h.has(change == Change::Master ? "\"primary\":[\"StaleBinding\",0]" : "\"primary\":[\"Busy\",0]"));
+                CHECK(h.has(failed ? "\"primary\":[\"BufferTooSmall\",-17]" :
+                            change == Change::Master ? "\"primary\":[\"StaleBinding\",0]" :
+                            change == Change::Power ? "\"primary\":[\"PowerUnavailable\",0]" :
+                                                      "\"primary\":[\"Busy\",0]"));
                 CHECK(h.has("\"release\":[\"Uncertain\",0]") && h.has("\"cleanup\":[\"Uncertain\",0]"));
                 // Later snapshots show the exact key and scope again.
                 const auto state = h.f.ports[0].master(h.f.ports[0].context);
@@ -746,20 +772,58 @@ void disputedLease() {
                 CHECK(h.has("\"status\":\"Busy\"") && h.f.wireCalls() == calls && h.f.releaseCalls == 1);
             }
         }
-        for (auto change : {Change::Master, Change::Lease}) {
+        {
+            // Ownership is clear, so an unverified route is released again.
+            Harness h;
+            h.start(); h.select(page);
+            LiveView view(h.f.ports[0], h.f.first, h.f.time, Change::Route);
+            view.after = Op::Select;
+            h.command(read);
+            CHECK(h.has("\"primary\":[\"StaleBinding\",0]") && h.has("\"release\":[\"Ok\",0]"));
+            CHECK(view.altered == 1 && view.unlocks == 1 && !view.latches && !h.f.retained(0));
+        }
+        // A refused lock can show a peer once. Without our key there is
+        // nothing to release, and a peer is never quarantined.
+        for (auto change : {Change::Lease, Change::Power}) {
+            Harness h;
+            h.start(); h.select(page);
+            LiveView view(h.f.ports[0], h.f.first, h.f.time, change);
+            view.after = Op::Acquire;
+            view.lasting = change == Change::Lease;
+            h.f.first.faults[0] = {h.f.wireCalls(), Fault::Fail, 0, Err::Timeout};
+            h.command(read);
+            CHECK(h.has("\"primary\":[\"Timeout\",-7]") && h.has("\"release\":null") && !h.f.releaseCalls);
+            CHECK(view.altered && !view.unlocks && view.latches == (change == Change::Power));
+        }
+        for (auto change : {Change::Master, Change::Lease, Change::Power})
+        for (bool lasting : {false, true}) {
             Harness h;
             h.start(); h.select(page);
             LiveView view(h.f.ports[0], h.f.first, h.f.time, change);
             view.after = Op::Unlock;
+            view.lasting = lasting;
             h.command(read);
             h.finish();
             const auto& result = h.f.console.job().result();
             const auto code = change == Change::Master ? Err::StaleBinding : Err::Uncertain;
             CHECK(result.transfer.status().ok() && result.release && result.release->is(code));
-            CHECK(!result.status().ok() && view.altered == 1 && view.unlocks == 1 && !view.latches);
-            CHECK(!h.f.retained(0) && h.f.releaseCalls == 1);
+            CHECK(!result.status().ok() && view.altered && view.unlocks == 1 && h.f.releaseCalls == 1);
+            // A master that now belongs to a peer or was replaced stays alone.
+            CHECK(view.latches == !lasting);
         }
     }
+    Harness h;
+    h.start(); h.select();
+    auto& f = h.f;
+    demo::Target target{};
+    CHECK(f.target(0, ConsoleRow, target));
+    f.wire(0).owner.exclusiveRom = ConsoleRow;
+    BorrowedLease lease{};
+    CHECK(demo::acquireJobLease(f.ports[0], &f.keys[0], target.source, {f.time.caller, 200000}, 0, lease).ok());
+    LiveView view(f.ports[0], f.first, f.time, Change::Speed);
+    view.armed = true;
+    const auto released = demo::releaseJobLease(f.ports[0], &f.keys[0], lease);
+    CHECK(released.status.is(Err::Busy) && released.held && f.retained(0) && !view.unlocks && view.latches == 1);
 }
 
 // Passive checks on both sides belong to the callback bound.
@@ -805,7 +869,9 @@ void leaseBounds() {
                 // A late release is reported, but its completion remains known.
                 CHECK(op == Op::Unlock && extra ? released.status.is(Err::Timeout) : released.status.ok());
                 if (op == Op::Unlock) CHECK(limit == (before && !extra ? 1u : bound));
-                CHECK(!released.held && !f.retained(0) && view.altered == 1 && view.unlocks == 1 && !view.latches);
+                const bool failed = op == Op::Unlock && extra;
+                CHECK(released.held == failed && view.latches == failed);
+                CHECK(!f.retained(0) && view.altered == 1 && view.unlocks == 1);
             }
         }
     }

@@ -187,10 +187,18 @@ struct Dispatch {
 
 /// Validate a direct acquire, select or unlock reply with the driver's
 /// zero-count control rules. The owner must still confirm master state.
+/// @param reply Complete reply of the callback.
+/// @param phase Phase passed in its Dispatch.
+/// @return Reported failure, or Protocol if the reply contradicts its phase.
 Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept;
 
 /// Check the live owner snapshot before ordinary dispatch. Supply the
 /// qualified envelope and required ROM for a target-specific lease.
+/// @param live Snapshot taken directly before this check.
+/// @param request Expected line, envelope and circuit.
+/// @param connection Owner generation captured with the target.
+/// @param requiredRom Exact ROM that needs uniqueness or isolation, if any.
+/// @return StaleBinding, Protected, Busy during startup, Cancelled or success.
 Status checkOwner(OwnerState live, const Dispatch& request, std::uint64_t connection,
                   std::optional<RomId> requiredRom) noexcept;
 

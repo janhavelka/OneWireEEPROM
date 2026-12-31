@@ -284,8 +284,9 @@ cannot include its private session code. Recheck `checkOwner` with the
 live snapshot, envelope, connection and ROM before selection. Inspect the
 master independently. Charge the checks before and after a callback to
 its `callbackUs` bound. Roll back an acquired key once when safe. After
-any snapshot with a different master, key or reserved line, keep the
-reservation for explicit recovery even if a later one looks normal. Keep
+any snapshot with a different master, key or reserved line or with
+unexplained power, keep the reservation for explicit recovery even if a
+later one looks normal. A failed release quarantines the master. Keep
 release errors separate from completed work. See
 [the job owner](examples/common/Job.cpp).
 

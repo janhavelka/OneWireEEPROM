@@ -919,7 +919,8 @@ void admissionRollback() {
             late.first.faults[0] = {unlock, Fault::LateReturn};
             const auto report = late.run();
             CHECK(report.release && report.release->is(Err::Timeout) && report.job.verified == 1);
-            CHECK(late.disk.saved.debit() == 1 && late.pending && late.first.trace.total == unlock + 1);
+            CHECK(late.disk.saved.debit() == 1 && late.pending && late.first.trace.total == unlock + 2);
+            CHECK(late.routes[0].master(late.routes[0].context).assist == Assist::Uncertain);
         }
         for (auto fault : {Fault::Excess, Fault::WrongPhase, Fault::UnexpectedCopy, Fault::UnexpectedFloor}) {
             for (std::size_t at : {0u, 1u}) {
@@ -933,15 +934,17 @@ void admissionRollback() {
             const auto report = f.run();
             CHECK(report.status().is(Err::Protocol) && report.release && report.release->is(Err::Protocol));
             CHECK(report.job.confirmed == 1 && report.job.verified == 1 && f.disk.saved.debit() == 1);
-            CHECK(f.pending && f.disk.blocked() && f.unsafe[0] && f.first.trace.total == unlock + 1);
+            CHECK(f.pending && f.disk.blocked() && f.unsafe[0] && f.first.trace.total == unlock + 2);
+            CHECK(f.routes[0].master(f.routes[0].context).assist == Assist::Uncertain);
         }
         // One conflicting snapshot, followed by the expected key again.
-        for (auto change : {LiveView::Change::Channel, LiveView::Change::Master}) {
+        for (auto change : {LiveView::Change::Channel, LiveView::Change::Master, LiveView::Change::Power}) {
             for (auto op : {Op::Acquire, Op::Select}) {
                 Fixture f(part);
                 LiveView view(f.routes[0], f.first, f.time, change);
                 view.after = op;
-                CHECK(f.start().is(change == LiveView::Change::Master ? Err::StaleBinding : Err::Busy));
+                CHECK(f.start().is(change == LiveView::Change::Master ? Err::StaleBinding :
+                                   change == LiveView::Change::Power ? Err::PowerUnavailable : Err::Busy));
                 const auto& record = f.owner.record();
                 CHECK(record.release && record.release->is(Err::Uncertain) && f.unsafe[0] && !f.pending);
                 CHECK(view.altered == 1 && !view.unlocks && view.latches == 1 && !f.stages());
@@ -955,7 +958,7 @@ void admissionRollback() {
         CHECK(report.release && report.release->is(Err::StaleBinding) && !report.status().ok());
         CHECK(report.job.confirmed == 1 && report.job.verified == 1 && replaced.disk.saved.debit() == 1);
         CHECK(replaced.pending && replaced.disk.blocked() && replaced.unsafe[0]);
-        CHECK(view.altered == 1 && view.unlocks == 1 && !view.latches);
+        CHECK(view.altered == 1 && view.unlocks == 1 && view.latches == 1);
     }
     for (bool fail : {false, true}) {
         Fixture acquired;

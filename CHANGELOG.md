@@ -15,8 +15,8 @@ Hardware qualification remains open.
 - Add `checkControlReply` and `checkOwner` for owners that acquire the bus
   directly. The example owners now reject malformed callback replies and
   stop before channel selection when authority is lost. They keep a
-  disputed reservation for explicit recovery and charge the live checks
-  to the callback bound.
+  disputed reservation, quarantine the master after a failed release for
+  explicit recovery and charge the live checks to the callback bound.
 - Add explicit ROM probes, programming-unit queries, callback budgets and
   idle job statistics to the console. The mixed demo includes a separate
   probe as step action 5, so readers of its results must accept it.

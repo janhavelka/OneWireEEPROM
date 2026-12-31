@@ -120,10 +120,22 @@ void merge(Transfer& total, const Transfer& next) {
     total.index = next.index;
 }
 
+bool matches(const std::optional<Line>& a, const Line& b) {
+    return a && a->master == b.master && a->channel == b.channel && a->configuration == b.configuration;
+}
+
+// A key held across calls follows the rules of the driver's own session.
 bool holds(const MasterState& state, const Line& line, const void* key) {
-    return state.identity == line.master && state.lease == key && state.reserved &&
-           state.reserved->master == line.master && state.reserved->channel == line.channel &&
-           state.reserved->configuration == line.configuration;
+    return state.identity == line.master && state.lease == key && matches(state.reserved, line);
+}
+
+// Quarantine an owned or vacant master only. Never touch a peer's reservation.
+// Sample again, since one odd report must still leave a lasting latch.
+void latch(const Transport& port, const void* key) {
+    const auto state = port.master(port.context);
+    const bool vacant = state.identity == port.line.master && !state.lease && !state.reserved;
+    if (state.assist != Assist::Uncertain && (vacant || holds(state, port.line, key)))
+        port.quarantine(port.context);
 }
 } // namespace
 
@@ -133,15 +145,16 @@ Status acquireJobLease(const Transport& port, const void* key, const MemorySourc
     auto start = port.nowUs(port.context);
     const auto before = port.master(port.context);
     if (!key || !before.generation || before.identity != port.line.master ||
-        source.route.master != port.line.master || source.route.channel != port.line.channel ||
-        source.route.configuration != port.line.configuration || !port.envelope ||
+        !matches(source.route, port.line) || !port.envelope ||
         source.window.envelopeId != port.envelope->id) return stale;
+    if (before.assist != Assist::Off) latch(port, key);
     if (before.lease || before.reserved || before.assist != Assist::Off)
         return Status::Error(Err::Busy, "Master unavailable");
     Dispatch call{port.line, key, ProtocolPhase::Select, 0, port.callbackUs, port.envelope};
     const auto current = [&] {
         return checkOwner(port.owner(port.ownerContext), call, source.connection, source.rom);
     };
+    MasterState state{};
     // The callback bound includes the live checks before and after dispatch.
     const auto setup = [&](Control callback, unsigned laterCalls) {
         const auto now = port.nowUs(port.context);
@@ -153,13 +166,16 @@ Status acquireJobLease(const Transport& port, const void* key, const MemorySourc
             return timeout;
         const auto status = checkControlReply(callback(port.context, call), call.phase);
         const auto live = current();
-        const auto state = port.master(port.context);
-        const auto elapsed = port.nowUs(port.context) - start;
-        // Even a malformed or failed acquisition can leave a real key. Keep
-        // a dispute in the loan, since a later snapshot can look normal.
+        state = port.master(port.context);
         const bool ours = holds(state, port.line, key);
-        if (ours || lease.key || state.lease == key || status.ok())
-            lease = {key, source.binding, source.connection, ours ? before.generation : 0, deadline};
+        // Even a malformed or failed acquisition can leave a real key. Look
+        // again before ruling it out. Keep a dispute or unexplained power
+        // in the loan, since a later snapshot can look normal.
+        if (ours || lease.key || status.ok() || state.lease == key || port.master(port.context).lease == key)
+            lease = {key, source.binding, source.connection,
+                     ours && state.assist == Assist::Off ? before.generation : 0, deadline};
+        else if (state.assist != Assist::Off) latch(port, key);
+        const auto elapsed = port.nowUs(port.context) - start;
         if (!status.ok()) return status;
         if (elapsed > port.callbackUs) return timeout;
         if (state.identity != before.identity || state.generation != before.generation) return stale;
@@ -173,22 +189,22 @@ Status acquireJobLease(const Transport& port, const void* key, const MemorySourc
         start = port.nowUs(port.context);
         status = setup(port.select, 1);
     }
+    if (status.ok() && (!matches(state.route, port.line) || state.speed != WireSpeed::Standard ||
+                        state.apu != port.envelope->apu)) status = stale;
     return status;
 }
 
 JobRelease releaseJobLease(const Transport& port, const void* key, const BorrowedLease& lease) {
     const auto start = port.nowUs(port.context);
     const auto before = port.master(port.context);
-    // Latch only our own or a free master. Never touch a peer's reservation.
-    const auto keep = [&](const MasterState& state, Status status) {
-        if (state.identity == port.line.master && state.assist != Assist::Uncertain &&
-            ((!state.lease && !state.reserved) || holds(state, port.line, key))) port.quarantine(port.context);
+    const auto keep = [&](Status status) {
+        latch(port, key);
         return JobRelease{status, true};
     };
     if (!key || lease.key != key || !lease.generation || !holds(before, port.line, key))
-        return keep(before, Status::Error(Err::Uncertain, "Disputed reservation"));
-    if (before.assist != Assist::Off)
-        return keep(before, Status::Error(Err::Busy, "Recovery required"));
+        return keep(Status::Error(Err::Uncertain, "Disputed reservation"));
+    if (before.assist != Assist::Off || before.speed != WireSpeed::Standard)
+        return keep(Status::Error(Err::Busy, "Recovery required"));
     // An expired bound is reported, but cannot excuse a missing unlock.
     const auto spent = port.nowUs(port.context) - start;
     const bool late = spent >= port.callbackUs;
@@ -197,10 +213,13 @@ JobRelease releaseJobLease(const Transport& port, const void* key, const Borrowe
     const auto after = port.master(port.context);
     const auto elapsed = port.nowUs(port.context) - start;
     if (status.ok() && (late || elapsed > port.callbackUs)) status = timeout;
-    if (after.identity != port.line.master) return keep(after, status.ok() ? stale : status);
-    if (after.lease || after.reserved || after.assist != Assist::Off)
-        return keep(after, status.ok() ? Status::Error(Err::Uncertain, "Unconfirmed release") : status);
-    return {status, false};
+    if (status.ok() && after.identity != port.line.master) status = stale;
+    if (status.ok() && (after.lease || after.reserved || after.assist != Assist::Off))
+        status = Status::Error(Err::Uncertain, "Unconfirmed release");
+    // Never repeat the unlock. A failed one needs explicit recovery even
+    // if the master now looks vacant.
+    if (!status.ok()) return keep(status);
+    return {status};
 }
 
 JobAdmission Job::start(const JobSpec& spec, JobOwner owner) {
