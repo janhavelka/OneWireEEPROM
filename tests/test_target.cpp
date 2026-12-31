@@ -52,7 +52,7 @@ struct Fixture {
         }
         envelope = searchLine(port);
         port.envelope = &envelope;
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
     }
 
     BusRequest request(bool borrowed = false) {

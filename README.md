@@ -167,7 +167,7 @@ this passive check.
 
 ~~~cpp
 using namespace onewireeeprom;
-constexpr ProfileSelection expected{};
+constexpr auto expected = clientSelection;
 const bool compatible = expected.matches();
 ~~~
 
@@ -218,6 +218,25 @@ if (part && nextUnit(*part, data, 7, 2, Boundary::Programming, unit).ok()) {
 
 See the [planning rules and acquisition counts](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/device-profile-contract.md#passive-planning)
 for the difference between raw and corroborated reads.
+
+### Optional DS28E07
+
+Enable ID 8 with CMake `-DONEWIRE_EEPROM_PROFILE_DS28E07=ON`, the ESP-IDF
+OneWireEEPROM menu or PlatformIO `build_flags = -DONEWIRE_EEPROM_PROFILE_DS28E07=1`.
+Rebuild all clients together. Set both `BusConfig::selection` and
+`Config::selection` to `clientSelection` before binding. An omitted selection
+always expects the four original IDs, even with the option enabled.
+Keep the default off for the original two parts. Declare `ProfileId::Ds28e07`
+from owner records and use a reviewed 3.0 to 5.25 V standard-speed window.
+Use the same ordinary read and control inspection calls as for DS2431.
+The four 32-byte pages end at 007Fh. Corroboration reads each complete
+eight-byte row twice. Inspect 0080h through 0087h separately.
+
+[ADI Rev 7](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf)
+pp. 8 and 13 conflict with Fig. 7b. A reserved read at 00FFh returns
+`UnsupportedProfile` with zero valid bytes. Discard any supplied value.
+The standard-speed maximum hold-off required by note 20 is missing.
+No copies, protection changes or overdrive traffic are enabled.
 
 ## Using the transport
 

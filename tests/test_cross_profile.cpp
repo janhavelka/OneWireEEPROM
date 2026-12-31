@@ -58,12 +58,12 @@ struct Mixed {
     }
 
     void bind() {
-        CHECK(bus.bind({port, claims, 2}).ok());
+        CHECK(bus.bind({port, claims, 2, false, clientSelection}).ok());
         for (bool large : {false, true}) {
             const auto rom = large ? x::pageRom : x::rowRom;
             const auto id = large ? ProfileId::Ds24b33 : a2;
             wire.owner.exclusiveRom = rom;
-            const Config config{rom, {id, 19}, {line.id, id, 2800, 5250, -40, 85}, true};
+            const Config config{rom, {id, 19}, {line.id, id, 2800, 5250, -40, 85}, true, 3, clientSelection};
             TransportBounds init{};
             CHECK(bus.estimateSearch(1, false, init).ok());
             CHECK(drivers[large].begin(bus, config, {bus.binding(), 1, {time.caller, init.jobUs}, init}).status().ok());
@@ -72,7 +72,7 @@ struct Mixed {
 
     void reconfigure(std::uint32_t callbackUs, std::size_t block) {
         CHECK(drivers[0].end().ok() && drivers[1].end().ok() && bus.end().ok());
-        CHECK(bus.bind({port, claims, 2}).is(Err::StaleBinding));
+        CHECK(bus.bind({port, claims, 2, false, clientSelection}).is(Err::StaleBinding));
         port.line.configuration = wire.owner.configuration;
         circuit.line = port.line;
         line = copyLine(circuit, true);
@@ -1625,7 +1625,7 @@ void bridgeStateLoss(bool b, Op interrupted, Fault fault = Fault::BridgeReset) {
     TransportBounds bounds{};
     CHECK(estimate(peerPort, {}, bounds).ok());
     Bus sibling;
-    CHECK(sibling.bind({peerPort}).is(Err::Busy));
+    CHECK(sibling.bind({peerPort, nullptr, 0, false, clientSelection}).is(Err::Busy));
     CHECK(log.count == ordinal + 1 && !upstream.lease);
 
     // Reuse the retained key. No wire reset until recovery and fresh

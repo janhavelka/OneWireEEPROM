@@ -54,7 +54,16 @@ calculations pure so an estimate never opens a session.
 | [19](19_ds2431-program.md) and [24](24_ds24b33-program.md) | Both [Driver::write](../../src/Memory.cpp) overloads use `Driver::runWrite` for admission and one session. `Session::writeRange` uses `readPreimages` before any staging. `writeUnit` merges or skips a unit and uses `stageAndCopy` and `verifyUnit` for changes. See [row](../../tests/test_ds2431_program.cpp) and [page](../../tests/test_ds24b33_program.cpp) tests. | Share traversal, expected-byte check, merge, skip and reporting. Use the exact staging overload, authorization and power limits. Never insert a read between verified staging and Copy. Only DS2431 needs control history. |
 | [24](24_ds24b33-program.md) | `Driver::recoverPage` uses `PageRecovery` across at most two separate calls. See [recovery tests](../../tests/test_ds24b33_recovery.cpp). | Keep D036 admission and persistence separate. Reuse `readPreimage`, `stageAndCopy` and `verifyUnit` with no merge or equal skip. |
 | [20](20_ds2431-protection.md) | [Driver::runWrite](../../src/Memory.cpp) shares admission and cleanup. Dedicated calls supply a private `Provision` to `readPreimages` and `writeUnit`, which passes its attempt kind to `stageAndCopy`. See [protection tests](../../tests/test_ds2431_protection.cpp). | Keep `checkTransition`, D027, final lock and the AND rule with the DS2431. Maintain the [guide](../irreversible-operations.md) and refusal tests with every later permanent feature. |
-| [25](25_cross-profile-faults.md) and [26](26_audit-core.md) | [Profile.cpp](../../src/Profile.cpp) shares static records between `compiledPart` and `resolveProfile`. Extend the stable IDs and client `ProfileSelection` alongside the registry. Both binds use `matchesSelection` through `ProfileSelection::matches`. [Memory.cpp](../../src/Memory.cpp) checks `supportsOperation` in `planMemory` after calculating exposure, even for empty edits. | Extend the same registry for each supported part. Compare the public queries with linked code in the [slot client](../../tests/core_client.cpp) (`registry`, `emptyEdit`) and [packed client](../../tests/package_client/main.cpp). Never dispatch by family alone. |
+| [25](25_cross-profile-faults.md) and [26](26_audit-core.md) | [Profile.cpp](../../src/Profile.cpp) shares static records between `compiledPart` and `resolveProfile`. Extend the stable IDs and client `ProfileSelection` alongside the registry. Both binds use `ProfileSelection::matches`. Check ordered lists with `matchesSelection`. [Memory.cpp](../../src/Memory.cpp) checks `supportsOperation` in `planMemory` after calculating exposure, even for empty edits. | Extend the same registry for each supported part. Compare the public queries with linked code in the [slot client](../../tests/core_client.cpp) (`registry`, `emptyEdit`) and [packed client](../../tests/package_client/main.cpp). Never dispatch by family alone. |
+
+For optional parts follow DS28E07. Add the exact ID and selection bit
+(ID minus 8) in `Profile.h` and append the guarded record to `parts` in
+`Profile.cpp`. Register the option, dependencies and numeric selection in
+CMake and Kconfig. Gate the source in `OneWireEEPROMSources.cmake` and
+guard its body for PlatformIO. Extend `library.json`, the independent package
+and compiler inventories, and the enabled and disabled client and host tests.
+Pass `clientSelection` to both binds. Check inclusion with `compiledPart`
+and `supportsOperation`.
 
 The callers below share the ordinary write logic. Keep the
 single-unit limit in the owner path.

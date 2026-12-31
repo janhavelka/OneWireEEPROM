@@ -17,7 +17,7 @@ int failures{};
 } } while (false)
 
 constexpr Config config{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
-                        {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true};
+                        {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 3, clientSelection};
 constexpr Region partition{RegionKind::Ordinary, {32, 16}};
 
 // DS2431 Rev 16 pp. 11–12 and 21, plus D034. With block and triplet
@@ -67,7 +67,7 @@ struct Fixture {
         wire.devices[0] = {config.rom, true};
         wire.devices[0].image = &image;
         wire.owner.exclusiveRom = config.rom;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         TransportBounds bounds{};
         CHECK(bus.estimateSearch(1, false, bounds).ok());
         CHECK(driver.begin(bus, config, {bus.binding(), 1, {time.caller, bounds.jobUs}, bounds}).status().ok());

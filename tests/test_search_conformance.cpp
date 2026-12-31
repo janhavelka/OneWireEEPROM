@@ -166,7 +166,7 @@ Outcome run(bool block, bool triplet, Stop stop, const RomId* target = nullptr) 
     replay.expect(Op::Unlock, 10);
 
     Bus bus;
-    CHECK(bus.bind({port}).ok());
+    CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
     TransportBounds limits{};
     CHECK(bus.estimateSearch(passes, false, limits).ok());
     const auto commands = 1u + (block ? 1u : 8u) + (triplet ? 64u : 192u);

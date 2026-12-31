@@ -1,5 +1,27 @@
 cmake_minimum_required(VERSION 3.16)
 
+if(COMMAND idf_component_register)
+    # Never cache a menu default across SDK configuration changes.
+    if(NOT DEFINED ONEWIRE_EEPROM_PROFILE_DS28E07)
+        set(ONEWIRE_EEPROM_PROFILE_DS28E07 OFF)
+        if(CONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07)
+            set(ONEWIRE_EEPROM_PROFILE_DS28E07 ON)
+        endif()
+    elseif(CONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07 AND NOT ONEWIRE_EEPROM_PROFILE_DS28E07)
+        message(FATAL_ERROR "Conflicting DS28E07 profile selection")
+    endif()
+else()
+    option(ONEWIRE_EEPROM_PROFILE_DS28E07 "ADI DS28E07 standard-speed reads" OFF)
+endif()
+if(NOT ONEWIRE_EEPROM_PROFILE_DS28E07 MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
+    message(FATAL_ERROR "Invalid DS28E07 profile selection")
+endif()
+set(onewireeeprom_selection "standard:1,2,3,4")
+if(ONEWIRE_EEPROM_PROFILE_DS28E07)
+    string(APPEND onewireeeprom_selection ",8")
+endif()
+set(onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_DS28E07=$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS28E07}>)
+
 include(cmake/OneWireEEPROMSources.cmake)
 include(cmake/OneWireEEPROMVersion.cmake)
 
@@ -20,6 +42,7 @@ endif()
 if(COMMAND idf_component_register)
     idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)
     target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC ${onewireeeprom_definitions})
 else()
     project(OneWireEEPROM LANGUAGES CXX)
     if(ONEWIRE_EEPROM_OVERDRIVE AND CMAKE_CROSSCOMPILING)
@@ -36,10 +59,11 @@ else()
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_compile_features(OneWireEEPROM PUBLIC cxx_std_17)
+    target_compile_definitions(OneWireEEPROM PUBLIC ${onewireeeprom_definitions})
     set_target_properties(OneWireEEPROM PROPERTIES
         ONEWIRE_EEPROM_PROVIDER "${CMAKE_CURRENT_SOURCE_DIR}"
         ONEWIRE_EEPROM_SOURCE_REVISION "${onewireeeprom_revision}"
-        ONEWIRE_EEPROM_SELECTION "standard:1,2,3,4"
+        ONEWIRE_EEPROM_SELECTION "${onewireeeprom_selection}"
         ONEWIRE_EEPROM_VERSION "${onewireeeprom_manifest_version}"
         EXPORT_PROPERTIES "ONEWIRE_EEPROM_SOURCE_REVISION;ONEWIRE_EEPROM_SELECTION;ONEWIRE_EEPROM_VERSION")
     set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/OneWireEEPROM")
@@ -123,10 +147,13 @@ else()
         add_test(NAME console_fuzz COMMAND console_tests --fuzz)
         set_tests_properties(console console_fuzz PROPERTIES TIMEOUT 30)
         find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+        if(ONEWIRE_EEPROM_PROFILE_DS28E07)
+            list(APPEND runner_options --ds28e07)
+        endif()
         add_test(NAME runner COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_hil.py
-                 $<TARGET_FILE:console_host>)
+                 $<TARGET_FILE:console_host> ${runner_options})
         add_test(NAME runner_fuzz COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_hil.py
-                 $<TARGET_FILE:console_host> --fuzz)
+                 $<TARGET_FILE:console_host> --fuzz ${runner_options})
         set_tests_properties(runner PROPERTIES TIMEOUT 300)
         set_tests_properties(runner_fuzz PROPERTIES TIMEOUT 30)
         # Compile the actual SDK boundary against a deterministic register
@@ -205,6 +232,23 @@ else()
         add_bus_test(driver_health test_driver_health)
         add_bus_test(driver_claims test_driver_claims)
         add_bus_test(driver_recovery test_driver_recovery)
+        add_bus_test(ds28e07 test_ds28e07)
+        add_library(opposite_selection OBJECT tests/profile_mismatch.cpp)
+        target_compile_features(opposite_selection PRIVATE cxx_std_17)
+        target_include_directories(opposite_selection PRIVATE include)
+        target_compile_definitions(opposite_selection PRIVATE
+            ONEWIRE_EEPROM_PROFILE_DS28E07=$<NOT:$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS28E07}>>)
+        target_link_libraries(ds28e07 PRIVATE opposite_selection)
+        if(ONEWIRE_EEPROM_PROFILE_DS28E07)
+            # Recompile the same registry with the test-only timing record.
+            # No production flag or runtime input can supply this offset.
+            configure_file(src/Profile.cpp synthetic/Profile.cpp COPYONLY)
+            add_executable(ds28e07_synthetic tests/test_ds28e07_synthetic.cpp
+                           "${CMAKE_CURRENT_BINARY_DIR}/synthetic/Profile.cpp")
+            target_include_directories(ds28e07_synthetic PRIVATE tests/synthetic src)
+            target_link_libraries(ds28e07_synthetic PRIVATE fake_bus_support)
+            add_test(NAME ds28e07_synthetic COMMAND ds28e07_synthetic)
+        endif()
         add_bus_test(ds2431_scratchpad test_ds2431_scratchpad)
         add_bus_test(ds24b33_read test_ds24b33_read)
         add_bus_test(ds24b33_scratchpad test_ds24b33_scratchpad)

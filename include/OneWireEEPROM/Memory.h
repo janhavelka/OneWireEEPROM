@@ -12,7 +12,7 @@ namespace onewireeeprom {
 /// Independent address spaces. Ordinary operations cannot cross into controls.
 enum class RegionKind : std::uint8_t {
     Ordinary, ///< User data, potentially partitioned by the caller.
-    Control,  ///< DS2431 register row, accessible only by dedicated operations.
+    Control,  ///< DS2431 or DS28E07 register row, accessible only by dedicated operations.
     Otp,      ///< No direct OTP address space on either initial part.
     Reserved  ///< Inaccessible, including DS2431 0088h through 008Fh.
 };
@@ -60,7 +60,7 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 enum class MemoryOp : std::uint8_t {
     Read,          ///< One raw acquisition of exactly the requested bytes.
     Corroborate,   ///< Two independent acquisitions per full unit, returning only requested bytes.
-    ReadControls,  ///< Two independent DS2431 control-row acquisitions.
+    ReadControls,  ///< Two independent DS2431 or DS28E07 control-row acquisitions.
     Edit,          ///< Ordinary data, with whole-unit preservation and verification.
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
     Activate,      ///< DS2431 change one page permission via its control byte.
@@ -163,7 +163,7 @@ enum class Protection : std::uint8_t {
     Locked        ///< Final copy lock observed.
 };
 
-/// Meaning of DS2431 bytes 0086h and 0087h, independent of the copy lock.
+/// Meaning of DS2431 or DS28E07 bytes 0086h and 0087h, independent of the copy lock.
 enum class UserField : std::uint8_t {
     Unknown,        ///< Factory byte outside the documented patterns.
     UserBytes,      ///< Factory 55h. Both bytes are subject to the copy lock.

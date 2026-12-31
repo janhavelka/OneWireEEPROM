@@ -48,7 +48,7 @@ struct Fixture {
         }
         envelope = searchLine(port);
         port.envelope = &envelope;
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
     }
 
     BusRequest request(std::uint32_t capacity = 1, bool borrowed = false) {
@@ -281,7 +281,7 @@ void cursorScope() {
     ++f.wire.owner.connection;
     CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
     --f.wire.owner.connection;
-    CHECK(f.bus.bind({f.port}).ok());
+    CHECK(f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok());
     CHECK(f.scan(1).transfer.status().is(Err::StaleBinding));
     CHECK(f.bridge.trace.total == 3 && unchanged(f.cursor, saved));
 

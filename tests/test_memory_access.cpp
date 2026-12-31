@@ -50,7 +50,7 @@ struct Fixture {
         port.callbackUs = 50000;
         port.circuit = &circuit;
         port.supply = CopySupply{2500, 2800, 5250, 0, 12510};
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         const auto id = page ? ProfileId::Ds24b33 : ProfileId::Ds2431A2Plus;
         source = {bus.binding(), port.line, 1, page ? b : d, {id, 19},
                   {live.envelopeId, id, 2800, 5250, -40, 85}, 42};
@@ -72,7 +72,7 @@ void inventory() {
     const auto line = searchLine(port);
     port.envelope = &line;
     Bus bus;
-    CHECK(bus.bind({port}).ok());
+    CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
     bridge.wires[0].devices[0] = {d, true};
     bridge.wires[0].devices[1] = {b, true};
     SearchCursor cursor{};
@@ -92,7 +92,11 @@ void inventory() {
                 const auto area = op == MemoryOp::ReadControls ? control : ordinary(0, 128);
                 MemoryRequest request{ambiguous, op, area, {0, op == MemoryOp::ReadControls ? 8u : 1u}};
                 MemoryPlan plan{};
-                CHECK(planMemory(request, plan).is(Err::UnsupportedProfile) && !plan.risk);
+                CHECK(planMemory(request, plan).is(Err::UnsupportedProfile));
+                // Even with a refused 2.8 V window, known geometry reports exposure.
+                const bool known = ONEWIRE_EEPROM_PROFILE_DS28E07 && id == ProfileId::Ds28e07 && device.rom == d;
+                CHECK(plan.risk.has_value() == known);
+                if (known && plan.risk) CHECK(plan.risk->length == (op == MemoryOp::Edit ? 8u : 0u));
                 CHECK(checkGrant(request, {ambiguous, op, area, {}, 1}).is(Err::UnsupportedProfile));
                 request.region = {RegionKind::Reserved, {0x88, 8}};
                 request.span = {6, 1}; // No speculative identification read at 008Eh.
@@ -159,7 +163,7 @@ void alternatives() {
     revoke([](auto& s) { s.poweredUs = 1999; }, Err::Busy);
     revoke([](auto& s) { s.exclusiveRom = b; }, Err::Protected);
     revoke([](auto& s) { s.exclusiveRom.reset(); }, Err::Protected);
-    CHECK(f.bus.bind({f.port}).ok());
+    CHECK(f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok());
     CHECK(checkGrant(request, grant).is(Err::StaleBinding));
 }
 

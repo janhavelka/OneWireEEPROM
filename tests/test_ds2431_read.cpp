@@ -37,7 +37,7 @@ struct Fixture {
     std::array<std::uint8_t, 130> output{};
 
     explicit Fixture(ProfileId id = ProfileId::Ds2431A2Plus, bool blocks = true, bool unique = true) {
-        const Config config{target, {id, 19}, {7, id, 2800, 5250, -40, 85}, unique};
+        const Config config{target, {id, 19}, {7, id, 2800, 5250, -40, 85}, unique, 3, clientSelection};
         for (std::size_t i = 0; i < image.bytes.size(); ++i)
             image.bytes[i] = static_cast<std::uint8_t>(i ^ 0x5a);
         output.fill(0xcc);
@@ -52,7 +52,7 @@ struct Fixture {
             port.readBlock = nullptr;
             port.writeBlock = nullptr;
         }
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         source = {bus.binding(), port.line, 1, target, config.identity, config.window, 27};
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());
@@ -299,7 +299,7 @@ void otherProfile() {
     Ds24b33Image image{};
     Fixture f;
     const Config config{peer, {ProfileId::Ds24b33, 23},
-                        {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
+                        {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true, 3, clientSelection};
     f.wire.owner.exclusiveRom = peer;
     TransportBounds bounds{};
     CHECK(f.bus.estimateSearch(1, false, bounds).ok());

@@ -65,12 +65,12 @@ struct OwnerFake {
             route.supply = CopySupply{2500, 2800, 5250, 0, 10006};
             route.maxTxBytes = route.maxRxBytes = 32;
             route.callbackUs = 20000;
-            if (!buses[n].bind({route, claims[n], 2}).ok()) std::abort();
+            if (!buses[n].bind({route, claims[n], 2, false, clientSelection}).ok()) std::abort();
         }
         for (auto& target : targets) {
             const auto i = target.index, n = target.line();
             const auto part = i ? ProfileId::Ds24b33 : ProfileId::Ds2431A2Plus;
-            const Config config{i ? large : small, {part, 19}, {lines[n].id, part, 2800, 5250, -40, 85}, true};
+            const Config config{i ? large : small, {part, 19}, {lines[n].id, part, 2800, 5250, -40, 85}, true, 3, clientSelection};
             wire(n).owner.exclusiveRom = config.rom;
             TransportBounds b{};
             if (!drivers[i].bind(buses[n], config).ok() ||

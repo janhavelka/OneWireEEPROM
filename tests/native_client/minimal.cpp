@@ -3,7 +3,7 @@
 
 int main() {
     using namespace onewireeeprom;
-    constexpr ProfileSelection selection{};
+    constexpr auto selection = clientSelection;
     const RomId rom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     Bus bus;
     Driver driver;

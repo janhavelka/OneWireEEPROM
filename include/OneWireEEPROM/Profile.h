@@ -7,6 +7,18 @@
 #include "OneWireEEPROM/Transport.h"
 #include <array>
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28E07
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28E07
+#define ONEWIRE_EEPROM_PROFILE_DS28E07 ONEWIRE_EEPROM_CONFIG_DS28E07
+#elif ONEWIRE_EEPROM_PROFILE_DS28E07 != ONEWIRE_EEPROM_CONFIG_DS28E07
+#error "Conflicting DS28E07 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28E07
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28E07 == 0 || ONEWIRE_EEPROM_PROFILE_DS28E07 == 1,
+              "Select DS28E07 with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
@@ -23,7 +35,7 @@ enum class ProfileId : std::uint8_t {
     Ds2431Automotive = 5,  ///< Excluded DS2431-A1 automotive ordering part.
     Ds24b33A = 6,          ///< Separate variant outside the original profile.
     Ds24b33Unresolved = 7, ///< Original versus A unknown. Inventory only.
-    Ds28e07 = 8,           ///< Other 2Dh part, unsupported.
+    Ds28e07 = 8,           ///< Optional ADI DS28E07, Rev 7. Standard reads only.
     Ds2433 = 9             ///< Other 23h part, unsupported.
 };
 
@@ -36,7 +48,7 @@ struct Identity {
 /// Manufacturer as listed on the applicable data sheet.
 enum class Manufacturer : std::uint8_t {
     MaximIntegrated, ///< DS2431 Rev 16.
-    AnalogDevices    ///< Original DS24B33 Rev 6.
+    AnalogDevices    ///< Original DS24B33 Rev 6 or DS28E07 Rev 7.
 };
 
 /// Wire address layout.
@@ -127,10 +139,22 @@ struct ProfileSelection {
     std::array<ProfileId, 4> ids{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                  ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     WireSpeed mode{WireSpeed::Standard}; ///< Expected mode of every listed part.
+    /// Optional exact IDs. Bit zero denotes ID 8, distinct from the original four.
+    std::uint32_t optional{};
 
     /// @return True only for an exact match to the linked registry.
-    bool matches() const noexcept { return matchesSelection(ids.data(), ids.size(), mode); }
+    bool matches() const noexcept;
 };
+
+/// Selection compiled in this translation unit. Pass to both bindings when
+/// using optional profiles. An empty ProfileSelection always means baseline.
+static constexpr ProfileSelection clientSelection = [] {
+    ProfileSelection value{};
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+    value.optional |= 1u << 0;
+#endif
+    return value;
+}();
 
 /// @param identity Declaration backed by the caller's provenance record.
 /// @param rom Full ROM in wire order.

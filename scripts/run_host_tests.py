@@ -3,6 +3,7 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -39,12 +40,16 @@ def run_suites(build, config, suite="host"):
                      "owner_read", "owner_maintenance", "owner_recovery", "readme_examples",
                      "console", "console_fuzz", "runner", "runner_fuzz",
                      "idf_transport", "arduino_basic", "arduino_multi")
-        cache = build / "CMakeCache.txt"
-        if suite == "host" and cache.is_file():
-            for line in cache.read_text(encoding="utf-8").splitlines():
-                key, _, value = line.partition("=")
-                if key == "ONEWIRE_EEPROM_OVERDRIVE:BOOL" and value.upper() in {"ON", "YES", "TRUE", "1", "Y"}:
-                    required += ("overdrive",)
+        if suite == "host":
+            required += ("ds28e07",)
+            # Each enabled option registers one more suite.
+            path = build / "CMakeCache.txt"
+            cache = path.read_text(encoding="utf-8") if path.is_file() else ""
+            enabled = {name for name, value in re.findall(r"^ONEWIRE_EEPROM_(\w+):\w+=(\w*)$", cache, re.M)
+                       if value.upper() in {"ON", "YES", "TRUE", "1", "Y"}}
+            required += tuple(test for option, test in (("OVERDRIVE", "overdrive"),
+                                                        ("PROFILE_DS28E07", "ds28e07_synthetic"))
+                              if option in enabled)
         if suite != "host":
             required = ("native_minimal", "native_dependencies", "native_slots", "native_faults")
             if suite == "peers":

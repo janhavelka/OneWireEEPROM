@@ -72,10 +72,11 @@ struct Fixture {
     char key{};
 
     explicit Fixture(ProfileId id = a2, bool loan = false, bool slots = false,
-                     std::uint32_t capacity = 12507) {
+                     std::uint32_t capacity = 12507, std::uint32_t floorMv = 2800,
+                     std::uint32_t releaseUs = 12514) {
         circuit.edge = {500, 1000};
         circuit.timerErrorUs = 1;
-        circuit.releaseUs = 12514;
+        circuit.releaseUs = releaseUs;
         circuit.armUs = 100;
         circuit.sourceUa = 3000;
         circuit.peerUa = 800;
@@ -83,7 +84,7 @@ struct Fixture {
         line = copyLine(circuit, false, 1000, 5001);
         port.envelope = &line;
         port.circuit = &circuit;
-        port.supply = CopySupply{3000, 2800, 5250, 5, capacity};
+        port.supply = CopySupply{3000, floorMv, 5250, 5, capacity};
         port.callbackUs = 50000;
         if (slots) {
             port.maxTxBytes = port.maxRxBytes = 0;
@@ -99,8 +100,8 @@ struct Fixture {
         wire.devices[0].script = &script;
         wire.devices[1] = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, true};
         wire.owner.exclusiveRom = target;
-        CHECK(bus.bind({port, &slot, 1}).ok());
-        const Config config{target, {id, 19}, {7, id, 2800, 5250, -40, 85}, true};
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
+        const Config config{target, {id, 19}, {7, id, floorMv, 5250, -40, 85}, true, 3, clientSelection};
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());
         CHECK(driver.begin(bus, config, {bus.binding(), 1, {time.caller, init.jobUs}, init}).status().ok());

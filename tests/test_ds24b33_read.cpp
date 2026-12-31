@@ -21,7 +21,7 @@ int failures{};
 // Rev 6 pp. 8, 12-13, 16-17. Search = reset, F0, 64 triplets.
 // Match = reset, 55 + ROM. Then F0 + TA, RX and closing search.
 constexpr Config config{{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {ProfileId::Ds24b33, 23},
-                        {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
+                        {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true, 3, clientSelection};
 constexpr RomId peer{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 constexpr Region ordinary{RegionKind::Ordinary, {0, 512}};
 constexpr std::size_t acquisition = 66 + 2 + 2 + 66;
@@ -75,7 +75,7 @@ struct Fixture {
                 return receive(context, d, dst, n);
             };
         }
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         source = {bus.binding(), port.line, 1, config.rom, config.identity, config.window, 27};
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());

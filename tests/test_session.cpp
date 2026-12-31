@@ -59,8 +59,8 @@ struct Fixture {
         circuit.releaseUs = 10010;
         line = copyLine(circuit, false);
         port.circuit = &circuit;
-        CHECK(bus.bind({port, slots, 2}).ok());
-        CHECK(sibling.bind({timed(bridge.port(1), second), other, 1}).ok());
+        CHECK(bus.bind({port, slots, 2, false, clientSelection}).ok());
+        CHECK(sibling.bind({timed(bridge.port(1), second), other, 1, false, clientSelection}).ok());
     }
     BusRequest job(const Bus& line) const {
         return {line.binding(), 1, {time.caller, 20000}, limits};
@@ -111,7 +111,7 @@ void claims() {
     CHECK(Session::release(remote, &carol).ok());
     CHECK(Session::claim(f.sibling, &alice, c, one).ok());
     CHECK(Session::claim(f.bus, &carol, c, three).ok());
-    CHECK(f.bus.bind({f.port, f.other, 1}).is(Err::Busy));
+    CHECK(f.bus.bind({f.port, f.other, 1, false, clientSelection}).is(Err::Busy));
     CHECK(Session::owns(one, &alice) && Session::owns(three, &carol));
     CHECK(!f.trace.total && f.trace.owners == owners && !f.trace.clocks);
     CHECK(f.bus.recover(f.job(f.bus)).status().ok());
@@ -128,18 +128,18 @@ void binding() {
     const auto original = f.job(f.bus);
     auto bad = f.port;
     bad.reset = nullptr;
-    CHECK(f.bus.bind({bad}).is(Err::InvalidArgument));
-    CHECK(f.bus.bind({f.port, nullptr, 1}).is(Err::InvalidArgument));
+    CHECK(f.bus.bind({bad, nullptr, 0, false, clientSelection}).is(Err::InvalidArgument));
+    CHECK(f.bus.bind({f.port, nullptr, 1, false, clientSelection}).is(Err::InvalidArgument));
     bad = f.port;
     bad.line.master = &bob;
-    CHECK(f.bus.bind({bad}).is(Err::StaleBinding));
+    CHECK(f.bus.bind({bad, nullptr, 0, false, clientSelection}).is(Err::StaleBinding));
     bad = f.port;
     ++bad.line.configuration;
-    CHECK(f.bus.bind({bad, f.slots, 2}).is(Err::StaleBinding));
+    CHECK(f.bus.bind({bad, f.slots, 2, false, clientSelection}).is(Err::StaleBinding));
     CHECK(f.bus.binding().epoch == original.binding.epoch && Session::owns(first, &alice));
     ++f.bridge.wires[0].owner.configuration; // Retiring a superseded binding remains legal.
     FakeBus replacement(f.time, f.upstream);
-    const BusConfig next{replacement.port(0), f.slots, 2};
+    const BusConfig next{replacement.port(0), f.slots, 2, false, clientSelection};
     CHECK(f.bus.bind(next).ok());
     Claim again;
     CHECK(Session::claim(f.bus, &alice, a, again).ok());
@@ -181,7 +181,7 @@ void checkpoints() {
             }
             return OwnerState{1, 1, false, true, 7, UINT32_MAX};
         };
-        CHECK(f.bus.bind({port}).ok());
+        CHECK(f.bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         const auto request = borrowed ? f.borrow() : f.job(f.bus);
         CHECK(use.openSession(f.bus, request, {1, 0, 1}).ok());
         const auto saved = use.stamp();
@@ -235,7 +235,7 @@ void borrowing() {
     CHECK(Session::claim(f.bus, &alice, a, first).ok());
     CHECK(Session::claim(f.bus, &bob, b, second).ok());
     const auto loan = f.borrow();
-    CHECK(f.bus.end().is(Err::Busy) && f.bus.bind({f.port}).is(Err::Busy));
+    CHECK(f.bus.end().is(Err::Busy) && f.bus.bind({f.port, nullptr, 0, false, clientSelection}).is(Err::Busy));
     for (unsigned i = 0; i < 7; ++i) {
         auto wrong = loan;
         if (!i) wrong.lease->key = &bob;
@@ -256,7 +256,7 @@ void borrowing() {
         CHECK(use.openSession(f.bus, loan, {1, 0, 1}).ok());
         CHECK(nested.openSession(f.bus, loan, {}).is(Err::Busy));
         CHECK(nested.finishSession().status().is(Err::Busy));
-        CHECK(f.bus.end().is(Err::Busy) && f.bus.bind({f.port}).is(Err::Busy));
+        CHECK(f.bus.end().is(Err::Busy) && f.bus.bind({f.port, nullptr, 0, false, clientSelection}).is(Err::Busy));
         CHECK(Session::release(first, &alice).is(Err::Busy));
         CHECK(!use.current(previous, true));
         const auto before = use.stamp();
@@ -281,13 +281,13 @@ void exclusion() {
     FakeBus independent(f.time, f.upstream);
     Bus separate;
     const auto line = testLine(independent.port(0));
-    CHECK(separate.bind({timed(independent.port(0), line)}).ok());
+    CHECK(separate.bind({timed(independent.port(0), line), nullptr, 0, false, clientSelection}).ok());
     Session outer;
     CHECK(outer.openSession(f.bus, f.job(f.bus), {1, 0, 4, 10}).ok());
     CHECK(BusTest::transport(outer).writeBit(true).ok() && !f.upstream.lease);
     const auto held = f.state().lease;
     CHECK(held && f.sibling.recover(f.job(f.sibling)).status().is(Err::Busy));
-    CHECK(f.sibling.bind({f.bridge.port(1)}).is(Err::Busy));
+    CHECK(f.sibling.bind({f.bridge.port(1), nullptr, 0, false, clientSelection}).is(Err::Busy));
     CHECK(f.trace.total == 3 && separate.recover(f.job(separate)).status().ok());
     CHECK(f.state().lease == held && !f.upstream.lease);
     CHECK(BusTest::transport(outer).writeBit(false).ok());
@@ -326,7 +326,7 @@ void releaseFaults() {
         CHECK(failed.cleanup && failed.cleanup->is(Err::Transport));
         const auto key = f.state().lease;
         CHECK(key && f.state().assist == Assist::Uncertain && !f.bridge.powered());
-        CHECK(!f.bus.end().ok() && !f.bus.bind({f.port}).ok());
+        CHECK(!f.bus.end().ok() && !f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok());
         CHECK(!f.sibling.recover(f.job(f.sibling)).status().ok());
         Session blocked;
         CHECK(!blocked.openSession(f.bus, request, {}).ok());
@@ -357,7 +357,7 @@ void releaseFaults() {
     const auto failed = use.finishSession();
     CHECK(failed.primary.is(Err::StaleBinding) && failed.cleanup && failed.cleanup->is(Err::Transport));
     CHECK(f.bus.recover(f.job(f.bus)).status().is(Err::StaleBinding));
-    CHECK(!f.bus.bind({f.bridge.port(0)}).ok() && !f.bus.end().ok());
+    CHECK(!f.bus.bind({f.bridge.port(0), nullptr, 0, false, clientSelection}).ok() && !f.bus.end().ok());
     CHECK(f.state().lease && f.trace.total == 5 && BusTest::transport(use).effect() == CopyState::Possible);
 }
 

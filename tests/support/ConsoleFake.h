@@ -88,7 +88,7 @@ struct ConsoleFake {
             ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
             ports[n].maxTxBytes = ports[n].maxRxBytes = 32;
             ports[n].callbackUs = 20000;
-            const auto bound = buses[n].bind({ports[n], claims[n], 2});
+            const auto bound = buses[n].bind({ports[n], claims[n], 2, false, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture bus %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
             bridge(n).trace.observer = this;
@@ -98,7 +98,7 @@ struct ConsoleFake {
             const auto part = n ? ProfileId::Ds24b33 : ConsoleProfile;
             const auto port = n == 2 ? 1u : 0u;
             const auto bound = drivers[n].bind(buses[port], {n ? ConsolePage : ConsoleRow, {part, 19},
-                {lines[port].id, part, 2800, 5250, -40, 85}, true});
+                {lines[port].id, part, 2800, 5250, -40, 85}, true, 3, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
         }
@@ -300,7 +300,7 @@ private:
         f.ports[port].line.configuration = owner.configuration;
         f.circuits[port].line = f.ports[port].line;
         f.lines[port] = copyLine(f.circuits[port], true);
-        auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2});
+        auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2, false, clientSelection});
         for (auto i = firstDriver; i < end && result.ok(); ++i) {
             auto config = configurations[i - firstDriver];
             config.offlineThreshold = settings.offlineThreshold;

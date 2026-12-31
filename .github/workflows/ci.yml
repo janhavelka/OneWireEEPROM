@@ -262,6 +262,13 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Test
         run: python3 scripts/run_host_tests.py build
+      - name: Build and test optional DS28E07
+        run: |
+          cmake -S . -B build-ds28e07 -DCMAKE_BUILD_TYPE=Release -DONEWIRE_EEPROM_PROFILE_DS28E07=ON \
+            -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
+          cmake --build build-ds28e07 --parallel 2
+          python3 scripts/run_host_tests.py build-ds28e07
       - name: Run offline example
         run: ./build/rom_crc_example
       - name: Exercise checkout-only overdrive transitions

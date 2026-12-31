@@ -66,7 +66,7 @@ struct Fixture {
                 }
             }
         };
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
     }
 
     MasterState state() const { return port.master(port.context); }
@@ -153,7 +153,7 @@ void admission() {
     CHECK(shortCall.transition(f.bus, shortJob, request).status().is(Err::Timeout));
     f.port.overdrive = false;
     f.port.speed = nullptr;
-    CHECK(f.bus.bind({f.port}).ok());
+    CHECK(f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok());
     CHECK(f.run().status().is(Err::UnsupportedProfile) && !f.trace.total);
     Fixture bad;
     bad.line.capability = Capability::Unsupported;

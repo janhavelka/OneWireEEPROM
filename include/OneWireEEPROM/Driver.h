@@ -82,7 +82,7 @@ struct Driver {
     /// Unexpected power on an unreserved master latches quarantine.
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
-    /// @param request Ordinary original DS2431 or DS24B33 span. Read by default.
+    /// @param request Ordinary span on a compiled readable profile. Read by default.
     /// Corroborate acquires each full row (8 bytes) or page (32 bytes) twice.
     /// A DS24B33 read can replace target address and scratchpad even on interruption.
     /// @param grant Current permission covering the complete physical extent.
@@ -286,7 +286,7 @@ struct Driver {
     ProtectionResult editEmulated(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
                                    MemoryStorage storage) noexcept;
     /// @param job Original deadline and limits for one paired control read.
-    /// @param request ReadControls covering DS2431 0080h through 0087h.
+    /// @param request ReadControls covering DS2431 or DS28E07 0080h through 0087h.
     /// @param grant Current read permission for the entire register row.
     /// @param workspace Writable comparison buffer disjoint from all inputs through return.
     /// @param check Optional immutable owner record and proposed ordinary span.

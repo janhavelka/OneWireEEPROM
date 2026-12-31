@@ -1,0 +1,124 @@
+# Prompt 42 — Implement DS28E07 data and protection rules
+
+| Field | Value |
+| --- | --- |
+| Stage | 42 |
+| Status | PARTIAL |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Outputs | `ds28e07` |
+| Checks | FAIL |
+
+## Evidence
+
+2026-12-31. Uncommitted changes on the listed base consume
+[26](prompt_26.md) at 612d98c48da7320d881361e37b03f6e1886b83c3.
+Since that review, convenience calls and distribution metadata extend
+the same driver. No alternative input. Both scope rows describe host
+standard-speed reads on ADI DS28E07 under Rev 7. The read row includes
+raw and paired reads. The controls row covers inspection only.
+The revision in each row is the inspected base pending a lead commit.
+
+[ADI 19-7674 Rev 7, April 2022](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf)
+[source:DS28E07], pp. 2-4, 7-13, 15-19. Compared with
+[DS2431 Rev 16](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf)
+[source:DS2431], pp. 2-4, 7-12. Public editions inspected online.
+The [source register](../references/sources.json) records the archived
+DS28E07 SHA-256. No fresh PDF digest or hardware evidence.
+
+- D037. ID 8 is default-off. See [REUSE](../prompts/REUSE.md) for build
+  inputs. `src/Profile.cpp` checks `parts` against `ProfileSelection` and
+  rejects duplicate IDs. Rebuild consumers for the appended mask. Pass
+  `clientSelection` to both binds. An omitted selection expects only
+  IDs 1-4. Both binds check the selection before callbacks. `src/Ds28e07.h` and
+  `src/Ds28e07.cpp` supply geometry and the standard timing intersection.
+  Compared with DS2431, require 3 V minimum and 60 us minimum write-zero.
+- D031 and D034. [Read tests](../../tests/test_ds28e07.cpp) exercise
+  `Driver::read` and `readControls` via `nextUnit`, `Session::readEvidence`
+  and `decodeControls` in `src/Memory.cpp`. Separate F0 pairs cover each
+  row or the eight administrative bytes. Fig. 5 and pp. 8-9 give the
+  same page, copy lock and factory codes as DS2431. Under Q013,
+  pp. 8 and 13 contradict Fig. 7b. Reserved 00FFh yields no valid bytes,
+  including when the supplied buffer contains FFh.
+- Q021. Note 20 requires a maximum standard hold-off. Page 2 supplies
+  only a typical value. The real profile has no copy requirement and
+  refuses edits and provisioning before traffic. Overdrive offset zero
+  does not resolve standard timing or the Q023 switched handoff.
+- [Simulation](../../tests/test_ds28e07_synthetic.cpp) alone links a
+  recompiled registry with [test data](../../tests/synthetic/Ds28e07.h).
+  A synthetic 6 us offset permits exercising the existing `runWrite`,
+  `readPreimages`, `checkTransition`, `stageAndCopy` and `verifyUnit`
+  path against Fig. 7. Both CRCs cover their own frame. Require E/S 07h,
+  alternating completion and two readbacks. D027 requires four verified
+  FFh copies, fresh paired whole-page checks and separate authority.
+  These tests confer no programming scope.
+- A fixed release ceiling reserves equal budgets. With the same
+  programmable timer rule, 911 callbacks at 50000 us, a 100 us arm
+  and 9 us rise, error and recovery overhead, the one-row budgets are
+  45560114 us for A2+, 45562115 us for synthetic DS28E07 and 45562614 us
+  for A1. The simulated deadline distinguishes all three.
+
+## Review
+
+Reread the assignment. Focused native read and synthetic timing tests
+passed after accounting for the full backend release ceiling.
+Independent diff review identified differing C++ class definitions across
+builds. Moved the flag-dependent value out of the class. The separately
+compiled [opposite client](../../tests/profile_mismatch.cpp) exercises
+both bindings. Extended host component registration cases and installed
+CMake option validation. A second review caught IDF normalization hiding
+an invalid explicit value. The component now rejects it.
+The first enabled suite exposed fixed console reply widths and a mismatched
+standalone CLI fixture. Tests now measure the recorded version reply and
+verify the baseline CLI rejects a different selection.
+A fixed timer reserves equal time, so only the
+programmable timer comparison varies the per-request release ceiling.
+
+Windows GNU 15.2, Ninja, Release, three build jobs. Clean default 50/50
+and DS28E07 51/51 passed with `python scripts/run_host_tests.py`.
+A separate combined build passed 51/51 with the same single option.
+Host component stubs passed enabled, default and disabled inventories
+and rejected conflicting and invalid flags. Both standalone clients ran.
+The enabled run includes the corrected console suite. The default archive
+contains no DS28E07 object or symbol (`ar t` and `nm -C`).
+The live repository and promptset checks report REPORT_UNEXPECTED for 42
+until the lead integrates the proposed rows in `build/audit/record.md`.
+Both checks passed on a disposable copy with those rows.
+CI deferred. WSL, PlatformIO, ESP-IDF and Doxygen NOT RUN.
+
+### Integration, 2026-12-31
+
+The lead reviewed the full diff and merged it after 6da58e3. Stage 26
+was restored at b4bd0e9, the base of this work, with the same handoff.
+The input record now names that revision instead of 612d98c. The host
+runner reads all enabled options from one table, and the stage 45
+traces pass `clientSelection` so both options can be built together.
+Stage acceptance is pending.
+
+## Next action
+
+The lead owns record integration, Git and acceptance. Repeat verification
+on the integrated revision. Stage 44 reviews conventional profiles,
+64 owns client integration and 65 owns overdrive. Obtain an ADI corrected
+read map and standard tREHMAX before revisiting Q013 and Q021.
+No SDK build, physical qualification or independent interoperability claim.
+
+## Evidence record
+
+~~~json
+{
+  "alternative": null,
+  "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
+  "reopened": null,
+  "evidence": [
+    {"reference": "Clean Windows native default 50/50 and DS28E07 51/51 on base plus working diff", "result": "PASS"},
+    {"reference": "Repository and promptset checks pending stage 42 record integration", "result": "FAIL"}
+  ],
+  "scope": {
+    "42:ds28e07.rev7/read": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "42:ds28e07.rev7/controls": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
+  },
+  "archive": null,
+  "ci": {},
+  "verdict": null
+}
+~~~

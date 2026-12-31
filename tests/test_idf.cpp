@@ -95,7 +95,7 @@ struct Fixture {
     Fixture() {
         owner.setup.board = {4, -1, false, this, state, clock, 1000, 1000, 5000, 2000, 1, 7};
         constexpr auto profile = ProfileId::Ds2431A2Plus;
-        owner.setup.target = {rom, {profile, 1}, {7, profile, 2800, 5250, -40, 85}, true};
+        owner.setup.target = {rom, {profile, 1}, {7, profile, 2800, 5250, -40, 85}, true, 3, clientSelection};
         owner.setup.allow = allow;
         owner.setup.boot = owner.setup.session = 1;
     }
@@ -657,7 +657,7 @@ void powerAdmission() {
         if (fitted) page.sequencer(bypass);
         auto& owner = page.owner;
         constexpr auto part = ProfileId::Ds24b33;
-        owner.setup.target = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {part, 1}, {7, part, 2800, 5250, -40, 85}, true};
+        owner.setup.target = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {part, 1}, {7, part, 2800, 5250, -40, 85}, true, 3, clientSelection};
         page.live.exclusiveRom = owner.setup.target.rom;
         CHECK(page.begin(true).ok() && owner.driver.initialize(page.request()).status().ok());
         Target target{};

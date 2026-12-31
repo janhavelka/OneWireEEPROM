@@ -20,6 +20,8 @@ from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, m
                           negotiate, terminal)
 
 TIMEOUT = 2500000
+# The separate CLI process always validates its own baseline selection.
+CLI_PROFILES = fixture()["profiles"]
 
 
 def programming(name="row", command="scratch", *, equal=False, crossing=False):
@@ -800,13 +802,16 @@ class Campaign(unittest.TestCase):
     def test_queue_high_water_covers_complete_replies(self):
         p = fixture()
         script = self.recording(p)
+        # Version includes the full compiled profile list. Keep the forged
+        # peak at least that large even when an optional entry is present.
+        low = max(1000, len(script.row("version")["raw"][0].rstrip("\r\n")) + 1)
         # Preserve frame widths, byte deltas and monotonicity. Only the
         # complete records already received disprove this reported peak.
         for i in range(1, p["samples"] + 3):
             console = decode(script.row("diag", i)["raw"][0].encode())["console"]
-            self.assertGreater(console[-1], 1000)
-            script.change("diag", i, console=console[:-1] + [1000])
-        for limit, outcome, reason in ((1000, "failed", "console limits"),
+            self.assertGreater(console[-1], low)
+            script.change("diag", i, console=console[:-1] + [low])
+        for limit, outcome, reason in ((low, "failed", "console limits"),
                                        (p["queue_max"], "inconclusive", "inconsistent console high-water mark")):
             io = Synthetic(script)
             result = self.run_plan(dict(p, queue_max=limit), io, outcome)
@@ -863,9 +868,10 @@ class Campaign(unittest.TestCase):
         # Exercise only the persistent-counter rules against synthetic
         # exchanges. No external input or live verdict.
         plan["queue_max"] = 16384
-        for label, rx, tx, peak in (("prior", 10, 2, 997), ("full", 10, 20000, 12288),
-                                    ("short-rx", -1, 2, 997), ("short-tx", 10, -1, 997),
-                                    ("combined", 10, 2, 999), ("oversize", 10, 20000, 12289),
+        width = len(original.row("version")["raw"][0].rstrip("\r\n")) + 1
+        for label, rx, tx, peak in (("prior", 10, 2, width), ("full", 10, 20000, 12288),
+                                    ("short-rx", -1, 2, width), ("short-tx", 10, -1, width),
+                                    ("combined", 10, 2, width + 2), ("oversize", 10, 20000, 12289),
                                     ("excess", 10, 2, 8000)):
             script = deepcopy(original)
             for i in range(plan["samples"] + 3):
@@ -873,7 +879,7 @@ class Campaign(unittest.TestCase):
                 counts = decode(raw.encode())["console"]
                 counts[1] += rx
                 counts[2] += tx
-                counts[8] = max(counts[8], 997 if i == 0 and label == "excess" else peak)
+                counts[8] = max(counts[8], width if i == 0 and label == "excess" else peak)
                 script.change("diag", i, console=counts)
                 # Count the added digits in subsequent transmission totals.
                 tx += len(script.row("diag", i)["raw"][0].rstrip()) - len(raw.rstrip())
@@ -1713,7 +1719,11 @@ class Campaign(unittest.TestCase):
         self.assertEqual(len(set(EXIT.values())), 4)
         script = Path(__file__).with_name("hil.py")
         plan = self.root / "plan.json"
-        plan.write_bytes(encode(p))
+        if p["profiles"] != CLI_PROFILES:
+            plan.write_bytes(encode(p))
+            rejected = subprocess.run([sys.executable, script, "--dry-run", plan], capture_output=True, timeout=10)
+            self.assertEqual(rejected.returncode, 2)
+        plan.write_bytes(encode(dict(p, profiles=CLI_PROFILES)))
         for args, code in ((["--dry-run", plan], 0), (["--dry-run", plan, "--require-live"], 2),
                            (["--replay", plan, "--evidence", self.root], 4)):
             call = subprocess.run([sys.executable, script, *args], capture_output=True, timeout=10)
@@ -1789,6 +1799,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--fuzz", action="store_true")
+    parser.add_argument("--ds28e07", action="store_true")
     args = parser.parse_args()
+    if args.ds28e07:
+        # Match the exact additional read-only entry in the host fixture.
+        from hil_plan import PROFILES
+        PROFILES.append([8, 0, 7, 128, 8])
     EXE = args.executable.resolve()
     unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])

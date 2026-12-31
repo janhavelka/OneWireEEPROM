@@ -60,7 +60,7 @@ CI is deferred under D052.
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |
 | [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | NOT_STARTED |
-| [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | NOT_STARTED |
+| [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | PARTIAL [report](../reports/prompt_42.md) |
 | [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | NOT_STARTED |
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
 | [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | PARTIAL [report](../reports/prompt_45.md) |

@@ -20,7 +20,7 @@ struct Owner {
         auto status = master.begin(setup.board, platform);
         if (!status.ok()) return status;
         port = master.transport();
-        status = bus.bind({port, slots, 2});
+        status = bus.bind({port, slots, 2, false, setup.target.selection});
         if (status.ok()) status = driver.bind(bus, setup.target);
         if (status.ok() && setup.peer) {
             status = peer.bind(bus, *setup.peer);

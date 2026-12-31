@@ -46,7 +46,7 @@ struct Fixture {
         if (!rx) port.readBlock = nullptr;
         envelope = testLine(port);
         port.envelope = &envelope;
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         const TransportPlan plan{1, 0, commands};
         TransportBounds bounds{};
         CHECK(estimate(port, plan, bounds).ok());

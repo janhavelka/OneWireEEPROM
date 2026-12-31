@@ -71,7 +71,7 @@ struct Fixture {
     MemoryPlan query(MemoryOp op, Range span, Err expected = Err::Ok,
                      bool borrowed = false, std::uint32_t gap = 0) {
         Bus bus;
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         source.binding = bus.binding();
         const auto controls = op == MemoryOp::ReadControls || op == MemoryOp::Activate ||
                               op == MemoryOp::ProtectPage || op == MemoryOp::LockCopies ||

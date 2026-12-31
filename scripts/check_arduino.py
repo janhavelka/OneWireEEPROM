@@ -18,12 +18,13 @@ import subprocess
 import sys
 import tarfile
 
-from check_idf import (ADAPTER, CORE, TICK_OPTIONS, capture, compiler_arguments, digest, inspect_example,
+from check_idf import (ADAPTER, CORE as DEFAULT_CORE, TICK_OPTIONS, capture, compiler_arguments, digest, inspect_example,
                        inspect_gpio, inspect_transport, read, reviewed_flags, size_record, verify_macros)
 from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
                            git, verify_archive, verify_candidate)
 
 ROOT = Path(__file__).resolve().parents[1]
+CORE = [*DEFAULT_CORE, 'Ds28e07']  # PlatformIO compiles guarded optional sources too.
 BOARDS = {"s3": "esp32-s3-devkitc-1", "s2": "esp32-s2-saola-1"}
 MODES = ("core", "optin", "basic", "multi")
 PLATFORM = ("https://github.com/pioarduino/platform-espressif32/releases/download/"

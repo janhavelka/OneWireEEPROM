@@ -36,14 +36,22 @@ int main(int argc, char** argv) {
     constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
     constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
     constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds2433};
-    constexpr ProfileSelection expected{};
-    if (!expected.matches() || !matchesSelection(defaults, 4, WireSpeed::Standard) ||
+    constexpr auto expected = clientSelection;
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+    constexpr bool enabled = true;
+#else
+    constexpr bool enabled = false;
+#endif
+    constexpr ProfileId selected[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds28e07};
+    if (!expected.matches() || matchesSelection(defaults, 4, WireSpeed::Standard) == enabled ||
+        matchesSelection(selected, 5, WireSpeed::Standard) != enabled ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
         matchesSelection(wrong, 4, WireSpeed::Standard) ||
         matchesSelection(reordered, 4, WireSpeed::Standard) ||
         matchesSelection(extra, 5, WireSpeed::Standard) ||
         matchesSelection(defaults, 4, WireSpeed::Overdrive) ||
-        matchesSelection(nullptr, 4, WireSpeed::Standard) || compiledPart(2) || compiledPart(SIZE_MAX))
+        matchesSelection(nullptr, 4, WireSpeed::Standard) || bool(compiledPart(2)) != enabled ||
+        compiledPart(3) || compiledPart(SIZE_MAX))
         return 1;
     const RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     const RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
@@ -66,7 +74,7 @@ int main(int argc, char** argv) {
         if (supportsOperation(copy, MemoryOp::Read)) return 1;
     }
     if (resolveProfile({ProfileId::Ds24b33A, 1}, pageRom) ||
-        resolveProfile({ProfileId::Ds28e07, 1}, rowRom)) return 1;
+        bool(resolveProfile({ProfileId::Ds28e07, 1}, rowRom)) != enabled) return 1;
     static_assert(std::is_same_v<decltype(&Status::Ok), Status (*)()>);
     static_assert(std::is_same_v<decltype(&Status::Error),
                                  Status (*)(Err, const char*, std::int32_t)>);
@@ -84,7 +92,9 @@ int main(int argc, char** argv) {
     if (driver.getSettings().available || driver.isBound() || driver.state() != DriverState::Uninit)
         return 1;
     Bus bus;
-    if (!bus.bind({}).is(Err::InvalidArgument) || bus.binding().bus ||
+    BusConfig invalid{};
+    invalid.selection = expected;
+    if (!bus.bind(invalid).is(Err::InvalidArgument) || bus.binding().bus ||
         !bus.recover({}).status().is(Err::StaleBinding) || !bus.end().ok()) return 1;
     const RomId corrupt{0x2d, 1, 2, 3, 4, 5, 6, 0x56};
     if (!bus.checkTarget({}, corrupt).status().is(Err::Crc)) return 1;

@@ -26,7 +26,7 @@ static_assert(std::is_same_v<decltype(&Status::Error), Status (*)(Err, const cha
 static_assert(Status::Ok().ok() && Status::Error(Err::Busy, "busy").is(Err::Busy));
 static_assert(Status::Error(Err::Transport, "fault", -7).detail == -7);
 
-constexpr ProfileSelection baseline{};
+constexpr auto baseline = clientSelection;
 constexpr ProfileId disabled = static_cast<ProfileId>(250); // Test client only.
 constexpr ProfileSelection incompatible{{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                           ProfileId::Ds2431Unmarked, disabled}};
@@ -39,7 +39,7 @@ constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds
                           ProfileId::Ds2433};
 
 void registry() {
-    CHECK(baseline.matches() && !compiledPart(2) && !compiledPart(SIZE_MAX));
+    CHECK(baseline.matches() && !compiledPart(2 + ONEWIRE_EEPROM_PROFILE_DS28E07) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {
         const auto* part = compiledPart(i == 3 ? 1 : 0);
@@ -149,7 +149,7 @@ struct Client {
         CHECK(scan.complete && scan.valid == 1 && scan.stored == 1 && scan.transfer.status().ok());
         CHECK(found.status.ok() && found.rom == rom);
         wire.owner.exclusiveRom = rom; // Owner supplies identity and assurance separately.
-        Config config{found.rom, {id, 19}, {line.id, id, 2800, 5250, -40, 85}, true};
+        Config config{found.rom, {id, 19}, {line.id, id, 2800, 5250, -40, 85}, true, 3, clientSelection};
         resetTrace();
         const auto before = activity();
         CHECK(driver.bind(bus, config).ok());

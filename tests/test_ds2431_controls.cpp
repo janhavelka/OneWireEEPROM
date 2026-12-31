@@ -47,7 +47,7 @@ struct Fixture {
     Row scratch{};
 
     explicit Fixture(Row row = open, ProfileId id = ProfileId::Ds2431A2Plus) {
-        const Config config{target, {id, 19}, {7, id, 2800, 5250, -40, 85}, true};
+        const Config config{target, {id, 19}, {7, id, 2800, 5250, -40, 85}, true, 3, clientSelection};
         // Allow passive D027 planning on this simulated route.
         circuit.switched = false;
         circuit.sourceUa = 2500;
@@ -65,7 +65,7 @@ struct Fixture {
         wire.devices[0].image = &image;
         wire.devices[1] = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, true};
         wire.owner.exclusiveRom = target;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());
         CHECK(driver.begin(bus, config, {bus.binding(), 1, {time.caller, init.jobUs}, init}).status().ok());

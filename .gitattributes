@@ -1,5 +1,6 @@
 * text=auto
 CMakeLists.txt text eol=lf
+Kconfig text eol=lf
 *.cmake text eol=lf
 *.cmake.in text eol=lf
 sdkconfig.defaults text eol=lf

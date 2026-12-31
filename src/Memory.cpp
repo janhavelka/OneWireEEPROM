@@ -431,7 +431,7 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
     return Status::Ok();
 }
 
-// DS2431 Rev 16 Fig. 7b and original DS24B33 Rev 6 Fig. 7b, pp. 12-13.
+// Fig. 7b in DS2431 Rev 16, original DS24B33 Rev 6 and DS28E07 Rev 7.
 // One continuous stream, TA1 first, no payload CRC. Never mask a caller address.
 Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
                           std::uint8_t* bytes) noexcept {
@@ -475,7 +475,7 @@ Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range exte
         return call.fail(unsupported);
     if (!bytes || !extent.length) return call.fail(invalid);
     // Internal callers also supply physical extents. Only the complete
-    // DS2431 control row can fall outside the ordinary address space.
+    // DS2431 or DS28E07 control row can fall outside the ordinary address space.
     const bool controls = profile.controls && extent.offset == registers.offset &&
                           extent.length == registers.length;
     if (!controls && !contains({0, profile.capacity}, extent)) return call.fail(outside);
@@ -585,7 +585,7 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
     return Status::Ok();
 }
 
-// Original DS2431 Rev 16 Fig. 5 and pp. 7-8. Decode only a complete
+// DS2431 Rev 16 and DS28E07 Rev 7 share Fig. 5's layout. Decode only a complete
 // corroborated row. No register pattern establishes identity or history.
 void decodeControls(ControlRead& row) noexcept {
     const auto& raw = row.raw;
@@ -640,7 +640,7 @@ std::uint8_t protectedPages(const Row& controls) noexcept {
     return static_cast<std::uint8_t>(mask);
 }
 
-// Rev 16 Fig. 5 and pp. 7-8. Never interpret a frozen byte as a
+// DS2431 Rev 16 pp. 7-8 and DS28E07 Rev 7 pp. 8-9. Never interpret a frozen byte as a
 // writable setting. An already-applied code permits only an equal skip.
 Status checkTransition(const ControlRead& row, const MemoryPlan& plan,
                        const Provision& change) noexcept {
@@ -954,7 +954,7 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
     if (row.length != Row{}.size() || row.offset % row.length ||
         !contains({0, registers.offset + registers.length}, row)) return call.fail(invalid);
 
-    // DS2431 Rev 16 Fig. 7a and pp. 19–21. E[2:0]=7, PF=AA=0,
+    // DS28E07 Rev 7 Fig. 7a and DS2431 Rev 16 pp. 19–21. E[2:0]=7, PF=AA=0,
     // fixed bits zero. ROM framing stays outside both CRC domains.
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};

@@ -207,7 +207,7 @@ void preflight() {
         Fixture f;
         Driver driver;
         const auto& source = f.request.source;
-        const Config config{target, source.identity, source.window, true};
+        const Config config{target, source.identity, source.window, true, 3, clientSelection};
         TransportBounds init{};
         CHECK(f.bus.estimateSearch(1, false, init).ok());
         CHECK(driver.begin(f.bus, config, {source.binding, 1, {f.time.caller, init.jobUs}, init}).status().ok());

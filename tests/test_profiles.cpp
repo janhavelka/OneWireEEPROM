@@ -22,7 +22,8 @@ void identity() {
         for (auto id : {ProfileId::Unknown, ProfileId::Ds2431Automotive, ProfileId::Ds24b33A,
                         ProfileId::Ds24b33Unresolved, ProfileId::Ds28e07, ProfileId::Ds2433,
                         static_cast<ProfileId>(255)})
-            CHECK(!resolveProfile({id, 1}, rom));
+            CHECK(bool(resolveProfile({id, 1}, rom)) ==
+                  (ONEWIRE_EEPROM_PROFILE_DS28E07 && id == ProfileId::Ds28e07 && rom == d));
     }
     for (auto id : {ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                     ProfileId::Ds2431Unmarked, ProfileId::Ds24b33}) {

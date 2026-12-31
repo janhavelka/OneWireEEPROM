@@ -95,7 +95,7 @@ struct PageLine {
         wire.devices[0].ds24b33 = &image;
         wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
         wire.owner.exclusiveRom = target;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},
                                   {7, id, 2800, 5250, -40, 85}, 27};
         request = {source, MemoryOp::Edit, memory, span};
@@ -125,7 +125,7 @@ struct Writer : PageLine {
     explicit Writer(Range span = {39, 1}, bool loan = false, bool slots = false,
                     std::uint32_t capacity = 5001) : PageLine(span, slots, capacity) {
         const auto& s = request.source;
-        const Config config{target, s.identity, s.window, true};
+        const Config config{target, s.identity, s.window, true, 3, clientSelection};
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());
         CHECK(driver.begin(bus, config, {s.binding, 1, {time.caller, init.jobUs}, init}).status().ok());

@@ -55,7 +55,7 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Types.h", "src/Crc.cpp", "src/RomId.cpp", "src/Types.cpp",
     "include/OneWireEEPROM/Bus.h", "src/Bus.cpp", "src/Search.cpp", "src/Session.h",
     "include/OneWireEEPROM/Transport.h", "src/Transport.cpp",
-    "include/OneWireEEPROM/Profile.h", "src/Profile.cpp",
+    "include/OneWireEEPROM/Profile.h", "src/Profile.cpp", "Kconfig", "src/Ds28e07.h", "src/Ds28e07.cpp",
     "include/OneWireEEPROM/Memory.h", "include/OneWireEEPROM/MemoryHelpers.h", "src/Memory.cpp",
     "include/OneWireEEPROM/Config.h", "include/OneWireEEPROM/Driver.h", "src/Driver.cpp",
     "cmake/OneWireEEPROMSources.cmake", "cmake/OneWireEEPROMConfig.cmake.in",
@@ -128,8 +128,10 @@ def check_source_layout(root, package):
     # Match the complete source declaration. Comments cannot register a target.
     cmake = re.sub(r"#[^\n]*", "", cmake).strip()
     block = re.fullmatch(r'set\(onewireeeprom_sources\s+([^)]*)\)\s+'
+                         r'if\(ONEWIRE_EEPROM_PROFILE_DS28E07\)\s+'
+                         r'list\(APPEND onewireeeprom_sources (src/Ds28e07\.cpp)\)\s+endif\(\)\s+'
                          r'list\(TRANSFORM onewireeeprom_sources PREPEND "\$\{CMAKE_CURRENT_LIST_DIR\}/\.\./"\)', cmake)
-    if not block or sorted(block[1].split()) != source_files:
+    if not block or sorted(block[1].split() + [block[2]]) != source_files:
         raise CheckError("PACKAGE_CMAKE_SOURCES", "portable CMake inventory differs from the package")
     entry = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     lines = [line.partition("#")[0].strip() for line in entry.splitlines()]

@@ -24,8 +24,9 @@ from hil_io import Native
 from hil_plan import fixture
 from hil_protocol import decode, exact, terminal
 
-SOURCES = {Path(name).name for name in CONSUMER_FILES
+PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
+SOURCES = PIO_SOURCES - {"Ds28e07.cpp"}
 
 
 def command(*args, expected_error=None, **options):
@@ -459,6 +460,15 @@ def verify_clients(base, first, second, version):
     compile_inventory(disabled, copied / "OneWireEEPROM", SOURCES, (copied / "main.cpp",))
     if f"{version} unverified" not in build_and_test(disabled):
         raise RuntimeError("copied consumer did not report unverified")
+    for flag, error in (("2", "Select DS28E07"), ("0", "Conflicting DS28E07")):
+        command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_PROFILE_DS28E07={flag}",
+                *(["-DONEWIRE_EEPROM_CONFIG_DS28E07=1"] if flag == "0" else []),
+                "-I", str(copied / "OneWireEEPROM/include"), str(copied / "main.cpp"), expected_error=error)
+    selected = base / "copied-ds28e07"
+    configure(copied, selected, "-DONEWIRE_EEPROM_PROFILE_DS28E07=ON",
+              "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,8")
+    compile_inventory(selected, copied / "OneWireEEPROM", PIO_SOURCES, (copied / "main.cpp",))
+    build_and_test(selected)
     verify_install(base, base / "b-composed", second, version)
     installed = base / "installed-client"
     configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
@@ -568,11 +578,16 @@ function(idf_component_register)
 endfunction()
 add_subdirectory(OneWireEEPROM)
 ''', encoding="utf-8")
-    for mode, flags in (("idf-baseline", ()), ("idf-disabled", (
+    configure(source, base / "idf-invalid", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
+              "-DONEWIRE_EEPROM_PROFILE_DS28E07=2", expected_error="Invalid DS28E07")
+    configure(source, base / "idf-conflict", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
+              "-DONEWIRE_EEPROM_PROFILE_DS28E07=OFF", expected_error="Conflicting DS28E07")
+    for mode, flags in (("idf-ds28e07", ("-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",)),
+                        ("idf-baseline", ()), ("idf-disabled", (
             "-DONEWIRE_EEPROM_OVERDRIVE=OFF", "-DCMAKE_CXX_FLAGS=-DONEWIRE_EEPROM_OVERDRIVE=0"))):
         build = base / mode
         configure(source, build, *flags)
-        compile_inventory(build, source / "OneWireEEPROM", SOURCES)
+        compile_inventory(build, source / "OneWireEEPROM", PIO_SOURCES if mode == "idf-ds28e07" else SOURCES)
         command("cmake", "--build", str(build), "--parallel", "2")
         print(f"PASS: {mode} component source inventory (host stub)", flush=True)
 
@@ -609,7 +624,8 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
     env = dict(os.environ, PLATFORMIO_CORE_DIR=str(core),
                PLATFORMIO_SETTING_ENABLE_TELEMETRY="no", PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL="0")
     pio = [sys.executable, "-m", "platformio", "run", "-e", "native"]
-    for mode, flags in (("baseline", ""), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0")):
+    for mode, flags in (("baseline", ""), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0"),
+                        ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1")):
         (project / "platformio.ini").write_text(
             f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
             f"build_flags = -std=c++17{flags}\n", encoding="utf-8")
@@ -621,7 +637,7 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
             raise RuntimeError("local Git checkout does not match the pin")
         if not all((library / name).is_file() for name in sentinels):
             raise RuntimeError("local Git install did not retain the exclusion controls")
-        wanted = {library / "src" / name for name in SOURCES} | {project / "src/main.cpp"}
+        wanted = {library / "src" / name for name in PIO_SOURCES} | {project / "src/main.cpp"}
         if set(files) != wanted or len(files) != len(wanted):
             raise RuntimeError(f"wrong PlatformIO Git compile inventory: {files}")
         programs = project / ".pio/build/native"

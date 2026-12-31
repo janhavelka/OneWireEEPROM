@@ -4,7 +4,7 @@
 
 bool adapterMatches() {
     using namespace onewireeeprom;
-    return ProfileSelection{}.matches() &&
+    return clientSelection.matches() &&
            std::string_view(sourceRevision()) == SOURCE_REVISION &&
            std::string_view(version()) == VERSION;
 }

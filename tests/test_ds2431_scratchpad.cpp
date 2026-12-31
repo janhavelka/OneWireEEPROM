@@ -107,7 +107,7 @@ struct Fixture {
         wire.devices[0].scratchpad = &reply;
         wire.devices[1] = {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, true};
         wire.owner.exclusiveRom = target;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
 
         constexpr auto id = ProfileId::Ds2431A2Plus;
         const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},

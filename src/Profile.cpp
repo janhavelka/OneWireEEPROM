@@ -2,6 +2,9 @@
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+#include "Ds28e07.h"
+#endif
 
 namespace onewireeeprom {
 namespace {
@@ -37,7 +40,10 @@ constexpr Profile rows[]{
 constexpr Profile pages[]{ds24b33()};
 constexpr CompiledPart parts[]{
     {rows, std::size(rows), WireSpeed::Standard},
-    {pages, std::size(pages), WireSpeed::Standard}
+    {pages, std::size(pages), WireSpeed::Standard},
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+    {&ds28e07, 1, WireSpeed::Standard},
+#endif
 };
 
 constexpr const Profile* lookup(ProfileId id) noexcept {
@@ -58,6 +64,27 @@ constexpr bool uniqueIds(const CompiledPart (&registry)[N]) noexcept {
         }
     return true;
 }
+// Check the public default against the actual registry, including optional IDs.
+constexpr bool selectionAgrees() noexcept {
+    constexpr auto selection = clientSelection;
+    std::uint32_t mask{};
+    std::size_t n{};
+    for (const auto& part : parts) {
+        if (part.mode != selection.mode) return false;
+        for (std::size_t i = 0; i < part.count; ++i, ++n) {
+            const auto id = part.variants[i].id;
+            if (n < selection.ids.size()) {
+                if (id != selection.ids[n]) return false;
+            } else {
+                const auto bit = static_cast<unsigned>(id) - 8u;
+                if (bit >= 32) return false;
+                mask |= std::uint32_t{1} << bit;
+            }
+        }
+    }
+    return n >= selection.ids.size() && mask == selection.optional;
+}
+static_assert(selectionAgrees(), "Profile selection differs from registry");
 static_assert(uniqueIds(parts), "Missing or duplicate exact profile ID");
 // Even repeating a reference to the same static array must fail.
 static_assert(!uniqueIds<2>({parts[0], parts[0]}));
@@ -65,6 +92,10 @@ static_assert(!uniqueIds<2>({parts[0], parts[0]}));
 
 const CompiledPart* compiledPart(std::size_t index) noexcept {
     return index < std::size(parts) ? &parts[index] : nullptr;
+}
+
+bool ProfileSelection::matches() const noexcept {
+    return mode == clientSelection.mode && ids == clientSelection.ids && optional == clientSelection.optional;
 }
 
 bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept {
@@ -102,6 +133,9 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
         e.presenceEndNs < 300000) return false;
 
     switch (profile.id) {
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+    case ProfileId::Ds28e07: return fitsDs28e07(e);
+#endif
     case ProfileId::Ds2431A1:
     case ProfileId::Ds2431A2Plus:
     case ProfileId::Ds2431Unmarked:

@@ -42,7 +42,7 @@ struct Fixture {
             port.readBlock = nullptr;
         }
         port.envelope = &envelope;
-        CHECK(bus.bind({port, slots, 2}).ok());
+        CHECK(bus.bind({port, slots, 2, false, clientSelection}).ok());
     }
 
     void open(Session& s, bool borrowed = false) {

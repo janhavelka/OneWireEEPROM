@@ -16,7 +16,7 @@ int failures{};
 } } while (false)
 
 constexpr Config config{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
-                        {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 2};
+                        {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 2, clientSelection};
 constexpr Region data{RegionKind::Ordinary, {0, 128}};
 
 struct Fixture {
@@ -52,7 +52,7 @@ struct Fixture {
         };
         wire.devices[0] = {config.rom, true};
         wire.owner.exclusiveRom = config.rom;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         source = {bus.binding(), port.line, 1, config.rom, config.identity, config.window};
     }
 

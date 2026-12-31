@@ -15,9 +15,9 @@ int failures{};
 } } while (false)
 
 constexpr Config row{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
-                     {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true};
+                     {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 3, clientSelection};
 constexpr Config page{{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {ProfileId::Ds24b33, 23},
-                      {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
+                      {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true, 3, clientSelection};
 
 // Stage 3 D and B. One F0 frame across two one-byte blocks.
 // Compare the independently counted callbacks with the estimate.
@@ -68,7 +68,7 @@ struct Fixture {
             }
             return f.wire.owner;
         };
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         TransportBounds init{};
         CHECK(bus.estimateSearch(1, false, init).ok());
         CHECK(driver.begin(bus, config, {bus.binding(), 1, {time.caller, init.jobUs}, init}).status().ok());

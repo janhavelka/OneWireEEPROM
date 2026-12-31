@@ -24,11 +24,11 @@ int failures{};
 } } while (false)
 
 constexpr Config first{{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {ProfileId::Ds2431A2Plus, 17},
-                       {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 5};
+                       {7, ProfileId::Ds2431A2Plus, 2800, 5250, -40, 85}, true, 5, clientSelection};
 constexpr Config peer{{0x2d, 1, 2, 3, 4, 5, 0x86, 0xdb}, {ProfileId::Ds2431A1, 18},
-                      {7, ProfileId::Ds2431A1, 2800, 5250, -40, 85}, true, 2};
+                      {7, ProfileId::Ds2431A1, 2800, 5250, -40, 85}, true, 2, clientSelection};
 constexpr Config page{{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {ProfileId::Ds24b33, 19},
-                      {7, ProfileId::Ds24b33, 3000, 3500, -20, 70}, false, 4};
+                      {7, ProfileId::Ds24b33, 3000, 3500, -20, 70}, false, 4, clientSelection};
 
 struct Fixture {
     Time time;
@@ -50,7 +50,7 @@ struct Fixture {
         port.callbackUs = 50000;
         line = searchLine(port);
         port.envelope = &line;
-        CHECK(bus.bind({port, slots, 2}).ok());
+        CHECK(bus.bind({port, slots, 2, false, clientSelection}).ok());
     }
 
     auto callbacks() const {
@@ -115,11 +115,11 @@ void claims() {
     ClaimSlot slot;
     Bus sibling;
     Driver a, b, c, remote;
-    CHECK(sibling.bind({other}).ok());
+    CHECK(sibling.bind({other, nullptr, 0, false, clientSelection}).ok());
     const auto empty = f.callbacks();
     CHECK(a.bind(sibling, first).is(Err::BufferTooSmall) && !a.isBound());
     CHECK(f.callbacks() == empty);
-    CHECK(sibling.bind({other, &slot, 1}).ok());
+    CHECK(sibling.bind({other, &slot, 1, false, clientSelection}).ok());
     const auto before = f.callbacks();
     CHECK(a.bind(f.bus, first).ok());
     auto otherMarking = peer;
@@ -247,7 +247,7 @@ void replacement() {
     CHECK(old.bind(f.bus, first).ok());
     const auto previous = f.job(old);
     CHECK(old.initialize(previous).status().ok());
-    CHECK(f.bus.bind({f.port, f.slots, 2}).ok());
+    CHECK(f.bus.bind({f.port, f.slots, 2, false, clientSelection}).ok());
     CHECK(f.bus.binding().epoch != previous.binding.epoch);
     CHECK(current.bind(f.bus, first).ok());
     const auto request = f.job(current);

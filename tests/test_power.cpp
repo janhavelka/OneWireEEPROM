@@ -70,11 +70,11 @@ struct Fixture {
         port.supply = CopySupply{3000, 2800, 5250, v.need.offsetUs ? 5u : 3u, v.interval};
         port.circuit = &circuit;
         line = copyLine(circuit, v.need.loadUa == 2000);
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         auto other = bridge.port(1);
         other.envelope = &second;
         other.callbackUs = port.callbackUs;
-        CHECK(sibling.bind({other}).ok());
+        CHECK(sibling.bind({other, nullptr, 0, false, clientSelection}).ok());
         // Target pass, full Match, seven ordinary slots and a later read.
         plan = {1, 0, 66 + 2 + 7 + 1, 0, v.need, borrowed};
         CHECK(estimate(port, plan, bounds).ok());
@@ -130,7 +130,7 @@ struct Fixture {
         const auto lease = state().lease;
         CHECK(lease && state().assist == Assist::Uncertain);
         const auto before = trace.total;
-        CHECK(!bus.end().ok() && !sibling.end().ok() && !bus.bind({port}).ok());
+        CHECK(!bus.end().ok() && !sibling.end().ok() && !bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         renew();
         Session blocked;
         CHECK(!blocked.openSession(bus, request, {}).ok() && !blocked.finishSession().status().ok());

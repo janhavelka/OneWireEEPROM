@@ -12,6 +12,14 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add default-off ADI DS28E07 standard-speed data reads and paired
+  protection inspection. Revision-byte access, copies and overdrive
+  remain disabled.
+- Add an optional profile mask to `ProfileSelection` and `clientSelection`
+  for the profiles compiled into a client. Rebuild clients and pass
+  `clientSelection` to both binds when an optional profile is enabled.
+  A mismatch is rejected before any callback.
+
 - Add optional native simulations of overdrive entry by Match, Skip and
   dedicated fast lines, with timing checks and recovery. Firmware, public
   memory operations and installed targets stay at standard speed.

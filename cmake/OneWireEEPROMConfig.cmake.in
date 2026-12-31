@@ -2,6 +2,15 @@
 @PACKAGE_INIT@
 
 set(OneWireEEPROM_VERSION "@onewireeeprom_manifest_version@")
+if(DEFINED ONEWIRE_EEPROM_PROFILE_DS28E07)
+    if(NOT ONEWIRE_EEPROM_PROFILE_DS28E07 MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
+        message(FATAL_ERROR "Invalid DS28E07 profile selection")
+    endif()
+    if((ONEWIRE_EEPROM_PROFILE_DS28E07 AND NOT @ONEWIRE_EEPROM_PROFILE_DS28E07@) OR
+       (NOT ONEWIRE_EEPROM_PROFILE_DS28E07 AND @ONEWIRE_EEPROM_PROFILE_DS28E07@))
+        message(FATAL_ERROR "Conflicting DS28E07 profile selection")
+    endif()
+endif()
 if(ONEWIRE_EEPROM_OVERDRIVE)
     message(FATAL_ERROR "OneWireEEPROM overdrive is unavailable")
 endif()

@@ -207,12 +207,12 @@ struct LineModel {
     static std::optional<bool> detect(const Board& b) { return line(b).detected; }
 
     void configure(Setup& s, int data, bool shared) {
-        const Config page{ConsolePage, {ProfileId::Ds24b33, 1}, {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true};
+        const Config page{ConsolePage, {ProfileId::Ds24b33, 1}, {7, ProfileId::Ds24b33, 2800, 5250, -40, 85}, true, 3, clientSelection};
         s.target = page;
         wire.devices[0] = {ConsolePage, true};
         if (shared) {
             s.peer = page;
-            s.target = {ConsoleRow, {ConsoleProfile, 1}, {7, ConsoleProfile, 2800, 5250, -40, 85}, true};
+            s.target = {ConsoleRow, {ConsoleProfile, 1}, {7, ConsoleProfile, 2800, 5250, -40, 85}, true, 3, clientSelection};
             wire.devices[1] = {ConsoleRow, true};
         }
         wire.owner.exclusiveRom = s.target.rom;

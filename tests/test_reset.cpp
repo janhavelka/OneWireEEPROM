@@ -37,7 +37,7 @@ struct Fixture {
     }
     BusRequest job() const { return {bus.binding(), 1, {time.caller, 100000}, limits}; }
     void start() {
-        CHECK(bus.bind({port}).ok());
+        CHECK(bus.bind({port, nullptr, 0, false, clientSelection}).ok());
         CHECK(session.openSession(bus, job(), {1, 0, 20}).ok());
         CHECK(!session.speed());
     }
@@ -72,14 +72,14 @@ void admission() {
             f.envelope.resetHighNs = 260000;
             f.wire.measurePulses = false;
         }
-        if (f.bus.bind({f.port}).ok()) CHECK(!f.bus.recover(f.job()).status().ok());
+        if (f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok()) CHECK(!f.bus.recover(f.job()).status().ok());
         CHECK(!f.trace.total);
     }
     Fixture f;
     WorksheetOwner owner;
     CHECK(owner.update(syntheticWorksheet(f.port.line), nominal, {ds2431}));
     f.port.envelope = owner.current(f.port.line);
-    CHECK(f.bus.bind({f.port}).ok());
+    CHECK(f.bus.bind({f.port, nullptr, 0, false, clientSelection}).ok());
     // Spontaneous low before startup ends must never be sampled as a reply.
     f.wire.owner.poweredUs = 1999;
     f.wire.shorted = true;

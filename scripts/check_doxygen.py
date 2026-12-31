@@ -103,7 +103,7 @@ PROFILE = {
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
                 "maximumMv erasedByte readImplemented writeImplemented"),
     "CompiledPart": "variants count mode",
-    "ProfileSelection": "ids mode matches",
+    "ProfileSelection": "ids mode optional matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
 }
 MEMORY = {
@@ -174,7 +174,7 @@ def expected_declarations():
     headers = {
         "Bus.h": [], "Config.h": [], "Driver.h": [],
         "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame",
-                      "compiledPart", "matchesSelection"],
+                      "compiledPart", "matchesSelection", "clientSelection"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
                      "checkPreparation", "supportsOperation"],
         "MemoryHelpers.h": ["ByteOrder", "ByteOrder::Little", "ByteOrder::Big", "checkSingleUnit",

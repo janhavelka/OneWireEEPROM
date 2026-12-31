@@ -1,0 +1,7 @@
+menu "OneWireEEPROM"
+
+config ONEWIRE_EEPROM_PROFILE_DS28E07
+    bool "ADI DS28E07 standard-speed reads"
+    default n
+
+endmenu

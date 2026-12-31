@@ -271,6 +271,7 @@ def check_host_runner(base):
     owner_read = f'add_test(owner_read "{command}" -E true)\n'
     owner_maintenance = f'add_test(owner_maintenance "{command}" -E true)\n'
     owner_recovery = f'add_test(owner_recovery "{command}" -E true)\n'
+    ds28e07 = f'add_test(ds28e07 "{command}" -E true)\n'
     readme = f'add_test(readme_examples "{command}" -E true)\n'
     console = f'add_test(console "{command}" -E true)\n'
     console_fuzz = f'add_test(console_fuzz "{command}" -E true)\n'
@@ -289,9 +290,10 @@ def check_host_runner(base):
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
-                + owner_read + owner_maintenance + owner_recovery + readme)
+                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07)
     for tests, expected in (
-        (complete, "PASS: 49 host tests executed"),
+        (complete, "PASS: 50 host tests executed"),
+        (complete.replace(ds28e07, ""), "[HOST_REQUIRED] ds28e07"),
         (complete.replace(readme, ""), "[HOST_REQUIRED] readme_examples"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),

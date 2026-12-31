@@ -19,7 +19,7 @@ int failures{};
 constexpr RomId target{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 constexpr RomId peer{0x23, 1, 2, 3, 4, 5, 6, 0x28};
 constexpr auto part = ProfileId::Ds2431A2Plus;
-constexpr Config config{target, {part, 19}, {7, part, 2800, 5250, -40, 85}, true};
+constexpr Config config{target, {part, 19}, {7, part, 2800, 5250, -40, 85}, true, 3, clientSelection};
 
 struct Fixture {
     Time time;
@@ -56,7 +56,7 @@ struct Fixture {
         port.supply = CopySupply{3000, 2800, 5250, 5, 10005};
         port.circuit = &circuit;
         port.envelope = &line;
-        CHECK(bus.bind({port, &slot, 1}).ok());
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         CHECK(driver.bind(bus, config).ok());
         time.caller = UINT32_MAX - 100;
     }
