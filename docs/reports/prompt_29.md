@@ -3,12 +3,40 @@
 | Field | Value |
 | --- | --- |
 | Stage | 29 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `distribution` |
-| Checks | NOT RUN |
+| Checks | PASS |
 
 ## Evidence
+
+### Integrated checks on 2026-12-31
+
+PlatformIO 6.1.19, `python scripts/check_package.py P --offline --candidate SHA`
+at the report revision, 82 consumer files (identity below) and 12 native
+support files. Support SHA-256 in member and content order follows.
+
+- `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441`
+- `061f08d3cf5159a801cb0a722985c456f00e63d21d41aaa9b1866d229f677638`
+
+The lead ran `scripts/test_distribution.py OUT --candidate-pack P --pio-cache CORE --pio-worktree`.
+The candidate and same-version fixtures passed. Online CLI manifest
+validation and hosted jobs remain outside this offline result (D052).
+
+Version bump, promotion, drift, inventory, repack, revision swap,
+leaked or missing fake and mixed pairs passed their controls. Isolated
+direct, composed, installed, moved and copied clients passed provider
+and map checks. Native PlatformIO builds from a local Git worktree checked
+baseline, disabled and enabled selection and rejected option loss.
+
+The SDK requirements pass resolved two root CMake includes against
+the launch directory. Starting inside the library masked the failure
+at `f7ce398`, `39944ce` and `b4bd0e9`, including S3. Discard all
+pre-fix IDF matrices and CSVs as consumer evidence. At `fde20b8`
+the component anchors paths to its list file and the checker starts
+outside the library. See [31](prompt_31.md) for the replacement runs.
+
+### Earlier checkpoint at b4bd0e9
 
 ### Reopened on 2026-12-31
 
@@ -173,6 +201,16 @@ for consumer and support respectively. These are fixture results only.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The discovery defect affected the root registration owned here and
+the open 31/36 chain. The external-directory regression and the
+replacement links pass. Inherited PlatformIO flags also hid a lost
+selection. At `2c77ef9` the native check isolates settings and tests
+the expected ID independently. No completed earlier stage claimed
+external SDK discovery.
+
+### Prior review at b4bd0e9
+
 2026-12-31. Rechecked the full prompt against the revised inputs and the
 cases above. The earlier evidence below remains specific to its original
 revision.
@@ -208,14 +246,6 @@ software review. No hardware, SDK or TEDS qualification is claimed.
   remains unverified locally. The Linux `package` job exercises it
   without `--pio-worktree` when CI resumes.
 
-## Next action
-
-Obtain the lead result for scripts/test_distribution.py OUT --candidate-pack
-P --pio-cache CORE --pio-worktree. Check version and identity controls,
-composition, installed and relocated clients, Git and copied-source
-consumers and mixed-pair rejection. CLI manifest validation remains
-separate. Repack any new candidate before accepting it.
-
 ### History at 2026-12-29 (12335b1)
 
 AgentCore owns Git writes. Local main was three commits ahead of its
@@ -227,16 +257,21 @@ and 37 regenerate fixtures with `--fixtures-only`. Stage 35 reuses the
 composition fixture. Deferred CI, merge, release and physical evidence
 requirements remain open.
 
+## Next action
+
+Repeat both packs and isolated controls for changed inputs. Supply 31 and 32 with the exact candidate.
+
 ## Evidence record
 
 ~~~json
 {
   "alternative": null,
   "inputs": {
-    "26": "612d98c48da7320d881361e37b03f6e1886b83c3"
+    "26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, candidate archives and test_distribution with PlatformIO", "result": "PASS"},
     {"reference": "b4bd0e9 verify_install original and relocated 1/1 each plus negative controls", "result": "PASS"},
     {"reference": "check_versions with the working changelog and unchanged version", "result": "PASS"},
     {"reference": "b4bd0e9 offline pack 79/12 and extracted Release clients 2/2", "result": "PASS"},
@@ -253,7 +288,11 @@ requirements remain open.
     {"reference": "Online CLI SPDX validation and deferred remote jobs including Windows and Linux parity", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": null,
+  "archive": {
+    "members_sha256": "5a1fd8ba647c56466a3409692f3a767396f9b0db98d025af051422a9a119a1c1",
+    "contents_sha256": "809ae975a5433d9e6f5ce581303e5579a188ad59f28260d12688953b5a16f5e5",
+    "candidate": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
+  },
   "ci": {},
   "verdict": null
 }

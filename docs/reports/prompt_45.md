@@ -3,14 +3,23 @@
 | Field | Value |
 | --- | --- |
 | Stage | 45 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `overdrive` |
 | Checks | PASS |
 
 ## Evidence
 
-2026-12-31. The revision and both scope values identify the inspected base
+### Integrated checks on 2026-12-31
+
+Both host traces introduced in `6da58e3` last changed at `1489b7e`.
+[Host verification](prompt_30.md) includes the private test alone and
+with ID 8. Later component discovery and PlatformIO checks change
+neither transition. This adds no target or physical capability.
+
+### Earlier checkpoint at b4bd0e9
+
+2026-12-31. The original checkpoint used b4bd0e9
 plus the uncommitted changes described here. Git and shared records belong
 to the lead. [26](prompt_26.md) supplied `audit-core` and `profile-selection`.
 Compared its handoff with the current tree. The later memory helpers and
@@ -130,6 +139,15 @@ fast route. No physical tests, interoperability or qualification.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The independent recheck accepted both traces at `1489b7e` after
+peer consistency, emitted reset duration, subminimum presence and
+edge alignment regressions passed. Only `OWE_OVERDRIVE_TRACE` enables
+the session, search, transport and fake extensions. Standard calls
+retain their original timing and selection rules.
+
+### Prior review at b4bd0e9
+
 Reread the complete stage against the base and working changes. A fresh
 read-only reviewer of this diff found three issues. The original DS28EC20
 can sample at 2.27 µs but must complete read initiation plus rise by
@@ -148,8 +166,8 @@ The lead reviewed the full diff and merged it after a1fab13. Stage 26
 was restored at b4bd0e9, the base of this work, with the same handoff.
 The input record now names that revision instead of 612d98c. Clean
 builds of the merged source passed 49/49 by default and 50/50 with
-overdrive traces enabled, with the console replay in both. Stage
-acceptance is pending.
+overdrive traces enabled, with the console replay in both. Acceptance
+was pending at that checkpoint.
 
 ### Transition retest, 2026-12-31
 
@@ -169,11 +187,8 @@ byte. Both transition scopes remain host simulations.
 
 ## Next action
 
-The lead verifies the integrated revision and obtains acceptance.
-[65](../prompts/65_overdrive-integration.md)
-owns exact profile, memory, backend, package and firmware integration.
-Repeat both transition traces, timing, power and cleanup checks on each
-selected combination. All real overdrive operations remain disabled.
+Stage 65 must integrate and retest each profile and backend.
+Real overdrive remains disabled.
 
 ## Evidence record
 
@@ -183,15 +198,16 @@ selected combination. All real overdrive operations remain disabled.
   "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, overdrive alone and combined, 51/51 and 52/52", "result": "PASS"},
     {"reference": "tests/overdrive/test_overdrive.cpp focused native traces", "result": "PASS"},
     {"reference": "Clean strict Release host 49/49 and fast 50/50, offline examples", "result": "PASS"},
     {"reference": "2026-12-31 transition regressions, four host suites and console replays, default object comparison, repository and promptset checks", "result": "PASS"},
     {"reference": "Isolated repository and promptset checks with proposed records", "result": "PASS"},
-    {"reference": "Integrated acceptance by lead", "result": "NOT RUN"}
+    {"reference": "1489b7e independent transition recheck", "result": "PASS"}
   ],
   "scope": {
-    "45:dual-speed": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
-    "45:overdrive-only": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
+    "45:dual-speed": "1489b7e056a2c6da98d9359e665a7495bdb7b139",
+    "45:overdrive-only": "1489b7e056a2c6da98d9359e665a7495bdb7b139"
   },
   "archive": null,
   "ci": {},

@@ -3,14 +3,22 @@
 | Field | Value |
 | --- | --- |
 | Stage | 33 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `bench-runner` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-### Retest on 2026-12-31
+### Integrated checks on 2026-12-31
+
+Fresh native campaigns and compiled identity swaps passed at
+`2c77ef9` with the [host suites](prompt_30.md) and [fixture pair](prompt_34.md).
+`scripts/test_hil.py` and runner fuzz cover both geometries, paired
+acquisition, register refusal, lost replies, durable charges and
+replay. Regenerate transcripts after runner changes. No port was used.
+
+### Earlier retest at b4bd0e9 on 2026-12-31
 
 `b279844` and `f283a6f` bound permission, reservation, submission and
 closure by the original deadlines. Capture and replay check command
@@ -167,6 +175,17 @@ local reference files to hash. URL-only sources were not revalidated.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The source reviewer accepted the deadline and rollback repairs at
+`b4bd0e9`. The independent implementation reviewer found that impossible
+callback and step totals could still pass and framing errors could lose
+reply bytes. After `a1fab13` tightened capture and replay and retained
+bounded native evidence, that reviewer accepted the runner for 33-37.
+No subsequent runner source changed. The new cases include mixed-line steps, simulated polling
+gaps and failures after completed steps. Old journals cannot be reused.
+
+### Prior review at b4bd0e9
+
 ### Runner confirmation
 
 At `2f5a577` the implementation reviewer confirmed deadline and debit
@@ -177,9 +196,10 @@ found lost native diagnostics. In `scripts/test_hil.py`,
 `test_range_refusal_has_no_rollback` exposed 17 failures before repair
 and on reversion. Both geometries now accept the timing boundary and
 stop one microsecond below it. The requirements reviewer confirmed
-`b4bd0e9` with runner and `runner_fuzz`. An EOF or oversized single line
-before the trace marker can still lose buffered diagnostics. The
-result remains inconclusive with backup and pending debit intact.
+`b4bd0e9` with runner and `runner_fuzz`. At that checkpoint EOF,
+overlong and extra lines still lost buffered diagnostics. At `a1fab13`
+all three retained the available prefix, truncated only at 16 KiB.
+All stayed inconclusive with one debit pending and no restore.
 
 ### Earlier findings through 2026-12-31
 
@@ -264,9 +284,7 @@ the three build directories. Logs in this table are under `build/r33`.
 
 ## Next action
 
-After 28 and 30, record the implementation reviewer's `b4bd0e9`
-confirmation of the three runner fixes and the two independent
-fixture builds. Use fresh transcripts.
+Repeat compiled identity and loss checks through each SDK shell in 36 and 37 before using any campaign evidence.
 
 ## Evidence record
 
@@ -274,11 +292,12 @@ fixture builds. Use fresh transcripts.
 {
   "alternative": null,
   "inputs": {
-    "28": "a7cbc8d6703ca05e86984bc02a5c8b9e3add1cd8",
-    "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
+    "28": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "30": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, runner, runner_fuzz and compiled handshake after a1fab13", "result": "PASS"},
     {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
     {"reference": "b4bd0e9 host checks, runner, runner_fuzz and native replay, three new capture and replay regressions", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Implementation review confirmation and two fixture builds", "result": "BLOCKED"},

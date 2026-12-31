@@ -3,12 +3,32 @@
 | Field | Value |
 | --- | --- |
 | Stage | 35 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `consumer-handoff` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
+
+### Integrated checks on 2026-12-31
+
+PlatformIO 6.1.19, `python scripts/check_package.py P --offline --candidate SHA`
+at the report revision, 82 consumer files (identity below) and 12 native
+support files. Support SHA-256 in member and content order follows.
+
+- `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441`
+- `061f08d3cf5159a801cb0a722985c456f00e63d21d41aaa9b1866d229f677638`
+
+The lead ran `scripts/test_distribution.py OUT --candidate-pack P --pio-cache CORE --pio-worktree`.
+The candidate and same-version fixtures passed. Online CLI manifest
+validation and hosted jobs remain outside this offline result (D052).
+
+Phase d closed against [34](prompt_34.md). The lead's `verify_owner`
+ran the standalone client without support, then the composed owner
+suites on both original geometries with matching support and the
+checkout hidden. It rejected an older pair at the same version. Provider, relocation and map checks passed.
+
+### Earlier checkpoint at b4bd0e9
 
 ### Phase d comparison on 2026-12-31
 
@@ -35,7 +55,7 @@ exercise exact budgets and journal ownership. `admissionRollback` in all
 three suites checks release separately from the primary cause.
 
 Local Ninja Release builds (GCC 15.2) used the extracted candidate
-with examples enabled, expected SHA b4bd0e9 (full revision above)
+with examples enabled, expected SHA `b4bd0e9`
 and version 0.1.0-dev.1. Direct without support passed packed_client
 1/1. Composed with matching support passed 5/5 including the fake
 client and packed owner read, maintenance and recovery suites.
@@ -223,6 +243,21 @@ under D052. No remote dispatch or polling.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The source review at `b4bd0e9` and the implementation review through
+`a1fab13` closed the timing, rollback and lost diagnostic findings.
+See [33](prompt_33.md) for the runner retests.
+
+The full prompt comparison retains the source and license limits above.
+The external owner binds the route and generations without TEDS or an SDK.
+The phase d cases above cover read-only two-pass publication, all three
+budgets, per-unit polling, stale local and remote results, temporary and
+final page validation, durable restart and zero-copy reconciliation.
+D036 retains both possible debits and refuses a third attempt. The
+timing and journal fixes passed again with the extracted owner.
+
+### Prior review at b4bd0e9
+
 The requirements reviewer accepted the source at `b4bd0e9`. The
 implementation reviewer at `2f5a577` confirmed the former timing
 overruns now refuse, unallocated refusals preserve the prior journal,
@@ -346,23 +381,18 @@ hardware and deferred CI remain outside these results.
 
 ## Next action
 
-Finish phase d after 34 including the outstanding runner confirmation.
-Use the [distribution procedure](../distribution.md) with the candidate
-pair and `scripts/test_distribution.py` --candidate-pack P --pio-cache CACHE
---pio-worktree. Record `verify_owner` standalone and composed execution
-with checkout hidden, both geometries, matching support, older
-same-version rejection and stage 29 provider and relocation controls.
-Reconcile the archive identities and current input before acceptance.
-Adapter adoption and product qualification stay separate.
+Firmware and TEDS owners still need reviewed pins, layout agreement
+and product tests. The simulated owner grants no provisioning authority.
 
 ## Evidence record
 
 ~~~json
 {
   "alternative": null,
-  "inputs": {"34": "c9c24b4861249d452a976ad922e1c0d1f83110e1"},
-  "reopened": "2026-12-31",
+  "inputs": {"34": "2c77ef9917e35a75dc36f2195a11adfbd123790b"},
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, candidate verify_owner and phase d fault matrix", "result": "PASS"},
     {"reference": "b4bd0e9 extracted examples direct 1/1 and composed 5/5 with support", "result": "PASS"},
     {"reference": "b4bd0e9 host checks, owner_read, owner_maintenance including owner_headers.cpp, owner_recovery and offline archive identities", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Phase d acceptance, current stage 34 and full distribution controls", "result": "BLOCKED"},
@@ -383,7 +413,11 @@ Adapter adoption and product qualification stay separate.
     {"reference": "Reopened software audit and candidate acceptance", "result": "BLOCKED"}
   ],
   "scope": {},
-  "archive": null,
+  "archive": {
+    "members_sha256": "5a1fd8ba647c56466a3409692f3a767396f9b0db98d025af051422a9a119a1c1",
+    "contents_sha256": "809ae975a5433d9e6f5ce581303e5579a188ad59f28260d12688953b5a16f5e5",
+    "candidate": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
+  },
   "ci": {},
   "verdict": null
 }

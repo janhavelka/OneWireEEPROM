@@ -10,6 +10,27 @@
 
 ## Evidence
 
+### Extension review on 2026-12-31
+
+The frozen selection below describes the default build. At `508d566`
+`ProfileSelection` gained an optional mask. Recompile clients. Empty
+selection still means IDs 1-4. Updated fixtures pass `clientSelection`
+to both binds, equivalent by default. With ID 8 enabled the same tests
+exercise the expanded registry. Mismatches fail before callbacks.
+In `tests/test_profiles.cpp`, `identity` retains ID 8 refusal by
+default and adds success only for explicit selection and a matching
+ROM. The original error paths and baseline limits stand.
+
+Under COMMON these are additive changes. `6da58e3` confines fast
+sessions and fake behavior to the trace target. `1489b7e` corrected
+optional definitions, simulated reset and edge timing without changing
+baseline expectations. Without a sequencer `deriveEnvelope` still
+uses the original tick. [Host retests](prompt_30.md) cover the original
+and extended callers. No settled bus, memory or client verdict changes.
+`fde20b8` repaired external component discovery in already reopened
+29 and 31. Earlier completed stages supplied portable source inventory,
+not a verified external SDK build. No further reopening is required.
+
 ### Reopened and restored 2026-12-31
 
 Transport lifetime, lost-source health, control evidence and the

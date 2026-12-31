@@ -4,18 +4,27 @@
 | --- | --- |
 | Stage | 37 |
 | Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `audit-arduino` |
 | Checks | BLOCKED |
 
 ## Evidence
 
-### Retest on 2026-12-31
+### Integrated checks on 2026-12-31
+
+The [Arduino builds](prompt_32.md) cover both shells on both boards.
+[Host checks](prompt_30.md) include adapter faults, loss, mapping,
+shutdown and structural negatives. The [native swap](prompt_34.md)
+does not exercise the two Arduino shells. All 16 reads await review
+and all four program rows lack D023 proof. Pre-`fde20b8` native IDF
+results below are historical only, as explained in [31](prompt_31.md).
+
+### Earlier retest at b4bd0e9 on 2026-12-31
 
 [Stage 32](prompt_32.md) changed the driven-low and sample checks,
 buffered input and lease rollback. `arduino_basic` and `arduino_multi` passed
 with `master_conformance`. At `2f5a577` `scripts/test_check_arduino.py` passed
-11/11. The 20 historical scope entries retain their image revisions.
+11/11. The 20 entries then retained their old image revisions.
 No current read is accepted. All four programming rows still lack
 D023 power evidence.
 
@@ -32,7 +41,7 @@ apply only to their recorded revisions.
 On 2026-12-31 two independent reviews examined
 `a8e28f46d5c12f6a69e3a0dfdfc0437b1ded706d`. Both reviewers retested
 the first repair at `e3cfe15d4977998650920fa8cb75c9f153ba555f`.
-The second repair on `db31d35` was committed as the revision above.
+The second repair on `db31d35` was committed as `4b87adc`.
 The third repair is the uncommitted diff against that revision.
 Full candidate verification remains open.
 The [Arduino producer](prompt_32.md)
@@ -152,11 +161,28 @@ in the shared checkout with Git history.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The source reviewer accepted the deadline and rollback repairs at
+`b4bd0e9`. The independent implementation reviewer found that impossible
+callback and step totals could still pass and framing errors could lose
+reply bytes. After `a1fab13` tightened capture and replay and retained
+bounded native evidence, that reviewer accepted the runner for 33-37.
+No subsequent runner source changed.
+
+Source review covered pad sampling, shutdown and power limits.
+Consumer review confirmed adjacent-pin refusal and single release.
+The lead matrix is one build series. Independent image rechecks and
+shell-specific compiled swaps are still missing. The scope now copies all
+20 rows from [32](prompt_32.md) at `2c77ef9`. No previous acceptance
+transfers to these images.
+
+### Prior review at b4bd0e9
+
 The requirements reviewer accepted the source at `b4bd0e9`. The
 implementation reviewer confirmed adjacent-pin rejection and single
 unlock at `2f5a577` but withheld the audit for impossible step timing.
 The [runner retests](prompt_33.md#runner-confirmation) passed locally.
-Implementation confirmation of the final runner changes is pending.
+The outstanding runner confirmation followed at `a1fab13`.
 
 ### Earlier findings through 2026-12-31
 
@@ -292,8 +318,8 @@ On 2026-12-31 both reviewers confirmed the earlier repairs on
 lead checks pass. Their inputs are unchanged. They withheld 31,
 32, 36 and 37 pending the fixes below. The lead reported 48/48
 CTest in a clean clone, successful packaging (79 consumer and 12
-support members), 282 promptset checks and a passing ESP-IDF 6.1.1
-S3 default build and inspection. These results precede this diff.
+support members), 282 promptset checks. The ESP-IDF 6.1.1
+S3 result is withdrawn because it masked the discovery defect. These results precede this diff.
 
 All 16 Arduino reads and 48 IDF reads remain conditional. The
 eight 6.0.1 P4 reads were withheld because that installation lacked
@@ -394,13 +420,10 @@ Foundation checks remain disabled until stage 67 under D052.
 
 ## Next action
 
-After 32 and 33, reconcile both scopes on the fresh pair. Independently
-repeat the pinned S3 and S2 matrix, both Arduino shells,
-source filters and bundled SDK configuration. Check structural negatives, provider maps,
-cycle-window placement, repeated links and D050 image comparisons.
-Repeat stage 63 mapping, controlled shell replay, loss, shutdown
-and compiled revision swaps. Update scope and decide each operation
-separately before accepting any read.
+Independently rebuild the recorded matrix and compare
+images under D050. Repeat the controlled loss and shutdown tests and
+stage 29 matching and swapped fixtures through basic and multi.
+Decide each operation separately.
 
 ## Evidence record
 
@@ -408,15 +431,17 @@ separately before accepting any read.
 {
   "alternative": null,
   "inputs": {
-    "32": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "33": "5100174a5af054fa447e8fb16d9a91f833258346"
+    "32": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "33": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, Arduino matrix and controlled host adapter suite", "result": "PASS"},
+    {"reference": "Independent matrix and firmware shell swaps", "result": "BLOCKED"},
     {"reference": "b4bd0e9 host checks, arduino_basic and arduino_multi, master_conformance and runner regressions", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent Arduino matrix with identity replay", "result": "BLOCKED"},
     {"reference": "Both reviews of 4b87adc and pre-repair regressions D1 and C1-C4", "result": "FAIL"},
-    {"reference": "Lead on 4b87adc, clean CTest 48/48, package 79 and 12, promptset 282 and IDF 6.1.1 S3 default", "result": "PASS"},
+    {"reference": "Lead on 4b87adc, clean CTest 48/48, package 79 and 12, promptset 282", "result": "PASS"},
     {"reference": "Third repair on 4b87adc, 48 host tests, three focused targets in both modes, 23 checker tests and retained compiler probes", "result": "PASS"},
     {"reference": "Local test_check_promptset.py after third repair, 282 checks passed then fixture cleanup exited 1 with WinError 5", "result": "FAIL"},
     {"reference": "Fresh matrices and independent retests after third repair", "result": "NOT RUN"},
@@ -458,26 +483,26 @@ separately before accepting any read.
     }
   ],
   "scope": {
-    "32:arduino-s3-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333"
+    "32:arduino-s3-basic/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a1/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a1/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
   "accepted": [],
   "archive": null,

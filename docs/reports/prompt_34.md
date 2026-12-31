@@ -3,14 +3,34 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `audit-software` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-### Retest on 2026-12-31
+### Integrated checks on 2026-12-31
+
+PlatformIO 6.1.19, `python scripts/check_package.py P --offline --candidate SHA`
+at the report revision, 82 consumer files (identity below) and 12 native
+support files. Support SHA-256 in member and content order follows.
+
+- `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441`
+- `061f08d3cf5159a801cb0a722985c456f00e63d21d41aaa9b1866d229f677638`
+
+The lead ran `scripts/test_distribution.py OUT --candidate-pack P --pio-cache CORE --pio-worktree`.
+The candidate and same-version fixtures passed. Online CLI manifest
+validation and hosted jobs remain outside this offline result (D052).
+
+`verify_console` matched both 0.1.0-dev.1 fixtures (`7591517` and
+`b0a73d4`) and HEAD, then rejected crossed revisions before traffic.
+The [host runs](prompt_30.md) repeat helper parity, alias and job paths,
+soak refusals, corrupted traces, partial writes and pause/restore faults.
+The isolated client and fake, composition, relocation, one-provider
+maps and conflict controls passed. SDK and physical gates are separate.
+
+### Earlier retest at b4bd0e9 on 2026-12-31
 
 The repaired console and runner replace the earlier integrated verdict.
 The lead verified native replay, both fuzzers and the maintenance
@@ -254,12 +274,23 @@ and RTTI off. For each configuration ran `cmake --build DIR --parallel 2`,
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The source review at `b4bd0e9` and the implementation review through
+`a1fab13` closed the timing, rollback and lost diagnostic findings.
+See [33](prompt_33.md) for the runner retests.
+
+The original API, preimage and refusal checks still apply to unchanged
+helper and console logic. The integrated suites and candidate controls
+above retest shared binding changes and resolve the remaining host gaps.
+
+### Prior review at b4bd0e9
+
 The requirements reviewer accepted `b4bd0e9` after the timing and
 refusal retests. At `2f5a577` the implementation reviewer confirmed
 rollback, timing and debit repairs, rejection of an injected Version.h,
 indirect source overrides and a missing `owner_headers.cpp`. Native
 decode failures still lost bytes. See the [three runner fixes](prompt_33.md#runner-confirmation)
-and the remaining pipe diagnostic limit. The second verdict is pending.
+and the remaining pipe diagnostic limit. The second verdict followed at `a1fab13`.
 
 ### Earlier findings through 2026-12-31
 
@@ -490,11 +521,7 @@ Used Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest 4.0.1.
 
 ## Next action
 
-After 27-30 and 33, reconcile both scopes including the final runner
-confirmation. Record `scripts/test_distribution.py` with --candidate-pack,
---pio-cache and --pio-worktree. Verify isolated and relocated consumers,
-matching test support, maps, provider conflicts, aliases, maintenance,
-loss and same-version handshake swaps before handing off to 35.
+Use the tested pair for 35. Keep both SDK reviews and physical qualification separate.
 
 ## Evidence record
 
@@ -502,14 +529,15 @@ loss and same-version handshake swaps before handing off to 35.
 {
   "alternative": null,
   "inputs": {
-    "27": "37214efa31c2b66425ec47ebf21103cc80d7caf2",
-    "28": "a7cbc8d6703ca05e86984bc02a5c8b9e3add1cd8",
-    "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
-    "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32",
-    "33": "5100174a5af054fa447e8fb16d9a91f833258346"
+    "27": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "28": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "29": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "30": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "33": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, candidate verify_console, provider controls and integrated host suites", "result": "PASS"},
     {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
     {"reference": "b4bd0e9 host checks, console, runner, both fuzzers, replay and offline archive identities", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Final implementation review and isolated distribution checks", "result": "BLOCKED"},
@@ -541,7 +569,11 @@ loss and same-version handshake swaps before handing off to 35.
     {"reference": "Hosted jobs deferred under OWE-D052. Online packaging, Linux sanitizer runtimes and hardware", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": null,
+  "archive": {
+    "members_sha256": "5a1fd8ba647c56466a3409692f3a767396f9b0db98d025af051422a9a119a1c1",
+    "contents_sha256": "809ae975a5433d9e6f5ce581303e5579a188ad59f28260d12688953b5a16f5e5",
+    "candidate": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
+  },
   "ci": {},
   "verdict": null
 }

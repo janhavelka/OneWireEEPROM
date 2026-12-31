@@ -35,17 +35,17 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 26 | [report](prompt_26.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | COMPLETE |
 | 27 | [report](prompt_27.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | COMPLETE |
 | 28 | [report](prompt_28.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | COMPLETE |
-| 29 | [report](prompt_29.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 30 | [report](prompt_30.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 31 | [report](prompt_31.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 32 | [report](prompt_32.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 33 | [report](prompt_33.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 34 | [report](prompt_34.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 35 | [report](prompt_35.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 36 | [report](prompt_36.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 37 | [report](prompt_37.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 42 | [report](prompt_42.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
-| 45 | [report](prompt_45.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
+| 29 | [report](prompt_29.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 30 | [report](prompt_30.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 31 | [report](prompt_31.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 32 | [report](prompt_32.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 33 | [report](prompt_33.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 34 | [report](prompt_34.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 35 | [report](prompt_35.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 36 | [report](prompt_36.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | PARTIAL |
+| 37 | [report](prompt_37.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | PARTIAL |
+| 42 | [report](prompt_42.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
+| 45 | [report](prompt_45.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 
 ## Checkpoint format
 

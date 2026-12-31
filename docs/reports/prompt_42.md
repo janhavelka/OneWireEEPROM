@@ -3,20 +3,34 @@
 | Field | Value |
 | --- | --- |
 | Stage | 42 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `ds28e07` |
 | Checks | PASS |
 
 ## Evidence
 
-2026-12-31. Uncommitted changes on the listed base consume
+### Integrated checks on 2026-12-31
+
+The two Rev 7 rows use `1489b7e`, the last change to their compiled
+selection and source guard after `508d566`. [Host verification](prompt_30.md)
+covers baseline, optional and combined builds, mismatch refusal and
+the synthetic boundary cases. At `fde20b8` packed IDF examples selected
+and linked ID 8 on S3 and S2 under both SDKs. At `2c77ef9` both Arduino
+boards compiled it in all four archive modes and linked it in opt-in,
+basic and multi. The S3 core probe wrongly expected retention. Its
+link returned zero and the version-only client drops unused code,
+as confirmed on S2. These are build checks only.
+
+### Earlier checkpoint at b4bd0e9
+
+2026-12-31. Uncommitted changes on b4bd0e9 consume
 [26](prompt_26.md), restored at b4bd0e9 with the same handoff.
 Since that review, convenience calls and distribution metadata extend
 the same driver. No alternative input. Both scope rows describe host
 standard-speed reads on ADI DS28E07 under Rev 7. The read row includes
 raw and paired reads. The controls row covers inspection only.
-The revision in each row is the inspected base pending a lead commit.
+The original rows used the inspected base before integration.
 
 [ADI 19-7674 Rev 7, April 2022](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf)
 [source:DS28E07], pp. 2-4, 7-13, 15-19. Compared with
@@ -59,6 +73,14 @@ DS28E07 SHA-256. No fresh PDF digest or hardware evidence.
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The independent recheck confirmed the selection repair at `1489b7e`
+and accepted both operations after external discovery passed at
+`fde20b8`. The two inherited-setting controls subsequently passed at
+`2c77ef9` in 29 and 32. No memory logic changed in those follow-ups.
+
+### Prior review at b4bd0e9
+
 Reread the assignment. Focused native read and synthetic timing tests
 passed after accounting for the full backend release ceiling.
 Independent diff review identified differing C++ class definitions across
@@ -97,7 +119,7 @@ with both. `check_console_replay.py` failed on the DS28E07 console
 because it expected only the four default profiles. It now takes the
 expected optional IDs as `--profile` and passes on all four builds. It
 still rejects a missing or unexpected profile.
-Stage acceptance is pending.
+Acceptance was pending at that checkpoint.
 
 ### Source-list retest, 2026-12-31
 
@@ -143,11 +165,8 @@ new cases in `test_check_arduino.py` fail on the old checker.
 
 ## Next action
 
-The lead owns record integration, Git and acceptance. Repeat verification
-on the integrated revision. Stage 44 reviews conventional profiles,
-64 owns client integration and 65 owns overdrive. Obtain an ADI corrected
-read map and standard tREHMAX before revisiting Q013 and Q021.
-No SDK build, physical qualification or independent interoperability claim.
+Hand off to 44 and 64. Keep Q013 and Q021 open for the corrected
+ADI read map and standard tREHMAX. No programming or physical claim.
 
 ## Evidence record
 
@@ -157,12 +176,13 @@ No SDK build, physical qualification or independent interoperability claim.
   "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, optional profile host matrix and packed selection checks", "result": "PASS"},
     {"reference": "Clean Windows native default 50/50 and DS28E07 51/51 on base plus working diff", "result": "PASS"},
     {"reference": "2026-12-31 source_list and trace registry retest, four host suites and console replays, repository and promptset checks", "result": "PASS"}
   ],
   "scope": {
-    "42:ds28e07.rev7/read": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
-    "42:ds28e07.rev7/controls": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
+    "42:ds28e07.rev7/read": "1489b7e056a2c6da98d9359e665a7495bdb7b139",
+    "42:ds28e07.rev7/controls": "1489b7e056a2c6da98d9359e665a7495bdb7b139"
   },
   "archive": null,
   "ci": {},

@@ -5,16 +5,17 @@ This ledger tracks numbered work only. The existing foundation and
 [report format](../reports/index.md) when a stage starts. The stage ID is
 stable even where a later addition appears earlier in the sequence.
 
-The 2026-12-31 repairs reopened stages 6-29 and 63. The portable
-[core review](../reports/prompt_26.md) and external client passed on
-`b4bd0e9` with host simulation. [Distribution](../reports/prompt_29.md) still needs the
-full candidate checks.
+On 2026-12-31 the [host review](../reports/prompt_34.md) and
+[consumer handoff](../reports/prompt_35.md) passed at `2c77ef9`.
+Stages 42 and 45 cover optional DS28E07 reads and control inspection,
+and host-only overdrive simulation respectively.
 
-Stages 30-37 remain PARTIAL pending the applicable package checks,
-second runner confirmation, ESP-IDF and Arduino matrices and final
-[consumer handoff](../reports/prompt_35.md) review. No backend rows
-are accepted. Hardware qualification remains open. Hosted development
-CI is deferred under D052.
+ESP-IDF links at `fde20b8` replace earlier runs that masked component
+discovery failures. Arduino links passed at `2c77ef9`. The image ledgers
+cover 48 and 20 links respectively. Reviews 36 and 37 still need
+independent rebuilds and shell revision swaps. No backend
+rows are accepted. Hardware qualification remains open and hosted
+development CI is deferred under D052.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
@@ -47,23 +48,23 @@ CI is deferred under D052.
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | COMPLETE [report](../reports/prompt_26.md) |
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | COMPLETE [report](../reports/prompt_27.md) |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
-| [29](29_distribution.md) | Verify version and standalone package consumers | PARTIAL [report](../reports/prompt_29.md) |
-| [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | PARTIAL [report](../reports/prompt_30.md) |
-| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
-| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | PARTIAL [report](../reports/prompt_32.md) |
-| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | PARTIAL [report](../reports/prompt_33.md) |
-| [34](34_audit-software.md) | Review public API consistency and host evidence | PARTIAL [report](../reports/prompt_34.md) |
-| [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | PARTIAL [report](../reports/prompt_35.md) |
+| [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
+| [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
+| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
+| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
+| [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
+| [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | COMPLETE [report](../reports/prompt_35.md) |
 | [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | PARTIAL [report](../reports/prompt_36.md) |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | PARTIAL [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |
 | [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | NOT_STARTED |
-| [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | PARTIAL [report](../reports/prompt_42.md) |
+| [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | COMPLETE [report](../reports/prompt_42.md) |
 | [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | NOT_STARTED |
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
-| [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | PARTIAL [report](../reports/prompt_45.md) |
+| [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | COMPLETE [report](../reports/prompt_45.md) |
 | [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |
 | [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | NOT_STARTED |
 | [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | NOT_STARTED |

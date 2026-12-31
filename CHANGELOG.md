@@ -24,8 +24,9 @@ Hardware qualification remains open.
   apply `onewireeeprom_definitions` PUBLIC.
 
 - Add optional native simulations of overdrive entry by Match, Skip and
-  dedicated fast lines, with timing checks and recovery. Firmware, public
-  memory operations and installed targets stay at standard speed.
+  dedicated fast lines, checking shared clock edges, peer reset state
+  and recovery. Firmware, public memory operations and installed
+  targets stay at standard speed.
 
 - Test the README examples for corroborated scalar reads and conditional
   page edits on simulated devices.
@@ -131,9 +132,10 @@ Hardware qualification remains open.
 - Update example callers for `JobAdmission`, `JobRelease` and the
   `onewireeeprom::example::maintenance` namespace. Validators receive
   original bytes. The port owns rollback and reports release separately.
-- Regenerate bench journals. Capture and replay now check individual step
-  times, command and campaign deadlines, submission authority and durable
-  wear accounting. Failed exchanges retain bounded diagnostics.
+- Regenerate bench journals. Capture and replay reject impossible callback
+  counts, step times and polling gaps. They check deadlines, submission
+  authority and durable wear accounting. Framing failures retain bounded
+  native reply bytes.
 - Initialize the first verification or conditional read buffer to the
   complement of its reference so an unwritten byte cannot match by
   coincidence. Exercise both original profiles with incomplete replies.
@@ -173,6 +175,8 @@ Hardware qualification remains open.
   edits, early refusals and retained leases without a second unlock.
 - Correct simulated DS2431 scratchpad state and completion handling and
   expose possible repeated DS24B33 copies.
+- Isolate PlatformIO consumer checks from inherited build settings and
+  detect missing or inconsistent optional profiles.
 - Reject unexpected files in extracted packages and multiline source
   overrides before building clients.
 

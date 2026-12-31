@@ -4,18 +4,33 @@
 | --- | --- |
 | Stage | 36 |
 | Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `audit-idf` |
 | Checks | BLOCKED |
 
 ## Evidence
 
-### Retest on 2026-12-31
+### Integrated checks on 2026-12-31
+
+The SDK requirements pass resolved two root CMake includes against
+the launch directory. Starting inside the library masked the failure
+at `f7ce398`, `39944ce` and `b4bd0e9`, including S3. Discard all
+pre-fix IDF matrices and CSVs as consumer evidence. At `fde20b8`
+the component anchors paths to its list file and the checker starts
+outside the library. See [31](prompt_31.md) for the replacement runs.
+
+The replacement matrix covers all seven SDK/target pairs including
+6.0.1 P4. [Host checks](prompt_30.md) include transport, mapping,
+loss, shutdown and structural negatives. The [native swap](prompt_34.md)
+uses `console_host.cpp`. It cannot establish the IDF shell handshake.
+All 56 reads await review and all eight program rows lack D023 proof.
+
+### Earlier retest at b4bd0e9 on 2026-12-31
 
 [Stage 31](prompt_31.md) changed the driven-low and sample checks,
 buffered input and lease rollback. `idf_transport` passed
 with `master_conformance`. At `2f5a577` `scripts/test_check_idf.py` passed
-13/13. The 64 historical scope entries retain their image revisions.
+13/13. The 64 entries then retained their old image revisions.
 No current read is accepted. All eight programming rows still lack
 D023 power evidence.
 
@@ -47,7 +62,7 @@ also checks the preselection connector field. The [build ledger](idf-36.csv)
 identifies the exact images inspected here. It supersedes the earlier
 local trials for this review.
 
-### What the review accepts
+### Superseded assessment before the discovery fix
 
 | SDK | Targets | CPU MHz in target order | Default and PM builds | Accepted read rows | Program rows withheld |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +70,7 @@ local trials for this review.
 | 6.1.1 | S3, S2, P4, S31 | 160, 160, 400, 320 | 8 | 32 | 4 |
 
 For each `idf<SDK digits>-<target>-<default or pm>` setup in the
-ledger, the review accepts the conditional standard-speed read path
+ledger, the review previously considered the conditional standard-speed read path
 for DS2431 A1, A2+, unmarked and original DS24B33. Require the exact
 owner, line, timing and population bounds below. The weak
 `configureBoard` returns false. The distributed binary assigns no
@@ -200,11 +215,28 @@ relative to `components`. See the [integration conditions](../esp-idf.md).
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The source reviewer accepted the deadline and rollback repairs at
+`b4bd0e9`. The independent implementation reviewer found that impossible
+callback and step totals could still pass and framing errors could lose
+reply bytes. After `a1fab13` tightened capture and replay and retained
+bounded native evidence, that reviewer accepted the runner for 33-37.
+No subsequent runner source changed.
+
+Source review covered pad sampling, shutdown and power limits.
+Consumer review confirmed adjacent-pin refusal and single release.
+The lead matrix is one build series. Independent image rechecks and
+shell-specific compiled swaps are still missing. The scope now copies all
+64 rows from [31](prompt_31.md) at `fde20b8`. No previous acceptance
+transfers to these images.
+
+### Prior review at b4bd0e9
+
 The requirements reviewer accepted the source at `b4bd0e9`. The
 implementation reviewer confirmed adjacent-pin rejection and single
 unlock at `2f5a577` but withheld the audit for impossible step timing.
 The [runner retests](prompt_33.md#runner-confirmation) passed locally.
-Implementation confirmation of the final runner changes is pending.
+The outstanding runner confirmation followed at `a1fab13`.
 
 ### Earlier findings through 2026-12-31
 
@@ -212,7 +244,7 @@ Implementation confirmation of the final runner changes is pending.
 
 Both reviewers retested `4b87adc`. This stage remains open.
 Both scopes withheld acceptance after D1 and C1, C2 and C4. The
-lead reported a passing 6.1.1 S3 default build and inspection.
+lead's 6.1.1 S3 result did not test external discovery and is withdrawn.
 At review time the 6.0.1 installation lacked the P4 RISC-V compiler.
 Of the 56 historical reads, 48 are conditional and eight 6.0.1 P4
 reads remain withheld. All eight programming rows lack D023 evidence.
@@ -291,13 +323,10 @@ behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
-After 31 and 33, reconcile both scopes on the fresh pair. Independently
-repeat 6.0.1 and 6.1.1 on S3, S2 and P4 plus 6.1.1 S31,
-default and PM-enabled. Check structural negatives, provider maps,
-cycle-window placement, repeated links and D050 image comparisons.
-Repeat stage 63 mapping, controlled shell replay, loss, shutdown
-and compiled revision swaps. Update scope and decide each operation
-separately before accepting any read.
+Independently rebuild the recorded matrix and compare
+images under D050. Repeat the controlled loss and shutdown tests and
+stage 29 matching and swapped fixtures through the IDF UART shell.
+Decide each operation separately.
 
 ## Evidence record
 
@@ -305,11 +334,13 @@ separately before accepting any read.
 {
   "alternative": null,
   "inputs": {
-    "31": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "33": "5100174a5af054fa447e8fb16d9a91f833258346"
+    "31": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "33": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, fde20b8 IDF matrix and current native transport tests", "result": "PASS"},
+    {"reference": "Independent matrix and firmware shell swaps", "result": "BLOCKED"},
     {"reference": "b4bd0e9 host checks, idf_transport, master_conformance and runner regressions", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent IDF matrix with identity replay", "result": "BLOCKED"},
     {"reference": "2026-12-31 subsequent 6.0.1 P4 compiler probe, 16 owned macro dumps", "result": "PASS"},
@@ -355,70 +386,70 @@ separately before accepting any read.
     }
   ],
   "scope": {
-    "31:idf601-s3-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-default/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-default/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s3-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-s2-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf601-p4-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds2431.a1/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds2431.a2plus/standard/program": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s3-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s2-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-p4-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-default/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-default/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-default/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-default/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-pm/ds2431.a1/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-pm/ds2431.a2plus/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
-    "31:idf611-s31-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7"
+    "31:idf601-s3-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-default/ds2431.a1/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-default/ds2431.a2plus/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds2431.a1/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s3-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-s2-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf601-p4-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds2431.a1/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds2431.a2plus/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds2431.a1/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/program": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s3-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s2-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-p4-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-default/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-default/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-default/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-pm/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-pm/ds2431.a2plus/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
+    "31:idf611-s31-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9"
   },
   "accepted": [],
   "archive": null,

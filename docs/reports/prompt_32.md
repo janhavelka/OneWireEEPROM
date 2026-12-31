@@ -3,12 +3,32 @@
 | Field | Value |
 | --- | --- |
 | Stage | 32 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `arduino-backend` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
+
+### Integrated checks on 2026-12-31
+
+At `2c77ef9`, `scripts/check_arduino.py` passed separately for S3
+and S2 with PlatformIO 6.1.19 and pioarduino 55.03.311. Each linked
+archive core, opt-in, basic and multi plus Git opt-in twice. Map,
+symbol and identity checks passed. Both boards reported differences
+only in ELF digest, time, XOR and SHA-256. The Windows wrapper controls
+passed in [29](prompt_29.md).
+
+The [20 link records](arduino-32.csv) include both attempts,
+section deltas and exact metadata offsets. Git controls report
+`unverified` by design. Only packed basic and multi images supply
+the four passive setups, with attempt 1 as reference. IDs 1-4 give
+16 read routes and the S3 hooks give four program routes. These
+are linked routes only.
+
+### Earlier checkpoint at b4bd0e9
+
+Historical CSV references below refer to the ledger at `b4bd0e9`.
 
 ### Retest on 2026-12-31
 
@@ -266,7 +286,7 @@ and `hDebug.log`. No diagnostic suppression.
 On 2026-12-30, from the clean `72a2151` checkpoint, used the console
 Python in `build/a32/pio/penv` and its managed PlatformIO installation.
 Set `PLATFORMIO_CORE_DIR` to the absolute path of `build/a32/pio` and
-`SHA` to the full revision above. The Windows builds used `scripts/pio.cmd`.
+`SHA` to the full commit ID of `72a2151`. The Windows builds used `scripts/pio.cmd`.
 With that SHA substituted, ran in order
 
 ~~~text
@@ -353,6 +373,14 @@ comparison build. Core and opt-in clients are controls only.
   admission, measurements, qualification or interoperability.
 
 ## Review
+
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+Inherited project flags could select a different registry in the
+client. The independent recheck at `fde20b8` exposed this. Isolation
+and negative tests at `2c77ef9` passed alongside both target builds.
+The earlier pin and rollback regressions also passed on host.
+
+### Prior review at b4bd0e9
 
 The requirements reviewer accepted the source at `b4bd0e9`. The
 implementation reviewer at `2f5a577` confirmed rejection of adjacent-pin
@@ -557,11 +585,8 @@ writes and synchronization. All new logs below are under ignored
 
 ## Next action
 
-After 26, 29 and 30, run `scripts/check_arduino.py` for S3 and S2
-with PlatformIO 6.1.19 and pioarduino 55.03.311. Check both shell
-links per board, core and opt-in modes, inherited filters, macro and
-dependency paths, bundled SDK, placement, maps, sizes and repeated
-image differences. Refresh the ledger and affected rows under D050.
+Stage 37 independently rebuilds and reviews these exact images.
+Repeat D050 comparison before transferring any review to a new build.
 
 ## Evidence record
 
@@ -569,12 +594,14 @@ image differences. Refresh the ledger and affected rows under D050.
 {
   "alternative": null,
   "inputs": {
-    "26": "612d98c48da7320d881361e37b03f6e1886b83c3",
-    "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
-    "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
+    "26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "29": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "30": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, check_arduino S3 and S2, 20 links", "result": "PASS"},
+    {"reference": "2026-12-31 image ledger and repeat comparison", "result": "PASS"},
     {"reference": "b4bd0e9 host checks, arduino_basic, arduino_multi and master_conformance, 2f5a577 test_check_arduino.py 11/11", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Arduino candidate matrix, maps and image comparisons", "result": "BLOCKED"},
     {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
@@ -650,26 +677,26 @@ image differences. Refresh the ledger and affected rows under D050.
     }
   ],
   "scope": {
-    "32:arduino-s3-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a1/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s3-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-basic/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.a1/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333",
-    "32:arduino-s2-multi/ds24b33/standard/read": "72a215160df26d0eea3ffacbb968a6ef783e0333"
+    "32:arduino-s3-basic/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a1/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-basic/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a1/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/program": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s3-multi/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-basic/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.a2plus/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
+    "32:arduino-s2-multi/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
   "archive": null,
   "ci": {},

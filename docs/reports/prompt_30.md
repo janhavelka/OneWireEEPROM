@@ -3,14 +3,31 @@
 | Field | Value |
 | --- | --- |
 | Stage | 30 |
-| Status | PARTIAL |
-| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
+| Status | COMPLETE |
+| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `shared-console` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-### Retest on 2026-12-31
+### Integrated checks on 2026-12-31
+
+The lead's strict Windows GNU Release CTest runs at `2c77ef9` passed
+50/50 default, 51/51 each with ID 8 or the overdrive test alone and
+52/52 together. All four console replays and both SDK checker suites
+passed. Ubuntu GCC 13.3 ASan/UBSan at `1489b7e` passed default and
+combined runs, 4/4 client cases per sanitizer, replay and the full
+94,591 ordinary and 5,574 diagnostic sweep. Doxygen 1.13.2 passed
+15 headers and 839 declarations there. Later changes affect component
+discovery, checks and records, leaving those native sources, tests
+and documented declarations unchanged. CI deferred under D052.
+
+The parser, job, fuzz and replay cases above the original checkpoint
+were rerun with the original profiles. The optional build also checks
+ID 8. The [packed handshake](prompt_34.md) exercised both independent
+fixtures with fresh matching and crossed expectations.
+
+### Earlier retest at b4bd0e9 on 2026-12-31
 
 The stage 37 framing and reconnect repairs now run with `b279844` and
 `2f5a577`. In `examples/common`, `Console::feed` and poll honor a complete
@@ -131,6 +148,13 @@ python scripts/check_console_replay.py DIR/console_host.exe
 
 ## Review
 
+Full prompt rechecked on 2026-12-31 against the integrated tree.
+The two earlier reviews of backpressure, stale loans and rollback
+still apply to unchanged Job and Console sources. The compiled runner
+checks at 34 close the identity gap. Stage 33 owns capture validation.
+
+### Prior review at b4bd0e9
+
 The requirements reviewer accepted `b4bd0e9`. The implementation reviewer
 retested the rollback finding at `2f5a577`. Failed admission caused no
 staging or copy, one unlock and isolation on retained ownership. The
@@ -200,9 +224,7 @@ review. The subsequent audit stages retain their independent scopes.
 
 ## Next action
 
-Confirm both independent same-version fixture builds in [the candidate distribution](prompt_34.md#candidate-archives).
-Refresh the input and clear the reopening date only at acceptance.
-The further runner review at 33 concerns its own capture and replay.
+Keep the shared job and framing regressions in both SDK shell replays.
 
 ## Evidence record
 
@@ -210,10 +232,11 @@ The further runner review at 33 concerns its own capture and replay.
 {
   "alternative": null,
   "inputs": {
-    "27": "37214efa31c2b66425ec47ebf21103cc80d7caf2"
+    "27": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2026-12-31 integrated review at 2c77ef9, console replay and compiled fixture swaps", "result": "PASS"},
     {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
     {"reference": "b4bd0e9 host checks, console, console_fuzz and check_console_replay.py", "result": "PASS"},
     {"reference": "2026-12-31 open at b4bd0e9. Independent same-version fixture pair", "result": "BLOCKED"},
