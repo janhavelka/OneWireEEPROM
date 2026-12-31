@@ -49,6 +49,10 @@ inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const 
         e.startupUs < std::max(p.powerUpPulseUs, p.oscillatorUs) ||
         !fitsWindow(e.writeZero, p.writeZero) || !fitsWindow(e.writeOne, p.writeOne) ||
         !fitsWindow(e.readLow, p.readLow) || !p.minimumSlotNs || e.slot.minNs < p.minimumSlotNs ||
+        // DS28EC20 Rev 10 p.3 has a later sample than the read-low
+        // limit. Allow the full rise before the independent tRL ceiling.
+        (e.speed == WireSpeed::Overdrive &&
+         std::uint64_t{e.readLow.maxNs} + e.riseNs > p.readLow.maxNs) ||
         e.readSample.minNs < margin + e.riseNs + e.readLow.maxNs ||
         e.readSample.maxNs + margin > p.latestReadNs) return false;
     std::uint64_t next = actual.minimumMv;
@@ -66,14 +70,18 @@ inline bool accepts(const ParticipantTiming& p, const ReviewedLine& line, const 
 }
 
 inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, const Waveform& w,
-                                                   std::initializer_list<ParticipantTiming> profiles) {
+                                                   std::initializer_list<ParticipantTiming> profiles,
+                                                   WireSpeed speed = WireSpeed::Standard,
+                                                   std::uint32_t edgeTickNs = 0) {
     if (!line.tickUs || !line.population || w.mode != Waveform::Mode::Standard) return {};
+    const auto tick = speed == WireSpeed::Standard ? 1000ULL * line.tickUs : edgeTickNs;
+    if (!tick) return {};
     const auto expand = [&](std::uint32_t ns) -> TimingWindow {
-        if (ns % (1000ULL * line.tickUs) || ns <= line.errorNs || ns > UINT32_MAX - line.errorNs)
+        if (ns % tick || ns <= line.errorNs || ns > UINT32_MAX - line.errorNs)
             return {};
         return {ns - line.errorNs, ns + line.errorNs};
     };
-    LineEnvelope e{line.line, line.id, WireSpeed::Standard, line.apu, line.tickUs,
+    LineEnvelope e{line.line, line.id, speed, line.apu, line.tickUs,
                    line.startupUs, line.riseNs, line.recoveryNs, line.beforeResetNs,
                    expand(w.resetHighNs).minNs, false, expand(w.resetLowNs),
                    {UINT32_MAX, 0}, {UINT32_MAX, 0}, expand(w.presenceSampleNs),
@@ -87,6 +95,11 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
             if (covered || !accepts(p, line, e)) return {};
             covered = true;
             e.singleTiming = line.population == 1 && p.shortHighAllowed;
+            if (speed == WireSpeed::Overdrive && !p.presenceDelay.minNs && !p.presenceWidth.minNs) {
+                if (line.population != group.count) return {};
+                e.presenceDelay = e.presenceWidth = {};
+                continue;
+            }
             // Any participant can respond alone. Cover all possible pulse
             // edges, but require a common master sampling window.
             const auto include = [](TimingWindow& all, TimingWindow part) {
@@ -104,6 +117,7 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
     }
     // On a wired AND the first falling edge and last release can belong
     // to different devices. Their common sampling window ensures overlap.
+    if (!e.presenceEndNs) return e.valid() ? std::optional<LineEnvelope>{e} : std::nullopt;
     if (line.population > 1) e.presenceWidth.maxNs = e.presenceEndNs - e.presenceDelay.minNs;
     const auto margin = std::uint64_t{line.sampleMarginNs} + line.propagationNs;
     if (!e.valid() || e.presenceSample.minNs < margin + e.riseNs + e.presenceDelay.maxNs ||

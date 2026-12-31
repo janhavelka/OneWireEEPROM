@@ -110,9 +110,13 @@ inline bool sameRoute(Line a, Line b) {
 
 // One route and operating mode per review. Check all fields together before
 // handing the small result to the participant and waveform intersection.
-inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w) {
+inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w,
+                                                     WireSpeed required = WireSpeed::Standard) {
+#ifndef OWE_OVERDRIVE_TRACE
+    if (required != WireSpeed::Standard) return {};
+#endif
     if (!sameRoute(w.line, w.approved) || !w.id || !w.source || !w.qualification ||
-        w.speed != WireSpeed::Standard || w.speed != w.approvedSpeed || w.apu != w.approvedApu)
+        w.speed != required || w.speed != w.approvedSpeed || w.apu != w.approvedApu)
         return {};
     for (const auto& field : {w.masterModel, w.revision, w.backend, w.switches, w.board, w.mode,
                               w.insertion, w.isolation, w.otherLoads, w.topology, w.pullup,

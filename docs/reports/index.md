@@ -44,6 +44,7 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 35 | [report](prompt_35.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
 | 36 | [report](prompt_36.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
 | 37 | [report](prompt_37.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
+| 45 | [report](prompt_45.md) | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f | PARTIAL |
 
 ## Checkpoint format
 

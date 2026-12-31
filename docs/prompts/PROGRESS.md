@@ -63,7 +63,7 @@ CI is deferred under D052.
 | [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | NOT_STARTED |
 | [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | NOT_STARTED |
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
-| [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | NOT_STARTED |
+| [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | PARTIAL [report](../reports/prompt_45.md) |
 | [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |
 | [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | NOT_STARTED |
 | [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | NOT_STARTED |

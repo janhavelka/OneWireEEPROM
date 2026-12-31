@@ -93,9 +93,15 @@ Status Session::sendRomFrame(const std::uint8_t* bytes, std::size_t length) noex
 Status Session::searchPass(SearchCursor& path, bool& present, const RomId* target) noexcept {
     const auto live = stamp();
     if (path.binding.bus && path.generation != live.generation) return stale;
+#ifdef OWE_OVERDRIVE_TRACE
+    if (path.binding.bus && path.speed != call.speed_) return stale;
+#endif
     const auto reset = resetLine(present);
     if (!reset.ok()) return reset;
     SearchCursor next{};
+#ifdef OWE_OVERDRIVE_TRACE
+    next.speed = call.speed_;
+#endif
     next.binding = live.binding;
     next.connection = live.connection;
     next.generation = live.generation;

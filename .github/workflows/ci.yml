@@ -264,6 +264,11 @@ jobs:
         run: python3 scripts/run_host_tests.py build
       - name: Run offline example
         run: ./build/rom_crc_example
+      - name: Exercise checkout-only overdrive transitions
+        run: |
+          cmake -S . -B build -DONEWIRE_EEPROM_OVERDRIVE=ON
+          cmake --build build --parallel 2 --target overdrive
+          python3 scripts/run_host_tests.py build
       - name: Replay shared console
         run: python3 scripts/check_console_replay.py ./build/console_host
       - name: Qualify independent Release client

@@ -12,6 +12,10 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add optional native simulations of overdrive entry by Match, Skip and
+  dedicated fast lines, with timing checks and recovery. Firmware, public
+  memory operations and installed targets stay at standard speed.
+
 - Test the README examples for corroborated scalar reads and conditional
   page edits on simulated devices.
 

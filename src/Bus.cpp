@@ -136,6 +136,11 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
     binding_ = request.binding;
     if (!same(binding_, bus.binding())) return result_.primary = stale;
     if (!bus.config_.transport.envelope) return result_.primary = invalid;
+#ifdef OWE_OVERDRIVE_TRACE
+    // No ordinary inventory or standard recovery on a fast-only binding.
+    if (!transitionOnly && bus.config_.transport.envelope->speed == WireSpeed::Overdrive)
+        return result_.primary = Status::Error(Err::UnsupportedProfile, "Dedicated fast line");
+#endif
     const void* key = &bus.key_;
     plan.borrowed = request.lease.has_value();
     if (request.lease) {
@@ -211,7 +216,11 @@ Status Session::resetLine(bool& present, WireSpeed requested) noexcept {
     present_ = false;
     call.request_.phase = ProtocolPhase::Reset;
     // A bridge timing switch alone cannot move the participants to overdrive.
+#ifdef OWE_OVERDRIVE_TRACE
+    if (requested != call.speed_ || requested != call.request_.envelope->speed)
+#else
     if (requested != WireSpeed::Standard)
+#endif
         return call.fail(Status::Error(Err::UnsupportedProfile, "Unsupported speed transition"));
     const auto status = call.reset(present_);
     if (status.ok()) {

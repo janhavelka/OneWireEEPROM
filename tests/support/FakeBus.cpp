@@ -180,6 +180,10 @@ bool Wire::reset() {
     mode = Mode::Command;
     bool presence = false;
     for (auto& device : devices) {
+#ifdef OWE_OVERDRIVE_TRACE
+        if (!fastReset) device.fast = false;
+        if (fastReset != (device.fastOnly || device.fast)) continue;
+#endif
         device.participating = device.present;
         presence |= device.present;
     }
@@ -435,6 +439,14 @@ bool Wire::slot(bool released) {
             switch (command) {
             case 0x33: mode = Mode::ReadRom; break;
             case 0x55: mode = Mode::Match; break;
+#ifdef OWE_OVERDRIVE_TRACE
+            case 0x69: mode = Mode::Match; break;
+            case 0x3c:
+                for (auto& device : devices)
+                    if (device.participating) device.fast = true;
+                mode = Mode::Selected;
+                break;
+#endif
             case 0xf0: mode = Mode::Search; break;
             default: mode = Mode::Idle; break;
             }
@@ -448,6 +460,10 @@ bool Wire::slot(bool released) {
             if (!device.present || !device.participating || device.position >= 64) continue;
             device.participating = romBit(device) == released;
             if (++device.position == 64 && device.participating) mode = Mode::Selected;
+#ifdef OWE_OVERDRIVE_TRACE
+            // A mismatch does not clear a prior OD flag (DS24B33 Fig.9b).
+            if (command == 0x69 && device.position == 64 && device.participating) device.fast = true;
+#endif
         }
         idleIfUnmatched(*this);
     }
@@ -530,6 +546,11 @@ Transport FakeBus::port(std::uint32_t channel) {
         e.start = e.end = bus.time_.us;
         e.leaseBefore = e.leaseAfter = bus.state_.lease;
         e.before = bus.state_.assist;
+#ifdef OWE_OVERDRIVE_TRACE
+        // Skip may already have moved the peers before a failed
+        // controller switch. Keep the reservation but retire all evidence.
+        bus.invalidate();
+#endif
         e.after = bus.state_.assist = Assist::Uncertain;
         e.speed = bus.state_.speed;
         e.apu = bus.state_.apu;
@@ -814,8 +835,19 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
             result = failed;
         }
         if (op == Op::Reset && wire.measurePulses && e.reply.sample.value_or(false)) {
+#ifdef OWE_OVERDRIVE_TRACE
+            if (wire.fastReset) {
+                if (d.envelope && d.envelope->presenceEndNs) {
+                    e.reply.presenceDelay = TimingWindow{5000, 5000};
+                    e.reply.presenceWidth = TimingWindow{16000, 16000};
+                }
+            } else {
+#endif
             e.reply.presenceDelay = wire.delay;
             e.reply.presenceWidth = wire.width;
+#ifdef OWE_OVERDRIVE_TRACE
+            }
+#endif
         }
     }
     time_.advance(1, stalled); // Return to the owner with upstream idle.
@@ -908,6 +940,9 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
         return Status::Ok();
     }
     case Op::Speed:
+#ifdef OWE_OVERDRIVE_TRACE
+        if (d.envelope) ++state_.generation;
+#endif
         state_.speed = e.argument ? WireSpeed::Overdrive : WireSpeed::Standard;
         return Status::Ok();
     case Op::Apu:
@@ -989,6 +1024,9 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
     } else {
         e.polls[e.pollCount++] = status_;
         if (e.op == Op::Reset) {
+#ifdef OWE_OVERDRIVE_TRACE
+            wire.fastReset = state_.speed == WireSpeed::Overdrive;
+#endif
             e.reply.sample = wire.reset();
         } else if (e.op == Op::ReadBit || e.op == Op::WriteBit) {
             const bool read = e.op == Op::ReadBit;

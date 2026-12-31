@@ -215,6 +215,9 @@ Status checked(const Reply& r, ProtocolPhase phase, std::size_t count = 0,
 } // namespace
 
 bool LineEnvelope::valid() const noexcept {
+#ifdef OWE_OVERDRIVE_TRACE
+    if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
+#endif
     if (!line.master || !line.configuration || !id || !tickUs || !startupUs || !riseNs ||
         !recoveryNs || beforeResetNs < recoveryNs || speed != WireSpeed::Standard) return false;
     for (const auto w : {resetLow, presenceDelay, presenceWidth, presenceSample,
@@ -521,7 +524,13 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     const bool editing = armIds_ && plan_.copy;
     const auto pending = plan_.copy ? (editing ? copiesLeft_ : 1u) * powerUs_ : 0u;
     const auto commands = editing ? plan_.commands - 1 : followingSlots;
+#ifdef OWE_OVERDRIVE_TRACE
+    // Include the complete exit reset and unlock even after a caller stall.
+    const auto reserve = request_.envelope && !plan_.copy ? plan_.commands * bound :
+                         commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
+#else
     const auto reserve = commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
+#endif
     if (!fail(budget(bound, reserve, start)).ok()) return false;
     --plan_.commands;
     return true;
@@ -692,8 +701,21 @@ Status TransportCall::setSpeed(WireSpeed speed) noexcept {
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Select;
     if (!opened_ || finished_ || !port_->overdrive || speed > WireSpeed::Overdrive) return fail(invalid);
+#ifdef OWE_OVERDRIVE_TRACE
+    // Parking the controller on a dedicated fast line emits no wire slots.
+    const bool park = speed_ == WireSpeed::Overdrive && speed == WireSpeed::Standard &&
+                      port_->envelope && port_->envelope->speed == WireSpeed::Overdrive;
+    if (request_.envelope && !park && speed != request_.envelope->speed) return fail(invalid);
+    if (request_.envelope && generation_ == UINT64_MAX) return fail(stale);
+#else
     if (request_.envelope && speed != request_.envelope->speed) return fail(invalid);
+#endif
     if (!prepare(ProtocolPhase::Select, speed)) return result_.status();
+#ifdef OWE_OVERDRIVE_TRACE
+    // The simulated backend advances exactly once per verified change.
+    // Cursors from either mode must expire, even on a round trip.
+    if (request_.envelope) ++generation_;
+#endif
     speed_ = speed;
     return command(port_->speed(port_->context, request_, speed), 0);
 }
@@ -914,6 +936,12 @@ Transfer TransportCall::finish() noexcept {
     Guard guard(busy_);
     finished_ = true;
     if (!port_) fail(invalid);
+#ifdef OWE_OVERDRIVE_TRACE
+    // "Assist off" during recovery does not prove a wire reset. Even a
+    // borrowed route that fails setup after recover must stay interlocked.
+    if (request_.envelope && plan_.recovery && dispatched_ && (acquired_ || plan_.borrowed) &&
+        !result_.status().ok()) unsafe_ = true;
+#endif
     if (!opened_ && !acquired_) {
         // Admission and borrowed setup can encounter an unexplained
         // hold without owning an unlock.

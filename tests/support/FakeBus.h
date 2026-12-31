@@ -78,6 +78,9 @@ struct Responder {
     const ScratchpadReply* scratchpad{}; // Borrowed for the lifetime of the fixture.
     CopyScript* script{};
     Ds24b33Image* ds24b33{}; // Borrowed instead of the DS2431 image.
+#ifdef OWE_OVERDRIVE_TRACE
+    bool fast{}, fastOnly{};
+#endif
 };
 
 struct Wire {
@@ -94,6 +97,9 @@ struct Wire {
                       WriteScratchpad, WriteCrc, ReadScratchpad, Authorization, Completion };
     Mode mode{};
     unsigned command{}, slots{};
+#ifdef OWE_OVERDRIVE_TRACE
+    bool fastReset{};
+#endif
 
     void clear();
     bool reset();

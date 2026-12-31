@@ -22,6 +22,10 @@ struct Profile;
 struct OperatingWindow;
 struct SettingsSnapshot;
 struct Session;
+#ifdef OWE_OVERDRIVE_TRACE
+struct OverdriveRequest;
+bool validFastEnvelope(const LineEnvelope& e) noexcept;
+#endif
 
 // Shared passive calculations and identity checks. No transport callbacks.
 bool same(BusBinding a, BusBinding b) noexcept;
@@ -165,7 +169,13 @@ struct Session {
     void track(SettingsSnapshot& settings, WireStamp entry) const noexcept;
     bool current(WireStamp saved, bool selection) noexcept;
     // On success false means clean absence. No slots without a present reset.
+#ifdef OWE_OVERDRIVE_TRACE
+    Transfer transition(Bus& bus, BusRequest job, const OverdriveRequest& request) noexcept;
+    Status resetLine(bool& present) noexcept { return resetLine(present, call.speed_); }
+    Status resetLine(bool& present, WireSpeed speed) noexcept;
+#else
     Status resetLine(bool& present, WireSpeed speed = WireSpeed::Standard) noexcept;
+#endif
     std::optional<WireSpeed> speed() const noexcept;
     Status checkTarget(RomId rom) noexcept;
     // Success means the frame was sent. Check selected() for prior participation.
@@ -188,6 +198,9 @@ struct Session {
 private:
     friend struct Bus;
     friend struct BusTest;
+#ifdef OWE_OVERDRIVE_TRACE
+    bool transitionOnly{};
+#endif
     TransportCall call{};
     Bus* bus_{};
     BusBinding binding_{};

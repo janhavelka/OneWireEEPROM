@@ -39,6 +39,12 @@ def run_suites(build, config, suite="host"):
                      "owner_read", "owner_maintenance", "owner_recovery", "readme_examples",
                      "console", "console_fuzz", "runner", "runner_fuzz",
                      "idf_transport", "arduino_basic", "arduino_multi")
+        cache = build / "CMakeCache.txt"
+        if suite == "host" and cache.is_file():
+            for line in cache.read_text(encoding="utf-8").splitlines():
+                key, _, value = line.partition("=")
+                if key == "ONEWIRE_EEPROM_OVERDRIVE:BOOL" and value.upper() in {"ON", "YES", "TRUE", "1", "Y"}:
+                    required += ("overdrive",)
         if suite != "host":
             required = ("native_minimal", "native_dependencies", "native_slots", "native_faults")
             if suite == "peers":

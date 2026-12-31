@@ -60,6 +60,8 @@ REQUIRED = (
     "tests/support/TestSession.h",
     "tests/test_worksheet.cpp", "tests/test_timing.cpp", "tests/test_reset.cpp", "tests/test_transfers.cpp",
     "tests/test_search.cpp", "tests/test_target.cpp", "tests/test_selection.cpp",
+    "tests/overdrive/Transition.h", "tests/overdrive/Transition.cpp",
+    "tests/overdrive/Timing.h", "tests/overdrive/test_overdrive.cpp",
     "tests/test_copy_limits.cpp", "tests/test_power_timer.cpp", "tests/test_power.cpp",
     "tests/support/MasterConformance.h", "tests/test_master_conformance.cpp",
     "tests/test_search_conformance.cpp",
