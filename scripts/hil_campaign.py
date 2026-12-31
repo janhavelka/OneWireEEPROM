@@ -233,6 +233,10 @@ class Runner:
               last_error="Ok", last_status="Ok")
 
     def diagnostics(self, startup=False):
+        self.snapshot(startup)
+        self.check_heap()
+
+    def snapshot(self, startup=False):
         # The snapshot predates enqueueing this diagnostic's own reply.
         prior_peak = self.queue_peak
         r = self.command("diag")
@@ -287,6 +291,9 @@ class Runner:
         self.counter_epoch, self.rejected = r["counter_epoch"], r["rejected_lines"]
         self.delta = [0] * 7
         self.transfer_us = 0
+
+    def check_heap(self):
+        p = self.p
         pool, free, minimum, largest = self.command("heap")["heap"]
         check(pool == p["pool"] and all(uint(n) for n in (free, minimum, largest))
               and minimum <= free and largest <= free, "missing or inconsistent heap")
@@ -387,7 +394,9 @@ class Runner:
             if self.p["mode"] == "procedures":
                 self.procedures()
         self.read()
-        self.diagnostics()
+        # Cover the last heap exchange in the final loss and byte deltas.
+        self.check_heap()
+        self.snapshot()
 
     def result(self, outcome, reason=""):
         return dict(outcome=outcome, reason=reason, samples=self.samples, bytes=self.bytes,

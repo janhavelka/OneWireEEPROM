@@ -9,9 +9,9 @@ from hil_protocol import correlated
 
 
 def run(executable, lines, *args):
-    return subprocess.run([str(executable), *args], input="\n".join(lines) + "\n",
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          timeout=15, check=True).stdout
+    return subprocess.run([str(executable), *args], input=("\n".join(lines) + "\n").encode("ascii"),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          timeout=15, check=True).stdout.decode("ascii")
 
 
 def records(transcript, sequences):
@@ -24,6 +24,11 @@ def records(transcript, sequences):
 
 def check(executable):
     startup = ["1 0 1 version", "1 1 2 select 0 2d01020304050657", "1 1 3 init"]
+    # Preserve malformed CRs across the Windows process boundary.
+    damaged = [*startup, "1 1 4 write 2 0 1 19 1 1 1\r\r", "1 1 5 diag"]
+    diag = records(run(executable, damaged, "--fake-plan", "update", "4"), [1, 2, 3, 5])[5]
+    if diag["rejected_lines"] != 1 or diag["telemetry"][3]:
+        raise ValueError("malformed CR framing reached an authorized write")
     transcript = run(executable, [
         *startup,
         "1 1 4 discover 0",

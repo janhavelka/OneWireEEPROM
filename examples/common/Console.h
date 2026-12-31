@@ -162,6 +162,8 @@ public:
     // Count the next buffered bytes as received, but ignore all of their
     // delimiters. Only a subsequent LF can end the damaged line.
     void receiveLoss(std::size_t buffered = 0);
+    // Retire partial input on disconnect. Flush old transport input before
+    // feeding bytes from a new session. Reconnect also retires the old one.
     void disconnect(std::uint32_t nowUs);
     void reconnect(std::uint64_t newSession, std::uint32_t nowUs);
     void setRxObservable(bool value) { stats_.rxObservable = value; }

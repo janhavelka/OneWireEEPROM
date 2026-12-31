@@ -90,6 +90,11 @@ until all work, recovery and teardown have finished.
   the particular ROM on each request. Use a common monotonic
   microsecond clock, boot and session. Line zero supplies the clock
   and optional session-wide telemetry even after it stops serving ROMs.
+  Keep `first.board.context`, its clock and any `first.telemetry`
+  resources valid for the entire console lifetime. After shutdown of
+  the last line, `pollShell` still calls the clock and `diag` can still
+  sample telemetry. These callbacks must work with all wire resources
+  released. Stop console service before freeing their context.
   Poll the optional connector input from the owner. Debounce it and
   advance the connection generation on replacement or reconnection.
   A detector fault invalidates the route. A connector level grants
@@ -99,16 +104,18 @@ until all work, recovery and teardown have finished.
   and debug reports off. Stop using the session on loss or reset.
   UART does not detect host disconnect. The application must retire the
   session and discard partial frames on any separately observed loss.
-  For an owner-managed console use `Console::disconnect` and
-  `Console::reconnect` with a fresh session. The polling loop consumes
-  at most 64 bytes and drains up to 256 bytes subject to FIFO space.
+  For an owner-managed console call `Console::disconnect`, discard all
+  old FIFO input and call `Console::reconnect` with a higher session.
+  The polling loop consumes at most 64 bytes and drains up to 256 bytes
+  subject to FIFO space.
   It yields for one tick outside wire callbacks. Space commands by
   complete terminal replies. No background wire worker runs.
   An overflow, framing or parity indication invalidates the partial
   command and all input already buffered, including queued line endings.
   Stop sending, let the FIFO drain and send a fresh LF to resynchronize.
   Discard the incomplete trace. Check the session before proceeding.
-- Start protocol 1 with `1 0 1 version` and LF. Use the returned
+- Start protocol 1 with `1 0 1 version` and LF. Send at most 192 bytes
+  before LF, including an optional final CR. Use the returned
   session and increasing sequence numbers. Check `heap` (internal
   8-bit-capable bytes), `console` and `xfer_stats`. Missing metrics
   are unavailable. Discard incomplete traces. The Arduino backend

@@ -148,8 +148,9 @@ LineEvent LineParser::push(std::uint8_t byte) {
         return result;
     }
     if (damaged_) return LineEvent::Pending;
-    if (byte == '\r' && !cr_) cr_ = true;
-    else if (cr_ || (byte != '\t' && (byte < 32 || byte > 126)) || size_ == data_.size()) discard();
+    if (cr_ || size_ == data_.size()) discard();
+    else if (byte == '\r') cr_ = true;
+    else if (byte != '\t' && (byte < 32 || byte > 126)) discard();
     else data_[size_++] = static_cast<char>(byte);
     return LineEvent::Pending;
 }

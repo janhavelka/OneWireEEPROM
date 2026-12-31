@@ -59,7 +59,9 @@ for an independently established profile.
   The reported queue high-water mark must cover all records queued
   together by any prior dispatch, counting one LF per record. Each record
   must fit the formatter's 6,143-byte output limit including that LF.
-  The diagnostic snapshot precedes its reply. The preceding reply must
+  The last two requests in every campaign are `heap` then `diag`, so
+  the final loss counters cover the heap exchange. The diagnostic
+  snapshot precedes its own reply. The preceding reply must
   have drained, and byte counts must cover all observed frames. A fresh
   native process starts with transfer epoch 1 and zero activity. Its byte
   totals and peak must match exactly. A persistent endpoint can have

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,10 @@ def configuration(cfg, target, pm):
     return expected
 
 
+def optimization_levels(command):
+    return [flag for flag in shlex.split(command) if flag.startswith("-O")]
+
+
 def providers(entries, link, root, mode):
     custom = mode == "custom"
     gpio = mode in ("example", "optin", "custom")
@@ -104,7 +109,7 @@ def providers(entries, link, root, mode):
             require(sources.get(name) == path, "SOURCE", path)
             flags = command.split()
             # GCC applies the last optimization level on the command line.
-            levels = [flag for flag in flags if flag.startswith("-O")]
+            levels = optimization_levels(entry["command"])
             require(levels and levels[-1] == "-O2", "OPT", path)
             if custom:
                 require("-DONEWIRE_EEPROM_OVERDRIVE=0" in flags, "OPTION", path)

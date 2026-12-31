@@ -16,7 +16,7 @@ import sys
 import tarfile
 
 from check_idf import (ADAPTER, CORE, capture, digest, inspect_example, inspect_gpio,
-                       inspect_transport, read, size_record)
+                       inspect_transport, optimization_levels, read, size_record)
 from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
                            git, verify_archive, verify_candidate)
 
@@ -130,8 +130,17 @@ def configuration(header, board):
                 "ESP_CONSOLE_UART_BAUDRATE": "115200", "LOG_DEFAULT_LEVEL": "1", "ARDUHAL_LOG_DEFAULT_LEVEL": "1",
                 "PM_ENABLE": None, "ARDUINO_ISR_IRAM": None, "GPIO_CTRL_FUNC_IN_IRAM": None,
                 "RMT_TX_ISR_CACHE_SAFE": None, "RMT_RX_ISR_CACHE_SAFE": None, "RMT_OBJ_CACHE_SAFE": "1"}
+    if board == "s3":
+        expected.update(FREERTOS_TICK_SUPPORT_SYSTIMER="1", FREERTOS_SYSTICK_USES_SYSTIMER="1",
+                        FREERTOS_CORETIMER_SYSTIMER_LVL1="1")
+    else:
+        expected.update(FREERTOS_TICK_SUPPORT_CORETIMER="1", FREERTOS_SYSTICK_USES_CCOUNT="1",
+                        FREERTOS_CORETIMER_0="1")
     for key, value in expected.items():
         require(values.get(key) == value, "CONFIG", f"{board} CONFIG_{key} expected {value}")
+    for key in values:
+        if key.startswith(("FREERTOS_TICK_SUPPORT_", "FREERTOS_SYSTICK_USES_", "FREERTOS_CORETIMER_")):
+            require(key in expected, "CONFIG", f"{board} conflicting CONFIG_{key}")
 
 
 def selection(config, name):
@@ -181,7 +190,7 @@ def providers(project_dir, core, name, files, entries, log, link):
         compiler = Path(cmd.split(" -o ", 1)[0].strip('"'))
         require(compiler.stem in (f"xtensa-esp32{board}-elf-gcc", f"xtensa-esp32{board}-elf-g++") and
                 (compiler.parent == Path(".") or compiler.parent == core / "packages/toolchain-xtensa-esp-elf/bin") and
-                re.findall(r"(?:^| )-O\S+", cmd) == [" -Os"] and
+                optimization_levels(entry["command"]) == ["-Os"] and
                 sorted(re.findall(r"(?<!\S)-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_TEST_GPIO|ARDUINO_"
                                   r"(?:LOOP_STACK_SIZE|RUNNING_CORE|USB_MODE|ESP32S[23]_DEV))\b\S*", cmd))
                 == sorted(defines) and

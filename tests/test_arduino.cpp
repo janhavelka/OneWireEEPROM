@@ -88,6 +88,21 @@ void replay() {
     flush("\"console\":[1,");
     step("1 1 46 xfer_stats\n");
     flush("\"telemetry\":null");
+    for (bool cr : {false, true}) {
+        const auto seq = cr ? "48" : "47";
+        for (unsigned length : {193u, 192u}) {
+            std::string frame = std::string("1 1 ") + seq + " scan 0";
+            frame.resize(length - unsigned(cr), ' ');
+            frame += cr ? "\r\n" : "\n";
+            const auto rejected = reference.stats().rejectedLines;
+            for (std::size_t i = 0; i < frame.size(); i += 64) step(frame.substr(i, 64));
+            if (length == 193) {
+                CHECK(reference.stats().rejectedLines == rejected + 1 && serial.output.empty());
+            } else {
+                flush("\"command\":\"discover\"");
+            }
+        }
+    }
     CHECK(regs.writes == writes);
 
     // Polling UART has no disconnect indication. An owner with a separate
@@ -135,6 +150,16 @@ void bufferedLoss() {
         serial.input = "ap\n1 1 5 heap\n";
         service(session, esp_timer_get_time);
         CHECK(serial.calls == 1 && !serial.invalid);
+        serial.input = damaged;
+        serial.error = bit;
+        service(session, esp_timer_get_time);
+        CHECK(!serial.input.empty());
+        serial.input = {}; // Owner flushes the old FIFO before admitting a new session.
+        session.reconnect(2, serial.now);
+        serial.output.clear();
+        serial.input = "1 0 1 version\n";
+        service(session, esp_timer_get_time);
+        CHECK(serial.output.find("\"session\":2") != std::string::npos && session.stats().overflow == 2);
     }
 }
 
@@ -142,7 +167,7 @@ void bufferedLoss() {
 // native engine, including a real discrepancy on line zero.
 struct LineModel {
     Wire wire{};
-    unsigned opened{}, closed{}, actions{}, faultAt{};
+    unsigned opened{}, closed{}, actions{}, faultAt{}, samples{};
     std::optional<bool> detected{};
     static LineModel& line(const Board& b) { return *static_cast<LineModel*>(b.context); }
     static Status start(const Board& b) { ++line(b).opened; return Status::Ok(); }
@@ -186,6 +211,10 @@ void topology() {
     const Platform platform{LineModel::start, LineModel::stop, LineModel::pulse, LineModel::detect};
     a.configure(first.setup, 4, true);
     b.configure(second.setup, 5, false);
+    first.setup.telemetry = [](void* context, XferStats&) {
+        ++static_cast<LineModel*>(context)->samples;
+        return false;
+    };
     Ds24b33Image pageA{}, pageB{};
     pageA.bytes[1] = 0x7d;
     pageB.bytes[1] = 0x61;
@@ -255,6 +284,11 @@ void topology() {
     issue("1 1 21 shutdown\n");
     CHECK(!ArduinoOwner::route(&owner, 1, route) && ArduinoOwner::route(&owner, 0, route));
     CHECK(ArduinoOwner::stop(&owner, route).ok() && a.closed == 2 && b.closed == 2);
+    const auto actions = b.actions;
+    const auto samples = a.samples;
+    CHECK(ArduinoOwner::clock(&owner) == serial.now);
+    issue("1 1 22 diag\n", "\"telemetry\":null");
+    CHECK(a.samples == samples + 1 && !b.samples && a.actions == previous && b.actions == actions);
     CHECK(!pageA.stages && !pageB.stages && !pageA.copies && !pageB.copies);
 }
 } // namespace

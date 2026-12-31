@@ -56,8 +56,9 @@ class Artifacts(unittest.TestCase):
             sources.append(dict(file=str(path), command="g++ -O2"))
         link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
-        with self.assertRaisesRegex(ValueError, "IDF_OPT.*Gpio.cpp"):
-            providers(sources[:-1] + [dict(sources[-1], command="g++ -O2 -O0")], link, root, "optin")
+        for flag in ("-O0", "-O", '"-O"'):
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_OPT.*Gpio.cpp"):
+                providers(sources[:-1] + [dict(sources[-1], command=f"g++ -O2 {flag}")], link, root, "optin")
         self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
         absent = client(root, "-DONEWIRE_TEST_ABSENT")
         self.assertFalse(providers(absent, "", root, "absent"))

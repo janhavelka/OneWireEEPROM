@@ -761,6 +761,17 @@ void shell() {
     console.receiveLoss();
     CHECK(!console.enqueue("", 20000));
     CHECK(console.stats().overflow == 1 && console.stats().lost == 20000 && !f.pulses);
+    console.receiveLoss(100);
+    for (unsigned i = 0; i < 64; ++i) console.feed(' ', f.time);
+    console.reconnect(1, f.time); // A stale session cannot end the discard.
+    for (char c : std::string_view("\n1 1 3 heap\n")) console.feed(static_cast<std::uint8_t>(c), f.time);
+    CHECK(!console.stats().queued);
+    console.disconnect(f.time); // The caller discards the remaining old input.
+    console.reconnect(2, f.time);
+    out = {};
+    for (char c : std::string_view("1 0 1 version\n")) console.feed(static_cast<std::uint8_t>(c), f.time);
+    while (console.stats().queued) console.drain(Output::append, &out, f.time);
+    CHECK(std::strstr(out.text.data(), "\"session\":2") && console.stats().overflow == 2 && !f.pulses);
     auto heap = [](void*, HeapStats& stats) {
         stats = {"internal8", 4096, 3072, 1024};
         return true;

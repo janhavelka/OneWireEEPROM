@@ -106,6 +106,10 @@ class ArduinoChecks(unittest.TestCase):
         framework["command"] = flags.replace(" -Os", " -o " + framework["output"] + " -Os") + source
         compiled = log + "Compiling " + framework["output"] + "\n"
         check([*rows, framework], compiled)
+        for levels in ("-Os -O", "-O -Os", "-Os -Os", "-Os\t-O2", '-Os "-O"'):
+            bad = dict(framework, command=framework["command"].replace("-Os", levels))
+            with self.subTest(levels=levels), self.assertRaisesRegex(ValueError, "ARDUINO_FLAGS"):
+                check([*rows, bad], compiled)
         for before, after, reason in (
                 ("RUNNING_CORE=1", "RUNNING_CORE=0", "FLAGS"),
                 (" -Os ", " -Os -UF_CPU ", "FLAGS"),
@@ -174,16 +178,37 @@ class ArduinoChecks(unittest.TestCase):
                        ESP_TIMER_INTERRUPT_LEVEL=1, ARDUINO_RUNNING_CORE=1, ARDUINO_LOOP_STACK_SIZE=8192,
                        ESP_INTR_IN_IRAM=1, ESP_TIMER_IN_IRAM=1, ESP_CONSOLE_UART_DEFAULT=1,
                        ESP_CONSOLE_UART_NUM=0, ESP_CONSOLE_UART_BAUDRATE=115200, LOG_DEFAULT_LEVEL=1,
-                       ARDUHAL_LOG_DEFAULT_LEVEL=1, RMT_OBJ_CACHE_SAFE=1)
+                       ARDUHAL_LOG_DEFAULT_LEVEL=1, RMT_OBJ_CACHE_SAFE=1,
+                       FREERTOS_TICK_SUPPORT_SYSTIMER=1, FREERTOS_SYSTICK_USES_SYSTIMER=1,
+                       FREERTOS_CORETIMER_SYSTIMER_LVL1=1)
 
-        def check(**values):
-            configuration("".join(f"#define CONFIG_{key} {value}\n" for key, value in values.items()), "s3")
+        def check(board="s3", **values):
+            configuration("".join(f"#define CONFIG_{key} {value}\n" for key, value in values.items()), board)
 
         check(**options)
         for key in (*options, "PM_ENABLE", "FREERTOS_UNICORE", "RMT_TX_ISR_CACHE_SAFE",
                     "RMT_RX_ISR_CACHE_SAFE", "ARDUINO_ISR_IRAM", "GPIO_CTRL_FUNC_IN_IRAM"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ARDUINO_CONFIG.*CONFIG_" + key):
                 check(**{**options, key: 3})
+        s2 = dict(options, IDF_TARGET='"esp32s2"', IDF_TARGET_ESP32S2=1, ARDUINO_RUNNING_CORE=0,
+                  FREERTOS_UNICORE=1, FREERTOS_TICK_SUPPORT_CORETIMER=1,
+                  FREERTOS_SYSTICK_USES_CCOUNT=1, FREERTOS_CORETIMER_0=1)
+        for key in ("IDF_TARGET_ESP32S3", "FREERTOS_TICK_SUPPORT_SYSTIMER",
+                    "FREERTOS_SYSTICK_USES_SYSTIMER", "FREERTOS_CORETIMER_SYSTIMER_LVL1"):
+            del s2[key]
+        check("s2", **s2)
+        for board, values, selected, other in (
+                ("s3", options, "SYSTICK_USES_SYSTIMER", "SYSTICK_USES_CCOUNT"),
+                ("s3", options, "CORETIMER_SYSTIMER_LVL1", "CORETIMER_SYSTIMER_LVL3"),
+                ("s2", s2, "SYSTICK_USES_CCOUNT", "SYSTICK_USES_SYSTIMER"),
+                ("s2", s2, "CORETIMER_0", "CORETIMER_1")):
+            bad = {**values, "FREERTOS_" + other: 1}
+            for conflict in (True, False):
+                if not conflict:
+                    del bad["FREERTOS_" + selected]
+                with self.subTest(board=board, other=other, conflict=conflict), self.assertRaisesRegex(
+                        ValueError, "ARDUINO_CONFIG.*FREERTOS"):
+                    check(board, **bad)
 
     def test_unaligned_jump(self):
         symbol = "1000 g F .iram0.text 11 owe_gpio_window\n"

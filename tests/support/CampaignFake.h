@@ -114,6 +114,7 @@ struct CampaignFake : ConsoleFake {
     bool configure(std::string_view line) {
         if (line.empty() || line.back() != '\n') return false;
         line.remove_suffix(1);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         demo::Arguments args{};
         const auto& a = args.values;
         std::uint64_t id{}, profile{};
@@ -126,6 +127,11 @@ struct CampaignFake : ConsoleFake {
         const bool page = profile == 4;
         const auto width = page ? 32u : 8u;
         auto& bus = bridge(port);
+        if (kind == "loss") {
+            console.receiveLoss();
+            console.feed('\n', time.caller);
+            return true;
+        }
         if (kind == "absent") {
             wire(port).devices[page && !port ? 1 : 0].present = false;
             return true;

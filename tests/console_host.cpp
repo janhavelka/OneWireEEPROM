@@ -2,6 +2,10 @@
 #include "CampaignFake.h"
 
 #include <cstdio>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 std::size_t write(void*, const char* data, std::size_t size) {
@@ -20,6 +24,9 @@ int main(int argc, char** argv) {
         fixturePlan = findCommand(argv[2]);
         if (!fixturePlan || fixturePlan->risk != Risk::Maintenance || !number(argv[3], sequence)) return 2;
     } else if (argc != 1 && (argc != 2 || std::string_view(argv[1]) != "--campaign")) return 2;
+#ifdef _WIN32
+    if (style == Style::Machine && _setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
+#endif
 #ifdef ONEWIRE_TEST_PACKED
     onewireeeprom::test::CampaignFake fixture(style, onewireeeprom::sourceRevision(), onewireeeprom::version());
 #else

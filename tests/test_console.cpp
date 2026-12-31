@@ -686,6 +686,34 @@ void parserFree() {
     h.command("shutdown"); CHECK(h.has("\"status\":\"Ok\""));
 }
 
+void frameLimit() {
+    constexpr std::string_view write = "1 1 4 write 2 0 1 19 1 1 1";
+    for (bool cr : {false, true}) {
+        for (unsigned length : {192u, 193u}) {
+            Harness h;
+            h.start();
+            h.select();
+            CHECK(h.f.prepareDemo(CommandId::Update, 4));
+            const auto calls = h.f.wireCalls();
+            h.text.clear();
+            h.input(write);
+            for (auto i = write.size(); i < length - unsigned(cr); ++i) h.input(" ");
+            if (cr) h.input("\r");
+            h.input("\n");
+            h.poll();
+            if (length == 192) {
+                h.finish();
+                CHECK(h.has("\"confirmed\":1") && h.f.script.stages == 1 && h.f.script.copies == 1);
+            } else {
+                CHECK(h.text.empty() && h.f.console.stats().rejectedLines == 1);
+                CHECK(h.f.wireCalls() == calls && !h.f.script.stages && !h.f.script.copies);
+                h.command("status");
+                CHECK(h.has("\"sequence\":4") && h.has("\"status\":\"Ok\""));
+            }
+        }
+    }
+}
+
 void fuzz() {
     Harness h;
     h.start();
@@ -736,6 +764,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--fuzz") fuzz();
     else if (argc != 1) return 2;
     else {
+        frameLimit();
         diagnostics();
         disabledMode();
         pacing();

@@ -66,7 +66,8 @@ class Instrumented(Native):
         inject = stepping and self.steps == self.when
         if inject and self.fault.startswith("change"):
             setup = f"@{self.fault.split()[0]} {self.target} {self.fault.split()[1]}\n".encode()
-        elif ((self.fault == "flip" and line.startswith("crc ")) or
+        elif ((self.fault == "loss" and line == "heap" and self.frames.count("heap") == self.when) or
+              (self.fault == "flip" and line.startswith("crc ")) or
               (self.fault == "absent" and line == "init") or
               (inject and self.fault == "expire")):
             setup = f"@{self.fault} {self.target}\n".encode()
@@ -667,6 +668,19 @@ class Campaign(unittest.TestCase):
         io = Stalled()
         self.run_plan(p, io, "inconclusive")
         self.assertEqual(io.frames, ["version"])
+
+    def test_loss_at_final_heap(self):
+        for plan in (fixture(), dict(fixture(), mode="observe"), programming()):
+            with self.subTest(mode=plan["mode"]):
+                clean = self.run_plan(plan)
+                io = Instrumented("loss", self.io.frames.count("heap"))
+                result = self.run_plan(plan, io, "inconclusive")
+                self.assertEqual(io.frames[-2:], ["heap", "diag"])
+                self.assertEqual(io.rows[-1]["console"][3], 1)
+                self.assertEqual(io.rows[-1]["rejected_lines"], 1)
+                self.assertEqual(result["debits"], clean["debits"])
+                self.assertEqual(result["samples"], clean["samples"])
+                self.assertEqual(execute(plan, self.directory, replay=True), dict(result, mode="replay"))
 
     def test_queue_high_water_covers_complete_replies(self):
         p = fixture()

@@ -197,6 +197,7 @@ void Console::disconnect(std::uint32_t now) {
     stats_.connected = false;
     blocked_ = timeoutReported_ = false;
     parser_.reset();
+    damagedBytes_ = 0;
     selected_ = negotiated_ = false;
     if (job_.state() != Job::State::Idle) {
         retired_ = true;
