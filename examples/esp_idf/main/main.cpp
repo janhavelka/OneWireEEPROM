@@ -16,9 +16,9 @@ void run() {
     const auto boot = configured ? owner.setup.boot : static_cast<std::uint64_t>(esp_random()) + 1;
     const auto session = configured ? owner.setup.session : boot;
     static Console console({version(), sourceRevision(), boot, session, "idf-" CONFIG_IDF_TARGET},
-                           consoleHooks(owner, heap));
+                           consoleHooks<systemClock>(owner, heap));
     console.setRxObservable(true);
-    const auto now = [] { return serviceClock(owner, systemClock); };
+    const auto now = [] { return serviceClock<systemClock>(&owner); };
     for (;;) service(console, now);
 }
 } // namespace

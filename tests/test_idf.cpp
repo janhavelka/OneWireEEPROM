@@ -697,22 +697,36 @@ void retiredBoard() {
     for (bool fail : {false, true}) {
         Fixture f;
         auto& owner = f.owner;
-        CHECK(serviceClock(owner, idleClock) == idleClock());
-        CHECK(!consoleHooks(owner, nullptr).telemetry);
+        CHECK(serviceClock<idleClock>(&owner) == idleClock());
+        CHECK(!consoleHooks<idleClock>(owner, nullptr).telemetry);
         CHECK(f.begin().ok());
         f.tick = 1;
         f.shutdownFailure = fail;
         owner.setup.telemetry = countTelemetry;
-        const auto hooks = consoleHooks(owner, nullptr);
+        const auto hooks = consoleHooks<idleClock>(owner, nullptr);
         XferStats stats{};
         CHECK(hooks.telemetry);
         if (!hooks.telemetry) return;
-        CHECK(serviceClock(owner, idleClock) != idleClock() && hooks.telemetry(&owner, stats));
+        CHECK(serviceClock<idleClock>(&owner) != idleClock() && hooks.telemetry(&owner, stats));
+        Console console({version(), sourceRevision(), 1, 1, "idf-test"}, hooks);
+        const auto issue = [&](std::string_view input, const char* expected) {
+            Output out{};
+            for (char c : input) console.feed(static_cast<std::uint8_t>(c), idleClock());
+            console.poll(idleClock());
+            for (unsigned n = 0; n < 16 && console.stats().queued; ++n)
+                console.drain(Output::append, &out, idleClock());
+            CHECK(!console.stats().queued && std::strstr(out.text.data(), expected));
+        };
+        issue("1 0 1 version\n", "\"status\":\"Ok\"");
         CHECK(Owner::stop(&owner, {}).ok() == !fail);
         CHECK(!owner.bus.binding().epoch && f.closed == 1);
         const auto retired = f.time;
-        CHECK(serviceClock(owner, idleClock) == idleClock());
+        CHECK(serviceClock<idleClock>(&owner) == idleClock());
         CHECK(!hooks.telemetry(&owner, stats) && f.time == retired);
+        // Even a refused observation computes elapsed time through job.now.
+        issue("1 1 2 discover 0\n", "\"status\":\"InvalidArgument\"");
+        issue("1 1 3 probe\n", "\"status\":\"StaleBinding\"");
+        CHECK(f.time == retired && !f.pulses);
         Route route{};
         CHECK(!Owner::route(&owner, 0, route));
         if (fail) {
