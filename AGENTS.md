@@ -9,8 +9,10 @@ source of project guidance; `CLAUDE.md` imports it.
   `python scripts/check_promptset.py --next` first. When it reports
   [deferred CI](docs/prompts/VERIFICATION.md#development-with-ci-deferred),
   run local checks and keep test registration, but omit remote dispatch,
-  polling and CI waits even for major changes. This temporary exception
-  leaves merge and release requirements, hooks and automatic triggers intact.
+  polling and CI waits even for major changes. The owner also disabled the
+  workflow in GitHub on 2026-12-31. Do not enable it before
+  [67](docs/prompts/67_hil.md), which restores CI. This temporary exception
+  leaves merge and release requirements and hooks intact.
 - Work with CI in mind from the start: inspect the relevant workflows and checks
   before implementation, reuse their commands, and keep changes compatible with
   their platforms, pinned dependencies, generated files and test registration.

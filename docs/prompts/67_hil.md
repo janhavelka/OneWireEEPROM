@@ -20,6 +20,10 @@ unchanged candidate. Resolve software omissions offline and refreeze before
 proceeding. The plan grants no access. Require [private authorization](../verification.md#bench-authorization)
 per setup, unit and operation. Skip cases outside scope with the reason.
 
+Before the bench, [restore CI](VERIFICATION.md#development-with-ci-deferred).
+Run 38 and 61 on the frozen candidate and reopen 62 with their results. A
+failure returns to its software stage, followed by a new rehearsal.
+
 ## Run the frozen procedure
 
 Use the single attended invocation recorded by 66. The following are case
