@@ -27,6 +27,24 @@ struct Disk {
     bool blocked() const {
         return missing || unreadable || (saved.id && saved.closed == Match::Neither);
     }
+    bool samePlan(const Journal& j) const {
+        const auto& a = saved.request;
+        const auto& b = j.request;
+        if (missing || unreadable || saved.id != j.id || !saved.target.matches(j.target) ||
+            a.storageProfile != b.storageProfile || a.edition != b.edition || a.work != b.work ||
+            a.span.offset != b.span.offset || a.span.length != b.span.length || a.fill != b.fill ||
+            a.initializeBlank != b.initializeBlank || a.twoMarkers != b.twoMarkers ||
+            a.original != b.original || a.approved != b.approved || a.temporary != b.temporary ||
+            a.pages != b.pages || a.order != b.order || saved.count != j.count) return false;
+        for (std::size_t i = 0; i < j.count; ++i) {
+            const auto& x = saved.entries[i];
+            const auto& y = j.entries[i];
+            if (x.phase != y.phase || x.pageEnd != y.pageEnd || x.physical.offset != y.physical.offset ||
+                x.physical.length != y.physical.length || x.slice.offset != y.slice.offset ||
+                x.slice.length != y.slice.length) return false;
+        }
+        return true;
+    }
 };
 
 struct Fixture : OwnerFake {
@@ -41,8 +59,9 @@ struct Fixture : OwnerFake {
     std::size_t stop{}, reservations{}, outcomes{}, deniedIndex{SIZE_MAX}, stagesAtAck{};
     std::optional<Validate> reject{};
     bool authorized{true}, fresh{}, attended{}, drifted{}, inStep{}, powerGood{true};
-    std::size_t validations{}, ackFrames{};
-    std::array<std::size_t, 17> framesAtSave{}, framesAtReturn{};
+    std::size_t validations{}, ackFrames{}, reviewCalls{};
+    std::array<std::size_t, MaxJobUnits> framesAtSave{}, framesAtReturn{}, framesAtDriver{}, framesAtCopy{};
+    std::array<unsigned, 384> addresses{};
     std::uint64_t ackTime{}, releasedAt{}, started{};
     std::uint32_t maxTransfer{};
     std::uint8_t* image;
@@ -89,6 +108,14 @@ struct Fixture : OwnerFake {
         auto& f = self(c);
         f.maxTransfer = std::max(f.maxTransfer, e.upstreamUs);
         if (e.op == Op::Unlock) f.releasedAt = e.end;
+        if (e.op == Op::Write && e.mode == Wire::Mode::ReadMemory) {
+            CHECK(f.frames() && f.frames() <= f.addresses.size());
+            f.addresses[f.frames() - 1] = f.wire(0).command >> 8;
+        }
+        if (e.op == Op::Final) {
+            CHECK(f.reservations && f.reservations <= f.framesAtCopy.size());
+            f.framesAtCopy[f.reservations - 1] = f.frames();
+        }
         if (f.inStep && f.stages() > f.stagesAtAck)
             CHECK(f.pending && f.ackTime <= e.start && f.reservations == f.outcomes + 1);
         if (!f.inStep || f.reservations != f.stop + 1) return;
@@ -110,9 +137,9 @@ struct Fixture : OwnerFake {
 
     static bool permit(void* c, const Journal& j, std::size_t i) noexcept {
         auto& f = self(c);
+        if (f.inStep) f.framesAtDriver[i] = f.frames(); // Last live check before writeOnce.
         return f.authorized && f.powerGood && i != f.deniedIndex && j.count <= f.schedule.copies &&
-            (!f.pending || (j.id == f.disk.saved.id && !f.disk.missing && !f.disk.unreadable &&
-                j.request.original == f.disk.saved.request.original && j.request.approved == f.disk.saved.request.approved));
+            (!f.pending || f.disk.samePlan(j));
     }
 
     static bool persist(void* c, Save phase, const Journal& j) noexcept {
@@ -123,11 +150,10 @@ struct Fixture : OwnerFake {
         f.time.advance(8);
         if (inject && f.fault == Incident::SaveFail) return false;
         if (phase == Save::Pending && f.disk.blocked()) return false;
-        if (phase != Save::Pending && (f.disk.missing || f.disk.unreadable ||
-            f.disk.saved.id != j.id || f.disk.saved.request.original != j.request.original ||
-            f.disk.saved.request.approved != j.request.approved)) return false;
+        if (phase != Save::Pending && !f.disk.samePlan(j)) return false;
         f.disk.saved = j;
-        f.pending = f.disk.blocked();
+        // A lost close reply needs independent confirmation from the store.
+        f.pending = f.disk.blocked() || (inject && f.fault == Incident::AckLost);
         if (inject && f.fault == Incident::AckLost) return false;
         if (phase == Save::Reserve) {
             CHECK(j.entries[i].reserved && !j.entries[i].returned);
@@ -154,7 +180,7 @@ struct Fixture : OwnerFake {
             f.framesAtReturn[i] = f.frames();
             f.inStep = false;
             ++f.outcomes;
-            if (f.fault == Incident::Neighbor && i == f.stop) f.image[5] ^= 1;
+            if (f.fault == Incident::Neighbor && i == f.stop) f.image[j.entries[i].physical.offset + 5] ^= 1;
             if (f.fault == Incident::Unlock && i == f.stop)
                 f.first.faults[0] = {f.first.trace.total, Fault::Fail};
         }
@@ -180,6 +206,7 @@ struct Fixture : OwnerFake {
     }
     static bool review(void* c, const Journal&, const Stamp& current) noexcept {
         auto& f = self(c);
+        ++f.reviewCalls;
         if (!f.fresh || !current.matches(stamp(f.port))) return false;
         f.fresh = false;
         return true;
@@ -210,6 +237,47 @@ struct Fixture : OwnerFake {
     }
 };
 
+// Decode the observed F0 addresses independently of the owner's unit plan.
+void checkFrames(const Fixture& f, bool rows, bool multi) {
+    std::size_t cursor{};
+    const auto pair = [&](unsigned address) {
+        CHECK(cursor + 2 <= f.frames());
+        CHECK(f.addresses[cursor] == address && f.addresses[cursor + 1] == address);
+        cursor += 2;
+    };
+    const unsigned width = rows ? 8u : 32u;
+    const auto page = [&](unsigned base) {
+        for (unsigned offset = 0; offset < 32; offset += width) pair(base + offset);
+    };
+    const auto full = [&] {
+        for (unsigned base = 0; base < (rows ? 128u : 512u); base += 32) page(base);
+    };
+    full(); // Original image.
+    if (rows) pair(128);
+    const unsigned bases[]{0, 64, 96, 0};
+    const unsigned changed[]{31, 70, 97, 31};
+    std::size_t i{};
+    for (unsigned p = 0; p < (multi ? 4u : 1u); ++p) {
+        for (unsigned at = bases[p]; at < bases[p] + 32; at += width, ++i) {
+            if (rows) pair(128);
+            CHECK(cursor == f.framesAtSave[i]);
+            if (rows) pair(128);
+            pair(at); // Owner post-save comparison.
+            CHECK(cursor == f.framesAtDriver[i]);
+            if (rows) pair(128);
+            pair(at); // Driver preimage.
+            if (at == (multi ? changed[p] : 7u) / width * width) {
+                CHECK(cursor == f.framesAtCopy[i]);
+                pair(at); // Readback only after a changed unit.
+            } else CHECK(!f.framesAtCopy[i]);
+            CHECK(cursor == f.framesAtReturn[i]);
+        }
+        page(bases[p]);
+    }
+    full(); // Approved image.
+    CHECK(cursor == f.frames());
+}
+
 void footprints() {
     for (unsigned index : {0u, 1u}) {
         Fixture f(index);
@@ -220,16 +288,12 @@ void footprints() {
         auto r = f.run();
         CHECK(r.status().ok() && !f.pending && f.copies() == 1 && f.reservations == (index ? 1u : 4u));
         CHECK(r.lock == (index ? Protection::NoControls : Protection::Open));
-        CHECK(f.framesAtSave[0] == (index ? 32u : 36u)); // Preflight and both row control pairs.
+        checkFrames(f, !index, false);
         for (std::size_t n = 0; n < f.reservations; ++n) {
             const auto& e = f.disk.saved.entries[n];
             CHECK(e.physical.offset == n * 8 && e.physical.length == (index ? 32u : 8u));
             CHECK(e.unit.skipped == (n > 0) && e.returned);
-            // Owner verify, final driver pair, changed readback and
-            // two DS2431 control pairs (post-save and driver).
-            CHECK(f.framesAtReturn[n] - f.framesAtSave[n] == (n ? 4u : 6u) + (index ? 0u : 4u));
         }
-        CHECK(f.frames() - f.framesAtReturn[f.reservations - 1] == (index ? 34u : 40u));
         CHECK(f.disk.saved.debit() == 1 && f.disk.saved.verified == 32 && f.disk.saved.closed == Match::Approved);
         CHECK(f.releasedAt > f.ackTime && f.releasedAt - f.started <= r.bounds.wire.totalUs);
         CHECK(f.time.us - f.started <= r.bounds.jobUs && f.maxTransfer <= r.bounds.upstream.longestUs);
@@ -244,6 +308,7 @@ void footprints() {
         many.multi();
         r = many.run();
         CHECK(r.status().ok() && many.copies() == 4 && many.disk.saved.debit() == 4);
+        checkFrames(many, !index, true);
         const unsigned expected[]{0,64,96,0};
         const auto width = index ? 1u : 4u;
         CHECK(many.reservations == 4 * width && many.validations == 4);
@@ -285,13 +350,23 @@ void refusals() {
         CHECK(!f.start().ok() && !f.pending && !f.stages() && !f.reservations);
         if (mode) CHECK(!f.first.trace.total);
     }
-    for (unsigned wrong = 0; wrong < 3; ++wrong) {
+    for (unsigned wrong = 0; wrong < 4; ++wrong) {
         Fixture f;
         f.multi();
-        if (wrong == 2) f.reject = Validate::Temporary;
+        if (wrong == 3) f.request.temporary[31] = 2; // Valid parity, unchanged payload.
+        else if (wrong == 2) f.reject = Validate::Temporary;
         else f.request.temporary[3] = static_cast<std::uint8_t>(wrong + 1);
         CHECK(f.run().status().is(Err::Protocol) && f.pending && f.copies() == 1);
         CHECK(f.validations == 3 && !f.image[70] && f.reservations == 1);
+    }
+    for (unsigned step = 0; step < 4; ++step) {
+        Fixture f;
+        f.multi();
+        f.stop = step;
+        f.fault = Incident::Neighbor;
+        CHECK(f.run().status().is(Err::VerifyMismatch) && f.pending);
+        CHECK(f.reservations == step + 1 && f.copies() == step + 1);
+        CHECK(f.disk.saved.failure.is(Err::VerifyMismatch) && f.disk.saved.debit() == step + 1);
     }
     for (unsigned index = 0; index < 4; ++index) {
         for (auto fault : {Incident::SaveFail, Incident::AckLost, Incident::Revoke, Incident::Exhaust,
@@ -306,6 +381,13 @@ void refusals() {
             CHECK(!r.job.skipped && r.job.verified == 32 * index && f.disk.saved.verified == r.job.verified);
             const bool missingOutcome = fault == Incident::AckLost || fault == Incident::Expire;
             CHECK(f.disk.saved.debit() == index + (missingOutcome ? 1u : 0u));
+            if (!missingOutcome && fault != Incident::SaveFail) {
+                const auto& stopped = f.disk.saved.entries[index];
+                CHECK(stopped.returned && stopped.unit.copy == CopyState::Unsent);
+                CHECK(stopped.status.is(r.status().code) && f.disk.saved.failure.is(r.status().code));
+                if (fault == Incident::Revoke || fault == Incident::Exhaust)
+                    CHECK(f.framesAtReturn[index] == f.framesAtSave[index]);
+            }
             if (fault == Incident::Drift) CHECK(r.status().is(Err::VerifyMismatch));
             if (fault == Incident::LateDrift) {
                 CHECK(f.drifted && r.status().is(Err::StalePreimage));
@@ -334,11 +416,24 @@ void restarts() {
         old.when = fault == Incident::SaveFail ? Save::Outcome : Save::Reserve;
         CHECK(old.run().status().is(Err::Transport));
         CHECK(old.disk.saved.unresolved() && old.disk.saved.debit() == 1);
+        CHECK(old.copies() == (fault == Incident::SaveFail ? 1u : 0u));
         Fixture reboot;
         const auto result = reboot.restart(old);
         CHECK(result.match == (fault == Incident::SaveFail ? Match::Approved : Match::Original));
-        CHECK(!result.closed && reboot.pending && reboot.start().is(Err::Busy));
+        CHECK(result.status().is(Err::Uncertain) && !result.closed && reboot.pending && reboot.start().is(Err::Busy));
+        CHECK(reboot.disk.saved.debit() == 1 && !reboot.stages() && !reboot.copies());
     }
+    // Losing only the outcome reply stops the live job. The durable
+    // record still proves completion when a new owner reviews it.
+    Fixture old;
+    old.when = Save::Outcome;
+    old.fault = Incident::AckLost;
+    CHECK(old.run().status().is(Err::Transport) && old.pending && old.copies() == 1);
+    CHECK(!old.disk.saved.unresolved() && old.disk.saved.debit() == 1);
+    Fixture reboot;
+    const auto reviewed = reboot.restart(old);
+    CHECK(reviewed.closed && reviewed.match == Match::Approved && !reboot.pending);
+    CHECK(reboot.disk.saved.debit() == 1 && reboot.frames() == 32);
 }
 
 void rowStops() {
@@ -392,7 +487,9 @@ void closure() {
     }
     Fixture torn;
     old.image[511] = 9;
-    CHECK(torn.restart(old).match == Match::Neither && torn.pending && torn.validations == 1);
+    const auto mixed = torn.restart(old);
+    CHECK(mixed.match == Match::Neither && mixed.status().is(Err::Uncertain) && !mixed.closed);
+    CHECK(torn.pending && torn.validations == 1 && torn.start().is(Err::Busy));
 }
 
 void original() {
@@ -424,8 +521,20 @@ void movedTarget() {
         CHECK(!reconcile(p, key, moved.schedule, review, j).closed); // No old approval.
     }
     moved.fresh = true;
-    CHECK(!reconcile(moved.ports[2], key, moved.schedule, review, j).closed);
+    const auto calls = moved.reviewCalls;
+    CHECK(reconcile(moved.ports[2], key, moved.schedule, review, j).status().is(Err::StaleBinding));
+    CHECK(moved.reviewCalls == calls); // Reject the route before asking for new authority.
+    CHECK(reconcile(moved.ports[0], key, moved.schedule, review, j).status().is(Err::StaleBinding));
+    CHECK(moved.reviewCalls == calls);
     CHECK(!reconcile(moved.port, key + 1, moved.schedule, review, j).closed);
+    auto stale = review;
+    stale.load = [](void* c, std::uint64_t id, Journal& record) noexcept {
+        if (!Fixture::load(c, id, record)) return false;
+        ++record.id;
+        return true;
+    };
+    CHECK(reconcile(moved.port, key, moved.schedule, stale, j).status().is(Err::StaleBinding));
+    CHECK(moved.reviewCalls == calls);
     CHECK(!moved.first.trace.total && !moved.second.trace.total);
     for (bool missing : {true,false}) {
         Fixture corrupt;
@@ -441,6 +550,8 @@ void movedTarget() {
 void scheduling() {
     OwnerFake f;
     Request read{Work::Read, {7, 26}};
+    f.pages[1].bytes[7] = 0x41;
+    f.pages[1].bytes[32] = 0x42;
     for (unsigned index : {0u, 1u}) {
         Owner left{1}, right{2};
         auto& a = f.ports[index];
@@ -459,10 +570,20 @@ void scheduling() {
         CHECK(!accept(result, first, stamp(a)) && !left.progress(second, result));
         CHECK(right.progress(second, result) && !result.job.steps);
         CHECK(right.poll(second) && right.poll(second) && right.take(second, result));
+        CHECK(right.data()[0] == 0x41 && right.data()[25] == 0x42 && result.job.bytes == 26);
+        Report partial{};
+        CHECK(!left.data()[0] && left.progress(first, partial) && partial.job.steps == 1);
         CHECK(accept(result, second, stamp(b)) && !right.take(second, result));
+        if (index) {
+            CHECK(a.source.rom == b.source.rom && !accept(result, second, stamp(a)));
+            auto other = stamp(b);
+            other.rom = f.ports[0].source.rom;
+            CHECK(!accept(result, second, other));
+        }
         CHECK(left.cancel(first) && left.poll(first) && left.take(first, result));
         CHECK(result.status().is(Err::Cancelled) && result.job.steps == 1);
         CHECK(!left.start(a, 1, read, s).ok() && left.start(a, 2, read, s).ok());
+        CHECK(!accept(result, left.id(), stamp(a)));
         CHECK(!left.poll(first) && !left.cancel(first) && !left.take(first, result));
         f.time.advance(s.pollGapUs + 1);
         CHECK(left.poll(left.id()) && left.take(left.id(), result) && result.status().is(Err::Timeout));
@@ -556,6 +677,23 @@ void powerFailures() {
     CHECK(f.disk.saved.debit() == 2 && !f.image[0] && f.image[1] == 7 && !f.image[24]);
 }
 
+void lateResult() {
+    Fixture f;
+    CHECK(f.start().ok());
+    const auto id = f.owner.id();
+    CHECK(f.owner.poll(id));
+    Report copy{};
+    CHECK(f.owner.progress(id, copy) && accept(copy, id, stamp(f.port)));
+    CHECK(f.owner.start(f.port, 8, f.request, f.schedule, f.services()).is(Err::Busy));
+    CHECK(f.owner.take(id, f.result) && f.result.job.confirmed == 1 && f.disk.saved.debit() == 1);
+    CHECK(f.owner.start(f.port, 8, {Work::Read, {7, 1}}, f.schedule).ok());
+    const auto next = f.owner.id();
+    CHECK(!accept(copy, next, stamp(f.port)) && !f.owner.take(id, f.result));
+    CHECK(!f.owner.cancel(id) && !f.owner.poll(id) && f.owner.poll(next));
+    CHECK(f.owner.take(next, f.result) && f.result.status().ok() && f.owner.data()[0] == 9);
+    CHECK(!f.result.job.confirmed && f.disk.saved.debit() == 1 && f.copies() == 1);
+}
+
 void cleanupAndControls() {
     Fixture failed;
     failed.fault = Incident::Unlock;
@@ -572,6 +710,64 @@ void cleanupAndControls() {
     changed.schedule.history->expected = changed.row.controls;
     const auto locked = changed.run();
     CHECK(locked.lock == Protection::Locked && changed.row.controls[4] == 0x55);
+}
+
+void pendingRead(bool beforePoll) {
+    Fixture f;
+    f.request.work = Work::Read;
+    CHECK(f.start().ok());
+    const auto id = f.owner.id();
+    f.pending = beforePoll;
+    CHECK(f.owner.poll(id));
+    f.pending = true;
+    CHECK(f.owner.take(id, f.result) && f.result.status().is(Err::Busy));
+    CHECK(f.frames() == (beforePoll ? 0u : 1u) && !f.stages());
+}
+
+void lostPending(bool automatic) {
+    Fixture f;
+    f.when = Save::Pending;
+    f.fault = Incident::AckLost;
+    const auto start = [&] {
+        return automatic ? f.owner.automatic(f.port, f.request, f.schedule, f.services()) : f.start();
+    };
+    CHECK(start().is(Err::Transport) && f.pending);
+    const auto id = f.disk.saved.id;
+    f.fresh = true;
+    Journal log{};
+    const auto review = reconcile(f.port, id, f.schedule, {f.services(), Fixture::load, Fixture::review}, log);
+    CHECK(review.closed && review.match == Match::Original && !f.copies());
+    f.fault = Incident::None;
+    if (!automatic) CHECK(start().is(Err::StaleBinding));
+    else {
+        CHECK(start().ok() && f.owner.id() == id + 1);
+        CHECK(f.owner.poll(id + 1) && f.owner.take(id + 1, f.result) && f.result.status().ok());
+    }
+}
+
+void lostClose() {
+    Fixture f;
+    f.when = Save::Close;
+    f.stop = 1;
+    f.fault = Incident::AckLost;
+    CHECK(f.run().status().is(Err::Transport) && f.pending);
+    CHECK(f.owner.start(f.port, 8, {Work::Read, {0, 1}}, f.schedule).is(Err::Busy));
+    CHECK(f.disk.saved.closed == Match::Approved && !f.disk.blocked() && f.copies() == 1);
+}
+
+void damagedBackup(unsigned field) {
+    Fixture f;
+    f.multi();
+    CHECK(f.start().ok());
+    auto& saved = f.disk.saved;
+    if (!field) saved.request.temporary[1] ^= 1;
+    else if (field == 1) ++saved.target.connection;
+    else if (field == 2) ++saved.request.order[1];
+    else ++saved.entries[1].physical.offset;
+    const auto key = f.owner.id();
+    CHECK(f.owner.poll(key) && f.owner.take(key, f.result));
+    CHECK(f.result.status().is(Err::Protected) && f.pending && !f.stages() && !f.reservations);
+    CHECK(f.result.storage && !f.result.storage->ok());
 }
 
 void changedPlan() {
@@ -592,10 +788,17 @@ void changedPlan() {
 } // namespace
 
 int main() {
+    for (bool choice : {false, true}) {
+        pendingRead(choice);
+        lostPending(choice);
+    }
+    lostClose();
+    for (unsigned field = 0; field < 4; ++field) damagedBackup(field);
     footprints();
     scheduling();
     verifyEvidence();
     powerFailures();
+    lateResult();
     cleanupAndControls();
     changedPlan();
     refusals();

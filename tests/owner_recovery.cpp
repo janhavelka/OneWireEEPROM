@@ -169,6 +169,17 @@ void success() {
 }
 
 void persistence() {
+    for (bool interrupted : {false, true}) for (bool ack : {false, true}) {
+        Fixture f;
+        f.interruptSecond = interrupted;
+        (ack ? f.lostAckAt : f.failAt) = 5;
+        const auto result = f.run();
+        CHECK(!result.saved && result.primary.is(interrupted ? Err::Transport : Err::Uncertain));
+        CHECK(f.durable.attempts[1].outcome.has_value() == ack && f.durable.wear() == 2);
+        CHECK(f.image.stages == 3 && f.image.copies == 3);
+        if (interrupted) f.restore(result.lease);
+        f.restart();
+    }
     // Lose the first mismatch or the second reservation. Lost ACKs leave
     // a durable record. A missing outcome always costs one possible copy.
     for (unsigned phase : {3u, 4u}) for (bool ack : {false, true}) {

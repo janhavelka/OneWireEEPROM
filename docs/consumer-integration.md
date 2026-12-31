@@ -348,6 +348,9 @@ gaps. A zero instruction budget never starts a unit.
 
 The firmware owner must implement all hooks, serialize calls, never
 recycle a session identifier and retain the evidence after a timeout.
+Once a pending save is attempted, use a fresh sequence even if `start`
+returns an error. The store may have committed the previous ID. Recheck
+pending maintenance before each read poll and before delivering its result.
 Treat `Services::allow` as a live check of the exact request, power,
 durable backup and per-address reserves, including both page 0 steps.
 Advance the owner revision on outside changes and invalidate old results

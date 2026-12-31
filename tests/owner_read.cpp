@@ -91,6 +91,8 @@ struct Test {
         CHECK(read.source.connection == 1 && read.source.route.configuration == 1);
         CHECK(read.source.binding.epoch == p.source.binding.epoch && read.source.content == 1);
         CHECK(!read.erasedByte && read.integrity == ReadIntegrity::None);
+        // A transient cancellation must survive even if cleared before the next owner check.
+        if (read.status().is(Err::Cancelled)) t.f.wire(0).owner.cancelled = false;
         ++t.observed;
         if (t.change == Change::Data && t.observed == t.plan.parts[0].span.length / 32) {
             if (t.observed == 4) t.f.row.bytes.back() ^= 1;
@@ -163,6 +165,11 @@ void sourceRules() {
     CHECK(capture(t.plan, t.deadline, window, t.work, t.work.second).status().is(Err::InvalidArgument));
     t.plan.count = 2;
     t.plan.parts[1] = t.crossing(1);
+    auto hooks = *t.plan.parts[0].port.hooks;
+    hooks.clock = [](void*) noexcept -> std::uint32_t { CHECK(false); return 0; };
+    hooks.pending = [](void*) noexcept -> bool { CHECK(false); return true; };
+    hooks.current = [](void*, const Port&) noexcept -> Status { CHECK(false); return {}; };
+    t.plan.parts[0].port.hooks = &hooks; // No live callback before checking both ranges.
     const auto& trace = t.f.first.trace;
     const auto snapshots = trace.snapshots;
     for (auto origin : {510u, 512u, UINT32_MAX}) {

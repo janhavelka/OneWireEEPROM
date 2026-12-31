@@ -170,16 +170,12 @@ Status Owner::prepare() noexcept {
 
 Status Owner::start(const Port& p, std::uint32_t seq, const Request& r, Schedule s, Services hooks) noexcept {
     if (!seq || seq >= automaticFirst || seq <= last_) return stale;
-    const auto status = begin(p, seq, r, s, hooks);
-    if (status.ok()) last_ = seq;
-    return status;
+    return begin(p, seq, r, s, hooks);
 }
 
 Status Owner::automatic(const Port& p, const Request& r, Schedule s, Services hooks) noexcept {
     if (generated_ == UINT32_MAX) return stale;
-    const auto status = begin(p, generated_ + 1, r, s, hooks);
-    if (status.ok()) ++generated_;
-    return status;
+    return begin(p, generated_ + 1, r, s, hooks);
 }
 
 Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule s, Services hooks) noexcept {
@@ -207,11 +203,13 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
         for (std::size_t i = 0; i < log_.count; ++i)
             if (!hooks.allow(hooks.context, log_, i)) return denied;
     }
+    auto& sequence = seq < automaticFirst ? last_ : generated_;
     if (!log_.count) {
         // Equal page images still require a fresh, complete comparison.
         status = limits({});
         if (status.ok()) status = admit();
         if (!status.ok()) return status;
+        sequence = seq;
         active_ = true;
         finish(status);
         return Status::Ok();
@@ -256,6 +254,8 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
         [](void* c, const BorrowedLease&) { return static_cast<Owner*>(c)->port_.check(); },
         [](void* c) { return static_cast<Owner*>(c)->port_.now(); }};
     status = job_.start(spec_, owner);
+    // A pending save can commit even if its acknowledgement never arrives.
+    if (status.ok() || report_.storage) sequence = seq;
     if (!status.ok()) {
         if (held_) {
             report_.release = port_.release(lease_);
@@ -384,6 +384,7 @@ Status Owner::live(std::size_t i, std::uint64_t needed) const noexcept {
     if (cancelled_) return Status::Error(Err::Cancelled, "Cancelled owner job");
     auto status = port_.check();
     if (!status.ok()) return status;
+    if (!editing() && port_.busy()) return busy;
     if (editing() && (!pending_ || !port_.busy() || !services_.allow(services_.context, log_, i))) return denied;
     return remaining(schedule_.deadline, port_.now()) >= needed ? Status::Ok() : timeout;
 }
@@ -492,6 +493,7 @@ bool Owner::progress(std::uint64_t key, Report& result) const noexcept {
     if (!active_ || key != log_.id) return false;
     result = report_;
     if (!done_) result.job = job_.result();
+    else if (result.status().ok() && !editing() && port_.busy()) result.primary = busy;
     return true;
 }
 
