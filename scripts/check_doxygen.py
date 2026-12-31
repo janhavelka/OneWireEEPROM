@@ -187,7 +187,7 @@ def expected_declarations():
         "Types.h": ["checkUnits", "summarizeWrite"],
         "Transport.h": ["remaining", "Control", "estimate", "OwnerQuery", "MasterQuery",
                         "ClockQuery", "Quarantine", "BitControl", "Delay", "BlockWriter",
-                        "BlockReader", "SpeedControl", "ArmCopy"],
+                        "BlockReader", "SpeedControl", "ArmCopy", "checkControlReply", "checkOwner"],
     }
     for name, fields in {**STRUCTS, **ENUMS}.items():
         symbols = headers["Status.h" if name in {"Status", "Err"} else "Types.h"]
