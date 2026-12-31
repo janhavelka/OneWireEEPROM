@@ -79,12 +79,13 @@ def check_exports(base):
     handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md",
                      "docs/peer-api.md", "docs/prompts/REUSE.md", "docs/tooling-plan.md",
                      "docs/first-profile-evidence.md", "tests/support/OwnerFake.h", "tests/owner_read.cpp",
-                     "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp",
+                     "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp", "tests/owner_headers.cpp",
                      "Doxyfile", "scripts/run_host_tests.py", "scripts/check_doxygen.py")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
         must_fail("PACKAGE_MEMBERS", validate_exports, ROOT, expanded, detail=name)
-    for name in set(paths) | set(REQUIRED):
+    checkout = set(REQUIRED) | set(handoff_files)
+    for name in set(paths) | checkout:
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, base / name)
     check_inventory(base)
@@ -124,7 +125,7 @@ def check_exports(base):
     if check_link(base, "README.md", f"{repository}/blob/{REVISION}/docs/retired.md"):
         raise RuntimeError("checked an archived link against the current tree")
     developer = "scripts/check_repository.py"
-    for name in REQUIRED:
+    for name in sorted(checkout):
         (base / name).unlink()
         must_fail("CHECKOUT_FILE", check_inventory, base, detail=name)
         if name == developer:

@@ -177,20 +177,50 @@ def repack_fixture(base):
     return repo, first, second, b["version"]
 
 
-def verify_pack_guards(base, repo, revision):
+def candidate_revision(repo, pack):
+    head = git(repo, "rev-parse", "HEAD").decode("ascii").strip()
+    check_package.check_extracted_candidate(pack, check_package.verify_candidate(repo, head), head)
+    return head
+
+
+def verify_candidate_inputs(repo, pack):
+    candidate_revision(repo, pack)
+    # A new quoted include can shadow the reviewed header without changing
+    # the translation units in compile_commands.json.
+    core = pack / "client/OneWireEEPROM"
+    shadow = core / "src/OneWireEEPROM/Version.h"
+    shadow.parent.mkdir()
+    shadow.write_bytes(b"// unlisted header\n" + (core / "include/OneWireEEPROM/Version.h").read_bytes())
+    reject("SOURCE_INPUT", candidate_revision, repo, pack)
+    shadow.unlink()
+    shadow.parent.rmdir()
+
+
+def verify_source_guards(repo):
     manifest = read_version(repo)
     entry = repo / "CMakeLists.txt"
     original = entry.read_bytes()
+    check_source_layout(repo, manifest)
     registration = b"idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)"
     for invalid in (original.replace(registration, b"# " + registration),
                     original.replace(registration, registration + b"\n" + registration),
                     original.replace(b"target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)", b""),
-                    original + b"target_sources(OneWireEEPROM PRIVATE tests/extra.cpp)\n"):
+                    original + b"target_sources(OneWireEEPROM PRIVATE tests/extra.cpp)\n",
+                    original + b"target_sources(\n    OneWireEEPROM PRIVATE examples/host/rom_crc.cpp)\n",
+                    original + b"target_sources(\n    [[OneWireEEPROM]] PRIVATE tests/extra.cpp)\n",
+                    original + b"target_sources(\n    ${PROJECT_NAME} PRIVATE tests/extra.cpp)\n",
+                    original + b"target_sources(#[[comment\n    ]] OneWireEEPROM PRIVATE tests/extra.cpp)\n",
+                    original + b'target_sources ( # adapter\n    "${COMPONENT_LIB}"\n    PRIVATE tests/extra.cpp)\n'):
         entry.write_bytes(invalid)
         reject("PACKAGE_CMAKE_SOURCES", check_source_layout, repo, manifest)
     entry.write_bytes(original)
     manifest["build"]["srcFilter"].append("+<*.cpp>")
     reject("PACKAGE_LAYOUT", check_source_layout, repo, manifest)
+
+
+def verify_pack_guards(base, repo, revision):
+    verify_candidate_inputs(repo, base / "b")
+    verify_source_guards(repo)
     for code, name, invalid in (
         ("PACKAGE_LINK", "README.md", b"[developer](fixture-marker.txt)"),
         ("PACKAGE_PATH", "README.md", b"C:/Users/example/source"),
@@ -669,8 +699,8 @@ def main():
             verify_console(base / "console-a", base / "a", version, first, second)
             verify_console(base / "console-b", base / "b", version, second, first)
             if args.candidate_pack:
-                head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
                 pack = args.candidate_pack.resolve()
+                head = candidate_revision(ROOT, pack)
                 verify_conflicts(base / "candidate", pack, base / "a", head)
                 verify_owner(base / "owner-head", pack, base / "a", version, head)
                 verify_console(base / "console-head", pack, version, head, first)

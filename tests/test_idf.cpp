@@ -248,33 +248,34 @@ void registers() {
     CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks && !regs.writes);
     regs.mhz = mhz;
     CHECK(f.owner.start(platform).ok() && regs.locks == CONFIG_PM_ENABLE && !regs.writes);
+    auto& pad = regs.pads[board.data];
     // Distinguish a held-low bus from a reset with no responders.
-    regs.released = false;
+    pad.released = false;
     const auto stuck = platform.pulse(board, Pulse::Reset);
     CHECK(!stuck.idle && !stuck.timely && !regs.writes && !regs.depth && regs.masked == regs.restored);
-    regs.released = true;
+    pad.released = true;
     regs.counter = UINT32_MAX - 100u * mhz;
     const auto absent = platform.pulse(board, Pulse::Reset);
-    CHECK(absent.sample && absent.idle && absent.timely && regs.released && regs.counter < 1020u * mhz);
+    CHECK(absent.sample && absent.idle && absent.timely && pad.released && regs.counter < 1020u * mhz);
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
         const auto count = regs.writes;
-        regs.sampleLow = action == Pulse::Read || action == Pulse::Reset;
+        pad.sampleLow = action == Pulse::Read || action == Pulse::Reset;
         const auto start = regs.counter;
         const auto observed = platform.pulse(board, action);
         CHECK(observed.timely && observed.idle && !regs.failed && !regs.depth);
-        CHECK(regs.masked == regs.restored && regs.released);
+        CHECK(regs.masked == regs.restored && pad.released);
         if (action == Pulse::Idle) CHECK(regs.writes == count);
         else {
             const auto low = action == Pulse::Reset ? 520u : action == Pulse::Zero ? 65u : 7u;
-            CHECK(regs.writes == count + 2 && regs.high - regs.low >= low * mhz);
-            CHECK(regs.high - regs.low <= low * mhz + 2);
+            CHECK(regs.writes == count + 2 && pad.high - pad.low >= low * mhz);
+            CHECK(pad.high - pad.low <= low * mhz + 2);
             const auto duration = (action == Pulse::Reset ? 1020u : 85u) * mhz;
-            CHECK(regs.counter - regs.low >= duration && regs.counter - regs.low <= duration + 2);
-            if (action == Pulse::Reset) CHECK(regs.low - start >= 12u * mhz);
-            if (regs.sampleLow) {
+            CHECK(regs.counter - pad.low >= duration && regs.counter - pad.low <= duration + 2);
+            if (action == Pulse::Reset) CHECK(pad.low - start >= 12u * mhz);
+            if (pad.sampleLow) {
                 const auto sample = (action == Pulse::Reset ? 590u : 12u) * mhz;
-                CHECK(!observed.sample && regs.firstSample - regs.low >= sample);
-                CHECK(regs.firstSample - regs.low <= sample + 2);
+                CHECK(!observed.sample && pad.firstSample - pad.low >= sample);
+                CHECK(pad.firstSample - pad.low <= sample + 2);
             }
         }
     }
@@ -282,7 +283,7 @@ void registers() {
     // even if the line was already released.
     regs.jumpAt = regs.counter + 12u * mhz;
     CHECK(!platform.pulse(board, Pulse::Read).timely);
-    CHECK(regs.released && !regs.depth && regs.masked == regs.restored);
+    CHECK(pad.released && !regs.depth && regs.masked == regs.restored);
     regs.jumpAt = ~0u;
     // Stop the counter inside the pre-reset guard, low, sample, recovery
     // and terminal wait respectively. Every path restores the prior mask.
@@ -290,7 +291,7 @@ void registers() {
         regs.counter = 0;
         regs.stallAt = point * mhz;
         const auto observed = platform.pulse(board, Pulse::Reset);
-        CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
+        CHECK(!observed.timely && pad.released && !regs.failed && !regs.depth);
         CHECK(regs.masked == regs.restored);
     }
     for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero}) {
@@ -298,7 +299,7 @@ void registers() {
             regs.counter = 0;
             regs.stallAt = point * mhz;
             const auto observed = platform.pulse(board, action);
-            CHECK(!observed.timely && regs.released && !regs.failed && !regs.depth);
+            CHECK(!observed.timely && pad.released && !regs.failed && !regs.depth);
             CHECK(regs.masked == regs.restored);
         }
     }
@@ -313,6 +314,39 @@ void registers() {
 #endif
 }
 
+void pinSelection() {
+    const auto platform = gpioPlatform();
+    Board board{};
+    for (int pin : {31, 32}) {
+        board.data = pin;
+        const auto neighbour = static_cast<unsigned>(pin) ^ 1u;
+        for (auto action : {Pulse::Read, Pulse::One, Pulse::Zero, Pulse::Reset, Pulse::Idle}) {
+            regs = {};
+            regs.counter = UINT32_MAX - 100u;
+            // Hold the adjacent line low throughout the selected pin's pulse.
+            const auto mask = portSET_INTERRUPT_MASK_FROM_ISR();
+            gpio_ll_set_level(&GPIO, neighbour, 0);
+            portCLEAR_INTERRUPT_MASK_FROM_ISR(mask);
+            const auto result = platform.pulse(board, action);
+            const auto& pad = regs.pads[pin];
+            CHECK(result.timely && result.idle && pad.released && !regs.pads[neighbour].released);
+            // Even the check during the driven low must sample this pin.
+            CHECK(pad.reads && pad.reads == regs.reads);
+            CHECK(pad.writes == (action == Pulse::Idle ? 0u : 2u) && regs.writes == pad.writes + 1);
+            const auto check = portSET_INTERRUPT_MASK_FROM_ISR();
+            CHECK(!gpio_ll_get_level(&GPIO, neighbour));
+            CHECK(gpio_ll_get_level(&GPIO, static_cast<unsigned>(pin)));
+            portCLEAR_INTERRUPT_MASK_FROM_ISR(check);
+            CHECK(!regs.failed && !regs.depth && regs.masked == regs.restored);
+        }
+        regs = {};
+        board.detect = pin ^ 1;
+        regs.pads[neighbour].hint = true;
+        CHECK(platform.detect(board) == true && !regs.failed);
+    }
+    regs = {};
+}
+
 void padFaults() {
     constexpr unsigned mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
     enum Scenario { Empty, HighReset, HighRead, HighOne, HighZero, NormalZero, LateZero, LostIdle };
@@ -324,8 +358,9 @@ void padFaults() {
         board.clock = [](void*) -> std::uint32_t { return regs.counter / mhz; };
         CHECK(f.owner.start(gpioPlatform()).ok());
         auto& p = f.owner.port;
-        regs.failedDrive = mode == HighReset || mode == HighRead || mode == HighOne || mode == HighZero;
-        regs.lostIdle = mode == LostIdle;
+        auto& pad = regs.pads[board.data];
+        pad.failedDrive = mode == HighReset || mode == HighRead || mode == HighOne || mode == HighZero;
+        pad.lostIdle = mode == LostIdle;
         Dispatch d{p.line, &f, ProtocolPhase::Select, 1500, 1500, p.envelope};
         if (mode == Empty || mode == HighReset) {
             SearchCursor cursor{};
@@ -334,26 +369,26 @@ void padFaults() {
             CHECK(!result.stored && result.complete == (mode == Empty));
             if (mode == Empty) CHECK(result.transfer.status().ok() && !p.master(p.context).lease);
             else CHECK(result.transfer.status().is(Err::LineFault));
-            CHECK(regs.high - regs.low >= 520u * mhz && regs.counter - regs.high >= 499u * mhz);
+            CHECK(pad.high - pad.low >= 520u * mhz && regs.counter - pad.high >= 499u * mhz);
             d.lease = p.master(p.context).lease;
         } else {
             CHECK(p.acquire(p.context, d).status.ok());
             // The slave's zero is gone by 16 us. Inject latency in the pad access itself.
-            if (mode == NormalZero || mode == LateZero) regs.zeroUntil = 16u * mhz;
-            if (mode == LateZero) regs.sampleDelay = 5u * mhz;
+            if (mode == NormalZero || mode == LateZero) pad.zeroUntil = 16u * mhz;
+            if (mode == LateZero) pad.sampleDelay = 5u * mhz;
             const bool write = mode == HighOne || mode == HighZero;
             d.phase = write ? ProtocolPhase::Stage : ProtocolPhase::Read;
             const auto reply = write ? p.writeBit(p.context, d, mode == HighOne) : p.readBit(p.context, d);
-            if (mode == LateZero) CHECK(regs.firstSample - regs.low >= regs.zeroUntil);
+            if (mode == LateZero) CHECK(pad.firstSample - pad.low >= pad.zeroUntil);
             if (mode == NormalZero) CHECK(reply.status.ok() && reply.sample && !*reply.sample);
             else CHECK(reply.status.is(Err::LineFault) && !reply.sample && !reply.count);
         }
-        CHECK(regs.writes == 2 && regs.released && !regs.failed && !regs.depth && regs.masked == regs.restored);
-        if (regs.failedDrive) CHECK(regs.lowCheck > regs.low && regs.high - regs.lowCheck <= 4u * mhz);
+        CHECK(regs.writes == 2 && pad.released && !regs.failed && !regs.depth && regs.masked == regs.restored);
+        if (pad.failedDrive) CHECK(pad.lowCheck > pad.low && pad.high - pad.lowCheck <= 4u * mhz);
         if (mode != Empty && mode != NormalZero) {
             CHECK(d.lease && p.master(p.context).assist == Assist::Uncertain);
             CHECK(p.unlock(p.context, d).status.is(Err::Busy));
-            regs.failedDrive = regs.lostIdle = false;
+            pad.failedDrive = pad.lostIdle = false;
             CHECK(p.recover(p.context, d).status.ok());
         }
         if (d.lease) CHECK(p.unlock(p.context, d).status.ok());
@@ -895,6 +930,7 @@ int main() {
 #endif
     failedOpen();
     registers();
+    pinSelection();
     padFaults();
     routing();
     memory();

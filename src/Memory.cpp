@@ -788,7 +788,10 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         auto* savedControls = control ? storage.workspace : comparison;
         comparison = savedControls + registers.length;
         status = readEvidence(*plan.profile, controls.read, registers, savedControls, controls.raw.data());
-        if (!status.ok()) return status;
+        if (!status.ok()) {
+            if (control) storage.records[0].compare = status;
+            return status;
+        }
         decodeControls(controls);
         // Derive the history range from every touched row in the request.
         auto check = history;

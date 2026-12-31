@@ -141,8 +141,10 @@ def check_source_layout(root, package):
                  "target_compile_features(OneWireEEPROM PUBLIC cxx_std_17)"):
         if lines.count(line) != 1:
             raise CheckError("PACKAGE_CMAKE_SOURCES", f"missing or duplicate registration: {line}")
-    if any(re.match(r"target_sources\(\s*(OneWireEEPROM|\$\{COMPONENT_LIB\})\s", line, re.I)
-           or ("onewireeeprom_sources" in line and "${onewireeeprom_sources}" not in line) for line in lines):
+    # Only the owner header test extends a target. Check the call start
+    # even when the target is on another line or supplied indirectly.
+    override = re.search(r"^target_sources\s*\((?!\s*owner_maintenance\s)", "\n".join(lines), re.I | re.M)
+    if override or any("onewireeeprom_sources" in line and "${onewireeeprom_sources}" not in line for line in lines):
         raise CheckError("PACKAGE_CMAKE_SOURCES", "unexpected portable source override")
     expected = {"includeDir": "include", "srcDir": "src",
                 "srcFilter": [f"+<{Path(name).name}>" for name in source_files]}

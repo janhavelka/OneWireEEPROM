@@ -272,8 +272,13 @@ The separate `scratchpadLifetime` probe drives slots directly with
 `modelProtection` enabled. It checks interruption, unaligned and invalid
 addresses, PF, AA, stale authorization and continuous completion against
 [Rev 16 pp. 9–12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=9)
-[source:DS2431]. The Read Scratchpad CRCs use a separate left-shifting
-8005h calculation for the interrupted writes and the copied row.
+[source:DS2431]. For short writes the fake assumes a CRC after the
+received prefix and one zero byte if no whole byte arrived. CRC placement
+remains open under [OWE-Q018](../docs/open-questions.md#silicon-questions).
+The one-byte case also supplies a tail through the end of the row with
+a CRC there. Both use a separate left-shifting 8005h calculation.
+The driver must reject the header before reading either tail, and the
+responder must refuse Copy even when the master echoes the partial status.
 
 ## DS2431 control row
 
@@ -353,7 +358,12 @@ checks for zero Copy commands and an unchanged EEPROM image.
 
 [ds24b33_program](test_ds24b33_program.cpp) uses the [0027h trace](../docs/first-profile-evidence.md#ordinary-edit-at-0027)
 and [shared responder](support/Ds24b33Fixture.h). `responder` checks TA
-and E/S rejection, F0 reload, spent staging and repeating AAh. `edits`
+and E/S rejection and repeating AAh. Following
+[Rev 6 Fig. 7b and pp. 9–13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=12)
+[source:DS24B33], the fake compares all three current bytes. It rejects
+stale E/S and models a possible copy with matching registers even after
+AA, PF or an F0 reload. This conservative fixture makes unintended copies
+visible. Only the driver requires fresh staging for each copy. `edits`
 moves the trace window across the sixteen page copies. Each changed page
 has four F0 acquisitions of 14 TX and 32 RX bytes each. Staging,
 inspection, Copy and completion add 68 TX and 38 RX, including another

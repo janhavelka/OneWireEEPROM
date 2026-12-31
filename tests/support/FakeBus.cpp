@@ -245,8 +245,8 @@ bool Wire::slot(bool released) {
                     frame[0] = static_cast<std::uint8_t>(command >> 8);
                     frame[1] = static_cast<std::uint8_t>(command >> 16);
                     frame[2] = static_cast<std::uint8_t>(0x20 | (frame[0] & 7));
-                    // E equals the starting offset even before the first
-                    // whole byte. A reset here still exposes one byte and CRC.
+                    // OWE-Q018 fixture assumption for a reset before a
+                    // whole byte arrives: one zero byte followed by CRC.
                     scratchCrc(script, 1);
                     device.scratchpad = &script.live;
                 }
@@ -280,15 +280,15 @@ bool Wire::slot(bool released) {
             for (auto& device : devices) {
                 if (!device.present || !device.participating) continue;
                 if (device.ds24b33) {
-                    // Rev 6 pp. 9-12. Match the exact TA and E/S. A prior
-                    // F0 reload, partial byte or spent authorization cannot copy.
+                    // Rev 6 Fig. 7b. Match all flags, index with E[4:0].
+                    // Model a possible copy even after AA, PF or an F0 reload.
                     auto& image = *device.ds24b33;
-                    if (!image.staged || image.scratchStatus > 31 ||
-                        image.scratchStatus < image.target % 32 ||
+                    const auto start = image.target % 32;
+                    const auto end = image.scratchStatus & 0x1fu;
+                    if (image.target >= image.bytes.size() || end < start ||
                         command != (0x55u | (image.target << 8) | (image.scratchStatus << 24))) continue;
                     const auto& data = image.nextStored ? *image.nextStored : image.scratchpad;
-                    const auto start = image.target % 32;
-                    std::copy(data.begin() + start, data.begin() + image.scratchStatus + 1,
+                    std::copy(data.begin() + start, data.begin() + end + 1,
                               image.bytes.begin() + image.target);
                     image.nextStored.reset();
                     image.scratchStatus |= 0x80;
@@ -391,7 +391,10 @@ bool Wire::slot(bool released) {
                 continue;
             }
             unsigned end = mode == Mode::WriteCrc ? 2u : 13u;
-            if (mode == Mode::ReadScratchpad && device.script && !device.script->staged) {
+            // OWE-Q018: only the generated short fixture puts CRC right
+            // after the prefix. Allow an explicit reply with a different tail.
+            if (mode == Mode::ReadScratchpad && device.script && !device.script->staged &&
+                device.scratchpad == &device.script->live) {
                 const auto& frame = device.script->live.readFrame;
                 end = 6u + (frame[2] & 7u) - (frame[0] & 7u);
             }

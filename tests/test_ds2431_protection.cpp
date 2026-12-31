@@ -96,6 +96,27 @@ void staleRegister() {
     CHECK(!row.attempt && !row.write && !row.skipped && !f.script.stages && !w.wear());
 }
 
+void registerReadFailure() {
+    for (auto fault : {Fault::Flip, Fault::Partial}) {
+        for (bool control : {false, true}) {
+            Device d;
+            d.bridge.faults[0] = {2 + acquisition + 69, fault, 1};
+            const auto w = control ? d.protect().write : d.run();
+            const auto cause = fault == Fault::Flip ? Err::ConflictingReads : Err::Transport;
+            CHECK(w.status().is(cause) && d.image.frames == 2);
+            CHECK(w.transfer.rxBytes == (fault == Fault::Flip ? 16u : 9u));
+            const auto& row = d.records[0];
+            if (control) {
+                CHECK(row.compare && row.compare->is(cause));
+                CHECK(w.failed && w.failed->offset == 128 && w.failed->length == 8);
+            } else {
+                CHECK(!row.compare && !w.failed);
+            }
+            CHECK(!row.attempt && !row.write && !d.script.stages && !d.script.copies && !w.wear());
+        }
+    }
+}
+
 void preparation() {
     // Independent stage 3 vector D, including four mandatory equal copies.
     constexpr unsigned crc[][4]{{0x8f, 0x05, 0xa8, 0x52}, {0x0e, 0xef, 0x82, 0x32},
@@ -609,6 +630,7 @@ void isolation() {
 
 int main() {
     staleRegister();
+    registerReadFailure();
     preparation();
     continuity();
     otherWriter();

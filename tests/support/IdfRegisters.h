@@ -20,13 +20,16 @@ constexpr bool GPIO_IS_VALID_OUTPUT_GPIO(int pin) {
     return GPIO_IS_VALID_GPIO(pin) && (CONFIG_IDF_TARGET_ESP32S3 || pin != 46);
 }
 inline int GPIO;
+struct Pad {
+    unsigned reads{}, writes{}, low{}, high{}, lowCheck{}, firstSample{}, sampleDelay{}, zeroUntil{};
+    bool released{true}, hint{}, samplePending{}, sampleLow{}, failedDrive{}, lostIdle{};
+};
 struct RegisterModel {
     int mhz{CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ}, acquire{}, release{}, locks{}, depth{};
-    unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
-    unsigned firstSample{}, jumpAt{~0u}, acquires{}, releases{};
-    unsigned lowCheck{}, sampleDelay{}, zeroUntil{};
-    bool released{true}, failed{}, hint{}, samplePending{}, sampleLow{};
-    bool failedDrive{}, lostIdle{};
+    unsigned counter{}, stallAt{~0u}, reads{}, writes{}, masked{}, restored{};
+    unsigned jumpAt{~0u}, acquires{}, releases{};
+    bool failed{};
+    Pad pads[GPIO_NUM_MAX]{};
 };
 inline RegisterModel regs;
 
@@ -41,7 +44,13 @@ inline int esp_pm_lock_release(void*) {
     return regs.release;
 }
 inline int esp_clk_cpu_freq() { return regs.mhz * 1000000; }
-inline bool gpio_get_level(int) { return regs.hint; }
+inline bool gpio_get_level(int pin) {
+    if (!GPIO_IS_VALID_GPIO(pin)) {
+        regs.failed = true;
+        return false;
+    }
+    return regs.pads[pin].hint;
+}
 inline unsigned portSET_INTERRUPT_MASK_FROM_ISR() {
     ++regs.masked;
     return static_cast<unsigned>(regs.depth++);
@@ -55,25 +64,35 @@ inline unsigned esp_cpu_get_cycle_count() {
     if (regs.stallAt == ~0u || regs.counter != regs.stallAt) ++regs.counter;
     return regs.counter;
 }
-inline bool gpio_ll_get_level(const int*, unsigned) {
-    if (regs.depth != 1) regs.failed = true;
+inline bool gpio_ll_get_level(const int*, unsigned pin) {
+    if (regs.depth != 1 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(static_cast<int>(pin))) {
+        regs.failed = true;
+        return false;
+    }
+    auto& pad = regs.pads[pin];
     ++regs.reads;
-    if (!regs.released) {
-        regs.lowCheck = regs.counter;
-        return regs.failedDrive;
+    ++pad.reads;
+    if (!pad.released) {
+        pad.lowCheck = regs.counter;
+        return pad.failedDrive;
     }
-    if (regs.samplePending) {
-        regs.samplePending = false;
-        regs.counter += regs.sampleDelay;
-        regs.firstSample = regs.counter;
-        if (regs.sampleLow || regs.firstSample - regs.low < regs.zeroUntil) return false;
+    if (pad.samplePending) {
+        pad.samplePending = false;
+        regs.counter += pad.sampleDelay;
+        pad.firstSample = regs.counter;
+        if (pad.sampleLow || pad.firstSample - pad.low < pad.zeroUntil) return false;
     }
-    return !regs.lostIdle || !regs.writes;
+    return !pad.lostIdle || !pad.writes;
 }
-inline void gpio_ll_set_level(int*, unsigned, int level) {
-    if (regs.depth != 1) regs.failed = true;
+inline void gpio_ll_set_level(int*, unsigned pin, int level) {
+    if (regs.depth != 1 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(static_cast<int>(pin))) {
+        regs.failed = true;
+        return;
+    }
+    auto& pad = regs.pads[pin];
     ++regs.writes;
-    regs.released = level != 0;
-    regs.samplePending = regs.released;
-    (level ? regs.high : regs.low) = regs.counter;
+    ++pad.writes;
+    pad.released = level != 0;
+    pad.samplePending = pad.released;
+    (level ? pad.high : pad.low) = regs.counter;
 }

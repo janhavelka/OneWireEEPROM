@@ -162,6 +162,13 @@ struct Fixture {
     }
 };
 
+// OWE-Q018 leaves short-frame CRC placement open. These are fixture
+// alternatives for one complete byte, each with a plausible CRC.
+constexpr std::array<std::uint8_t, 13> shortReplies[]{
+    {0, 0, 0x20, 0x99, 0x3e, 0x4d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+    {0, 0, 0x20, 0x99, 1, 2, 3, 4, 5, 6, 7, 0x32, 0x90},
+};
+
 // DS2431 Rev 16 Figs. 7a and 7b. Exercise the responder without the
 // driver's full-row staging and single-byte completion checks.
 void scratchpadLifetime() {
@@ -198,21 +205,39 @@ void scratchpadLifetime() {
         stage(0, 0, 0);
         for (unsigned i = 0; i < bits; ++i) wire.slot(true);
         command(0xaa);
+        // Fixture assumption only, including the zero byte before any whole byte arrived.
         CHECK(byte() == 0 && byte() == 0 && byte() == 0x20 && byte() == 0);
         CHECK(byte() == 0xfe && byte() == 0x27);
         copy(7);
         CHECK(!script.copies);
+        copy(0x20);
+        CHECK(!script.copies);
     }
-    stage(0, 8, 0x42);
-    stage(0, 1, 0x99);
-    command(0xaa);
-    CHECK(byte() == 0 && byte() == 0 && byte() == 0x20 && byte() == 0x99);
-    CHECK(byte() == 0x3e && byte() == 0x4d); // CRC follows the last whole byte.
-    CHECK(byte() == 0xff);
-    copy(7);
-    CHECK(!script.copies && !image.bytes[0] && byte() == 0xff);
-    copy(0x20);
-    CHECK(!script.copies);
+    for (bool fullTail : {false, true}) {
+        const auto& frame = shortReplies[fullTail ? 1 : 0];
+        stage(0, 8, 0x42);
+        stage(0, 1, 0x99);
+        command(0xaa);
+        // Keep the live TA, PF and received byte. Vary only the reply tail.
+        auto alternate = script.live;
+        if (fullTail) {
+            std::copy(frame.begin() + 4, frame.end(), alternate.readFrame.begin() + 4);
+            device.scratchpad = &alternate;
+        }
+        for (auto expected : frame) CHECK(byte() == expected);
+        CHECK(byte() == 0xff);
+        for (unsigned es : {7u, 0x20u}) {
+            copy(es);
+            CHECK(!script.copies && !image.bytes[0] && byte() == 0xff);
+        }
+        device.scratchpad = &script.live;
+
+        Fixture f;
+        f.reply.readFrame = frame;
+        f.begin();
+        CHECK(f.stage().is(Err::Protocol) && f.trace.total == readFields + 1);
+        CHECK(!f.take(0).ok() && f.fields == Fields{});
+    }
     for (unsigned address : {0u, 1u, 256u}) {
         stage(0, 8, 0x42);
         stage(address, address ? 8 : 7, 0x11);

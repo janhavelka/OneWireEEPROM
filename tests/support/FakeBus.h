@@ -37,7 +37,7 @@ struct Ds24b33Image {
     std::array<std::uint8_t, 32> scratchpad{};
     unsigned target{};
     std::optional<unsigned> loadedPage{};
-    bool staged{}; // Complete staged data since the last F0 load.
+    bool staged{}; // Trace of fresh data only. Copy compares the current registers.
     unsigned scratchStatus{}, writeCrc{}, incoming{};
     std::size_t frames{}, stages{}, copyCommands{}, copies{}, completions{};
     // Independent fault inputs. By default store the authorized scratchpad.

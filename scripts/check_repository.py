@@ -109,7 +109,7 @@ REQUIRED = (
     "examples/owner/Maintenance.h", "examples/owner/Maintenance.cpp",
     "examples/owner/Recovery.h", "examples/owner/Recovery.cpp",
     "tests/support/OwnerFake.h", "tests/owner_read.cpp", "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp",
-    "tests/readme.cpp.in",
+    "tests/owner_headers.cpp", "tests/readme.cpp.in",
     "tests/test_ds24b33_read.cpp", "tests/test_ds24b33_scratchpad.cpp",
     "tests/test_ds2431_controls.cpp",
     "tests/test_ds2431_scratchpad.cpp", "tests/test_ds2431_program.cpp",

@@ -2,8 +2,7 @@
 #include "Ds24b33Fixture.h"
 
 namespace {
-// Exercise the responder independently of the driver, including a
-// spent authorization and an intervening F0 that reloads the scratchpad.
+// Exercise the responder independently of the driver's one-use authorization.
 void responder() {
     PageLine f;
     auto& wire = f.wire;
@@ -19,18 +18,49 @@ void responder() {
         for (auto byte : fields) send(wire, byte);
         return receive(wire);
     };
+    const auto inspect = [&](Fields expected) {
+        matchTarget(wire);
+        send(wire, 0xaa);
+        const Fields current{receive(wire), receive(wire), receive(wire)};
+        CHECK(current == expected);
+        for (auto byte : f.image.scratchpad) CHECK(receive(wire) == byte);
+        return current;
+    };
     constexpr Fields valid{0x20, 0, 0x1f};
     for (auto fields : {Fields{0, 0, 0x1f}, Fields{0x20, 1, 0x1f}, Fields{0x20, 0, 0x1e}}) {
         stage();
         CHECK(authorize(fields) == 0xff && !f.image.copies);
     }
     stage();
-    matchTarget(wire);
-    for (auto byte : {0xf0, 0x20, 0}) send(wire, static_cast<std::uint8_t>(byte));
-    CHECK(receive(wire) == 0 && authorize(valid) == 0xff && !f.image.copies);
-    stage();
     CHECK(authorize(valid) == 0xaa && receive(wire) == 0xaa && f.image.bytes[39] == 0xa5);
     CHECK(authorize(valid) == 0xff && f.image.copies == 1);
+    CHECK(authorize(inspect({0x20, 0, 0x9f})) == 0xaa && f.image.copies == 2);
+
+    // F0 replaces the staged data. At the boundary the next page is
+    // loaded while TA still points to 0020h (Rev 6 p. 13).
+    for (unsigned count : {1u, 32u}) {
+        f.image.bytes[39] = 7;
+        f.image.bytes[64] = 0x76;
+        const auto before = f.image.bytes;
+        stage();
+        matchTarget(wire);
+        for (auto byte : {0xf0, 0x20, 0}) send(wire, static_cast<std::uint8_t>(byte));
+        for (unsigned i = 0; i < count; ++i) CHECK(receive(wire) == before[32 + i]);
+        const auto copies = f.image.copies;
+        CHECK(authorize(inspect(valid)) == 0xaa && f.image.copies == copies + 1);
+        CHECK(f.image.scratchStatus == 0x9f);
+        auto expected = before;
+        if (count == 32) std::copy_n(before.begin() + 64, 32, expected.begin() + 32);
+        CHECK(f.image.bytes == expected);
+    }
+    // Model a possible copy even with PF. Only E[4:0] selects the last byte.
+    matchTarget(wire);
+    for (auto byte : {0x0f, 0xfe, 1, 0xa5}) send(wire, static_cast<std::uint8_t>(byte));
+    wire.slot(false);
+    const auto last = f.image.bytes[511];
+    CHECK(authorize({0xfe, 1, 0x1e}) == 0xff);
+    CHECK(authorize({0xfe, 1, 0x3e}) == 0xaa);
+    CHECK(f.image.bytes[510] == 0xa5 && f.image.bytes[511] == last);
     CHECK(f.bus.end().ok());
 }
 
@@ -60,6 +90,7 @@ void edits() {
             CHECK(!w.skipped && !w.uncertain && w.confirmedCopies == pages && w.wear() == pages);
             CHECK(f.image.bytes == expected && f.image.frames == 4 * pages);
             CHECK(f.image.stages == pages && f.image.copies == pages && f.image.completions == pages);
+            CHECK(f.image.copyCommands == pages);
             CHECK(w.transfer.txBytes == (4 * 14 + 68) * pages && w.transfer.rxBytes == (4 * 32 + 38) * pages);
             CHECK(f.trace.total == 3 + pages * (2 * acquisition + next));
             const auto address = start + 32 * index;
@@ -273,6 +304,7 @@ void completionEvidence() {
         const auto read = f.driver.read(f.job(), f.request, f.grant,
                                         {observed.data(), 32, f.scratch.data(), f.scratch.size()});
         CHECK(read.status().ok() && read.acquisitions == 2 && observed[7] == f.input[0]);
+        CHECK(f.image.copyCommands == 1); // No replay after lost completion or F0 reload.
         CHECK(f.image.copies == 1 && f.image.stages == 1 && w.uncertain && !w.verified && !w.status().ok());
     }
 }
