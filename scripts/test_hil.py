@@ -613,6 +613,27 @@ class Campaign(unittest.TestCase):
             self.run_plan(p, io, "inconclusive")
             self.assertEqual(io.sent[-1].split()[3].decode(), command)
 
+    def test_connector_requires_selection(self):
+        plan = fixture()
+        self.run_plan(plan)
+        original = Script(self.directory)
+        for value in (0, 1):
+            for index in (0, 1):
+                with self.subTest(value=value, selected=bool(index)):
+                    script = deepcopy(original)
+                    reply = script.row("diag", index)["raw"]
+                    # Keep frame length, subsequent counters and peak intact.
+                    field = '"connector":null'
+                    self.assertIn(field, reply[0])
+                    reply[0] = reply[0].replace(field, f'"connector":   {value}')
+                    io = Synthetic(script)
+                    if index:
+                        self.run_plan(plan, io)
+                    else:
+                        result = self.run_plan(plan, io, "inconclusive")
+                        self.assertEqual(result["reason"], "wrong or missing connector")
+                        self.assertEqual([f.split()[3] for f in io.sent], [b"version", b"diag"])
+
     def test_monotonic_but_wrong_diagnostics(self):
         p = fixture()
         self.run_plan(p)

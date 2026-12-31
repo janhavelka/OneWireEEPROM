@@ -242,7 +242,7 @@ class Runner:
               limit=p["limit"], staged_limit=p["limit"], counter_saturated=0)
         check(r["connector"] is None or uint(r["connector"], 1), "invalid connector")
         if startup:
-            exact(r, bound=0, initialized=0, observed_present=None, state=0, health_success=0,
+            exact(r, bound=0, initialized=0, connector=None, observed_present=None, state=0, health_success=0,
                   health_failures=0, health_success_percent=None, last_status="Ok", last_error="Ok")
         else:
             self.check_health(r)

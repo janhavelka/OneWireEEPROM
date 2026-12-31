@@ -249,6 +249,9 @@ A failed lookup for `select` or `discover` reports an unresolved route
   On a bound target, `status`, `settings` and `diag` report its active
   `offline_threshold`. The console keeps the last staged value separately
   in `staged_offline_threshold` across port changes.
+  A connector hint requires a current selection. Report `connector` as
+  null before selection, after the route expires or when no hint is
+  available. Otherwise report 0 or 1 independently of ROM presence.
   Selected status snapshots decode the configured `family`, six-byte
   wire-order `serial` and `rom_crc_valid` separately from
   `observed_present`. Profile timing uses `startup_us` and
