@@ -26,7 +26,7 @@ and stages the SHA in `SourceRevision.h` only in the package tree. Omitting
 `--candidate` exercises a working copy and emits `unverified`.
 `CONSUMER_FILES` and `SUPPORT_FILES` in [check_package.py](../scripts/check_package.py)
 are independent inventories. The native support archive contains the reusable
-fake, its fixture client, the same MIT license, and its own version and source
+fake, its fixture client, the owner fixture and three owner tests, the MIT license and its own version and source
 identity. The packer checks both inventories and bytes before extraction.
 It compares extracted bytes against Git and checks the checkout and index
 for changes before publishing the identity records.
@@ -51,6 +51,18 @@ ctest --test-dir direct -V --no-tests=error
 cmake --install direct --prefix prefix
 cmake -E make_directory installed-client
 cmake -E copy pack/client/CMakeLists.txt pack/client/main.cpp pack/client/adapter.cpp installed-client
+~~~
+
+The direct build also compiles `owner_example` without any test headers.
+For the [owner checks](../examples/README.md#external-owner) configure a
+fresh build against the extracted source tree with the matching support
+path. Expect five tests including both original profiles. The distribution
+fixture repeats these builds and rejects an older same-version pair.
+
+~~~sh
+cmake -S pack/client -B owner -DCMAKE_BUILD_TYPE=Release -DONEWIRE_TEST_EXPECTED_REVISION=FULL_CHECKOUT_SHA -DONEWIRE_TEST_MODE=composed -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DONEWIRE_TEST_SUPPORT_PATH=EXTRACTED_TEST_SUPPORT
+cmake --build owner --parallel 2
+ctest --test-dir owner -V --no-tests=error
 ~~~
 
 Replace `ORIGINAL_PREFIX`, `RELOCATED_PREFIX` and `EXTRACTED_TEST_SUPPORT`

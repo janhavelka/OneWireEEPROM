@@ -81,7 +81,7 @@ Hardware qualification and hosted runtime sanitizers remain open.
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
-| [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |
+| [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | PARTIAL [report](../reports/prompt_35.md) |
 | [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | COMPLETE [report](../reports/prompt_36.md) |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | NOT_STARTED |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |

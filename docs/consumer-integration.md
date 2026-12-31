@@ -5,7 +5,8 @@
 The portable C++17 driver and [native client](../tests/core_client.cpp)
 support adapter simulation for original DS2431 and DS24B33. Use the
 [reviewed source and test inputs](reports/prompt_26.md) together.
-The packaged owner example belongs to stage 35. A product binding needs
+The [source package example](../examples/README.md#external-owner) adds
+a simulated owner under [stage 35](reports/prompt_35.md). A product binding needs
 its own adoption review, backend and qualification evidence.
 
 The [architecture](architecture.md#responsibilities) supports direct chip
@@ -172,6 +173,29 @@ the previous published image untouched on every failure. An empty driver
 range at capacity succeeds without observations. The TEDS snapshot loop
 requires nonempty input.
 
+### Callback mapping
+
+[Reader.h](../examples/owner/Reader.h) mirrors the pinned synchronous
+callbacks with local types. Borrow the destination only for the call.
+`readSnapshot` checks the range first, then the owner before and after
+each chunk. `capture` retains both full passes in separate scratch, checks
+all sources again after release and restoration and publishes only on
+success. Use the observation hook for each `MemoryRead`, including a
+failed frame. `CaptureReport` holds the last observation per source,
+physical byte totals, release and restoration separately.
+
+| Local result | Proposed TEDS ReadStatus |
+| --- | --- |
+| Ok, InvalidArgument, OutOfRange, BufferTooSmall, NoDevice, UnsupportedProfile, Timeout, Cancelled | Same name |
+| StaleBinding, content revision or configuration change | SourceChanged |
+| ConflictingReads or CRC failure | IntegrityError |
+| Successful callback with fewer bytes than requested | ShortRead |
+| Excess count, transport, protocol, cleanup or other failure | TransportError |
+
+Preserve the first failure even with an exact or misleading count.
+Keep the original error detail and cleanup in owner diagnostics.
+Neither `readChip` nor the callback supplies an edit grant.
+
 ## Blank state and bench ownership
 
 Under [OWE-D029](decisions.md#p1-engineering-decisions), report a sourced
@@ -209,7 +233,7 @@ for one setup cannot qualify or authorize another.
 
 ## Durable handoff by physical unit
 
-The [stage 35 example](prompts/35_consumer-handoff.md) will model an
+The [stage 35 example](../examples/owner/Maintenance.h) models an
 external owner. The [TEDS plan](https://github.com/janhavelka/TEDS/blob/b4ef8dcf364088f1d353530f66a6d3352cd159ad/docs/consumer-integration.md#identity-and-write-safety)
 supplies ordered page images. Use [bounded operations](#bounded-operations)
 for each step. Only the driver splits, merges and programs physical units.
@@ -307,6 +331,40 @@ offline editing and validation stay in TEDS. For the separate
 reads data and lock state. Only the owner may invoke a supported explicit
 irreversible driver operation under separate authority after verifying the
 image. No adapter or handoff test locks a part.
+
+### Running the simulated owner
+
+The [maintenance tests](../tests/owner_maintenance.cpp) supply opaque
+images, synthetic parity and an in-memory store. `Owner` copies the
+request into a stationary slot. The job references those bytes through
+cleanup. The polled example accepts a whole ordinary region with an
+explicit subrange, and caps the sum of step lengths at 512 bytes, including
+repeats. A page plan exceeding that limit fails before reservation.
+Page order is ascending between the two page 0 steps. DS2431 checks
+the supplied control history and requires all pages in its scope open.
+Poll gaps, each save including its acknowledgment, and all other owner
+work per dispatch need independent upper bounds. The lease spans the
+gaps. A zero instruction budget never starts a unit.
+
+The firmware owner must implement all hooks, serialize calls, never
+recycle a session identifier and retain the evidence after a timeout.
+Treat `Services::allow` as a live check of the exact request, power,
+durable backup and per-address reserves, including both page 0 steps.
+Advance the owner revision on outside changes and invalidate old results
+when closing a mutation. Keep the reservation key available for explicit
+safe release if unlock fails. Keep the port quarantined meanwhile.
+
+Use an atomic, versioned store with independent integrity and rollback
+checks. Encode values, including status codes and details. Never persist
+object representations or pointers. The store owns the pending index
+across ports and verifies the preceding record on every append. An
+unacknowledged close must remain blocked until the store proves closure.
+On restart load the full record, account for `Journal::debit()` and any
+separate [recovery attempts](../examples/owner/Recovery.h), and require
+new proof that the original physical device is still on the same port.
+A ROM match alone is insufficient. `reconcile` never calls the writer.
+It leaves unknown effects pending even when bytes match. No persistence
+implementation, format adapter or automatic restoration ships in the core.
 
 ## Firmware ownership and behavior
 

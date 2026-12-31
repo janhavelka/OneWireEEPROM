@@ -12,6 +12,10 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add a portable external owner example for bounded two-pass reads,
+  polled requests and simulated maintenance. Test durable per-unit
+  outcomes, read-only reconciliation and separately approved DS24B33
+  recovery with the matching native support package.
 - Check the packed console's version and revision in native campaigns.
   Bind fake maintenance permissions to the original target and keep
   pending job inputs immutable. Diagnostics now report the selected

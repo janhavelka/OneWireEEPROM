@@ -3,6 +3,25 @@
 The native suites exercise CRC and ROM helpers, results,
 transport callbacks and simulated memory operations. They open no hardware.
 
+## External owner
+
+[OwnerFake](support/OwnerFake.h) uses the existing fake clock, transports,
+synthetic circuits and public driver on two independent lines. The three
+tests also run with the extracted [consumer and support](../docs/distribution.md)
+at one revision.
+
+- [owner_read](owner_read.cpp) distinguishes actual RX and credited
+  bytes, checks raw crossings and paired failures and publishes only
+  after complete captures, stable bindings and Class 1 restoration.
+- [owner_maintenance](owner_maintenance.cpp) checks the ordered pages,
+  row offsets, D034 and D045 frame counts, dispatch windows, progress
+  and terminal IDs. It restarts with a copied store and chip bytes.
+  The parity check on synthetic temporary bytes only simulates the
+  adapter's independent format decision.
+- [owner_recovery](owner_recovery.cpp) starts with an interrupted copy.
+  It exercises the separate D036 plan, persistence boundaries and
+  second-attempt cutoff under a retained lease.
+
 ## ESP-IDF
 
 [idf_transport](test_idf.cpp) runs the shipped master and example owner.

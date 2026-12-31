@@ -106,6 +106,9 @@ transcript without a board. Run `python3 scripts/hil.py --plan` for the offline 
 See the [tooling plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/tooling-plan.md)
 for strict builds and API checks. Use `python` on Windows.
 The host example validates a published ROM image. It does not access hardware.
+For simulated firmware integration, see the [external owner](examples/README.md#external-owner).
+It uses the public driver with a bounded reader, polled maintenance and
+an independent record of pending writes. The tests supply all simulated I/O.
 Tests cover published CRC-8 values, CRC-16 vectors, incremental calculation and
 single-bit corruption. See [test provenance](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/README.md).
 
@@ -612,6 +615,7 @@ replay an uncertain write or revise its outcome after a later read.
 | `src/` | Portable implementation |
 | `tests/` | Native executable tests and test-source notes |
 | `examples/host/` | Executable offline example |
+| `examples/owner/` | Optional external C++17 reader and maintenance owner |
 | `docs/` | Requirements, decisions, contracts, coverage and roadmap |
 | `scripts/` | Repository checks |
 | `.github/workflows/` | Native build, tests and documentation checks |

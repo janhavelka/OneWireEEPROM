@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 import check_package
@@ -159,6 +160,7 @@ def repack_fixture(base):
     for label, names, expected, root in (
         ("leaked-fake", CONSUMER_FILES | {"tests/support/FakeBus.cpp"}, CONSUMER_FILES, base / "b/expected"),
         ("missing-fake", SUPPORT_FILES - {"tests/support/FakeBus.cpp"}, SUPPORT_FILES, base / "b/TestSupport"),
+        ("missing-owner", SUPPORT_FILES - {"tests/support/OwnerFake.h"}, SUPPORT_FILES, base / "b/TestSupport"),
         ("private-support", SUPPORT_FILES | {"private.txt"}, SUPPORT_FILES, base / "b/TestSupport"),
     ):
         archive = base / (label + ".tar.gz")
@@ -278,14 +280,21 @@ def compile_inventory(build, portable, expected, other=()):
         raise RuntimeError(f"compile used the developer checkout: {build}")
 
 
-def build_and_test(build):
+def build_and_test(build, required=()):
     command("cmake", "--build", str(build), "--parallel", "2")
     if not build.is_relative_to(ROOT):
         for dep in build.rglob("*.d"):
             deps = dep.read_text(encoding="utf-8", errors="replace").replace("\\ ", " ").replace("\\", "/")
             if ROOT.as_posix().lower() in deps.lower():
                 raise RuntimeError(f"compiler borrowed a checkout dependency in {dep}")
-    result = command("ctest", "--test-dir", str(build), "-V", "--no-tests=error")
+    report = build / "tests.xml"
+    options = ("--output-junit", str(report)) if required else ()
+    result = command("ctest", "--test-dir", str(build), "-V", "--no-tests=error", *options)
+    if required:
+        ran = {case.get("name") for case in ET.parse(report).findall(".//testcase")
+               if case.get("status") == "run" and case.find("skipped") is None}
+        if missing := set(required) - ran:
+            raise RuntimeError(f"packed tests did not execute: {sorted(missing)}")
     print(f"PASS: {build.name} ({next(line for line in result.splitlines() if 'tests passed' in line)})", flush=True)
     return result
 
@@ -346,6 +355,38 @@ def verify_conflicts(base, pack, other, revision):
     configure(client, base / "second-provider", identity,
               f"-DONEWIRE_TEST_SECOND_SOURCE={other / 'client/OneWireEEPROM'}",
               expected_error="already has a provider")
+
+
+def verify_owner(base, pack, older, version, revision):
+    """Compile the owner alone first. Only the second build can see the matching fake."""
+    client, support = pack / "client", pack / "TestSupport"
+    core = client / "OneWireEEPROM"
+    options = (f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}", f"-DONEWIRE_TEST_EXPECTED_VERSION={version}",
+               "-DONEWIRE_EEPROM_BUILD_EXAMPLES=ON")
+    example = [core / "examples" / path for path in ("common/Job.cpp", "host/rom_crc.cpp", "owner/Reader.cpp",
+                                                     "owner/Maintenance.cpp", "owner/Recovery.cpp")]
+    standalone = base / "standalone"
+    configure(client, standalone, *options)
+    compile_inventory(standalone, core, SOURCES, [client / "main.cpp", *example])
+    build_and_test(standalone, ("packed_client",))
+    one_provider(standalone)
+
+    composed = base / "composed"
+    options += ("-DONEWIRE_TEST_MODE=composed",)
+    configure(client, composed, *options, f"-DONEWIRE_TEST_SUPPORT_PATH={support}")
+    suites = ("owner_read", "owner_maintenance", "owner_recovery")
+    tests = [support / "tests" / f"{suite}.cpp" for suite in suites]
+    compile_inventory(composed, core, SOURCES, [
+        client / "main.cpp", client / "adapter.cpp", *example, *tests,
+        support / "tests/fake_client.cpp", support / "tests/support/FakeBus.cpp"])
+    targets = ["packed_client", *(f"packed_{suite}" for suite in suites)]
+    if f"{version} {revision}" not in build_and_test(composed, [*targets, "packed_fake_client"]):
+        raise RuntimeError("owner client did not report the expected compiled identity")
+    for target in targets:
+        one_provider(composed, target)
+    # A self-consistent older pair has the same version but the wrong selected SHA.
+    configure(older / "client", base / "older", *options, f"-DONEWIRE_TEST_SUPPORT_PATH={older / 'TestSupport'}",
+              expected_error="revision mismatch")
 
 
 def verify_clients(base, first, second, version):
@@ -607,7 +648,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures-only", action="store_true", help="generate two archives for downstream review")
-    parser.add_argument("--candidate-pack", type=Path, help="also exercise the console from a verified HEAD archive")
+    parser.add_argument("--candidate-pack", type=Path, help="also exercise the owner and console from HEAD archives")
     parser.add_argument("--pio-cache", type=Path, help="local cache containing pinned native and SCons packages")
     parser.add_argument("--pio-worktree", action="store_true",
                         help="build a detached local Git checkout instead of a lib_deps clone")
@@ -624,12 +665,14 @@ def main():
         if not args.fixtures_only:
             verify_pack_guards(base, repo, second)
             verify_clients(base, first, second, version)
+            verify_owner(base / "owner-b", base / "b", base / "a", version, second)
             verify_console(base / "console-a", base / "a", version, first, second)
             verify_console(base / "console-b", base / "b", version, second, first)
             if args.candidate_pack:
                 head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
                 pack = args.candidate_pack.resolve()
                 verify_conflicts(base / "candidate", pack, base / "a", head)
+                verify_owner(base / "owner-head", pack, base / "a", version, head)
                 verify_console(base / "console-head", pack, version, head, first)
             verify_idf_registration(base)
             if os.name == "nt":

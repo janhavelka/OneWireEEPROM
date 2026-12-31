@@ -20,3 +20,29 @@ The [Arduino build guide](../docs/arduino.md) uses the same console
 with [basic](01_basic_bringup_cli/main.cpp) and
 [multi-device](02_multi_device_cli/main.cpp) entry points.
 Both require explicit board configuration for wire operations.
+
+## External owner
+
+Build with `ONEWIRE_EEPROM_BUILD_EXAMPLES=ON` and link the example target
+`owner_example` from the source tree. It uses [Job](common/Job.h) and the
+public umbrella header. No console, firmware SDK, simulator or TEDS library
+is required. The installed core stays independent of the examples.
+
+1. Supply an initialized driver and [Port](owner/Port.h) for each target.
+   The owner handles reservations, live identity checks, power and quarantine.
+   Use [readChip](owner/Reader.h) for direct access or `capture` for two
+   complete raw passes. Keep published images separate from scratch.
+2. Use [Owner](owner/Maintenance.h) for bounded single-unit polls. Call
+   `start` with a fresh sequence or `automatic`, retain `id()`, then
+   `poll` within the declared gap. Inspect `progress`, request `cancel`
+   if needed and `take` the terminal result once. Check identity again
+   at the cycle boundary. A client timeout cannot free the active slot.
+3. Keep maintenance disabled until the owner can verify a complete
+   backup, reserve wear, persist each attempt and validate the images.
+   On restart use `reconcile` for a read-only comparison. An interrupted
+   original DS24B33 copy has a [separate recovery path](owner/Recovery.h).
+
+From a checkout configured with tests enabled, run the simulated cases with
+`ctest --test-dir build -C Release -R "^owner_" --output-on-failure --no-tests=error`.
+See the [consumer contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/consumer-integration.md)
+for callback error mapping, budgets and persistence assumptions.

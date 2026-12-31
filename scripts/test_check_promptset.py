@@ -78,7 +78,8 @@ def check_exports(base):
     paths = package["export"]["include"]
     handoff_files = (*TEDS_LINKS, SOURCE_REGISTER, "docs/audit-2026-12-16.md",
                      "docs/peer-api.md", "docs/prompts/REUSE.md", "docs/tooling-plan.md",
-                     "docs/first-profile-evidence.md",
+                     "docs/first-profile-evidence.md", "tests/support/OwnerFake.h", "tests/owner_read.cpp",
+                     "tests/owner_maintenance.cpp", "tests/owner_recovery.cpp",
                      "Doxyfile", "scripts/run_host_tests.py", "scripts/check_doxygen.py")
     for name in handoff_files:
         expanded = {**package, "export": {"include": paths + [name]}}
@@ -266,6 +267,9 @@ def check_host_runner(base):
     ds24b33_program = f'add_test(ds24b33_program "{command}" -E true)\n'
     ds24b33_recovery = f'add_test(ds24b33_recovery "{command}" -E true)\n'
     core_client = f'add_test(core_client "{command}" -E true)\n'
+    owner_read = f'add_test(owner_read "{command}" -E true)\n'
+    owner_maintenance = f'add_test(owner_maintenance "{command}" -E true)\n'
+    owner_recovery = f'add_test(owner_recovery "{command}" -E true)\n'
     console = f'add_test(console "{command}" -E true)\n'
     console_fuzz = f'add_test(console_fuzz "{command}" -E true)\n'
     runner_test = f'add_test(runner "{command}" -E true)\n'
@@ -282,9 +286,10 @@ def check_host_runner(base):
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
-                + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi)
+                + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
+                + owner_read + owner_maintenance + owner_recovery)
     for tests, expected in (
-        (complete, "PASS: 45 host tests executed"),
+        (complete, "PASS: 48 host tests executed"),
         ("", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES DISABLED TRUE)", "[HOST_CTEST]"),
         (suite + "set_tests_properties(crc_and_rom PROPERTIES SKIP_RETURN_CODE 0)", "[HOST_EMPTY]"),
@@ -323,6 +328,9 @@ def check_host_runner(base):
         (complete.replace(ds24b33_program, ""), "[HOST_REQUIRED] ds24b33_program"),
         (complete.replace(ds24b33_recovery, ""), "[HOST_REQUIRED] ds24b33_recovery"),
         (complete.replace(core_client, ""), "[HOST_REQUIRED] core_client"),
+        (complete.replace(owner_read, ""), "[HOST_REQUIRED] owner_read"),
+        (complete.replace(owner_maintenance, ""), "[HOST_REQUIRED] owner_maintenance"),
+        (complete.replace(owner_recovery, ""), "[HOST_REQUIRED] owner_recovery"),
         (complete.replace(console, ""), "[HOST_REQUIRED] console"),
         (complete.replace(console_fuzz, ""), "[HOST_REQUIRED] console_fuzz"),
         (complete.replace(runner_test, ""), "[HOST_REQUIRED] runner"),
