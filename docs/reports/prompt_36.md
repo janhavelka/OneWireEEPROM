@@ -3,12 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Stage | 36 |
-| Status | COMPLETE |
+| Status | BLOCKED |
 | Revision | 68a4f6dea2de2a3fa356a451a81044b0b33535c0 |
 | Outputs | `audit-idf` |
-| Checks | PASS |
+| Checks | BLOCKED |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The changed stage 31 firmware and compiler checks and stage 33 final
+exchange invalidate the IDF audit. The 56 read acceptances at `68a4f6d`
+are historical, recorded in the ledger at `a8e28f4`. All 64 reviewed
+keys remain in scope. No current rows are accepted.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 On 2026-12-31 the `audit-idf` review covered all 64 rows inherited
 from [31](prompt_31.md). The two interrupted work checkpoints through
@@ -239,6 +246,16 @@ behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
+After 31 and 33, obtain the pinned 6.1.1 SDK missing on this machine.
+Repeat both independent scopes, fresh package and identity controls,
+structural negatives and target builds on 6.0.1 (S3, S2, P4) and
+6.1.1 (S3, S2, P4, S31), including both PM settings and repeat links.
+Recheck maps, placement, image identity, master bounds, shutdown, FIFO
+loss and all runner routes against the repaired IDF shell. Reconcile
+D050 per row before read acceptance. Withhold unproven programming.
+
+### Previous handoff
+
 Continue with the next eligible prompt. Keep the passive board default.
 Before a physical trial require the assigned hardware stage, actual
 owner bounds, the exact image and measured timing under load. Keep
@@ -254,8 +271,9 @@ under OWE-D052. No port was opened.
     "31": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
     "33": "5100174a5af054fa447e8fb16d9a91f833258346"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "BLOCKED"},
     {
       "reference": "Local package at 665eb92 and offline consumer extraction with PlatformIO 6.1.19",
       "result": "PASS"
@@ -359,66 +377,9 @@ under OWE-D052. No port was opened.
     "31:idf611-s31-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
     "31:idf611-s31-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7"
   },
-  "accepted": [
-    "31:idf601-s3-default/ds2431.a1/standard/read",
-    "31:idf601-s3-default/ds2431.a2plus/standard/read",
-    "31:idf601-s3-default/ds2431.unmarked/standard/read",
-    "31:idf601-s3-default/ds24b33/standard/read",
-    "31:idf601-s3-pm/ds2431.a1/standard/read",
-    "31:idf601-s3-pm/ds2431.a2plus/standard/read",
-    "31:idf601-s3-pm/ds2431.unmarked/standard/read",
-    "31:idf601-s3-pm/ds24b33/standard/read",
-    "31:idf601-s2-default/ds2431.a1/standard/read",
-    "31:idf601-s2-default/ds2431.a2plus/standard/read",
-    "31:idf601-s2-default/ds2431.unmarked/standard/read",
-    "31:idf601-s2-default/ds24b33/standard/read",
-    "31:idf601-s2-pm/ds2431.a1/standard/read",
-    "31:idf601-s2-pm/ds2431.a2plus/standard/read",
-    "31:idf601-s2-pm/ds2431.unmarked/standard/read",
-    "31:idf601-s2-pm/ds24b33/standard/read",
-    "31:idf601-p4-default/ds2431.a1/standard/read",
-    "31:idf601-p4-default/ds2431.a2plus/standard/read",
-    "31:idf601-p4-default/ds2431.unmarked/standard/read",
-    "31:idf601-p4-default/ds24b33/standard/read",
-    "31:idf601-p4-pm/ds2431.a1/standard/read",
-    "31:idf601-p4-pm/ds2431.a2plus/standard/read",
-    "31:idf601-p4-pm/ds2431.unmarked/standard/read",
-    "31:idf601-p4-pm/ds24b33/standard/read",
-    "31:idf611-s3-default/ds2431.a1/standard/read",
-    "31:idf611-s3-default/ds2431.a2plus/standard/read",
-    "31:idf611-s3-default/ds2431.unmarked/standard/read",
-    "31:idf611-s3-default/ds24b33/standard/read",
-    "31:idf611-s3-pm/ds2431.a1/standard/read",
-    "31:idf611-s3-pm/ds2431.a2plus/standard/read",
-    "31:idf611-s3-pm/ds2431.unmarked/standard/read",
-    "31:idf611-s3-pm/ds24b33/standard/read",
-    "31:idf611-s2-default/ds2431.a1/standard/read",
-    "31:idf611-s2-default/ds2431.a2plus/standard/read",
-    "31:idf611-s2-default/ds2431.unmarked/standard/read",
-    "31:idf611-s2-default/ds24b33/standard/read",
-    "31:idf611-s2-pm/ds2431.a1/standard/read",
-    "31:idf611-s2-pm/ds2431.a2plus/standard/read",
-    "31:idf611-s2-pm/ds2431.unmarked/standard/read",
-    "31:idf611-s2-pm/ds24b33/standard/read",
-    "31:idf611-p4-default/ds2431.a1/standard/read",
-    "31:idf611-p4-default/ds2431.a2plus/standard/read",
-    "31:idf611-p4-default/ds2431.unmarked/standard/read",
-    "31:idf611-p4-default/ds24b33/standard/read",
-    "31:idf611-p4-pm/ds2431.a1/standard/read",
-    "31:idf611-p4-pm/ds2431.a2plus/standard/read",
-    "31:idf611-p4-pm/ds2431.unmarked/standard/read",
-    "31:idf611-p4-pm/ds24b33/standard/read",
-    "31:idf611-s31-default/ds2431.a1/standard/read",
-    "31:idf611-s31-default/ds2431.a2plus/standard/read",
-    "31:idf611-s31-default/ds2431.unmarked/standard/read",
-    "31:idf611-s31-default/ds24b33/standard/read",
-    "31:idf611-s31-pm/ds2431.a1/standard/read",
-    "31:idf611-s31-pm/ds2431.a2plus/standard/read",
-    "31:idf611-s31-pm/ds2431.unmarked/standard/read",
-    "31:idf611-s31-pm/ds24b33/standard/read"
-  ],
+  "accepted": [],
   "archive": null,
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

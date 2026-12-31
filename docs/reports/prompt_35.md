@@ -33,8 +33,10 @@ inputs are included. Clean sibling observations on 2026-12-31 follow.
 The two firmware trees have newer planning documents than their
 comparison pins. Their local heads retain separate adoption gates and
 local or remote ownership. Neither comparison has a root license
-granting reuse. The
-FieldCore comparison `cd9b2a1` was unavailable locally. Keep composition
+granting reuse. Phase c located the FieldCore comparison `cd9b2a1`
+under the node checkout. Its `config/build_profiles.json` is unchanged
+at local `bf606456` and supplies no driver pin. No root license found.
+Keep composition
 with its manifest owner. No product qualification, independent reader,
 electrical measurements or authority to access hardware. Protocol evidence
 remains [DS2431 Rev 16 and original DS24B33 Rev 6](../first-profile-evidence.md#source-and-applicability).
@@ -179,14 +181,109 @@ the addressed page. Injecting later missed that load and failed the
 two-consistent-samples test. Confirmed
 zero skips and stages on that unit and preserved earlier debits.
 Reread the [full assignment](../prompts/35_consumer-handoff.md) and
-reviewed the integrated paths. Fresh session review remains outstanding.
+reviewed the integrated paths at the first checkpoint.
 The report checker initially interpreted a sibling prompt range as
 local stage IDs. Named the external inputs individually and rechecked.
 
+### Phase c independent review
+
+On 2026-12-31 reviewed `db31d35a435764ac07ec773309d79aa9a08849b1`
+against `e3cfe15d4977998650920fa8cb75c9f153ba555f`. The table retains
+the phase b base shared with the index. The clean export selected 35.
+The concurrent Arduino review reopened the
+[software audit](prompt_34.md) for console and runner evidence.
+Retain the prior input and reopen the handoff pending that review.
+The portable sources, public headers, fake bus, slot client and
+`examples/common/Job.*` were unchanged from `c9c24b4` through this commit.
+
+Reread the complete prompt, comparison pins and integrated changes.
+The external example links only `console_job` and the public core.
+`Job::start` preflights every unit and `stepJob` executes the same
+read, verify and conditional edit paths used by `Console` and the
+`parserFree` regression. The seven owner files separate raw capture,
+durable polling and D036. Maintenance is the largest part, but its
+additional checks cover different times and responsibilities. No second
+scheduler, wire protocol, format parser or SDK dependency was needed.
+
+A separate maintenance and restart review found four gaps. Nine local
+probes failed before repair. A lost pending acknowledgment allowed ID
+reuse after reconciliation. `Owner::begin` now consumes manual and
+automatic sequences on any pending save attempt. A newly pending record
+could allow a read during polling or delivery. `live` and `progress`
+now refuse it. The simulated store also accepted changed temporary
+bytes and released admission on a lost close acknowledgment.
+`Disk::samePlan` checks the immutable request, binding and ordered
+extents on permission and append. A lost close reply keeps the live
+gate closed until the store proves closure. A fresh review of the
+repairs found no blocking regression. Expanded fixture counters to
+`MaxJobUnits` after that review identified a 17-slot limit.
+
+| Prompt cases and observations | Mutations rejected by the host tests |
+| --- | --- |
+| `sourceRules`, `direct`, `rawFault`, `unlockFailure` | Early owner callback, wrong offset, crossing via `readOnce`, accepted mutation, false prefix or participation, dropped RX or cleanup, short, excess, idle-high and cancellation treated as success. Origin 3 plus 4 or 28 gives 7/8 or 31/32. A failed last chunk leaves the prior image untouched. |
+| `captures`, `sharedLine` | Invented erased byte or integrity, skipped full comparison, missing final source check, accepting pending maintenance, failed restoration or lost quarantine. A stable one-byte change stops after 8 or 32 raw callbacks. Two ROMs use one lease. |
+| `windows`, `scheduling`, `pendingRead`, `lateResult`, `verifyEvidence` | Ignored dispatch, line, CPU, upstream, power, storage, gap or deadline, wrong data offset, cross-port delivery, stale ID, ROM, connection or configuration, repeated take and early dispatch. Four 136-command frames plus two borrowed checks each, three outer callbacks, owner and settling require 11,100,164 µs. The trace includes upstream contention. Remote filtering adds zero traffic. |
+| `footprints`, `checkFrames` | Missing or additional pair, wrong control sequence, extra verification after change or skip, stale final 0 and wrong order. For page bases 0, 64, 96, 0 add 0/8/16/24 on DS2431 or just 0 on DS24B33. Offsets 31, 70, 97, 31 change. Each full capture takes 32 frames. Each page check adds eight or two. DS2431 adds one initial control pair and three per step at 128. Data pairs count two before copy and one after a change. Moving the owner pair after the copy preserved totals but failed the driver boundary check. |
+| `refusals`, `rowStops`, `changedPlan`, `damagedBackup` | Disabled markers or blank gate, omitted initial or per-unit permission, missing post-save check, ignored drift or D045 expectation, accepted changed plan, wrong temporary payload with either parity, valid parity alone, external rejection or neighbor drift at any page. Earlier verified bytes and debits survive. |
+| `powerFailures`, `cleanupAndControls`, `restarts`, `lostPending`, `lostClose`, `missingCompletion` | Lost hold, activation, lock, cancellation, timeout or release diagnostics, save/ack failures ignored and wrong charges. A durable unsent result costs zero. An unreturned reservation costs one even with zero fake copies. A saved outcome with a lost reply permits fresh review. Missing completion stays pending even on an exact match. |
+| `original`, `closure`, `movedTarget` | Ignored stale loaded ID, changed route, missing authority, unreadable index, partial read, unresolved effects or external rejection. A torn image must return uncertain and cannot close. Both exact outcomes require fresh review with zero staging. |
+| Recovery `success`, `persistence`, `boundaries`, `secondInterruption` | Missing preimage, mismatched request, omitted result or reservation acknowledgment, lost second outcome or continuation with an existing appendix. Original debit plus at most two further copies, including loss of the fifth save or its reply after normal or interrupted completion. No third recovery copy. |
+
+### Phase c checks
+
+Used `git archive --format=tar --output=build/review35.tar db31d35`
+and `tar -xf build/review35.tar -C build/review35`. Used the phase b
+Windows tools and flags F above with Ninja. Overlaid only the reviewed
+owner changes after the baseline. From that export ran
+
+~~~sh
+cmake -G Ninja -S . -B build/native -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=F"
+cmake --build build/native --parallel 4
+python -B scripts/run_host_tests.py build/native -C Release
+./build/native/rom_crc_example.exe
+python -B scripts/check_console_replay.py build/native/console_host.exe
+~~~
+
+Release passed 48/48 before and after repair. Example and replay passed.
+Repeated the phase b Debug owner checks with Ninja in `build/analysis`
+and `build/trap`, 3/3 each. All new tests run through existing suites.
+Disposable mutations replaced one expression or call at a time in the
+export, compiled with `g++ -std=c++17 -DNDEBUG -fno-exceptions -fno-rtti`
+and linked ahead of the Release archives. Of 145 source variants,
+143 failed the owner tests as expected. Three unchanged controls passed.
+Rechecked the surviving port,
+ROM, moved-target and torn-closure mutations after adding assertions.
+The owner also checks cancellation itself, so the shared job cancellation
+mutation failed in `console_tests`. Hold cancellation reached confirmed
+copy evidence, so a mutation conditional on possible copies alone had no
+effect. Changing the confirmed path failed `powerFailures`.
+Two additional probes kept total reads constant by moving the owner
+comparison after dispatch. The address and phase checks caught both.
+All 36 separate fixture changes failed their checks after adding the
+missing outcome-reply case. Unmodified controls passed.
+
+For isolated controls used Python tar archives of `CONSUMER_FILES`,
+`verify_archive`, `write_support_archive` and `verify_owner` with the
+two synthetic revisions above. The first directory name shared the
+export's prefix and triggered the checkout guard. Repeated in disjoint
+paths under `build/isolated35`. Standalone 1/1 and composed 5/5 passed,
+including both originals, exact compile inventory, dependency and
+provider checks. Rejected the older pair. `verify_clients` passed the
+stage 29 composition, install, selection and fallback controls. Repacked
+both synthetic pairs in `build/isolated35final` and repeated the owner
+checks after the last test addition. No candidate identity follows.
+The checkout initially reported `REPORT_UNEXPECTED` for concurrent
+work. After the prerequisite reopened, `python scripts/check_promptset.py --next`
+passed and selected 30. The promptset, inventory and checker were
+unchanged by this review. Their long regression suite was not repeated.
+PlatformIO candidate packs, pinned Doxygen, Linux sanitizers, SDKs,
+hardware and deferred CI remain outside these results.
+
 ## Next action
 
-The lead commits the stage 35 files only. Run phase c on the integrated
-change. In phase d use PlatformIO Core 6.1.19 and fresh directories outside
+The lead owns Git and must revalidate the reopened prerequisite and
+refresh the handoff before acceptance. In phase d use PlatformIO Core
+6.1.19 and fresh directories outside
 the checkout. Run `python scripts/check_package.py P --candidate SHA`
 and `python scripts/test_distribution.py X --candidate-pack P --pio-cache CACHE --pio-worktree`
 with the full candidate SHA and pinned Native and SCons cache. Follow
@@ -200,7 +297,7 @@ changed inputs. The stage stays open until acceptance.
 {
   "alternative": null,
   "inputs": {"34": "c9c24b4861249d452a976ad922e1c0d1f83110e1"},
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
     {"reference": "DS2431 repeated row expectation at first checkpoint", "result": "FAIL"},
     {"reference": "Corrected owner offsets and both footprint traces", "result": "PASS"},
@@ -213,7 +310,10 @@ changed inputs. The stage stays open until acceptance.
     {"reference": "Concurrent unregistered report in the shared checkout", "result": "FAIL"},
     {"reference": "Isolated e3cfe15 with stage changes, 48 tests, ROM example, replay and repository checks", "result": "PASS"},
     {"reference": "Doxygen version guard expected 1.13.2, found 1.15.0", "result": "BLOCKED"},
-    {"reference": "Committed candidate and fresh review", "result": "NOT RUN"}
+    {"reference": "Phase c lost ID, pending read and simulated store counterexamples at db31d35", "result": "FAIL"},
+    {"reference": "Phase c repaired owner, independent recheck, mutations and Release and Debug suites", "result": "PASS"},
+    {"reference": "Phase c synthetic extracted clients and older revision rejection", "result": "PASS"},
+    {"reference": "Reopened software audit and candidate acceptance", "result": "BLOCKED"}
   ],
   "scope": {},
   "archive": null,

@@ -78,8 +78,53 @@ def configuration(cfg, target, pm):
     return expected
 
 
-def optimization_levels(command):
-    return [flag for flag in shlex.split(command) if flag.startswith("-O")]
+def compiler_arguments(command):
+    """Split the local compilation database before normalizing path separators."""
+    if os.name != "nt":
+        return shlex.split(command)
+    # A Windows directory's trailing backslash does not escape a space.
+    import ctypes
+    split = ctypes.windll.shell32.CommandLineToArgvW
+    split.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    split.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    count = ctypes.c_int()
+    argv = split(command, ctypes.byref(count))
+    if not argv:
+        raise ctypes.WinError()
+    try:
+        return [arg.replace("\\", "/") for arg in argv[:count.value]]
+    finally:
+        ctypes.windll.kernel32.LocalFree(argv)
+
+
+def include_paths(flags):
+    """Return paths from joined or separate compiler include arguments."""
+    for i, flag in enumerate(flags):
+        include = re.match(r"-(?:I|isystem|iquote|idirafter|include|imacros)(.*)", flag)
+        if include:
+            yield include[1] or (flags[i + 1] if i + 1 < len(flags) else "")
+
+
+def idf_arguments(entry, responses):
+    """Expand only the generated IDF toolchain files, in argument order."""
+    flags = []
+    for arg in compiler_arguments(entry["command"]):
+        if not arg.startswith("@"):
+            flags.append(arg)
+            continue
+        detail = f"{entry['file']} response file {arg}"
+        require(entry.get("directory"), "OPT", detail)
+        build = Path(entry["directory"])
+        path = build / arg[1:]
+        if path not in responses:
+            require(path.parent == build / "toolchain" and path.name in ("asmflags", "cflags", "cxxflags")
+                    and path.is_file() and path.resolve().parent == build.resolve() / "toolchain", "OPT", detail)
+            # GCC reads these files itself, including quotes and escaped whitespace.
+            options = shlex.split(path.read_text(encoding="utf-8"))
+            require(not any(f.startswith("@") for f in options), "OPT", detail)
+            responses[path] = options
+        flags.extend(responses[path])
+    return flags
 
 
 def providers(entries, link, root, mode):
@@ -101,27 +146,39 @@ def providers(entries, link, root, mode):
         if mode == "shared":
             sources["adapter"] = client / "adapter/adapter.cpp"
     seen = collections.Counter()
+    checkout = [ROOT / d for d in ("include", "src", "backends", "examples")]
+    checked = set()
+    responses = {}
     for entry in entries:
         path = Path(entry["file"]).resolve()
         name = path.stem
-        command = entry["command"].replace("\\", "/")
+        flags = idf_arguments(entry, responses)
         if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents or client in path.parents):
             require(sources.get(name) == path, "SOURCE", path)
-            flags = command.split()
             # GCC applies the last optimization level on the command line.
-            levels = optimization_levels(entry["command"])
+            levels = [flag for flag in flags if flag.startswith("-O")]
             require(levels and levels[-1] == "-O2", "OPT", path)
+            require("-D" not in flags and "-U" not in flags, "OPTION", path)
             if custom:
-                require("-DONEWIRE_EEPROM_OVERDRIVE=0" in flags, "OPTION", path)
+                options = [f for f in flags if re.match(r"-[DU]ONEWIRE_EEPROM_OVERDRIVE\b", f)]
+                require(options == ["-DONEWIRE_EEPROM_OVERDRIVE=0"], "OPTION", path)
             if mode != "example" and name in ("main", "entry"):
                 expected = {"shared": "ADAPTER", "absent": "ABSENT", "optin": "GPIO", "custom": "GPIO"}.get(mode)
-                options = [flag for flag in flags if flag.startswith("-DONEWIRE_TEST_")]
+                options = [f for f in flags if f.startswith(("-DONEWIRE_TEST_", "-UONEWIRE_TEST_"))]
                 require(options == (["-DONEWIRE_TEST_" + expected] if expected else []), "OPTION", path)
-                if name == "main":
-                    require("-Dmain=consumer" in flags, "OPTION", path)
+                aliases = [f for f in flags if re.match(r"-[DU]main\b", f)]
+                require(aliases == (["-Dmain=consumer"] if name == "main" else []), "OPTION", path)
             seen[name] += 1
-        for directory in ("include", "src", "backends", "examples"):
-            require(f"{ROOT.as_posix()}/{directory}" not in command, "CHECKOUT", path)
+        for directory in checkout:
+            prefix = directory.as_posix()
+            require(not any(prefix in f for f in flags), "CHECKOUT", path)
+        for include in include_paths(flags):
+            require(include and not include.startswith("-") and entry.get("directory"), "CHECKOUT", path)
+            candidate = Path(entry["directory"]) / include
+            if candidate not in checked:
+                resolved = candidate.resolve()
+                require(not any(resolved.is_relative_to(d) for d in checkout), "CHECKOUT", path)
+                checked.add(candidate)
     for name in sources:
         require(seen[name] == 1, "COUNT", f"{name}.cpp x {seen[name]}")
     # A link group can load the same archive repeatedly. Keep its full

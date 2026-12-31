@@ -682,6 +682,23 @@ class Campaign(unittest.TestCase):
                 self.assertEqual(result["samples"], clean["samples"])
                 self.assertEqual(execute(plan, self.directory, replay=True), dict(result, mode="replay"))
 
+    def test_individual_final_loss_counters(self):
+        for mode in ("observe", "soak"):
+            plan = dict(fixture(), mode=mode)
+            self.run_plan(plan)
+            clean = Script(self.directory)
+            for index, name in enumerate(("rx", "tx", "overflow", "dropped", "timeout", "truncated"), 1):
+                with self.subTest(mode=mode, counter=name):
+                    script = deepcopy(clean)
+                    counts = decode(script.row("diag", -1)["raw"][0].encode())["console"]
+                    counts[index] += 1
+                    script.change("diag", -1, console=counts)
+                    result = self.run_plan(plan, Synthetic(script), "failed")
+                    self.assertEqual(result["reason"], "console loss")
+            clean.change("diag", -1, rejected_lines=1)
+            result = self.run_plan(plan, Synthetic(clean), "inconclusive")
+            self.assertEqual(result["reason"], "wrong or missing rejected_lines")
+
     def test_queue_high_water_covers_complete_replies(self):
         p = fixture()
         self.run_plan(p)

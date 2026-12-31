@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 30 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 217a83233e8b99f36f47c6dc468ade7c81d0ea32 |
 | Outputs | `shared-console` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The stage 37 regressions invalidated the frame length, reconnect and
+Windows replay evidence. The repairs at `e3cfe15` changed the shared
+parser, input retirement and fake host byte handling.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 The reviewed tree is checkpoint `217a832` plus the uncommitted repairs
 below. The full diff starts at stage 29 commit `5441421` and includes
@@ -151,6 +157,14 @@ review. The subsequent audit stages retain their independent scopes.
 
 ## Next action
 
+Repeat strict Release and Debug host tests, including `console` and
+`console_fuzz`, plus `scripts/check_console_replay.py` on Windows.
+Check authorized LF and CRLF boundaries, doubled CR, FIFO retirement,
+retained results and zero wire effects on rejection. Repack and repeat
+the extracted console replay and independent review on the repaired SHA.
+
+### Previous handoff
+
 Stages 31 and 32 supply routable backend hooks and the actual version
 and source identity. Stage 33 drives the frozen protocol from its runner
 and adds independent replay and soak checks. Stage 35 reuses `stepJob`
@@ -166,8 +180,9 @@ remote CI evidence remain open. Remote `native`, `native-debug`,
   "inputs": {
     "27": "37214efa31c2b66425ec47ebf21103cc80d7caf2"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/p30-audit/release.log, debug.log and trap.log, 40 host tests and process replay per build", "result": "PASS"},
     {"reference": "build/p30-audit/final-release.log, final-debug.log and final-trap.log, console and fuzz tests and compiled replay after final owner checks", "result": "PASS"},
     {"reference": "build/p30-audit/final-pack.log and final-isolated.log, offline archives, isolated client and extracted console with fake support", "result": "PASS"},

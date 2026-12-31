@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | c9c24b4861249d452a976ad922e1c0d1f83110e1 |
 | Outputs | `audit-software` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The stage 30 and 33 changes invalidate the integrated console, final
+accounting and package verdict. The fingerprints at `c9c24b4` below
+remain historical. The current archive and verdict are open.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 ### Final host candidate
 
@@ -436,6 +442,14 @@ Used Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest 4.0.1.
 
 ## Next action
 
+After 30 and 33, repeat both independent scopes on a fresh committed
+consumer and support pair. Recheck fingerprints, isolated and relocated
+clients, generated identity swaps, strict host suites, full callback
+sweep and packed console aliases, maintenance and loss controls.
+Reconcile findings before supplying the audited input to 35.
+
+### Previous handoff
+
 Resume with [35](../prompts/35_consumer-handoff.md). Preserve the
 remaining platform limits. MinGW lacks the Linux ASan and UBSan
 runtimes. Online PlatformIO manifest validation and cross-OS archive
@@ -457,8 +471,9 @@ interoperability claim.
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32",
     "33": "5100174a5af054fa447e8fb16d9a91f833258346"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/t34/pack.log, clients.log, verify.log and distribution.log at 9692f7b", "result": "PASS"},
     {"reference": "build/t34/queue-before.log and mixed port and ROM on 9692f7b", "result": "FAIL"},
     {"reference": "build/t34/host-*.log final runs, ext-*.log, campaign.log, fuzz.log, thresholds.log and queue-after.log", "result": "PASS"},
@@ -486,12 +501,8 @@ interoperability claim.
     {"reference": "Hosted jobs deferred under OWE-D052. Online packaging, Linux sanitizer runtimes and hardware", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": {
-    "members_sha256": "acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551",
-    "contents_sha256": "c1ededa70afd266f70e63a32b4d380f95b4b5bd928bdf6633bf101ca48916729",
-    "candidate": "c9c24b4861249d452a976ad922e1c0d1f83110e1"
-  },
+  "archive": null,
   "ci": {},
-  "verdict": "partial"
+  "verdict": null
 }
 ~~~

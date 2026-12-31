@@ -2,6 +2,7 @@
 """Offline controls for the PlatformIO compiler, link and image evidence."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import unittest
@@ -106,13 +107,23 @@ class ArduinoChecks(unittest.TestCase):
         framework["command"] = flags.replace(" -Os", " -o " + framework["output"] + " -Os") + source
         compiled = log + "Compiling " + framework["output"] + "\n"
         check([*rows, framework], compiled)
-        for levels in ("-Os -O", "-O -Os", "-Os -Os", "-Os\t-O2", '-Os "-O"'):
+        invalid = ["-Os -O", "-O -Os", "-Os -Os", "-Os\t-O2", '-Os "-O"', "-Os @late.rsp",
+                   '-Os "@late.rsp"']
+        if os.name == "nt":
+            invalid.append(r"-Os -Iinclude\ -O0")
+        for levels in invalid:
             bad = dict(framework, command=framework["command"].replace("-Os", levels))
             with self.subTest(levels=levels), self.assertRaisesRegex(ValueError, "ARDUINO_FLAGS"):
                 check([*rows, bad], compiled)
         for before, after, reason in (
                 ("RUNNING_CORE=1", "RUNNING_CORE=0", "FLAGS"),
                 (" -Os ", " -Os -UF_CPU ", "FLAGS"),
+                (" -Os ", ' -Os "-UF_CPU" ', "FLAGS"),
+                (" -Os ", ' -Os "-UARDUINO_RUNNING_CORE" "-DARDUINO_RUNNING_CORE=0" ', "FLAGS"),
+                (" -Os ", ' -Os "-DCONFIG_PM_ENABLE=1" ', "FLAGS"),
+                (" -Os ", ' -Os "-I../checkout" ', "INCLUDE"),
+                (" -Os ", ' -Os "-isystem" "../checkout path" ', "INCLUDE"),
+                (" -Os ", ' -Os "-include" ../checkout/config.h ', "INCLUDE"),
                 (" -Os ", " -Os -I../checkout ", "INCLUDE"),
                 (" -Os ", " -Os -include ../checkout/config.h ", "INCLUDE"),
                 (source, "OneWireEEPROM/examples/esp_idf/main/main.cpp", "INPUT")):
@@ -197,6 +208,13 @@ class ArduinoChecks(unittest.TestCase):
                     "FREERTOS_SYSTICK_USES_SYSTIMER", "FREERTOS_CORETIMER_SYSTIMER_LVL1"):
             del s2[key]
         check("s2", **s2)
+        for board, values in (("s2", s2), ("s3", options)):
+            header = "".join(f"#define CONFIG_{key} {value}\n" for key, value in values.items())
+            for directive in ("#undef CONFIG_FREERTOS_HZ", " # undef\tCONFIG_FREERTOS_HZ",
+                              "#define CONFIG_FREERTOS_HZ 1000", "# define CONFIG_PM_ENABLE 1"):
+                with self.subTest(board=board, directive=directive), self.assertRaisesRegex(
+                        ValueError, "ARDUINO_CONFIG.*CONFIG_"):
+                    configuration(header + directive + "\n", board)
         for board, values, selected, other in (
                 ("s3", options, "SYSTICK_USES_SYSTIMER", "SYSTICK_USES_CCOUNT"),
                 ("s3", options, "CORETIMER_SYSTIMER_LVL1", "CORETIMER_SYSTIMER_LVL3"),

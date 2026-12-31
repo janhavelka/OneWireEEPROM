@@ -15,8 +15,8 @@ import subprocess
 import sys
 import tarfile
 
-from check_idf import (ADAPTER, CORE, capture, digest, inspect_example, inspect_gpio,
-                       inspect_transport, optimization_levels, read, size_record)
+from check_idf import (ADAPTER, CORE, capture, compiler_arguments, digest, include_paths, inspect_example,
+                       inspect_gpio, inspect_transport, read, size_record)
 from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
                            git, verify_archive, verify_candidate)
 
@@ -64,7 +64,7 @@ def project(package, directory, ref=None):
     copy_members(ROOT / "tests/arduino_client", directory / "client", ["main.cpp"])
 
 
-def build(directory, board, modes):
+def build(directory, board, modes, jobs):
     env = offline()
     pio = [str(ROOT / "scripts/pio.cmd")] if os.name == "nt" else [sys.executable, "-m", "platformio"]
 
@@ -84,7 +84,7 @@ def build(directory, board, modes):
             destination = directory / f"{name}-{attempt}"
             require(not output.exists() and not destination.exists(), "STALE", output)
             print(f"Building {name} pass {attempt}", flush=True)
-            run(f"{name}-{attempt}.log", "run", "-e", name, "-j", "8")
+            run(f"{name}-{attempt}.log", "run", "-e", name, "-j", str(jobs))
             for suffix in ("elf", "map", "bin"):
                 require((output / ("firmware." + suffix)).is_file(), "OUTPUT", output)
             require(output.resolve() == output and destination.resolve() == destination and
@@ -92,7 +92,7 @@ def build(directory, board, modes):
             output.rename(destination)
         # A change in the project checksum can cause PlatformIO to
         # auto-clean on compiledb. Preserve the actual outputs first.
-        run(f"{name}-db.log", "run", "-e", name, "-t", "compiledb")
+        run(f"{name}-db.log", "run", "-e", name, "-j", str(jobs), "-t", "compiledb")
         shutil.copyfile(directory / "compile_commands.json", directory / f"{name}.json")
 
 
@@ -120,7 +120,13 @@ def toolchain(core, board):
 
 
 def configuration(header, board):
-    values = dict(re.findall(r"^#define CONFIG_(\w+) (.+)$", header, re.M))
+    values = {}
+    for line in header.splitlines():
+        directive = re.match(r"\s*#\s*(define|undef)\s+CONFIG_(\w+)\b(.*)", line)
+        if directive:
+            action, key, value = directive.groups()
+            require(action == "define" and key not in values, "CONFIG", f"{board} conflicting CONFIG_{key}")
+            values[key] = value.strip()
     expected = {"IDF_TARGET": f'"esp32{board}"', "IDF_TARGET_ARCH_XTENSA": "1",
                 "IDF_TARGET_ESP32" + board.upper(): "1", "ESP_DEFAULT_CPU_FREQ_MHZ": "240",
                 "FREERTOS_HZ": "1000", "COMPILER_OPTIMIZATION_SIZE": "1", "ESP_TIMER_INTERRUPT_LEVEL": "1",
@@ -178,38 +184,42 @@ def providers(project_dir, core, name, files, entries, log, link):
         defines.extend(["-DARDUINO_RUNNING_CORE=1", "-DARDUINO_USB_MODE=1"])
     if mode == "optin":
         defines.append("-DONEWIRE_TEST_GPIO")
+    pinned = re.compile(r"-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_TEST_GPIO|ARDUINO_"
+                        r"(?:LOOP_STACK_SIZE|RUNNING_CORE|USB_MODE|ESP32S[23]_DEV))\b")
+    forbidden = re.compile(r"-[DU](?:$|\s|CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_\w*ON_BOOT|NO_GLOBAL_)")
     for entry in entries:
         base = Path(entry["directory"]).resolve()
         source = (base / entry["file"]).resolve()
         output = entry["output"].replace("\\", "/")
-        cmd = entry["command"].replace("\\", "/")
+        args = compiler_arguments(entry["command"])
         require(base == project_dir and output.startswith(prefix) and ".." not in output and
-                cmd.count(" -o " + output + " ") == 1 and
-                cmd.endswith(" " + entry["file"].replace("\\", "/")) and
+                args[1:3] == ["-o", output] and args.count("-o") == 1 and
+                args[-1] == entry["file"].replace("\\", "/") and
                 output.endswith("/" + source.name + ".o"), "INPUT", source)
-        compiler = Path(cmd.split(" -o ", 1)[0].strip('"'))
+        compiler = Path(args[0])
+        flags = args[3:-1]
+        macros = [f for f in flags if f.startswith(("-D", "-U"))]
         require(compiler.stem in (f"xtensa-esp32{board}-elf-gcc", f"xtensa-esp32{board}-elf-g++") and
                 (compiler.parent == Path(".") or compiler.parent == core / "packages/toolchain-xtensa-esp-elf/bin") and
-                optimization_levels(entry["command"]) == ["-Os"] and
-                sorted(re.findall(r"(?<!\S)-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_TEST_GPIO|ARDUINO_"
-                                  r"(?:LOOP_STACK_SIZE|RUNNING_CORE|USB_MODE|ESP32S[23]_DEV))\b\S*", cmd))
-                == sorted(defines) and
-                not re.search(r" -[DU](?:\s|CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_\w*ON_BOOT|NO_GLOBAL_)", cmd),
+                not any(f.startswith("@") for f in flags) and
+                [f for f in flags if f.startswith("-O")] == ["-Os"] and
+                sorted(f for f in macros if pinned.match(f)) == sorted(defines) and
+                not any(forbidden.match(f) for f in macros),
                 "FLAGS", source)
-        require(f"-I{sdk.as_posix()}/qio_qspi/include " in cmd, "SDK", source)
-        includes = re.findall(r'(?:^|\s)-(?:I|isystem|iquote|idirafter|include|imacros)\s*(?:"([^"]+)"|(\S+))', cmd)
-        for quoted, plain in includes:
-            if (quoted or plain) in checked:
+        require(f"-I{sdk.as_posix()}/qio_qspi/include" in flags, "SDK", source)
+        for directory in include_paths(flags):
+            require(directory and not directory.startswith("-"), "INCLUDE", source)
+            if directory in checked:
                 continue
-            checked.add(quoted or plain)
-            path = (base / (quoted or plain)).resolve()
+            checked.add(directory)
+            path = (base / directory).resolve()
             require(path.is_relative_to(project_dir) or path.is_relative_to(core / "packages"), "INCLUDE", path)
         if source.is_relative_to(framework):
             require(output.startswith(prefix + "FrameworkArduino/"), "INPUT", output)
             continue
         require(source.is_relative_to(project_dir), "INPUT", source)
         relative = source.relative_to(project_dir).as_posix()
-        require(relative in sources and cmd.endswith(" " + relative) and
+        require(relative in sources and args[-1] == relative and
                 not output.startswith(prefix + "FrameworkArduino/"), "INPUT", source)
         seen.append(relative)
         objects.append(output)
@@ -514,8 +524,11 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--board", choices=BOARDS, required=True)
+    parser.add_argument("--jobs", type=int, default=8, help="parallel PlatformIO jobs (default 8)")
     parser.add_argument("--candidate", required=True, help="full HEAD used to make the package and Git snapshot")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     core = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")).resolve()
     toolchain(core, args.board)
     package = args.archive.resolve()
@@ -529,7 +542,7 @@ def main():
         directory = output / ("git" if from_git else "packed")
         project(package, directory, args.candidate if from_git else None)
         check_inputs(package, directory, from_git)
-        build(directory, args.board, ["optin"] if from_git else MODES)
+        build(directory, args.board, ["optin"] if from_git else MODES, args.jobs)
         inspect_board(package, directory, core, args.board, args.candidate, from_git)
 
 

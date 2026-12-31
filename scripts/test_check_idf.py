@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline negative controls for the ESP-IDF artifact checks."""
+import os
 from pathlib import Path
 import shutil
 import unittest
@@ -56,9 +57,20 @@ class Artifacts(unittest.TestCase):
             sources.append(dict(file=str(path), command="g++ -O2"))
         link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
-        for flag in ("-O0", "-O", '"-O"'):
+        invalid = ["-O0", "-O", '"-O"', "@late.rsp", '"@late.rsp"']
+        if os.name == "nt":
+            invalid.append(r"-Iinclude\ -O0")
+        for flag in invalid:
             with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_OPT.*Gpio.cpp"):
                 providers(sources[:-1] + [dict(sources[-1], command=f"g++ -O2 {flag}")], link, root, "optin")
+        for flag in ('"-Umain"', '"-Dmain=other"', '"-UONEWIRE_TEST_GPIO"', '"-DONEWIRE_TEST_ABSENT"'):
+            bad = dict(sources[0], command=sources[0]["command"] + " " + flag)
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_OPTION.*main.cpp"):
+                providers([bad, *sources[1:]], link, root, "optin")
+        for flag in ('"-I../../include"', '"-isystem" "../../src"', '"-include" ../../backends/file.h'):
+            bad = dict(sources[0], directory=str(root.parent), command=sources[0]["command"] + " " + flag)
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_CHECKOUT.*main.cpp"):
+                providers([bad, *sources[1:]], link, root, "optin")
         self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
         absent = client(root, "-DONEWIRE_TEST_ABSENT")
         self.assertFalse(providers(absent, "", root, "absent"))
@@ -98,6 +110,24 @@ class Artifacts(unittest.TestCase):
                     client_project(directory)
                 self.assertEqual(path.read_bytes(), original + b"\n")
                 path.write_bytes(original)
+
+    def test_toolchain_response(self):
+        with workspace(ROOT) as build:
+            root = build / "OneWireEEPROM"
+            response = build / "toolchain/cxxflags"
+            response.parent.mkdir()
+            sources = client(root, "-DONEWIRE_TEST_ABSENT")
+            sources[0].update(directory=str(build), command=sources[0]["command"] + f' @"{response.as_posix()}"')
+            response.write_text('-mlongcalls\n"-specs=some file"\n', encoding="utf-8")
+            self.assertFalse(providers(sources, "", root, "absent"))
+            for flag, code in (('"-O0"', "OPT"), ("@late.rsp", "OPT"), ('"-Umain"', "OPTION"),
+                               (f'"-I{ROOT.as_posix()}/include"', "CHECKOUT")):
+                response.write_text(flag, encoding="utf-8")
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_" + code):
+                    providers(sources, "", root, "absent")
+            response.unlink()
+            with self.assertRaisesRegex(ValueError, "IDF_OPT"):
+                providers(sources, "", root, "absent")
 
     def test_consumer(self):
         root = Path("build/fixture/OneWireEEPROM").resolve()

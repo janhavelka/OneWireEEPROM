@@ -14,7 +14,13 @@ verifies the external client, full callback sweeps and three-library link.
 [Stage 29](../reports/prompt_29.md#committed-candidate) verifies the
 consumer and separate fake archives at `12335b1`, including standalone
 and relocated clients.
-[Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verifies
+
+On 2026-12-31 the [Arduino audit](../reports/prompt_37.md) reopened
+30-34 and 36 for console framing, replay, loss accounting and build
+verification. Resume at 30. The prior results below remain historical
+until the affected checks and independent reviews pass again.
+
+[Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verified
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
 [Stage 31](../reports/prompt_31.md) adds the ESP-IDF GPIO component,
@@ -40,8 +46,8 @@ lifetime. Both archives at `c9c24b4`, the isolated clients and the
 same-version identity controls passed. Stage 35 owns consumer handoff.
 The [stage 36 audit](../reports/prompt_36.md) rechecked all
 [48 target builds](../reports/idf-36.csv) at `68a4f6d` and the
-corrected runner. It accepts 56 conditional standard-speed read
-rows. All eight programming candidates still need physical proof.
+corrected runner. Its 56 conditional standard-speed read
+acceptances are suspended. All eight programming candidates still need physical proof.
 Hardware qualification and hosted runtime sanitizers remain open.
 
 | Stage | Objective | Current state and evidence |
@@ -76,14 +82,14 @@ Hardware qualification and hosted runtime sanitizers remain open.
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | COMPLETE [report](../reports/prompt_27.md) |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
 | [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
-| [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | COMPLETE [report](../reports/prompt_30.md) |
-| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | COMPLETE [report](../reports/prompt_31.md) |
-| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | COMPLETE [report](../reports/prompt_32.md) |
-| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
-| [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
+| [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | PARTIAL [report](../reports/prompt_30.md) |
+| [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
+| [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | PARTIAL [report](../reports/prompt_32.md) |
+| [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | PARTIAL [report](../reports/prompt_33.md) |
+| [34](34_audit-software.md) | Review public API consistency and host evidence | PARTIAL [report](../reports/prompt_34.md) |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | PARTIAL [report](../reports/prompt_35.md) |
-| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | COMPLETE [report](../reports/prompt_36.md) |
-| [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | NOT_STARTED |
+| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | BLOCKED [report](../reports/prompt_36.md) |
+| [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | PARTIAL [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |

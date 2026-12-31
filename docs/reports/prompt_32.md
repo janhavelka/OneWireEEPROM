@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 32 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 72a215160df26d0eea3ffacbb968a6ef783e0333 |
 | Outputs | `arduino-backend` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The stage 37 review found stale selection replies in the linked
+images, shared framing and reconnect defects and gaps in bundled SDK
+and compiler checks. All 20 producer rows retain their historical SHAs.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 The [committed repair](#committed-repair-verification) at `72a2151`
 passed the stage 32 software checks on 2026-12-30. Its
@@ -515,6 +521,15 @@ writes and synchronization. All new logs below are under ignored
 
 ## Next action
 
+After 30, repack and repeat `scripts/test_check_arduino.py`, both
+Arduino host shells and master conformance. Run `scripts/check_arduino.py`
+for S3 and S2 with the pinned cache and two clean links per mode.
+Recheck opt-in isolation, effective options, maps, placement, sizes
+and image differences. Update the ledger and affected rows under D050
+after independent review. Keep D023 physical gates separate.
+
+### Previous handoff
+
 Stage 33 owns the host runner and trace replay. At 37 repeat the
 package, source filters, bundled SDK checks, builds and command parity
 in both independent scopes. Review the byte differences and conditional
@@ -533,8 +548,9 @@ dependent audit remain open.
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {
       "reference": "build/r32/before.log, bufferedLoss reproduced queued dispatch in both original shells",
       "result": "FAIL"

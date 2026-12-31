@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 31 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7 |
 | Outputs | `idf-backend` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The example uses the changed stage 30 parser and disconnect path.
+The IDF compiler checks also missed Windows path boundaries, response
+files and quoted option overrides. The prior 64 rows remain historical.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 ### Committed recovery repair
 
@@ -615,6 +621,15 @@ Merge and release gates still apply.
 
 ## Next action
 
+After 30, repack and rerun `scripts/test_check_idf.py`, host transport
+and UART tests, then `scripts/check_idf.py` on 6.0.1 for S3, S2 and P4
+and 6.1.1 for those targets plus S31. Obtain the missing pinned 6.1.1
+SDK first for that matrix. Repeat default and PM pairs, clients, maps,
+placement, sizes and identity checks. Refresh the ledger and row SHAs
+after independent review. Carry forward only D050-proven matches.
+
+### Previous handoff
+
 AgentCore owns the pending verification and record changes and Git
 synchronization. Stage 36 needs both independent review scopes on
 these rows after 33 supplies offline replay. Repeat the
@@ -637,8 +652,9 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
     "29": "12335b1f7c5add1c364b06b810e20fffc6626962",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/v31/repro.log and flags-s3.log, flags-s2.log, flags-p4.log, flags-s31.log, original ESP errors and corrected e7cdbd7 checkout and package objects", "result": "PASS"},
     {"reference": "docs/reports/idf-31.csv and build/v31/matrix.log, ledger-run.log and ledger-final.log, 48 e7cdbd7 links and 14 reproducible example pairs", "result": "PASS"},
     {"reference": "build/v31/controls.log, challenge-after.log, payload.log, history.log, retest.log and trap.log, artifact controls and interlock regression", "result": "PASS"},

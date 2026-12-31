@@ -3,12 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Stage | 33 |
-| Status | COMPLETE |
+| Status | PARTIAL |
 | Revision | 5100174a5af054fa447e8fb16d9a91f833258346 |
 | Outputs | `bench-runner` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+**Reopened 2026-12-31.** The last heap exchange could escape loss accounting. The runner at
+`e3cfe15` changed the final request order and the replay digest. Earlier
+transcripts cannot verify this runner.
+The prior results below describe the earlier revision. See the
+[stage 37 dispositions](prompt_37.md#dispositions).
 
 The [independent review](#independent-checkpoint-review) tested
 `5100174` plus the uncommitted changes to the four `scripts/hil_*.py`
@@ -216,6 +222,14 @@ the three build directories. Logs in this table are under `build/r33`.
 
 ## Next action
 
+After 30, rerun `scripts/test_hil.py` with and without `--fuzz` against
+the compiled host. Regenerate and replay all three route fixtures.
+Check each final loss counter independently, heap and timing limits,
+identity swaps, frozen steps, backup and debits through interrupted
+maintenance and restore. Repeat the independent runner review.
+
+### Previous handoff
+
 Stage 34 should repeat identity checks with the exact packed revision.
 Stages 64–65 can extend the generated positive and refusal handshakes
 in `test_handshake_and_framing`. Stages 55 and 66 should reuse the same
@@ -240,8 +254,9 @@ requirements stand. AgentCore owns the pending Git operations.
     "28": "a7cbc8d6703ca05e86984bc02a5c8b9e3add1cd8",
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/r33/before.log, original false passes and changed payload resulting in one simulated copy at 5100174", "result": "FAIL"},
     {"reference": "build/r33/final.log, campaign.log and fuzz.log, corrected controls, 21 campaign and two parser tests", "result": "PASS"},
     {"reference": "build/r33/Release-verified.log, Debug-verified.log and Trap-verified.log, 45/45 each plus replay and example", "result": "PASS"},
