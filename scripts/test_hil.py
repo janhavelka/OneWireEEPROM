@@ -3,10 +3,12 @@
 
 import argparse
 from copy import deepcopy
+from io import BytesIO
 from pathlib import Path
 import random
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -210,6 +212,8 @@ class MutationEndpoint(TimedEndpoint):
 
 
 class Campaign(unittest.TestCase):
+    recordings = {}
+
     def setUp(self):
         self.temp = workspace(EXE.parent)
         self.root = self.temp.__enter__()
@@ -225,6 +229,14 @@ class Campaign(unittest.TestCase):
                          (result["reason"], result.get("timing", [])[-2:], p["fixture"]))
         self.assertFalse(result["live_pass"])
         return result
+
+    def recording(self, plan):
+        # Only scripted fault tests share clean input. Each mutates a private copy.
+        key = encode(plan)
+        if key not in self.recordings:
+            self.run_plan(plan)
+            self.recordings[key] = Script(self.directory)
+        return deepcopy(self.recordings[key])
 
     def rejected(self, p):
         io = Instrumented()
@@ -528,8 +540,7 @@ class Campaign(unittest.TestCase):
             self.run_plan(programming(), io, "inconclusive")
             self.assertFalse(any(t[4] or t[5] for t in io.traces))
         p = programming()
-        self.run_plan(p)
-        original = Script(self.directory)
+        original = self.recording(p)
         for changes in (dict(verified=2), dict(confirmed=0), dict(units=[]), dict(backup_retained=0),
                         dict(possible=1, uncertain=None), dict(restore_status=["Ok", 0])):
             script = deepcopy(original)
@@ -544,8 +555,7 @@ class Campaign(unittest.TestCase):
         # Both fake lines have the same page ROM. The address, full staged
         # image and order of callbacks are independent of terminal counts.
         p = programming("page")
-        self.run_plan(p)
-        original = Script(self.directory)
+        original = self.recording(p)
         for fault in ("line", "address", "order", "neighbor", "early"):
             script = deepcopy(original)
             trace = next(x["trace"] for x in script.replies if len(x["raw"]) == 2)
@@ -663,8 +673,7 @@ class Campaign(unittest.TestCase):
 
     def test_handshake_and_framing(self):
         p = fixture()
-        self.run_plan(p)
-        source = Script(self.directory)
+        source = self.recording(p)
         self.rejected(dict(p, rom=p["inventory"][1]))
         for framework, build, backend in (("esp-idf", "idf-esp32s3", 1), ("arduino", "multi-esp32s2", 2)):
             board = dict(p, framework=framework, build=build, stress=0, mode="observe",
@@ -707,8 +716,7 @@ class Campaign(unittest.TestCase):
 
     def test_connector_requires_selection(self):
         plan = fixture()
-        self.run_plan(plan)
-        original = Script(self.directory)
+        original = self.recording(plan)
         for value in (0, 1):
             for index in (0, 1):
                 with self.subTest(value=value, selected=bool(index)):
@@ -728,8 +736,7 @@ class Campaign(unittest.TestCase):
 
     def test_monotonic_but_wrong_diagnostics(self):
         p = fixture()
-        self.run_plan(p)
-        source = Script(self.directory)
+        source = self.recording(p)
         for field in ("state", "copy_hold_us", "startup_us", "progress", "staged_offline_threshold",
                       "console_rx", "console_tx", "transfer_us"):
             s = deepcopy(source)
@@ -776,8 +783,7 @@ class Campaign(unittest.TestCase):
     def test_individual_final_loss_counters(self):
         for mode in ("observe", "soak"):
             plan = dict(fixture(), mode=mode)
-            self.run_plan(plan)
-            clean = Script(self.directory)
+            clean = self.recording(plan)
             for index, name in enumerate(("rx", "tx", "overflow", "dropped", "timeout", "truncated"), 1):
                 with self.subTest(mode=mode, counter=name):
                     script = deepcopy(clean)
@@ -792,8 +798,7 @@ class Campaign(unittest.TestCase):
 
     def test_queue_high_water_covers_complete_replies(self):
         p = fixture()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         # Preserve frame widths, byte deltas and monotonicity. Only the
         # complete records already received disprove this reported peak.
         for i in range(1, p["samples"] + 3):
@@ -809,8 +814,7 @@ class Campaign(unittest.TestCase):
 
     def test_serialized_console_accounting(self):
         for plan in (fixture(), programming()):
-            self.run_plan(plan)
-            original = Script(self.directory)
+            original = self.recording(plan)
             # Preserve widths and deltas. Only comparison with the actual
             # frames can disprove a constant offset from the first report.
             for index, delta in ((1, -10), (2, -100), (1, 1), (2, 1), (8, 1)):
@@ -854,8 +858,7 @@ class Campaign(unittest.TestCase):
 
     def test_persistent_console_baseline(self):
         plan = fixture()
-        self.run_plan(plan)
-        original = Script(self.directory)
+        original = self.recording(plan)
         # Exercise only the persistent-counter rules against synthetic
         # exchanges. No external input or live verdict.
         plan["queue_max"] = 16384
@@ -888,8 +891,7 @@ class Campaign(unittest.TestCase):
 
     def test_manual_step_queue_includes_both_records(self):
         p = programming()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         # console_host drains only after dispatch queues both the job step
         # acknowledgement and the original command's terminal record.
         pair = next(event["raw"] for event in script.replies if len(event["raw"]) == 2)
@@ -920,8 +922,7 @@ class Campaign(unittest.TestCase):
 
     def test_limits_counters_and_first_failure(self):
         p = fixture("page")
-        self.run_plan(p)
-        original = Script(self.directory)
+        original = self.recording(p)
         # Isolate a drop from the low-water floor. Preserve the width of
         # the free count so subsequent console byte deltas still agree.
         drop = deepcopy(original)
@@ -997,8 +998,7 @@ class Campaign(unittest.TestCase):
 
     def test_submission_and_live_duration(self):
         p = fixture()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         first = script.replies.index(script.row("read", 1))
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
         # The longest simulated read takes 1,473,732 us. At 1,473,435 us
@@ -1055,8 +1055,7 @@ class Campaign(unittest.TestCase):
         # 200 slots per search plus reset low and the entire reset high.
         for name, minimum in (("row", 13960), ("page", 13785)):
             p = fixture(name)
-            self.run_plan(p)
-            source = Script(self.directory)
+            source = self.recording(p)
             p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
             edge = minimum - 5  # 2 us plus ceil(200 ppm)
             for label, device, host in (("both", 10000, 10000), ("device", edge - 1, 2000000),
@@ -1084,8 +1083,7 @@ class Campaign(unittest.TestCase):
     def test_frame_and_copy_minimum(self):
         for name, reset, hold, scratch_bytes in (("row", 960, 10000, 59), ("page", 785, 5000, 105)):
             p = programming(name)
-            self.run_plan(p)
-            source = Script(self.directory)
+            source = self.recording(p)
             # One pair is two search / Match + F0 / search sequences.
             search = reset + 200 * 65
             pair = 4 * search + 2 * (reset + (12 + p["unit"]) * 520)
@@ -1108,10 +1106,122 @@ class Campaign(unittest.TestCase):
                     self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
                     self.assertEqual(result["debits"], {"0": 1} if command == "scratch" else {})
 
+    def test_step_wire_minimum(self):
+        # Independent minima for a read pair and a complete changed edit.
+        # The latter includes verification, scratchpad traffic and the hold.
+        for name, pair, edit in (("row", 78560, 293192), ("page", 102470, 280675)):
+            compare = 2 * pair if name == "row" else pair
+            for action, minimum in (("read", pair), ("equal", compare), ("stale", compare),
+                                    ("changed", edit), ("restore", edit)):
+                p = fixture(name) if action == "read" else programming(name, equal=action == "equal")
+                if action == "stale":
+                    self.run_plan(p, Instrumented("change 0"), "failed")
+                    source = Script(self.directory)
+                else:
+                    source = self.recording(p)
+                edge = minimum - 2 - (minimum + 4999) // 5000
+                for short in (False, True):
+                    with self.subTest(name=name, action=action, short=short):
+                        script = deepcopy(source)
+                        if action == "read":
+                            event = script.row("read")
+                        else:
+                            event = [e for e in script.replies if len(e["raw"]) == 2][int(action == "restore")]
+                        raw = event["raw"]
+                        r = decode(raw[-1].encode())
+                        # Change only one duration, leaving both clocks, byte counts and trace intact.
+                        steps = r["step_evidence"]
+                        original = encode(steps).decode()
+                        steps[-1][1] = edge - int(short)
+                        updated = encode(steps).decode()
+                        self.assertEqual(len(updated), len(original))
+                        self.assertIn(original, raw[-1])
+                        raw[-1] = raw[-1].replace(original, updated, 1)
+                        io = Synthetic(script)
+                        expected = "failed" if action == "stale" else "complete"
+                        result = self.run_plan(p, io, "inconclusive" if short else expected)
+                        self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                        if short:
+                            self.assertEqual(result["reason"], "impossible step duration")
+                            self.assertEqual(len(io.sent), script.replies.index(event) + 1)
+                            if action != "read":
+                                self.assertEqual(result["pending"]["sequence"], r["sequence"])
+                                self.assertEqual(result["debits"], {"0": 2 if action == "restore" else 1})
+
+    def test_native_decode_failure(self):
+        p = programming()
+        source = self.recording(p)
+
+        class Pipe(Native):
+            def open(self, plan):
+                self.process = SimpleNamespace(stdin=BytesIO())
+                self.rows = iter(source.replies)
+
+            def close(self):
+                pass
+
+            def exchange(self, frame, timeout, setup=b""):
+                event = next(self.rows)
+                lines = [s.encode() for s in event["raw"]]
+                trace = b"#" + encode(event["trace"]) + b"\n"
+                if len(lines) == 2:
+                    if fault == "trace":
+                        trace = b"#bad\n"
+                    elif fault == "elapsed":
+                        r = decode(lines[1])
+                        del r["elapsed_us"]
+                        lines[1] = encode(r) + b"\n"
+                    else:
+                        lines[1] = b"{bad\n" if fault == "reply" else b"x" * (FRAME - 1) + b"\n"
+                    self.reply = b"".join(lines)
+                for line in lines + [trace]:
+                    self.responses.put_nowait(line)
+                return super().exchange(frame, timeout, setup)
+
+        for fault in ("trace", "reply", "elapsed", "oversize"):
+            with self.subTest(fault=fault):
+                io = Pipe(None)
+                result = self.run_plan(p, io, "inconclusive")
+                event = Script(self.directory).events[-2]
+                self.assertEqual(event["failed_exchange"], result["reason"])
+                self.assertEqual(bytes.fromhex(event["raw_hex"]), io.reply[:FRAME])
+                self.assertEqual(event["truncated"], len(io.reply) > FRAME)
+                self.assertEqual(event["received"], io.clock.now() if fault == "trace" else None)
+                self.assertEqual(result["debits"], {"0": 1})
+                self.assertEqual(result["pending"]["step"]["command"], "scratch")
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+
+    def test_range_refusal_has_no_rollback(self):
+        p = dict(fixture(), mode="procedures")
+        source = self.recording(p)
+        for fields in (("cleanup",), ("release",), ("cleanup", "release")):
+            with self.subTest(fields=fields):
+                script = deepcopy(source)
+                delta = 0
+                for event in script.replies:
+                    raw = event["raw"][0]
+                    r = decode(raw.encode())
+                    if r["status"] == "OutOfRange":
+                        self.assertEqual(event["trace"][0], 0)
+                        refused = script.replies.index(event)
+                        for field in fields:
+                            self.assertIsNone(r[field])
+                            r[field] = ["Ok", 0]
+                    elif delta and r["command"] == "diag":
+                        r["console"][2] += delta  # Count the extra bytes as the console would.
+                    else:
+                        continue
+                    event["raw"][0] = encode(r).decode() + "\n"
+                    delta += len(event["raw"][0].rstrip()) - len(raw.rstrip())
+                io = Synthetic(script)
+                result = self.run_plan(p, io, "inconclusive")
+                self.assertEqual(len(io.sent), refused + 1)
+                self.assertEqual(result["reason"], "wrong or missing " + fields[0])
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+
     def test_command_entry_and_campaign_closure(self):
         p = fixture()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
 
         class Delay(TimedEndpoint):
@@ -1151,8 +1261,7 @@ class Campaign(unittest.TestCase):
 
     def test_reservation_and_failed_exchange(self):
         p = programming()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
         p["maintenance"]["binding"] = {k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")}
         for fault in ("reserve", "late", "loss", "exception", "oversize", "trailing", "empty", "write", "timeout"):
@@ -1241,8 +1350,7 @@ class Campaign(unittest.TestCase):
         # A scripted byte endpoint exercises the same adapter a board
         # owner would supply. Never claim these bytes as live evidence.
         p = fixture()
-        self.run_plan(p)
-        script = Script(self.directory)
+        script = self.recording(p)
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only",
                  source="a" * 40, grant="owner-test")
 
@@ -1298,8 +1406,8 @@ class Campaign(unittest.TestCase):
 
     def test_partial_mutation_loses_framing(self):
         p = programming()
-        self.run_plan(p)
-        replies = iter(Script(self.directory).replies)
+        script = self.recording(p)
+        replies = iter(script.replies)
         # A closed in-memory endpoint with an old prompt behind a short
         # write. Reading it, sending a newline or issuing cleanup is unsafe.
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only",
@@ -1373,7 +1481,7 @@ class Campaign(unittest.TestCase):
         self.assertEqual((directory / "backup.bin").read_bytes().hex(), p["baseline"])
 
         # A step was reserved, but its permission expires during port preparation.
-        replies = iter(Script(self.directory).replies)
+        replies = iter(script.replies)
         actions.clear()
         clock = FakeClock()
         stub.expiry, stub.expire = MAX_ID, True

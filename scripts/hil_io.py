@@ -120,6 +120,14 @@ class FakeClock:
         self.us = max(self.us, target)
 
 
+class NativeDecodeError(Stop):
+    """Keep terminal bytes even if the simulator cannot supply a time or trace."""
+
+    def __init__(self, error, replies, timed):
+        super().__init__(str(error) if isinstance(error, Stop) else type(error).__name__)
+        self.replies, self.timed = replies, timed
+
+
 class Native:
     """Line boundaries starting with # or @ belong only to console_host --campaign."""
 
@@ -184,10 +192,15 @@ class Native:
             if line.startswith(b"#"):
                 # Model the simulated job plus a millisecond of host overhead.
                 # Manual acknowledgement and terminal share one dispatch.
-                elapsed = max((decode(raw)["elapsed_us"] for raw in lines), default=0)
-                check(uint(elapsed), "invalid native duration")
-                self.clock.us += 1000 + elapsed
-                return lines, decode(line[1:])
+                timed = False
+                try:
+                    durations = [decode(raw)["elapsed_us"] for raw in lines]
+                    check(all(uint(us) for us in durations), "invalid native duration")
+                    self.clock.us += 1000 + max(durations, default=0)
+                    timed = True
+                    return lines, decode(line[1:])
+                except (Stop, KeyError, TypeError) as error:
+                    raise NativeDecodeError(error, lines, timed) from error
             check(len(lines) < 2, "unsolicited reply")
             lines.append(line)
 

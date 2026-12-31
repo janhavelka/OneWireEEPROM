@@ -80,7 +80,10 @@ for an independently established profile.
   checksums, last-unit verification, text across a boundary, watch and
   optional read-only stress. `procedures` adds simulation-only rejection,
   explicit recovery and a timeout sweep with reinitialization and a check
-  of the original setting.
+  of the original setting. The out-of-range read fails during planning,
+  before lease acquisition. It requires zero callbacks and null `release`
+  and `cleanup`. Only a start that acquired a lease can report a rollback,
+  with both the release result and the cleanup state.
 - `program` requires an independent finite maintenance plan. See
   [programming](../scripts/test_hil.py) for synthetic examples. Each
   canonical command supplies the caller offset, intended hex and the full
@@ -130,8 +133,10 @@ the same monotonic origin. A timing refusal before submission records
 `blocked`. A `failed_exchange` retains the reason, available timestamps
 and up to 16,384 bytes in `raw_hex`, with a truncation flag. Late replies
 and replies followed by loss are diagnostic only. A short write or
-absent reply supplies no receipt time. Replay never interprets failed
-exchange bytes as a terminal result.
+absent reply supplies no receipt time. Native decoding failures retain the
+reply lines, including any acknowledgement. The simulated receipt time
+is available only if the reply durations were decoded successfully.
+Replay never interprets failed exchange bytes as a terminal result.
 
 Host times in the summary cover submission through receipt. For live
 records, device time may exceed that interval by at most 2 µs plus
@@ -139,6 +144,13 @@ records, device time may exceed that interval by at most 2 µs plus
 must verify those clock bounds. On capture and replay, both intervals
 must also cover the minimum traffic time less the same allowance
 calculated on that minimum. This lower bound applies to simulations too.
+Each completed step must independently cover its own traffic with the
+same allowance applied to its own minimum. Reads and verification require
+one pair per step. An edit or restore requires a preimage pair and, on
+DS2431, a control pair, even for equality or a proven stale preimage.
+A changed unit also requires copy traffic, the hold and a readback pair.
+Cancelled, incomplete or unstarted steps need no full-step duration.
+Contradictory timing stops the run before resolution or another command.
 
 Each Search ROM costs 200 slots including the opcode. Each corroborated
 pair requires four searches and two Match ROM frames. A changed unit

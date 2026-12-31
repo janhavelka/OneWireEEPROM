@@ -3,7 +3,7 @@
 from collections import Counter
 import subprocess
 
-from hil_io import Journal, Live, Native, digest, frozen_call, revision
+from hil_io import Journal, Live, Native, NativeDecodeError, digest, frozen_call, revision
 from hil_plan import admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           check, check_trace, decode, edit_result, encode, exact, negotiate,
@@ -109,6 +109,9 @@ class Runner:
             check(received <= end <= deadline, "paused command timeout" if resume else
                   "stalled clock or command timeout")
         except ERRORS as error:
+            if isinstance(error, NativeDecodeError):
+                replies = error.replies
+                received = self.now() if error.timed else None
             reason = str(error)[:128] if isinstance(error, Stop) else type(error).__name__
             data = b"".join(line[:FRAME] for line in replies[:2])
             return self.log.record(dict(failed_exchange=reason, start=start, submitted=submitted,
@@ -217,10 +220,8 @@ class Runner:
         scans = recovery = changed = 0
         pairs = []
         if refusal:
-            # A refused start can report the rollback. Failed cleanup still stops the run.
-            check(all(r[k] in (None, OK) for k in ("release", "cleanup")), "admission cleanup")
-            exact(r, status=refusal, **dict(EMPTY, primary=[refusal, 0],
-                                            release=r["release"], cleanup=r["cleanup"]))
+            # Range planning fails before Job::start can acquire or roll back a lease.
+            exact(r, status=refusal, **dict(EMPTY, primary=[refusal, 0]))
         elif r["status"] != "Ok":
             if step and r["status"] == "StalePreimage":
                 offsets = edit_result(r, step, self.width)
@@ -285,6 +286,12 @@ class Runner:
               sum(entry[1] for entry in r["step_evidence"]) <= r["elapsed_us"], "operation timing")
         minimum = minimum_wire_us(self.p, r["tx"], r["rx"], pairs, scans, changed)
         check(min(elapsed, r["elapsed_us"]) >= minimum - allowance(minimum), "impossible wire duration")
+        # read_result validates one pair per step. edit_result validates a
+        # single step covering controls, preimage and any copy and readback.
+        step_pairs = pairs if r["edits"] or r["restores"] else 1
+        for _, duration, tx, rx, _, _ in r["step_evidence"]:
+            minimum = minimum_wire_us(self.p, tx, rx, step_pairs, changed=changed)
+            check(duration >= minimum - allowance(minimum), "impossible step duration")
 
     def read(self, command="read", offset=0, length=None):
         length = len(self.image) if length is None else length
