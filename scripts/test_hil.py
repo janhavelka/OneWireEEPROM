@@ -962,6 +962,7 @@ class Campaign(unittest.TestCase):
             result = self.run_plan(p, io, outcome)
             self.assertEqual(result["samples"], 3 if index < 0 else 0)
             self.assertEqual(io.sent[-1].split()[3].decode(), command)
+            self.assertEqual(result["reason"] == "heap statistics unavailable", field == "heap" and value is None)
         io = Synthetic(original)
         io.clock.wait = lambda target: setattr(io.clock, "us", target + p["lateness_us"] + 1)
         self.run_plan(p, io, "failed")

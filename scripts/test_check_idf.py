@@ -119,20 +119,37 @@ class Artifacts(unittest.TestCase):
         with workspace(ROOT) as build:
             root = build / "OneWireEEPROM"
             sources = client(root, "-DONEWIRE_TEST_ABSENT")
+            sdk = build / "sdk"
             for entry in sources:
                 path = Path(entry["file"])
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('#include "sdkconfig.h"\n', encoding="utf-8")
                 entry.update(directory=str(build), command=entry["command"] +
-                             f' "-I{build.as_posix()}" -MMD -o {path.stem}.obj -c "{path.as_posix()}"')
-            header = build / "sdkconfig.h"
+                             f' "-I{build.as_posix()}/config" -MMD -o {path.stem}.obj -c "{path.as_posix()}"')
+            header = build / "config/sdkconfig.h"
+            header.parent.mkdir()
             original = "#define CONFIG_FREERTOS_HZ 1000\n"
             header.write_text(original, encoding="utf-8")
 
             def check():
-                providers(sources, "", root, "absent", {"FREERTOS_HZ": 1000})
+                providers(sources, archive("main", ["main", "entry"]), root, "absent",
+                          {"FREERTOS_HZ": 1000}, sdk)
 
             check()
+            # Only packed library headers, the SDK and the generated settings may enter an owned unit.
+            for name, valid in (("sdk/gpio.h", True), ("OneWireEEPROM/include/OneWireEEPROM/Version.h", True),
+                                ("OneWireEEPROM/src/OneWireEEPROM/Version.h", False),
+                                ("outside/OneWireEEPROM/Version.h", False), ("sdkconfig.h", False)):
+                path = build / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("#pragma once\n", encoding="utf-8")
+                header.write_text(original + f'#include "{path.as_posix()}"\n', encoding="utf-8")
+                with self.subTest(path=name):
+                    if valid:
+                        check()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "IDF_HEADER.*" + path.as_posix()):
+                            check()
             for key in ("__OPTIMIZE__", "ONEWIRE_TEST_ABSENT", "main", "CONFIG_FREERTOS_HZ"):
                 header.write_text(original + f"#undef/**/{key}\n", encoding="utf-8")
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "MACRO.*" + key):
@@ -151,9 +168,33 @@ class Artifacts(unittest.TestCase):
         for name in CORE + ADAPTER:
             path = root / ("src" if name in CORE else "backends/esp32/idf") / (name + ".cpp")
             sources.append(dict(file=str(path), command="g++ -O2"))
-        link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
+        main = archive("main", ["main", "entry"])
+        link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER) + main
         self.assertTrue(providers(sources, link, root, "optin"))
         self.assertEqual(len(verify.call_args.args[0]), len(sources))
+        self.assertEqual(verify.call_args.args[3], root)
+        # The SDK and the files it generates are the only other inputs.
+        sdk = root.parent / "sdk"
+        build = root.parent / "output"
+        others = [dict(file=str(path), directory=str(build), command="gcc -O2") for path in
+                  (sdk / "main.c", build / "project_elf_src_esp32s3.c", build / "x509_crt_bundle.S")]
+        library = f"LOAD {sdk.as_posix()}/libphy.a\nLOAD esp-idf/mbedtls/mbedtls/library/libmbedtls.a\n"
+        self.assertTrue(providers(sources + others, link + library, root, "optin", sdk=sdk))
+        self.assertEqual(len(verify.call_args.args[0]), len(sources))
+        for path in (root.parent / "outside/Console.cpp", root.parent / "outside/extra.c", build / "Console.cpp",
+                     root / "examples/common/Console.cpp", sdk.parent / "sdk2/main.c"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDF_SOURCE.*" + path.name):
+                providers([*sources, dict(others[0], file=str(path))], link, root, "optin", sdk=sdk)
+        for component in ("OneWireEEPROM", "idf", "main"):
+            path = f"esp-idf/{component}/lib{component}.a"
+            for moved in (f"outside/lib{component}.a", (sdk / path).as_posix()):
+                with self.subTest(path=moved), self.assertRaisesRegex(ValueError, "IDF_MAP.*" + moved):
+                    providers(sources, link.replace(path, moved), root, "optin", sdk=sdk)
+        for path in ("outside/libextra.a", "esp-idf/../libextra.a"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDF_MAP.*" + path):
+                providers(sources, link + f"LOAD {path}\n", root, "optin", sdk=sdk)
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*libphy.*Console.cpp"):
+            providers(sources, link + library + "libphy.a(Console.cpp.obj)\n", root, "optin", sdk=sdk)
         invalid = ["-O0", "-O", '"-O"', "@late.rsp", '"@late.rsp"']
         invalid.extend(DRIFT)
         if os.name == "nt":
@@ -171,7 +212,9 @@ class Artifacts(unittest.TestCase):
                 providers([bad, *sources[1:]], link, root, "optin")
         self.assertTrue(providers(sources, (link + link).replace("/", "\\"), root, "optin"))
         absent = client(root, "-DONEWIRE_TEST_ABSENT")
-        self.assertFalse(providers(absent, "", root, "absent"))
+        self.assertFalse(providers(absent, main, root, "absent"))
+        with self.assertRaisesRegex(ValueError, "IDF_MAP.*main"):
+            providers(absent, "", root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM"):
             providers(absent, link, root, "absent")
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*libOther.*Gpio.cpp"):
@@ -216,26 +259,27 @@ class Artifacts(unittest.TestCase):
             response = build / "toolchain/cxxflags"
             response.parent.mkdir()
             sources = client(root, "-DONEWIRE_TEST_ABSENT")
+            link = archive("main", ["main", "entry"])
             sources[0].update(directory=str(build), command=sources[0]["command"] + f' @"{response.as_posix()}"')
             response.write_text(f'-mlongcalls\n"-specs={build.as_posix()}/specs/picolibc.specs"\n', encoding="utf-8")
-            self.assertFalse(providers(sources, "", root, "absent"))
+            self.assertFalse(providers(sources, link, root, "absent"))
             # Both P4 SDK pins emit their own ISA in toolchain/cxxflags.
             for isa in ("rv32imafc", "rv32imafcb"):
                 response.write_text(f"-march={isa}_zicsr_zifencei_zaamo_zalrsc_xesploop_xespv", encoding="utf-8")
                 with self.subTest(isa=isa):
-                    self.assertFalse(providers(sources, "", root, "absent"))
+                    self.assertFalse(providers(sources, link, root, "absent"))
             for flag in DRIFT:
                 response.write_text(flag, encoding="utf-8")
                 with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_OPT"):
-                    providers(sources, "", root, "absent")
+                    providers(sources, link, root, "absent")
             for flag, code in (('"-O0"', "OPT"), ("@late.rsp", "OPT"), ('"-Umain"', "OPTION"),
                                (f'"-I{ROOT.as_posix()}/include"', "CHECKOUT")):
                 response.write_text(flag, encoding="utf-8")
                 with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_" + code):
-                    providers(sources, "", root, "absent")
+                    providers(sources, link, root, "absent")
             response.unlink()
             with self.assertRaisesRegex(ValueError, "IDF_OPT"):
-                providers(sources, "", root, "absent")
+                providers(sources, link, root, "absent")
 
     @patch("check_idf.verify_macros")  # Synthetic compile and link records.
     def test_consumer(self, verify):
@@ -243,7 +287,7 @@ class Artifacts(unittest.TestCase):
         core = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2") for name in CORE]
         shared = client(root, "-DONEWIRE_TEST_ADAPTER")
         adapter = dict(file=str(root.parent / "idf_client/adapter/adapter.cpp"), command="g++ -O2")
-        link = archive("OneWireEEPROM", CORE) + archive("adapter", ["adapter"])
+        link = archive("OneWireEEPROM", CORE) + archive("adapter", ["adapter"]) + archive("main", ["main", "entry"])
         self.assertFalse(providers(core + shared + [adapter], link, root, "shared"))
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*adapter.cpp"):
             providers(core + shared, link, root, "shared")
@@ -259,7 +303,7 @@ class Artifacts(unittest.TestCase):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         entries = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2")
                    for name in CORE] + client(root)
-        link = archive("OneWireEEPROM", CORE)
+        link = archive("OneWireEEPROM", CORE) + archive("main", ["main", "entry"])
         self.assertFalse(providers(entries, link, root, "direct"))
         with self.assertRaisesRegex(ValueError, "IDF_MAP.*OneWireEEPROM.*Transport.cpp"):
             providers(entries, link.replace("Transport.cpp", "Other.cpp"), root, "direct")

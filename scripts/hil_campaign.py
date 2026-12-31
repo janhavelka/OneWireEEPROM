@@ -439,7 +439,10 @@ class Runner:
 
     def check_heap(self):
         p = self.p
-        pool, free, minimum, largest = self.command("heap")["heap"]
+        sample = self.command("heap")["heap"]
+        # The console sends null when the board cannot supply a sample.
+        check(isinstance(sample, list) and len(sample) == 4, "heap statistics unavailable")
+        pool, free, minimum, largest = sample
         # HeapStats uses size_t. Both supported firmware targets are 32-bit.
         check(pool == p["pool"] and all(uint(n) and (self.native or n < 1 << 32)
                                         for n in (free, minimum, largest))
