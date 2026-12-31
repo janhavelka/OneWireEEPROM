@@ -186,6 +186,7 @@ def macro_dump(compiler, flags, source, directory):
 
 def verify_macros(jobs, config, size):
     """Compare the preprocessed unit with the job's pinned options and SDK settings."""
+    require(jobs, "MACRO", "no owned sources to verify")
     expected = {"__OPTIMIZE__": "1", "__OPTIMIZE_SIZE__": "1" if size else None,
                 "ARDUINO_RUNNING_CORE": None, "ARDUINO_USB_MODE": None, "F_CPU": None,
                 "main": None, "ONEWIRE_EEPROM_OVERDRIVE": None, "ONEWIRE_TEST_GPIO": None,

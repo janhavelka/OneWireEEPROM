@@ -59,6 +59,12 @@ attempts one release. Until success, another begin returns `Busy` and
 no transport or connector is available. Successful cleanup retires
 the lock once. Ordinary setup refusals retain no new resources.
 
+The supplied shell cannot perform that retry. When startup fails its
+`app_main` returns without service, and its owner stays private with any
+retained lock until restart. An application that must recover without a
+restart provides its own `app_main`, keeps the example `Owner` and calls
+`Owner::master.end` after a failed `Owner::start`.
+
 Provide a strong `onewireeeprom::example::configureBoard(Setup&)`
 in the application. Only return true after setup succeeds. The hooks
 run in the main task. `Board::clock` counts wrapping microseconds.

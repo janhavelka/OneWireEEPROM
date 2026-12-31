@@ -85,6 +85,8 @@ class Artifacts(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("g++"), "host GCC required")
     def test_effective_macros(self):
+        with self.assertRaisesRegex(ValueError, "IDF_MACRO.*no owned sources"):
+            verify_macros([], {}, False)
         with workspace(ROOT) as build:
             root = build / "OneWireEEPROM"
             sources = client(root, "-DONEWIRE_TEST_ABSENT")
