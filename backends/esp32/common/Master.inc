@@ -19,7 +19,7 @@ std::uint32_t budget(const Dispatch& d) {
 } // namespace
 
 Status Master::begin(const Board& board, Platform platform) {
-    if (active_ || state_.lease) return busy;
+    if (active_ || cleanup_ || state_.lease) return busy;
     if (!board.owner || !board.clock || !platform.begin || !platform.end || !platform.pulse ||
         board.data < 0 || board.detect < -1 || board.data == board.detect ||
         (board.detect >= 0 && !platform.detect) || !board.errorNs || board.errorNs > 1000 ||
@@ -47,7 +47,14 @@ Status Master::begin(const Board& board, Platform platform) {
             sw.circuit.envelopeId != board.envelopeId || !sw.safe(board.context)) return power;
     }
     const auto started = platform.begin(board);
-    if (!started.ok()) return started;
+    if (!started.ok()) {
+        if (started.is(Err::Transport) && started.detail == Platform::cleanupRequired) {
+            board_ = board;
+            platform_ = platform;
+            cleanup_ = true;
+        }
+        return started;
+    }
     board_ = board;
     platform_ = platform;
     active_ = true;
@@ -68,6 +75,11 @@ Status Master::begin(const Board& board, Platform platform) {
 }
 
 Status Master::end() {
+    if (cleanup_) {
+        const auto closed = platform_.end(board_);
+        if (closed.ok()) cleanup_ = false;
+        return closed;
+    }
     if (!active_) return stale;
     if (state_.lease || state_.assist != Assist::Off) return busy;
     if (board_.bypass && !board_.bypass->safe(board_.context)) return power;

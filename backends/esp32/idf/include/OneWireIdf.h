@@ -58,6 +58,8 @@ struct Observation {
 
 /// Synchronous platform boundary. Never receives a payload or a caller buffer.
 struct Platform {
+    /// Reserved Transport detail from begin when rollback still needs end.
+    static constexpr std::int32_t cleanupRequired = INT32_MIN;
     Status (*begin)(const Board&); ///< Validate pads and acquire clock.
     Status (*end)(const Board&); ///< Release clock.
     Observation (*pulse)(const Board&, Pulse); ///< Execute one bounded action.
@@ -77,6 +79,8 @@ struct Master {
     /// Reservations cannot be transferred.
     Master& operator=(const Master&) = delete;
     /// Validate the application contract without driving the line.
+    /// Transport with Platform::cleanupRequired retains only cleanup ownership.
+    /// Keep the board alive and retry end until successful before another begin.
     /// @return Setup status.
     Status begin(const Board&, Platform);
     /// Release resources only after safe shutdown.
@@ -96,7 +100,7 @@ private:
     MasterState state_{};
     LineEnvelope envelope_{};
     Transport port_{};
-    bool active_{};
+    bool active_{}, cleanup_{};
     std::uint64_t ticket_{};
     std::uint32_t armedAt_{};
     static Master& self(void* context) { return *static_cast<Master*>(context); }

@@ -3,11 +3,17 @@
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import unittest
+from unittest.mock import patch
 
 from check_idf import (ADAPTER, CORE, ROOT, client_project, configuration, inspect_example, inspect_gpio,
                        inspect_transport, providers, size_record)
 from check_promptset import workspace
+
+DRIFT = ("--optimize=0", "-Xassembler -Os", "-Xassembler -O2", "-Wp,-Umain", "-Wp,-Dmain=other",
+         "-Wp,-I../checkout", "-Xpreprocessor -Umain", "--include-directory=../checkout",
+         "--define-macro main=other", "--undefine-macro=main")
 
 
 def archive(component, sources):
@@ -22,6 +28,27 @@ def client(root, option=""):
 
 
 class Artifacts(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("g++"), "host GCC required")
+    def test_driver_options(self):
+        # Show why scanning raw words cannot establish the effective macros.
+        with workspace(ROOT) as build:
+            (build / "probe.h").write_text("#define FROM_HEADER 1\n", encoding="ascii")
+
+            def dump(*flags, source=""):
+                return subprocess.check_output(["g++", "-E", "-dM", "-x", "c++", "-DF_CPU=1", *flags, "-"],
+                                               input=source, cwd=build, text=True, timeout=30)
+
+            self.assertIn("#define __OPTIMIZE_SIZE__ 1", dump("-Os"))
+            for args in (("-Os", "--optimize=0"), ("-Xassembler", "-Os")):
+                self.assertNotIn("#define __OPTIMIZE__", dump(*args))
+            for args in (("-Wp,-UF_CPU",), ("-Xpreprocessor", "-UF_CPU"), ("--undefine-macro=F_CPU",)):
+                self.assertNotIn("#define F_CPU", dump(*args))
+            for args in (("-Wp,-Dmain=other",), ("--define-macro", "main=other")):
+                self.assertIn("#define main other", dump(*args))
+            for flag in ("-Wp,-I.", "--include-directory=."):
+                self.assertIn("#define FROM_HEADER 1", dump(flag, source="#include <probe.h>\n"))
+            self.assertNotIn("#define CONFIG_X", dump(source="#define CONFIG_X 1\n#undef/**/CONFIG_X\n"))
+
     def test_config(self):
         cfg = dict(IDF_TARGET="esp32s3", PM_ENABLE=True, APP_REPRODUCIBLE_BUILD=True,
                    ESP_DEFAULT_CPU_FREQ_MHZ=160, FREERTOS_HZ=1000, ESP_MAIN_TASK_STACK_SIZE=16384,
@@ -42,6 +69,13 @@ class Artifacts(unittest.TestCase):
                     "FREERTOS_CORETIMER_SYSTIMER_LVL1"):
             del s2[key]
         configuration(s2, "esp32s2", True)
+        s31 = dict(cfg, IDF_TARGET="esp32s31", ESP_DEFAULT_CPU_FREQ_MHZ=320,
+                   HAL_GPIO_USE_ROM_IMPL=False, SOC_INT_CLIC_SUPPORTED=True)
+        for values, key in ((cfg, "FREERTOS_CORETIMER_SYSTIMER_LVL3"), (s31, "FREERTOS_CORETIMER_SYSTIMER_LVL3"),
+                            (p4, "FREERTOS_CORETIMER_SYSTIMER_LVL3"), (s2, "FREERTOS_CORETIMER_1")):
+            configuration({**values, key: False}, values["IDF_TARGET"], True)
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG"):
+                configuration({**values, key: True}, values["IDF_TARGET"], True)
         for key in ("FREERTOS_SYSTICK_USES_CCOUNT", "FREERTOS_CORETIMER_0"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
                 configuration({**s2, key: False}, "esp32s2", True)
@@ -49,7 +83,38 @@ class Artifacts(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "IDF_CONFIG.*" + key):
                 configuration({**p4, key: not p4[key]}, "esp32p4", True)
 
-    def test_provider(self):
+    @unittest.skipUnless(shutil.which("g++"), "host GCC required")
+    def test_effective_macros(self):
+        with workspace(ROOT) as build:
+            root = build / "OneWireEEPROM"
+            sources = client(root, "-DONEWIRE_TEST_ABSENT")
+            for entry in sources:
+                path = Path(entry["file"])
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('#include "sdkconfig.h"\n', encoding="utf-8")
+                entry.update(directory=str(build), command=entry["command"] +
+                             f' "-I{build.as_posix()}" -MMD -o {path.stem}.obj -c "{path.as_posix()}"')
+            header = build / "sdkconfig.h"
+            original = "#define CONFIG_FREERTOS_HZ 1000\n"
+            header.write_text(original, encoding="utf-8")
+
+            def check():
+                providers(sources, "", root, "absent", {"FREERTOS_HZ": 1000})
+
+            check()
+            for key in ("__OPTIMIZE__", "ONEWIRE_TEST_ABSENT", "main", "CONFIG_FREERTOS_HZ"):
+                header.write_text(original + f"#undef/**/{key}\n", encoding="utf-8")
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "MACRO.*" + key):
+                    check()
+            for header_path in ("include/OneWireEEPROM/Status.h", "tests/support/IdfRegisters.h"):
+                checkout = (ROOT / header_path).as_posix()
+                header.write_text(original + f'#include "{checkout}"\n', encoding="utf-8")
+                with self.subTest(path=header_path), self.assertRaisesRegex(ValueError, "CHECKOUT.*" + header_path):
+                    check()
+            self.assertFalse(list(build.rglob("*.obj")) + list(build.rglob("*.d")))
+
+    @patch("check_idf.verify_macros")  # Synthetic compile and link records.
+    def test_provider(self, verify):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         sources = client(root, "-DONEWIRE_TEST_GPIO")
         for name in CORE + ADAPTER:
@@ -57,7 +122,9 @@ class Artifacts(unittest.TestCase):
             sources.append(dict(file=str(path), command="g++ -O2"))
         link = archive("OneWireEEPROM", CORE) + archive("idf", ADAPTER)
         self.assertTrue(providers(sources, link, root, "optin"))
+        self.assertEqual(len(verify.call_args.args[0]), len(sources))
         invalid = ["-O0", "-O", '"-O"', "@late.rsp", '"@late.rsp"']
+        invalid.extend(DRIFT)
         if os.name == "nt":
             invalid.append(r"-Iinclude\ -O0")
         for flag in invalid:
@@ -111,15 +178,25 @@ class Artifacts(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), original + b"\n")
                 path.write_bytes(original)
 
-    def test_toolchain_response(self):
+    @patch("check_idf.verify_macros")  # Synthetic compile and link records.
+    def test_toolchain_response(self, verify):
         with workspace(ROOT) as build:
             root = build / "OneWireEEPROM"
             response = build / "toolchain/cxxflags"
             response.parent.mkdir()
             sources = client(root, "-DONEWIRE_TEST_ABSENT")
             sources[0].update(directory=str(build), command=sources[0]["command"] + f' @"{response.as_posix()}"')
-            response.write_text('-mlongcalls\n"-specs=some file"\n', encoding="utf-8")
+            response.write_text(f'-mlongcalls\n"-specs={build.as_posix()}/specs/picolibc.specs"\n', encoding="utf-8")
             self.assertFalse(providers(sources, "", root, "absent"))
+            # Both P4 SDK pins emit their own ISA in toolchain/cxxflags.
+            for isa in ("rv32imafc", "rv32imafcb"):
+                response.write_text(f"-march={isa}_zicsr_zifencei_zaamo_zalrsc_xesploop_xespv", encoding="utf-8")
+                with self.subTest(isa=isa):
+                    self.assertFalse(providers(sources, "", root, "absent"))
+            for flag in DRIFT:
+                response.write_text(flag, encoding="utf-8")
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "IDF_OPT"):
+                    providers(sources, "", root, "absent")
             for flag, code in (('"-O0"', "OPT"), ("@late.rsp", "OPT"), ('"-Umain"', "OPTION"),
                                (f'"-I{ROOT.as_posix()}/include"', "CHECKOUT")):
                 response.write_text(flag, encoding="utf-8")
@@ -129,7 +206,8 @@ class Artifacts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "IDF_OPT"):
                 providers(sources, "", root, "absent")
 
-    def test_consumer(self):
+    @patch("check_idf.verify_macros")  # Synthetic compile and link records.
+    def test_consumer(self, verify):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         core = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2") for name in CORE]
         shared = client(root, "-DONEWIRE_TEST_ADAPTER")
@@ -145,7 +223,8 @@ class Artifacts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IDF_COUNT.*entry.cpp"):
             providers(client(root, "-DONEWIRE_TEST_ABSENT")[:1], "", root, "absent")
 
-    def test_core_transport(self):
+    @patch("check_idf.verify_macros")  # Synthetic compile and link records.
+    def test_core_transport(self, verify):
         root = Path("build/fixture/OneWireEEPROM").resolve()
         entries = [dict(file=str(root / "src" / (name + ".cpp")), command="g++ -O2")
                    for name in CORE] + client(root)

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build and inspect offline PlatformIO clients. No upload or monitor targets."""
+"""Build and inspect offline PlatformIO clients. No upload or monitor targets.
+
+Detect accidental settings drift in pinned SDK builds. Assumes a trusted build system.
+"""
 import argparse
 import collections
 import csv
@@ -15,8 +18,8 @@ import subprocess
 import sys
 import tarfile
 
-from check_idf import (ADAPTER, CORE, capture, compiler_arguments, digest, include_paths, inspect_example,
-                       inspect_gpio, inspect_transport, read, size_record)
+from check_idf import (ADAPTER, CORE, TICK_OPTIONS, capture, compiler_arguments, digest, inspect_example,
+                       inspect_gpio, inspect_transport, read, reviewed_flags, size_record, verify_macros)
 from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
                            git, verify_archive, verify_candidate)
 
@@ -119,14 +122,7 @@ def toolchain(core, board):
     return sdk
 
 
-def configuration(header, board):
-    values = {}
-    for line in header.splitlines():
-        directive = re.match(r"\s*#\s*(define|undef)\s+CONFIG_(\w+)\b(.*)", line)
-        if directive:
-            action, key, value = directive.groups()
-            require(action == "define" and key not in values, "CONFIG", f"{board} conflicting CONFIG_{key}")
-            values[key] = value.strip()
+def board_settings(board):
     expected = {"IDF_TARGET": f'"esp32{board}"', "IDF_TARGET_ARCH_XTENSA": "1",
                 "IDF_TARGET_ESP32" + board.upper(): "1", "ESP_DEFAULT_CPU_FREQ_MHZ": "240",
                 "FREERTOS_HZ": "1000", "COMPILER_OPTIMIZATION_SIZE": "1", "ESP_TIMER_INTERRUPT_LEVEL": "1",
@@ -142,10 +138,23 @@ def configuration(header, board):
     else:
         expected.update(FREERTOS_TICK_SUPPORT_CORETIMER="1", FREERTOS_SYSTICK_USES_CCOUNT="1",
                         FREERTOS_CORETIMER_0="1")
+    return expected
+
+
+def configuration(header, board):
+    values = {}
+    header = re.sub(r"/\*.*?\*/", " ", header.replace("\\\n", ""), flags=re.S)
+    for line in header.splitlines():
+        directive = re.match(r"\s*#\s*(define|undef)\s+CONFIG_(\w+)\b(.*)", line)
+        if directive:
+            action, key, value = directive.groups()
+            require(action == "define" and key not in values, "CONFIG", f"{board} conflicting CONFIG_{key}")
+            values[key] = value.strip()
+    expected = board_settings(board)
     for key, value in expected.items():
         require(values.get(key) == value, "CONFIG", f"{board} CONFIG_{key} expected {value}")
     for key in values:
-        if key.startswith(("FREERTOS_TICK_SUPPORT_", "FREERTOS_SYSTICK_USES_", "FREERTOS_CORETIMER_")):
+        if key.startswith(TICK_OPTIONS):
             require(key in expected, "CONFIG", f"{board} conflicting CONFIG_{key}")
 
 
@@ -169,6 +178,7 @@ def selection(config, name):
 
 
 def providers(project_dir, core, name, files, entries, log, link):
+    jobs = []
     board, mode = name.split("-")
     sdk = core / "packages/framework-arduinoespressif32-libs" / ("esp32" + board)
     framework = core / "packages/framework-arduinoespressif32/cores/esp32"
@@ -197,17 +207,16 @@ def providers(project_dir, core, name, files, entries, log, link):
                 args[-1] == entry["file"].replace("\\", "/") and
                 output.endswith("/" + source.name + ".o"), "INPUT", source)
         compiler = Path(args[0])
-        flags = args[3:-1]
+        flags = reviewed_flags(entry, args, arduino=True)
         macros = [f for f in flags if f.startswith(("-D", "-U"))]
         require(compiler.stem in (f"xtensa-esp32{board}-elf-gcc", f"xtensa-esp32{board}-elf-g++") and
                 (compiler.parent == Path(".") or compiler.parent == core / "packages/toolchain-xtensa-esp-elf/bin") and
-                not any(f.startswith("@") for f in flags) and
                 [f for f in flags if f.startswith("-O")] == ["-Os"] and
                 sorted(f for f in macros if pinned.match(f)) == sorted(defines) and
                 not any(forbidden.match(f) for f in macros),
                 "FLAGS", source)
         require(f"-I{sdk.as_posix()}/qio_qspi/include" in flags, "SDK", source)
-        for directory in include_paths(flags):
+        for directory in (f[2:] for f in flags if f.startswith("-I")):
             require(directory and not directory.startswith("-"), "INCLUDE", source)
             if directory in checked:
                 continue
@@ -221,6 +230,7 @@ def providers(project_dir, core, name, files, entries, log, link):
         relative = source.relative_to(project_dir).as_posix()
         require(relative in sources and args[-1] == relative and
                 not output.startswith(prefix + "FrameworkArduino/"), "INPUT", source)
+        jobs.append((entry, args[0], flags, defines))
         seen.append(relative)
         objects.append(output)
         outputs[source.name] = output[len(prefix):]
@@ -236,6 +246,7 @@ def providers(project_dir, core, name, files, entries, log, link):
     names = "|".join([*CORE, *ADAPTER, "ArduinoShell", "Console", "Protocol", "Job"])
     require(not re.search(r"\.a\((?:[^()\n]+/)?(?:" + names + r")\.cpp\.(?:o|obj)\)", link),
             "PROVIDER", name)
+    verify_macros(jobs, board_settings(board), True)
     return outputs
 
 
@@ -248,6 +259,7 @@ def dependencies(directory, out, core, name, entries):
     library = directory / "OneWireEEPROM"
     startup = framework / "cores/esp32/main.cpp"
     seen = []
+    checked = set()
     for entry in entries:
         target = entry["output"].replace("\\", "/")
         source = directory / entry["file"]
@@ -263,6 +275,9 @@ def dependencies(directory, out, core, name, entries):
             require(sdk / "qio_qspi/include/sdkconfig.h" in files, "SDK", path)
             seen.append("startup")
         for header in files[1:]:
+            if header not in checked:
+                require(header.resolve() == header, "DEPENDENCY", header)
+                checked.add(header)
             if header.is_relative_to(sdk) or header.is_relative_to(framework):
                 require(header.name != "sdkconfig.h" or header == sdk / "qio_qspi/include/sdkconfig.h",
                         "SDK", header)

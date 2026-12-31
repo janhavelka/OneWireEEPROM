@@ -20,6 +20,16 @@ On 2026-12-31 the [Arduino audit](../reports/prompt_37.md) reopened
 verification. Resume at 30. The prior results below remain historical
 until the affected checks and independent reviews pass again.
 
+Both reviewers retested `4b87adc`. They found 30, 33 and 34 acceptable
+once the named lead checks pass. The shared PM rollback and build
+verification findings keep 31, 32, 36 and 37 open for repair and
+independent retest. Of the read rows, 48 IDF and 16 Arduino remain
+conditional. The eight 6.0.1 P4 reads were withheld for a missing
+RISC-V compiler. That compiler subsequently passed a preprocessing
+probe. Stage 36 is PARTIAL until the builds and retests pass.
+All 12 programming rows lack D023 evidence. No rows have been
+restored. See the [repair record](../reports/prompt_37.md#third-repair).
+
 [Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verified
 the shared console on host fakes, including paused authority, retained
 copy evidence, paced replies and replay from the extracted examples.
@@ -88,7 +98,7 @@ Hardware qualification and hosted runtime sanitizers remain open.
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | PARTIAL [report](../reports/prompt_33.md) |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | PARTIAL [report](../reports/prompt_34.md) |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | PARTIAL [report](../reports/prompt_35.md) |
-| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | BLOCKED [report](../reports/prompt_36.md) |
+| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | PARTIAL [report](../reports/prompt_36.md) |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | PARTIAL [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Build and inspect extracted ESP-IDF clients. Never invokes a device tool."""
+"""Build and inspect extracted ESP-IDF clients. Never invokes a device tool.
+
+Detect accidental settings drift in pinned SDK builds. Assumes a trusted build system.
+"""
 import argparse
 import collections
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -11,10 +16,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from check_package import check_extracted_candidate, verify_candidate
 
 ROOT = Path(__file__).resolve().parents[1]
+CHECKOUT = tuple(ROOT / d for d in ("include", "src", "backends", "examples", "tests"))
+TICK_OPTIONS = ("FREERTOS_TICK_SUPPORT_", "FREERTOS_SYSTICK_USES_", "FREERTOS_CORETIMER_")
 PINS = {"6.0.1": "8c19b156084a0753687347cca1f5355782893533",
         "6.1.1": "051e4c4eb20346e043cdd47bc388fde75ff8af63"}
 CLOCKS = {"esp32s3": 160, "esp32s2": 160, "esp32p4": 400, "esp32s31": 320}
@@ -73,8 +81,14 @@ def configuration(cfg, target, pm):
         expected["SOC_INT_CLIC_SUPPORTED"] = True
     if target == "esp32p4":
         expected["ESP32P4_SELECTS_REV_LESS_V3"] = False
+    support = "FREERTOS_TICK_SUPPORT_" + ("CORETIMER" if target == "esp32s2" else "SYSTIMER")
+    if support in cfg:
+        expected[support] = True
     for key, value in expected.items():
         require(cfg.get(key) == value, "CONFIG", f"{key} expected {value}, got {cfg.get(key)}")
+    for key, enabled in cfg.items():
+        if enabled and key.startswith(TICK_OPTIONS):
+            require(key in expected, "CONFIG", f"{target} conflicting CONFIG_{key}")
     return expected
 
 
@@ -97,12 +111,128 @@ def compiler_arguments(command):
         ctypes.windll.kernel32.LocalFree(argv)
 
 
-def include_paths(flags):
-    """Return paths from joined or separate compiler include arguments."""
-    for i, flag in enumerate(flags):
-        include = re.match(r"-(?:I|isystem|iquote|idirafter|include|imacros)(.*)", flag)
-        if include:
-            yield include[1] or (flags[i + 1] if i + 1 < len(flags) else "")
+# Observed in the pinned 6.0.1/6.1.1 and pioarduino 55.03.311 databases.
+# No driver aliases or pass-throughs. Only -o and the SDK's split -D
+# consume a following word. Never treat an operand as an optimization.
+SWITCHES = frozenset("""
+-Os -O2 -gdwarf-4 -ggdb -std=gnu++26 -std=gnu23 -std=gnu++2a -std=gnu++2b -std=gnu17
+-mlongcalls -mdisable-hardware-atomics -mno-cm-popret -mabi=ilp32f -mtune=esp-base
+-march=rv32imafc_zicsr_zifencei_zaamo_zalrsc_xesploop_xespv
+-march=rv32imafcb_zicsr_zifencei_zaamo_zalrsc_xesploop_xespv
+-march=rv32imafcb_zicsr_zifencei_zaamo_zalrsc_zcb_zcmp_zcmt_xesploop_xespv
+-fdata-sections -fdiagnostics-color=always -ffunction-sections -fexceptions -fno-exceptions
+-fno-builtin-bzero -fno-builtin-memcpy -fno-builtin-memset -fno-inline-functions
+-fno-inline-functions-called-once -fno-inline-small-functions -fno-jump-tables -fno-malloc-dce
+-fno-rtti -fno-stack-protector -fno-tree-switch-conversion -fstrict-volatile-bitfields
+-fuse-cxa-atexit -fzero-init-padding-bits=all -freorder-blocks -fstack-protector
+-Wall -Werror -Wextra -Werror=return-type -Wformat-overflow=2 -Wformat-signedness
+-Wformat-truncation -Wformat=2 -Wlogical-op -Wmissing-declarations -Wmissing-prototypes
+-Wno-enum-conversion -Wno-error=array-bounds -Wno-error=deprecated-declarations -Wno-error=extra
+-Wno-error=maybe-uninitialized -Wno-error=uninitialized -Wno-error=unused-but-set-variable
+-Wno-error=unused-function -Wno-error=unused-variable -Wno-format-nonliteral
+-Wno-missing-field-initializers -Wno-old-style-declaration -Wno-sign-compare
+-Wno-strict-prototypes -Wno-unused-parameter -Wno-write-strings -Wshadow -Wvla -Wwrite-strings
+""".split())
+
+
+def reviewed_flags(entry, args, arduino=False):
+    """Parse the recorded invocation and return only preprocessing-safe arguments."""
+    flags = []
+    code = "ARDUINO_FLAGS" if arduino else "IDF_OPT"
+    words = iter(args[1:])
+    for word in words:
+        if word in ("-c", "-MMD"):
+            continue
+        if word == "-o":
+            output = next(words, "")
+            if output.endswith((".o", ".obj")) and not output.startswith(("-", "@")):
+                continue
+        if word == "-D":
+            word += next(words, "")
+        if word == entry["file"].replace("\\", "/"):
+            continue
+        if word in SWITCHES or re.fullmatch(r"-D[A-Za-z_]\w*(?:=.*)?|-I.+", word):
+            flags.append(word)
+        elif not arduino and re.fullmatch(r"-f(?:debug|macro)-prefix-map=.+?=.*", word):
+            flags.append(word)
+        elif (not arduino and word.startswith("-specs=") and
+              entry.get("directory") and Path(word[7:]) == Path(entry["directory"]) / "specs/picolibc.specs"):
+            flags.append(word)
+        else:
+            if word.startswith(("-isystem", "-iquote", "-include", "-imacros", "-idirafter")):
+                code = "ARDUINO_INCLUDE" if arduino else "IDF_CHECKOUT"
+            elif not arduino and word.startswith("-U"):
+                code = "IDF_OPTION"
+            raise ValueError(f"[{code}] {entry['file']} unreviewed option or operand {word}")
+    return flags
+
+
+def macro_dump(compiler, flags, source, directory):
+    """Use GCC's macro table and include trace without creating objects or dependency files."""
+    args = [*flags, "-E", "-dM", "-H", source]
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
+        if os.name == "nt" and len(subprocess.list2cmdline(args)) > 30000:
+            # PlatformIO's include list can exceed CreateProcess's command limit.
+            response = Path(temp) / "probe.rsp"
+            response.write_text("\n".join('"' + f.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                                          for f in args), encoding="utf-8")
+            args = ["@" + str(response)]
+        result = subprocess.run([compiler, *args], cwd=directory, capture_output=True,
+                                encoding="utf-8", errors="replace", timeout=60)
+    require(result.returncode == 0, "PREPROCESS", f"{source}: {result.stderr[-1000:]}")
+    return result.stdout, result.stderr
+
+
+def verify_macros(jobs, config, size):
+    """Compare the preprocessed unit with the job's pinned options and SDK settings."""
+    expected = {"__OPTIMIZE__": "1", "__OPTIMIZE_SIZE__": "1" if size else None,
+                "ARDUINO_RUNNING_CORE": None, "ARDUINO_USB_MODE": None, "F_CPU": None,
+                "main": None, "ONEWIRE_EEPROM_OVERDRIVE": None, "ONEWIRE_TEST_GPIO": None,
+                "ONEWIRE_TEST_ADAPTER": None, "ONEWIRE_TEST_ABSENT": None}
+    for key, value in config.items():
+        if value is True:
+            value = "1"
+        elif value is False:
+            value = None
+        expected["CONFIG_" + key] = str(value) if value is not None else None
+    if "ESP_MAIN_TASK_AFFINITY" in config:
+        expected["CONFIG_ESP_MAIN_TASK_AFFINITY"] = hex(config["ESP_MAIN_TASK_AFFINITY"])
+    if "IDF_TARGET" in config and not size:
+        expected["CONFIG_IDF_TARGET"] = json.dumps(config["IDF_TARGET"])
+
+    @lru_cache(maxsize=None)
+    def check_header(header):
+        path = header.resolve()
+        require(not any(path.is_relative_to(d) for d in CHECKOUT), "CHECKOUT", path.as_posix())
+
+    def check(job):
+        entry, compiler, flags, defines = job
+        source = entry["file"]
+        directory = Path(entry["directory"])
+        dump, trace = macro_dump(compiler, flags, source, directory)
+        macros = dict(re.findall(r"^#define (\w+) *(.*)$", dump, re.M))
+        # Some portable units never include SDK headers. Check their original
+        # dump as well as the configuration found on that exact include path.
+        if config and "sdkconfig.h" not in trace and "CONFIG_IDF_TARGET" not in macros:
+            sdk, headers = macro_dump(compiler, [*flags, "-include", "sdkconfig.h"], source, directory)
+            trace += headers
+            for key, value in re.findall(r"^#define (CONFIG_\w+) *(.*)$", sdk, re.M):
+                macros.setdefault(key, value)
+        pins = expected.copy()
+        for define in defines:
+            key, eq, value = define[2:].partition("=")
+            pins[key] = value if eq else "1"
+        for key, value in pins.items():
+            require(macros.get(key) == value, "MACRO", f"{source} {key} expected {value}, got {macros.get(key)}")
+        for key in macros:
+            if config and key.startswith("CONFIG_") and key[7:].startswith(TICK_OPTIONS):
+                require(key in pins, "MACRO", f"{source} conflicting {key}")
+        for header in re.findall(r"^\.+ (.+)$", trace, re.M):
+            check_header(directory / header)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(check, jobs))
 
 
 def idf_arguments(entry, responses):
@@ -127,7 +257,8 @@ def idf_arguments(entry, responses):
     return flags
 
 
-def providers(entries, link, root, mode):
+def providers(entries, link, root, mode, config=None):
+    jobs = []
     custom = mode == "custom"
     gpio = mode in ("example", "optin", "custom")
     core = mode != "absent"
@@ -146,38 +277,42 @@ def providers(entries, link, root, mode):
         if mode == "shared":
             sources["adapter"] = client / "adapter/adapter.cpp"
     seen = collections.Counter()
-    checkout = [ROOT / d for d in ("include", "src", "backends", "examples")]
     checked = set()
     responses = {}
     for entry in entries:
         path = Path(entry["file"]).resolve()
         name = path.stem
-        flags = idf_arguments(entry, responses)
+        args = idf_arguments(entry, responses)
+        flags = reviewed_flags(entry, args)
         if path.suffix == ".cpp" and (name in CORE + ADAPTER or root in path.parents or client in path.parents):
             require(sources.get(name) == path, "SOURCE", path)
             # GCC applies the last optimization level on the command line.
             levels = [flag for flag in flags if flag.startswith("-O")]
             require(levels and levels[-1] == "-O2", "OPT", path)
-            require("-D" not in flags and "-U" not in flags, "OPTION", path)
+            defines = []
+            require(not any(f.startswith("-DCONFIG_") for f in flags), "OPTION", path)
             if custom:
                 options = [f for f in flags if re.match(r"-[DU]ONEWIRE_EEPROM_OVERDRIVE\b", f)]
                 require(options == ["-DONEWIRE_EEPROM_OVERDRIVE=0"], "OPTION", path)
+                defines.extend(options)
             if mode != "example" and name in ("main", "entry"):
                 expected = {"shared": "ADAPTER", "absent": "ABSENT", "optin": "GPIO", "custom": "GPIO"}.get(mode)
                 options = [f for f in flags if f.startswith(("-DONEWIRE_TEST_", "-UONEWIRE_TEST_"))]
                 require(options == (["-DONEWIRE_TEST_" + expected] if expected else []), "OPTION", path)
                 aliases = [f for f in flags if re.match(r"-[DU]main\b", f)]
                 require(aliases == (["-Dmain=consumer"] if name == "main" else []), "OPTION", path)
+                defines.extend(options + aliases)
+            jobs.append((entry, args[0], flags, defines))
             seen[name] += 1
-        for directory in checkout:
+        for directory in CHECKOUT:
             prefix = directory.as_posix()
             require(not any(prefix in f for f in flags), "CHECKOUT", path)
-        for include in include_paths(flags):
+        for include in (f[2:] for f in flags if f.startswith("-I")):
             require(include and not include.startswith("-") and entry.get("directory"), "CHECKOUT", path)
             candidate = Path(entry["directory"]) / include
             if candidate not in checked:
                 resolved = candidate.resolve()
-                require(not any(resolved.is_relative_to(d) for d in checkout), "CHECKOUT", path)
+                require(not any(resolved.is_relative_to(d) for d in CHECKOUT), "CHECKOUT", path)
                 checked.add(candidate)
     for name in sources:
         require(seen[name] == 1, "COUNT", f"{name}.cpp x {seen[name]}")
@@ -201,6 +336,7 @@ def providers(entries, link, root, mode):
                 members.remove(member)
     for path, member in sorted(members):
         require(member.split(".")[0] not in CORE + ADAPTER + ["adapter"], "MAP", f"unexpected {path}({member})")
+    verify_macros(jobs, config or {}, False)
     return gpio
 
 
@@ -319,7 +455,7 @@ def inspect(build, root, sdk, target, pm, mode, idf, log_name="log"):
     binary = build / meta["app_bin"]
     link = elf.with_suffix(".map")
     commands = json.loads(read(build / "compile_commands.json"))
-    gpio = providers(commands, read(link), root, mode)
+    gpio = providers(commands, read(link), root, mode, cfg)
     xtensa = target in ("esp32s2", "esp32s3")
     prefix = f"xtensa-{target}-elf-" if xtensa else "riscv32-esp-elf-"
     dump = prefix + "objdump"
@@ -449,5 +585,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"ERROR: {error}")

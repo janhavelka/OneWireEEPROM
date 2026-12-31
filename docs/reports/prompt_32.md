@@ -13,8 +13,8 @@
 **Reopened 2026-12-31.** The stage 37 review found stale selection replies in the linked
 images, shared framing and reconnect defects and gaps in bundled SDK
 and compiler checks. All 20 producer rows retain their historical SHAs.
-The prior results below describe the earlier revision. See the
-[stage 37 dispositions](prompt_37.md#dispositions).
+The [reopening update](#reopening-update-on-2026-12-31) covers the
+later findings at `4b87adc`. The original results remain historical.
 
 The [committed repair](#committed-repair-verification) at `72a2151`
 passed the stage 32 software checks on 2026-12-30. Its
@@ -335,6 +335,16 @@ comparison build. Core and opt-in clients are controls only.
 
 ## Review
 
+### Reopening update on 2026-12-31
+
+Both reviewers retested `4b87adc`. This stage remains open.
+The pinned Arduino builds disable PM. D1 still changes their shared
+master and teardown contract. C1-C3 exposed forwarded options, hidden
+operands and a comment-separated undefine. The new checks validate
+reviewed arguments, effective macros, include traces and dependencies.
+See [stage 37](prompt_37.md#third-repair) for the local repair,
+retests and limits. Both scopes must confirm the new candidate.
+
 ### Original software review
 
 Reread [the complete assignment](../prompts/32_arduino-backend.md)
@@ -521,6 +531,9 @@ writes and synchronization. All new logs below are under ignored
 
 ## Next action
 
+Repeat the shared failed-open controls on both shells. Confirm the
+compiled options, macro table and dependency paths on fresh images.
+
 After 30, repack and repeat `scripts/test_check_arduino.py`, both
 Arduino host shells and master conformance. Run `scripts/check_arduino.py`
 for S3 and S2 with the pinned cache and two clean links per mode.
@@ -550,6 +563,8 @@ dependent audit remain open.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
+    {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {
       "reference": "build/r32/before.log, bufferedLoss reproduced queued dispatch in both original shells",

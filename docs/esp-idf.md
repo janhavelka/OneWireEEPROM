@@ -50,6 +50,15 @@ straps, flash, PSRAM, console and other reserved pins. A separate input
 may supply either polarity of connector hint. A hint never selects a ROM.
 Use explicit probe for presence. Schedule debounce outside the master.
 
+If the CPU clock check fails after lock acquisition, `Master::begin`
+returns `Err::Transport` for the clock failure. A detail of
+`Platform::cleanupRequired` means the rollback also failed. Keep the
+master, board context and lock alive. Call `Master::end` under the same
+exclusive ownership and retry failed releases explicitly. Each call
+attempts one release. Until success, another begin returns `Busy` and
+no transport or connector is available. Successful cleanup retires
+the lock once. Ordinary setup refusals retain no new resources.
+
 Provide a strong `onewireeeprom::example::configureBoard(Setup&)`
 in the application. Only return true after setup succeeds. The hooks
 run in the main task. `Board::clock` counts wrapping microseconds.

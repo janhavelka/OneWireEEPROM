@@ -13,8 +13,8 @@
 **Reopened 2026-12-31.** The example uses the changed stage 30 parser and disconnect path.
 The IDF compiler checks also missed Windows path boundaries, response
 files and quoted option overrides. The prior 64 rows remain historical.
-The prior results below describe the earlier revision. See the
-[stage 37 dispositions](prompt_37.md#dispositions).
+The [reopening update](#reopening-update-on-2026-12-31) covers the
+later findings at `4b87adc`. The original results remain historical.
 
 ### Committed recovery repair
 
@@ -497,6 +497,17 @@ admission, measurements or qualification.
 
 ## Review
 
+### Reopening update on 2026-12-31
+
+Both reviewers retested `4b87adc`. This stage remains open.
+D1 lost cleanup ownership when both CPU frequency validation and PM
+rollback failed. The shared master now retains only the release
+obligation. C1, C2 and C4 exposed compiler option and tick selection
+gaps. The new checks parse the SDK options, query the compiler on each
+owned unit and reject conflicting enabled timer selections.
+See [stage 37](prompt_37.md#third-repair) for the local repair,
+retests and limits. Both scopes must confirm the new candidate.
+
 ### Independent review of e7cdbd7
 
 Rechecked the [prompt](../prompts/31_idf-backend.md), prerequisite
@@ -621,10 +632,14 @@ Merge and release gates still apply.
 
 ## Next action
 
+Repeat the failed-open and repeated release controls on the final
+package. Check the effective macro dumps and included headers for
+each client and example, including PM builds.
+
 After 30, repack and rerun `scripts/test_check_idf.py`, host transport
 and UART tests, then `scripts/check_idf.py` on 6.0.1 for S3, S2 and P4
-and 6.1.1 for those targets plus S31. Obtain the missing pinned 6.1.1
-SDK first for that matrix. Repeat default and PM pairs, clients, maps,
+and 6.1.1 for those targets plus S31. Verify the newly available 6.0.1
+RISC-V compiler for P4. Repeat default and PM pairs, clients, maps,
 placement, sizes and identity checks. Refresh the ledger and row SHAs
 after independent review. Carry forward only D050-proven matches.
 
@@ -654,6 +669,8 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
+    {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/v31/repro.log and flags-s3.log, flags-s2.log, flags-p4.log, flags-s31.log, original ESP errors and corrected e7cdbd7 checkout and package objects", "result": "PASS"},
     {"reference": "docs/reports/idf-31.csv and build/v31/matrix.log, ledger-run.log and ledger-final.log, 48 e7cdbd7 links and 14 reproducible example pairs", "result": "PASS"},

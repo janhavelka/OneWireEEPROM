@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 37 |
 | Status | PARTIAL |
-| Revision | db31d35a435764ac07ec773309d79aa9a08849b1 |
+| Revision | 4b87adcfdf43233e55fdb9d6855ad8477e684726 |
 | Outputs | `audit-arduino` |
 | Checks | NOT RUN |
 
@@ -13,8 +13,9 @@
 On 2026-12-31 two independent reviews examined
 `a8e28f46d5c12f6a69e3a0dfdfc0437b1ded706d`. Both reviewers retested
 the first repair at `e3cfe15d4977998650920fa8cb75c9f153ba555f`.
-The second repair is the uncommitted checker and test diff on the
-revision above. Full candidate verification remains open.
+The second repair on `db31d35` was committed as the revision above.
+The third repair is the uncommitted diff against that revision.
+Full candidate verification remains open.
 The [Arduino producer](prompt_32.md)
 supplied 20 standard-speed rows at `72a2151`. The [runner](prompt_33.md)
 supplied the protocol and replay implementation at `5100174`. Reviewed
@@ -158,7 +159,7 @@ admission defect.
 **Independent retests A and B.** Both reviewers confirmed the
 framing, final loss accounting, reconnect, Windows stdin and line-zero
 lifetime repairs on `e3cfe15`. The follow-up findings concern build
-evidence. Both scopes still need to retest the second repair.
+evidence. Both scopes subsequently retested the second repair on `4b87adc`.
 
 ### Dispositions
 
@@ -244,7 +245,7 @@ evidence. Both scopes still need to retest the second repair.
   define, undefine and include checks in each provider. Quoted core
   and clock changes and checkout includes had bypassed Arduino checks.
   IDF now checks undefines and conflicting client options and aliases.
-  Shared `include_paths` handles separate and joined include operands.
+  The second repair used `include_paths`. C2 supersedes that parser.
   Both providers resolve them from the command directory.
   `test_providers` and `test_provider` exercise these refusals.
 - **B9 fixed locally.** Arduino `configuration` previously ignored
@@ -256,6 +257,113 @@ evidence. Both scopes still need to retest the second repair.
   six byte and loss counters each fail accounting independently.
   A rejected line makes the result inconclusive. The compiled final
   heap and maintenance replay controls remain in place.
+
+### Third repair
+
+On 2026-12-31 both reviewers confirmed the earlier repairs on
+`4b87adc`. They judged 30, 33 and 34 acceptable once their named
+lead checks pass. Their inputs are unchanged. They withheld 31,
+32, 36 and 37 pending the fixes below. The lead reported 48/48
+CTest in a clean clone, successful packaging (79 consumer and 12
+support members), 282 promptset checks and a passing ESP-IDF 6.1.1
+S3 default build and inspection. These results precede this diff.
+
+All 16 Arduino reads and 48 IDF reads remain conditional. The
+eight 6.0.1 P4 reads were withheld because that installation lacked
+the RISC-V compiler. Keep those rows withheld through retest.
+Withhold eight IDF and four Arduino programming rows for missing
+D023 evidence. No change to either accepted list.
+
+- **D1 fixed locally.** In `backends/esp32/common/Gpio.inc`,
+  `openPins` now preserves the CPU clock failure with a reserved
+  `Platform::cleanupRequired` detail when rollback fails. In
+  `Master.inc`, `Master::begin` keeps the borrowed board and release
+  callback without publishing a transport. Another begin returns
+  Busy. Each `end` attempts one release until success. Earlier
+  validation and failed acquisition hold no new resources. Active
+  shutdown refusals retain ownership. The header and both adapter
+  guides specify the lifetime. The register fake counts attempts.
+  `failedOpen` in `tests/test_idf.cpp` reproduced the leak through
+  `Owner::start` with an 80 MHz clock. All three suites failed before
+  repair. They now cover one failed rollback, three additional failed
+  releases, clean reuse, no stacked acquisition and zero GPIO writes.
+  IDF exercises the PM implementation. Both PM-off Arduino shells
+  check the real clock refusal and a simulated retained lock.
+- **C1 and C2 fixed locally.** Both `providers` use `reviewed_flags` in
+  `scripts/check_idf.py` for the option forms observed in the pinned
+  compilation databases. Unknown forms, forwarded options and long
+  aliases fail. Generated IDF toolchain files expand before validation.
+  The explicit optimization checks remain. `verify_macros` compares
+  GCC macro dumps for owned sources with the job settings and checks
+  the include trace. The Arduino checker also checks resolved compiler
+  dependencies. Three workers run preprocess-only commands with a
+  60-second timeout each. Only sources without SDK configuration need
+  a supplemental header probe. Long Windows argument lists use a
+  private temporary file of validated arguments.
+- **C3 and C4 fixed locally.** Arduino `configuration` handles spliced
+  lines and block comments before directive checks. IDF
+  `configuration` rejects simultaneous active tick sources or timer
+  choices while allowing disabled alternatives.
+- `scripts/test_check_arduino.py` and `scripts/test_check_idf.py`
+  reproduced 10 and 20 missing refusals respectively. The controls
+  cover option operands, long and forwarded flags, permitted response
+  files, commented undefines and contradictory timers. Both
+  `test_effective_macros` cases exercise host GCC and verify no
+  dependency or object output.
+
+### Third repair verification
+
+Ran the strict Release and Debug configurations in this checkout
+using the first repair flags above, including `-fanalyzer` for Debug.
+Used `build/d37Release` and `build/d37Debug` as separate build trees.
+`cmake --build build/d37Release --parallel 3` and
+`python scripts/run_host_tests.py build/d37Release -C Release`
+passed all 48 tests. On both trees repeated
+`cmake --build build/d37$M --parallel 3 --target idf_transport arduino_basic arduino_multi`
+and `ctest --test-dir build/d37$M -R "^(idf_transport|arduino_basic|arduino_multi)$" --output-on-failure --no-tests=error`.
+Both passed 3/3 after the release-count assertions.
+`python scripts/test_check_idf.py -v` passed 12/12 and
+`python scripts/test_check_arduino.py -v` passed 11/11. The GCC
+driver controls verified the effects of the reported aliases and
+operands and the checkout include trace caught a direct header
+reference without an explicit include path. Extending that test to
+a checkout fixture initially passed unexpectedly. Both direct library
+and fixture headers now fail the include trace check.
+
+Read the retained compilation databases without changing them.
+The 6.0.1 S3 and 6.1.1 S3, S2, P4 and S31 default builds at
+`4b87adc` supplied 2,527 commands. The eight `e3cfe15` Arduino
+environments supplied 588. Replaced only the retired Arduino cache
+prefix in memory with the managed 6.1.19 cache for compiler, SDK and
+map paths. The original source and working directories were retained.
+Configuration, providers and effective preprocessing passed, as did
+Arduino dependency checks for both attempts. The original Windows
+command exceeded the process length limit. A temporary GCC response
+file solved that limit. The IDF affinity macro uses `0x0` for JSON
+zero. These compatibility checks do not link the repaired candidate.
+
+Later on 2026-12-31 a 6.0.1 P4 default database and its previously
+missing RISC-V driver became available. Its `rv32imafc` setting was
+rejected by the initial option set derived from the other targets.
+`test_toolchain_response` reproduced the failure. Added the exact
+observed ISA alongside the 6.1.1 P4 form. The configuration, 531
+commands, 133 include paths and 16 owned preprocessing jobs passed.
+Once the link map arrived, the full provider check also passed on
+that retained build. This lifts the toolchain blocker for 36. It does not restore P4 rows.
+
+The native replay also passed with
+`python scripts/check_console_replay.py build/d37Release/console_host.exe`.
+The single local `python scripts/test_check_promptset.py` run printed
+282 passing metadata checks and passed the host and inventory controls,
+then exited 1 during temporary directory cleanup with WinError 5.
+Removed the leftover fixture separately. The lead should repeat that
+command on the final candidate outside the sandbox.
+
+The checkout advanced from `4b87adc` to `784fd99` during verification.
+Only CI guidance changed in that commit. The repair files did not
+overlap. The repository, version, promptset, next-stage and whitespace
+checks passed on the updated checkout. The next stage remains 30.
+Foundation checks remain disabled until stage 67 under D052.
 
 ## Next action
 
@@ -281,6 +389,11 @@ is deferred under D052. No physical access or qualification.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "Both reviews of 4b87adc and pre-repair regressions D1 and C1-C4", "result": "FAIL"},
+    {"reference": "Lead on 4b87adc, clean CTest 48/48, package 79 and 12, promptset 282 and IDF 6.1.1 S3 default", "result": "PASS"},
+    {"reference": "Third repair on 4b87adc, 48 host tests, three focused targets in both modes, 23 checker tests and retained compiler probes", "result": "PASS"},
+    {"reference": "Local test_check_promptset.py after third repair, 282 checks passed then fixture cleanup exited 1 with WinError 5", "result": "FAIL"},
+    {"reference": "Fresh matrices and independent retests after third repair", "result": "NOT RUN"},
     {
       "reference": "Independent scopes A and B on a8e28f4 and pre-repair regressions for tick selection, optimization, framing, reconnect and final loss",
       "result": "FAIL"
@@ -310,7 +423,7 @@ is deferred under D052. No physical access or qualification.
       "result": "PASS"
     },
     {
-      "reference": "Exact candidate packages, SDK links, object and image comparison, Linux sanitizers and independent retests of the second repair",
+      "reference": "At the db31d35 checkpoint, exact packages, SDK links, object and image comparison, Linux sanitizers and independent retests of the second repair",
       "result": "NOT RUN"
     },
     {

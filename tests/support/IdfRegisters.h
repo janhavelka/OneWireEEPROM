@@ -23,16 +23,18 @@ inline int GPIO;
 struct RegisterModel {
     int mhz{CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ}, acquire{}, release{}, locks{}, depth{};
     unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
-    unsigned firstSample{}, jumpAt{~0u};
+    unsigned firstSample{}, jumpAt{~0u}, acquires{}, releases{};
     bool released{true}, failed{}, hint{}, samplePending{}, sampleLow{};
 };
 inline RegisterModel regs;
 
 inline int esp_pm_lock_acquire(void*) {
+    ++regs.acquires;
     if (!regs.acquire) ++regs.locks;
     return regs.acquire;
 }
 inline int esp_pm_lock_release(void*) {
+    ++regs.releases;
     if (!regs.release) --regs.locks;
     return regs.release;
 }

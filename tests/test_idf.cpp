@@ -166,6 +166,53 @@ struct Fixture {
     }
 };
 
+void failedOpen() {
+    for (unsigned retries : {0u, 3u}) {
+        Fixture f;
+        auto& m = f.owner.master;
+        auto platform = gpioPlatform();
+        f.owner.setup.board.frequencyLock = &f;
+        regs.mhz = 80;
+        regs.release = 1;
+#if !CONFIG_PM_ENABLE
+        // Pinned Arduino has no PM lock. Check the real clock refusal,
+        // then model retained ownership at the shared platform boundary.
+        CHECK(f.owner.start(platform).is(Err::Transport) && !regs.locks);
+        CHECK(m.end().is(Err::StaleBinding));
+        platform.begin = [](const Board& b) {
+            esp_pm_lock_acquire(b.frequencyLock);
+            CHECK(esp_pm_lock_release(b.frequencyLock) != ESP_OK);
+            return Status::Error(Err::Transport, "CPU clock", Platform::cleanupRequired);
+        };
+        platform.end = [](const Board& b) {
+            const auto rc = esp_pm_lock_release(b.frequencyLock);
+            return rc ? Status::Error(Err::Transport, "PM release", rc) : Status::Ok();
+        };
+#endif
+        const auto first = f.owner.start(platform);
+        CHECK(first.is(Err::Transport) && !std::strcmp(first.msg, "CPU clock") &&
+              first.detail == Platform::cleanupRequired);
+        CHECK(regs.locks == 1 && !m.transport().master && !f.owner.bus.binding().epoch);
+        CHECK(regs.acquires == 1 && regs.releases == 1);
+        std::optional<bool> present;
+        CHECK(m.connector(present).is(Err::StaleBinding));
+        regs.mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+        for (unsigned n = 0; n < retries; ++n) {
+            const auto retry = m.end();
+            CHECK(retry.is(Err::Transport) && retry.detail == 1 && regs.locks == 1);
+            CHECK(regs.releases == n + 2);
+        }
+        regs.release = 0;
+        CHECK(f.owner.start(platform).is(Err::Busy) && regs.locks == 1);
+        CHECK(m.end().ok() && !regs.locks);
+        CHECK(m.end().is(Err::StaleBinding) && !regs.locks);
+        CHECK(regs.acquires == 1 && regs.releases == retries + 2 && !regs.writes);
+        CHECK(f.owner.start(gpioPlatform()).ok() && regs.locks == CONFIG_PM_ENABLE);
+        CHECK(Owner::stop(&f.owner, {}).ok() && !regs.locks && !regs.writes);
+        regs = {};
+    }
+}
+
 void registers() {
     Fixture f;
     auto& board = f.owner.setup.board;
@@ -258,6 +305,7 @@ void registers() {
 #if CONFIG_PM_ENABLE
     regs.release = 1;
     CHECK(Owner::stop(&f.owner, {}).is(Err::Transport) && regs.locks == 1);
+    CHECK(f.owner.start(platform).is(Err::Busy) && regs.locks == 1);
     regs.release = 0;
     CHECK(f.owner.master.end().ok() && !regs.locks);
 #else
@@ -796,6 +844,7 @@ int main() {
 #ifndef OWE_TEST_ARDUINO
     retiredBoard();
 #endif
+    failedOpen();
     registers();
     routing();
     memory();

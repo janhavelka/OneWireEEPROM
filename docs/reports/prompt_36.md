@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 36 |
-| Status | BLOCKED |
+| Status | PARTIAL |
 | Revision | 68a4f6dea2de2a3fa356a451a81044b0b33535c0 |
 | Outputs | `audit-idf` |
-| Checks | BLOCKED |
+| Checks | NOT RUN |
 
 ## Evidence
 
@@ -14,8 +14,8 @@
 exchange invalidate the IDF audit. The 56 read acceptances at `68a4f6d`
 are historical, recorded in the ledger at `a8e28f4`. All 64 reviewed
 keys remain in scope. No current rows are accepted.
-The prior results below describe the earlier revision. See the
-[stage 37 dispositions](prompt_37.md#dispositions).
+The [reopening update](#reopening-update-on-2026-12-31) covers the
+later findings at `4b87adc`. The original results remain historical.
 
 On 2026-12-31 the `audit-idf` review covered all 64 rows inherited
 from [31](prompt_31.md). The two interrupted work checkpoints through
@@ -181,6 +181,24 @@ relative to `components`. See the [integration conditions](../esp-idf.md).
 
 ## Review
 
+### Reopening update on 2026-12-31
+
+Both reviewers retested `4b87adc`. This stage remains open.
+Both scopes withheld acceptance after D1 and C1, C2 and C4. The
+lead reported a passing 6.1.1 S3 default build and inspection.
+At review time the 6.0.1 installation lacked the P4 RISC-V compiler.
+Of the 56 historical reads, 48 are conditional and eight 6.0.1 P4
+reads remain withheld. All eight programming rows lack D023 evidence.
+
+Later on 2026-12-31 the 6.0.1 P4 compiler became available. Its
+preprocessor passed on all 16 owned sources in the new default
+database. Resume as PARTIAL pending the complete repaired matrix
+and both retests. No acceptance has been restored.
+See [stage 37](prompt_37.md#third-repair) for the local repair,
+retests and limits. Both scopes must confirm the new candidate.
+
+### Earlier review
+
 Independent source and consumer reviews ran concurrently on the
 interrupted tree. They traced the master, clock, SDK and power
 contract separately from the packed caller, console and recovery
@@ -246,7 +264,10 @@ behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
-After 31 and 33, obtain the pinned 6.1.1 SDK missing on this machine.
+Retest failed PM rollback, repeated teardown and effective compiler
+settings for each owned source. Repeat the conflicting tick controls.
+
+After 31 and 33, verify the newly available 6.0.1 P4 toolchain.
 Repeat both independent scopes, fresh package and identity controls,
 structural negatives and target builds on 6.0.1 (S3, S2, P4) and
 6.1.1 (S3, S2, P4, S31), including both PM settings and repeat links.
@@ -273,6 +294,10 @@ under OWE-D052. No port was opened.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "2026-12-31 subsequent 6.0.1 P4 compiler probe, 16 owned macro dumps", "result": "PASS"},
+    {"reference": "Repaired 6.0.1 and 6.1.1 matrices and reviewer retests", "result": "NOT RUN"},
+    {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
+    {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "BLOCKED"},
     {
       "reference": "Local package at 665eb92 and offline consumer extraction with PlatformIO 6.1.19",

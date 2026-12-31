@@ -36,8 +36,8 @@ Status openPins(const Board& board) {
     if (rc != ESP_OK) return Status::Error(Err::Transport, "PM acquire", rc);
 #endif
     if (esp_clk_cpu_freq() != static_cast<int>(MHz * 1000000u)) {
-        const auto status = closePins(board);
-        return status.ok() ? Status::Error(Err::Transport, "CPU clock") : status;
+        const auto detail = closePins(board).ok() ? 0 : Platform::cleanupRequired;
+        return Status::Error(Err::Transport, "CPU clock", detail);
     }
     return Status::Ok();
 }

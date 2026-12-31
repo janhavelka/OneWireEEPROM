@@ -4,11 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import unittest
 from unittest.mock import patch
 
-from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, check_inputs, compare, configuration,
+import check_idf
+from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, board_settings, check_inputs, compare, configuration,
                            dependencies, instructions, metadata, project, providers, registers,
                            selection, shell_entry)
 from check_package import CONSUMER_FILES, check_source_layout, copy_members
@@ -77,7 +79,47 @@ class ArduinoChecks(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ARDUINO_" + reason + ".*" + name):
                     selection({"env:" + name: {**env, key: value}}, name)
 
-    def test_providers(self):
+    @unittest.skipUnless(shutil.which("g++"), "host GCC required")
+    def test_effective_macros(self):
+        with workspace(ROOT) as project:
+            core = project / "cache"
+            sdk = core / "packages/framework-arduinoespressif32-libs/esp32s3/qio_qspi/include"
+            sdk.mkdir(parents=True)
+            header = sdk / "sdkconfig.h"
+            original = "".join(f"#define CONFIG_{k} {v}\n" for k, v in board_settings("s3").items()
+                               if v is not None)
+            header.write_text(original, encoding="utf-8")
+            files = ["client/main.cpp"]
+            rows = []
+            for source in [*files, *(f"OneWireEEPROM/src/{key}.cpp" for key in CORE)]:
+                path = project / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('#include "sdkconfig.h"\n', encoding="utf-8")
+                output = f".pio/build/s3-core/{source}.o"
+                command = (f"xtensa-esp32s3-elf-g++ -o {output} -MMD -c -Os -DPLATFORMIO=60119 "
+                           "-DARDUINO_RUNNING_CORE=1 -DARDUINO_USB_MODE=1 -DARDUINO_ESP32S3_DEV "
+                           f'-DF_CPU=240000000L -DARDUINO_LOOP_STACK_SIZE=16384 "-I{sdk.as_posix()}" {source}')
+                rows.append(dict(directory=str(project), file=source, output=output, command=command))
+            log = "".join(f"Compiling {e['output']}\n" for e in rows)
+            dump = check_idf.macro_dump
+
+            def host(compiler, *args):
+                self.assertEqual(compiler, "xtensa-esp32s3-elf-g++")
+                return dump("g++", *args)
+
+            with patch("check_idf.macro_dump", host):
+                def check():
+                    providers(project, core, "s3-core", files, rows, log, log.replace("Compiling ", "LOAD "))
+
+                check()
+                for key in ("__OPTIMIZE_SIZE__", "ARDUINO_RUNNING_CORE", "F_CPU", "CONFIG_FREERTOS_HZ"):
+                    header.write_text(original + f"#undef/**/{key}\n", encoding="utf-8")
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError, "MACRO.*" + key):
+                        check()
+            self.assertFalse(list(project.rglob("*.o")) + list(project.rglob("*.d")))
+
+    @patch("check_arduino.verify_macros")  # Structural fixture has no compiler or source files.
+    def test_providers(self, verify):
         project = Path("build/fixture").resolve()
         core = project.parent / "cache"
         name = "s3-core"
@@ -107,8 +149,13 @@ class ArduinoChecks(unittest.TestCase):
         framework["command"] = flags.replace(" -Os", " -o " + framework["output"] + " -Os") + source
         compiled = log + "Compiling " + framework["output"] + "\n"
         check([*rows, framework], compiled)
+        self.assertEqual(len(verify.call_args.args[0]), len(rows))  # Owned units only.
         invalid = ["-Os -O", "-O -Os", "-Os -Os", "-Os\t-O2", '-Os "-O"', "-Os @late.rsp",
                    '-Os "@late.rsp"']
+        invalid.extend(("-Os --optimize=0", "-Xassembler -Os", "-Os -Wp,-UF_CPU",
+                        "-Os -Wp,-DF_CPU=1", "-Os -Wp,-I../checkout",
+                        "-Os -Xpreprocessor -UF_CPU", "-Os --include-directory=../checkout",
+                        "-Os --define-macro F_CPU=0", "-Os --undefine-macro=F_CPU"))
         if os.name == "nt":
             invalid.append(r"-Os -Iinclude\ -O0")
         for levels in invalid:
@@ -211,6 +258,7 @@ class ArduinoChecks(unittest.TestCase):
         for board, values in (("s2", s2), ("s3", options)):
             header = "".join(f"#define CONFIG_{key} {value}\n" for key, value in values.items())
             for directive in ("#undef CONFIG_FREERTOS_HZ", " # undef\tCONFIG_FREERTOS_HZ",
+                              "#undef/**/CONFIG_FREERTOS_HZ",
                               "#define CONFIG_FREERTOS_HZ 1000", "# define CONFIG_PM_ENABLE 1"):
                 with self.subTest(board=board, directive=directive), self.assertRaisesRegex(
                         ValueError, "ARDUINO_CONFIG.*CONFIG_"):

@@ -27,6 +27,10 @@ a client with its own `client/main.cpp`. Remove the second dependency
 for a portable client. Keep these paths relative to the project root.
 The adapter reuses the [master header](../backends/esp32/idf/include/OneWireIdf.h)
 and relative common sources. Keep the directory structure intact.
+The [shared teardown contract](esp-idf.md#owner-and-console) also
+applies to a platform reporting `Platform::cleanupRequired` after
+failed setup. Both pinned Arduino boards disable PM, so their GPIO
+clock check can fail without acquiring a lock.
 The separately checked `arduino.tar.gz` contains those adapter files
 and the license at the same relative paths. It requires the matching core.
 
