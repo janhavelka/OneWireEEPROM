@@ -3,25 +3,38 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | PARTIAL |
-| Revision | 485a5b801894e18797cf018492708763dfeeaace |
+| Status | COMPLETE |
+| Revision | c9c24b4861249d452a976ad922e1c0d1f83110e1 |
 | Outputs | `audit-software` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
-2026-12-31. Two fresh independent reviewers checked the manual step
-repair at `a302880` (same tree at `665eb92`). Both observed a false
-pass for undrained bytes in a diagnostic on a serialized exchange.
-The working changes reject this state before restoration. The second
-review also identified a false peak across two separate exchanges
-and impossible initial transfers on a fresh native process. The six
-focused campaign cases now pass. Repeat the packed checks and review
-the corrections before accepting this audit.
+### Final host candidate
 
-Reopened on 2026-12-31 for a native manual-step queue defect found at
-`485a5b8`. The [checkpoint review](#independent-checkpoint-review)
-describes the additional working changes and review still required.
+On 2026-12-31 the `audit-software` review retested the shared console,
+runner and external consumers at `c9c24b4`. The [final review](#final-independent-review)
+resolves the open review of the manual-step accounting at `a302880`
+and the additional findings below. The software audit is complete.
+The product verdict remains partial. Hardware and the downstream
+handoff reviews remain open.
+
+Before repeating the API tests, ran
+`python scripts/check_package.py build/z34/pack --offline --candidate
+c9c24b4861249d452a976ad922e1c0d1f83110e1` using PlatformIO Core 6.1.19.
+Verified the inventories and extracted bytes against Git. Compared
+with the preceding `68a4f6d` pair. Only the generated revision header
+and separate support identity file changed.
+
+| Archive at `c9c24b4` | Sorted names SHA-256 | Unpacked contents SHA-256 |
+| --- | --- | --- |
+| Consumer, 72 | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `c1ededa70afd266f70e63a32b4d380f95b4b5bd928bdf6633bf101ca48916729` |
+| Test support, 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `9a364d3680fe9881bd68fa9b3fbd63e9352be1ee3c28b23fbe4b88445c5c9c18` |
+
+The following checkpoints retain the earlier evidence and failed
+controls. An old test using `82c52cf` after HEAD advanced to `ad53756`
+stopped at the revision guard. Rebuilt and verified matching packages
+for the subsequent candidates. No credit is taken from the stale run.
 
 ### Checkpoint archives
 
@@ -278,9 +291,8 @@ The three changed files above have digest
 `3481b242251a207748ea7cd5929164621ecc9e48b26f43b41509b2d214317744`
 using the path and content procedure above. The other changes are the
 report, index and progress. The two previous reviews cover the original
-repairs. The additional change affects a campaign verdict and needs
-fresh review. No independent reviewer dispatch tool was available.
-I performed the following two self-checks while keeping that gate open.
+repairs. At this checkpoint the campaign verdict still required independent
+review. The following self-checks preceded the final independent passes.
 
 - **Protocol and source.** Traced `jobControl` through `advance` and
   `stepJob`. In [Console.cpp](../../examples/common/Console.cpp)
@@ -336,28 +348,102 @@ handoff remains pending and hardware unauthorized. Doxygen checked
 15 headers and 835 declarations. The IDF and Arduino checker suites
 passed 9 and 10 tests respectively. These are host checks.
 
+### Final independent review
+
+Two concurrent reviews derived console occupancy from the formatter,
+queue and native drain, and separately checked the consumer's verdict,
+replay and restoration against the `485a5b8..a302880` change. The
+interrupted `665eb92` tree was identical to `a302880`. Both confirmed
+the manual reply pair and reproduced an acceptance error for nonzero
+queued bytes on the next serialized diagnostic. The caller review
+also exposed impossible initial transfer counts and a peak formed by
+adding two separate exchanges.
+
+- [Console.cpp](../../examples/common/Console.cpp) enqueues the
+  acknowledgement and completed job together before drain. The
+  841-byte sequence 17 acknowledgement plus 911-byte sequence 16
+  terminal needs 1752 queue bytes. LF and translated CRLF give the
+  same charge. At the exact limit the run completes. At 1751 the row
+  stops with one pending debit and its backup, before any restore.
+  The page and shared cases pass at 2238 and stop at 2237.
+- `82c52cf` checks the drained state and exact byte deltas against
+  full dispatches. A fresh native run starts at transfer epoch 1
+  with all eight counts zero. A persistent endpoint can have prior
+  traffic. Its initial peak is bounded by the larger of the prior
+  feasible queue and observed version reply, within 12288 bytes.
+  Later peaks track the maximum. Replayed constant RX and TX
+  offsets, peak drift and fabricated initial copies and failures.
+  The runner stopped before the first sample or further mutation.
+- Concurrent follow-up reviews checked the changed accounting and
+  the IDF caller. A well-formed padded terminal could exceed the
+  actual formatter capacity. `68a4f6d` enforces 6142 JSON bytes
+  plus LF with space for the trailing NUL. Each terminal is checked
+  separately. Both newline encodings pass at the limit and fail one
+  byte over. Two maximum records consume 12286 queue bytes.
+- The [IDF review](prompt_36.md) found a stale connector hint after
+  failed teardown. The fix at `68a4f6d` withholds the hint when
+  revalidation fails. Fresh independent source and caller checks
+  of `ad53756..68a4f6d` agreed on both fixes. Both also identified
+  the startup gap. Inserting a width-preserving 0 or 1 for the
+  first null hint used to complete three samples. `c9c24b4`
+  requires null at startup. Both values now stop after `version`
+  and `diag`, and both still pass on the selected route. This
+  diagnostic never establishes ROM identity.
+
+### Final local checks
+
+Local outputs for these checks are under ignored `build/z34` for
+packages and isolated clients and `build/z36` for native suites.
+Used Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest 4.0.1.
+
+- Passed `scripts/test_distribution.py --candidate-pack` with the
+  two independent marker revisions `f9ec3ab` and `3389085` and
+  `0.1.0-dev.1` throughout. Each of the three matching packed
+  handshakes completed. Each same-version swap stopped at `version`
+  with zero dispatches. Direct 1/1, composed with the matching fake
+  2/2 and installed after relocation 2/2 passed. The three client
+  and 14 fixture maps selected ten core objects from one provider
+  each. Rejected mixed support and second providers before build.
+  Repeated disabled selection, unavailable overdrive, prerelease
+  mismatch, omitted sources, leaked support and changed identity.
+- Used `verify_git_consumer` in a disposable local fixture with
+  cached Native 1.2.1 and SCons 4.40801.0. The Git baseline and
+  disabled clients reported `unverified`. Both packed clients
+  reported the candidate. Each compile database contained the ten
+  intended sources and one external main.
+- `scripts/run_host_tests.py` passed 45/45 in Release, Debug with
+  `-fanalyzer` and Debug with undefined-behavior traps. Replayed
+  the console and ROM example in each. The full cross-profile
+  runs each passed 94,591 ordinary and 5,574 diagnostic cases.
+  The isolated archive client passed 4/4 in each configuration.
+  The separate three-library fixture passed 5/5. Damaging the
+  expected trace produced 13,297 failures and restoring it gave
+  zero. In 12 partial-write comparisons the failed second completion
+  retained one verified byte, one confirmed and one possible copy.
+  Each helper matched the explicit 1273 row or 999 page calls.
+- All 43 commands and 81 spellings matched the native catalogue.
+  Checked 46 accepted and 23 wrong-profile maintenance cases per
+  route in the packed engine. Repeated the omitted preimage, changed
+  risk and missing alias controls. The 28 campaign and two framing
+  tests passed. Each of three soak fixtures passed its control and
+  stopped before sampling on the three heap or queue violations.
+  Offline replay cannot substitute for a live run.
+- Version metadata, the IDF and Arduino checker suites, prompt and
+  repository checks passed, including 282 prompt and resume cases.
+  `hil.py --plan` succeeded and
+  `hil.py --check-software` returned the expected pending result
+  (2). The downstream campaign remains unavailable.
+
 ## Next action
 
-Run both [D021 reviews](../prompts/DELEGATION.md#audit-stages)
-concurrently on the repair. One should derive record boundaries and
-occupancy from the console contract and implementation. The other
-should challenge queue limits, replay, debit retention and restoration
-from the consumer side. Reproduce findings and repeat affected checks
-before handing off to [35](../prompts/35_consumer-handoff.md).
-AgentCore owns Git writes and synchronization. The checkpoint was
-three commits ahead of the local tracking ref.
-
-MinGW lacks libasan and libubsan. Instrumented objects compiled and
-`nm` found runtime references. Linked runtime checks need the Linux
-sanitizer job. Online PlatformIO manifest validation and Linux/Windows
-archive comparison remain unverified. Under D052 no remote native,
-native-debug, sanitizer, runner, package, package-windows, doxygen or
-SDK job was dispatched or polled. Retain all merge and release gates.
-
-No SDK results for this revision. Stages 36 and 37 own IDF and Arduino
-shell identity and target checks. No ports, bench grants, physical
-timing, power qualification, physical assignments, dependent physical
-audit or independent interoperability evidence were supplied.
+Resume with [35](../prompts/35_consumer-handoff.md). Preserve the
+remaining platform limits. MinGW lacks the Linux ASan and UBSan
+runtimes. Online PlatformIO manifest validation and cross-OS archive
+comparison remain open. No remote jobs were dispatched or polled
+under OWE-D052. Preserve merge and release checks. Stages 36 and 37
+own their respective SDK reviews. This host verdict supplies no
+physical evidence, authority to operate a bench or independent
+interoperability claim.
 
 ## Evidence record
 
@@ -371,7 +457,7 @@ audit or independent interoperability evidence were supplied.
     "30": "217a83233e8b99f36f47c6dc468ade7c81d0ea32",
     "33": "5100174a5af054fa447e8fb16d9a91f833258346"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
     {"reference": "build/t34/pack.log, clients.log, verify.log and distribution.log at 9692f7b", "result": "PASS"},
     {"reference": "build/t34/queue-before.log and mixed port and ROM on 9692f7b", "result": "FAIL"},
@@ -391,16 +477,21 @@ audit or independent interoperability evidence were supplied.
     {"reference": "build/r34/final/green.log, direct.log, thresholds.log, campaign.log and fuzz.log plus build/r34/final-packs.log on the repair", "result": "PASS"},
     {"reference": "build/r34/final-release.log, final-analysis.log and final-trap.log with the working runner", "result": "PASS"},
     {"reference": "build/r34/api.log, idf.log, arduino.log and build/r34/final/prompt-tests.log, repository.log, plan.log and handoff.log", "result": "PASS"},
-    {"reference": "Independent review of the additional manual-step repair", "result": "BLOCKED"},
-    {"reference": "Remote jobs deferred under OWE-D052, online CLI, SDK and physical verification", "result": "NOT RUN"}
+    {"reference": "At a302880, independent review of the manual-step repair was unavailable. Resolved in Final independent review", "result": "BLOCKED"},
+    {"reference": "Remote jobs deferred under OWE-D052, online CLI, SDK and physical verification", "result": "NOT RUN"},
+    {"reference": "Manual step, accounting, record capacity and connector reviews in Final independent review", "result": "PASS"},
+    {"reference": "build/z34/pack.log, distribution.log, packed34.log, pio.log, challenge.log and variants.log at c9c24b4", "result": "PASS"},
+    {"reference": "build/z34/ext-*.log, corrupt.log, partial.log, direct2.log, aliases.log and packed-routes.log", "result": "PASS"},
+    {"reference": "build/z36/host-final-release.log, host-analysis.log, host-trap.log, sweep-*.log, catalogue.log and final campaign, fuzz and threshold logs", "result": "PASS"},
+    {"reference": "Hosted jobs deferred under OWE-D052. Online packaging, Linux sanitizer runtimes and hardware", "result": "NOT RUN"}
   ],
   "scope": {},
   "archive": {
-    "candidate": "485a5b801894e18797cf018492708763dfeeaace",
     "members_sha256": "acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551",
-    "contents_sha256": "f2e48d0fa508ac4aed7b073a261125a92287a3caac07d0a96f8b290c964a2e72"
+    "contents_sha256": "c1ededa70afd266f70e63a32b4d380f95b4b5bd928bdf6633bf101ca48916729",
+    "candidate": "c9c24b4861249d452a976ad922e1c0d1f83110e1"
   },
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~
