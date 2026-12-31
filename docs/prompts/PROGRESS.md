@@ -38,9 +38,11 @@ The [stage 34 audit](../reports/prompt_34.md#final-independent-review)
 verified the paired reply queue, serialized diagnostics and connector
 lifetime. Both archives at `c9c24b4`, the isolated clients and the
 same-version identity controls passed. Stage 35 owns consumer handoff.
-The [stage 36 audit](../reports/prompt_36.md) is checking the IDF matrix.
-Runtime sanitizer jobs, hardware qualification and its independent review
-remain open.
+The [stage 36 audit](../reports/prompt_36.md) rechecked all
+[48 target builds](../reports/idf-36.csv) at `68a4f6d` and the
+corrected runner. It accepts 56 conditional standard-speed read
+rows. All eight programming candidates still need physical proof.
+Hardware qualification and hosted runtime sanitizers remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
@@ -80,7 +82,7 @@ remain open.
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | NOT_STARTED |
-| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | PARTIAL [report](../reports/prompt_36.md) |
+| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | COMPLETE [report](../reports/prompt_36.md) |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | NOT_STARTED |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |

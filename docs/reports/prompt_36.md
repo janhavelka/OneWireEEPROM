@@ -3,37 +3,247 @@
 | Field | Value |
 | --- | --- |
 | Stage | 36 |
-| Status | PARTIAL |
-| Revision | 665eb926975dc2524957601f12a7c387b8228c9d |
+| Status | COMPLETE |
+| Revision | 68a4f6dea2de2a3fa356a451a81044b0b33535c0 |
 | Outputs | `audit-idf` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
-Resumed the interrupted audit on 2026-12-31. Both interrupted work
-checkpoints have the tree of `a302880`. The stage 31 inventory includes
-56 read and eight program rows. Repacked the inspected revision for
-offline SDK and controlled console checks in `build/q36`. All 48 builds
-passed. A controlled replay of the packed app found a board lifetime
-error after a successful shutdown. Neither target execution nor a
-physical claim is implied.
+On 2026-12-31 the `audit-idf` review covered all 64 rows inherited
+from [31](prompt_31.md). The two interrupted work checkpoints through
+`665eb92` have the tree of `a302880`. Kept each producer key and
+revision. The recheck used the corrected firmware candidate `68a4f6d`
+and the host runner at `c9c24b4`. Compared the extracted trees byte
+for byte. The only changes between these packages were the generated
+`SourceRevision.h` and `TestSupportIdentity.cmake`. The host change
+also checks the preselection connector field. The [build ledger](idf-36.csv)
+identifies the exact images inspected here. It supersedes the earlier
+local trials for this review.
+
+### What the review accepts
+
+| SDK | Targets | CPU MHz in target order | Default and PM builds | Accepted read rows | Program rows withheld |
+| --- | --- | --- | --- | --- | --- |
+| 6.0.1 | S3, S2, P4 | 160, 160, 400 | 6 | 24 | 4 |
+| 6.1.1 | S3, S2, P4, S31 | 160, 160, 400, 320 | 8 | 32 | 4 |
+
+For each `idf<SDK digits>-<target>-<default or pm>` setup in the
+ledger, the review accepts the conditional standard-speed read path
+for DS2431 A1, A2+, unmarked and original DS24B33. Require the exact
+owner, line, timing and population bounds below. The weak
+`configureBoard` returns false. The distributed binary assigns no
+pins and performs no 1-Wire traffic. Acceptance is limited to the
+source, controlled host behavior and target link. Only measured
+hardware can establish loaded timing and electrical performance.
+6.0.1 has no S31 row. No overdrive, other target, B33A or optional
+profile is covered.
+
+Only S3 supplied programming candidates, for A1 and A2+ on each SDK
+and PM setting. None passed the physical gate. All eight stay out of
+`accepted`. No read result grants a programming trial in 57 or 58.
+
+### Build and package checks
+
+Used the [CI matrix](../../.github/workflows/ci.yml) and the component
+and configuration checks in [check_idf.py](../../scripts/check_idf.py).
+With Python 3.12.10 and PlatformIO Core 6.1.19 ran
+`python scripts/check_package.py build/z36/pack --offline --candidate
+68a4f6dea2de2a3fa356a451a81044b0b33535c0`. The 72 consumer and eight
+support members matched the candidate. Their unpacked content digests
+were `aa23c7261a406e55b1cbee5b26f25411c36ce4b93c7f6f83cb14538c80c98898`
+and `a7feb020d83de66a773704d3c587cebe08cb50942777843ec4257edfa4f0dab6`.
+The A/B generator and `scripts/test_distribution.py --candidate-pack`
+passed both identity comparisons, local component registration and
+conflicting-provider refusals. Additional isolated direct, composed and
+relocated builds passed. The extra three maps and 14 fixture maps selected
+one provider and the ten intended core objects each.
+
+The offline build harness under ignored `build/z36` invoked
+`verify_sdk`, `check_extracted_candidate`, `build_app` and `inspect`
+on fresh directories. Both SDK installations matched their pins and
+submodule checks. Used the SDK Python environments, component manager
+disabled, CMake 4.0.3, Ninja 1.12.1, Espressif GCC 15.2.0
+(20251204), `cmake -G Ninja` with separate SDK configurations and
+`cmake --build DIR --target app --parallel 4`. No target execution.
+`matrix.log`, `collect.log` and `controls.log` record the checks.
+
+- Built the example twice per setup, 28 builds. All 14 pairs reproduced
+  SDK configuration, ELF and application bytes. Re-read all 192 file
+  hashes including maps. Configuration hashes matched [31](idf-31.csv).
+  The image carries the reviewed revision where the core is linked.
+- Built the independent [client](../../tests/idf_client/CMakeLists.txt)
+  direct and GPIO opt-in on each of seven SDK/target pairs. Repeated
+  shared, absent and custom component arrangements on both S3 pins.
+  All 20 source inventories, effective optimization flags, archive
+  providers, symbols and omitted-component checks passed. The direct
+  transport object had the expected architecture and command entry.
+- Rechecked the copies of the final objects and maps. Eleven independent
+  negative checks per setup caught misplaced object and linked window,
+  external data, mismatched PM calls, ISR registration, a nested call,
+  missing cycle read, missing interrupt restore, missing `emitResult`,
+  wrong affinity and trailing `-O0`. All 154 refusals matched their
+  diagnostic IDs after passing the unmodified controls. Nine
+  `scripts/test_check_idf.py` cases passed, including timer selection
+  and effective optimization. Seven newly tested violations had
+  escaped the earlier checker. The ten Arduino checker tests passed
+  without starting the Arduino review.
+
+### Wire, deadlines and occupancy
+
+Rechecked the [master mapping](../master-mapping.md#two-conformance-gates)
+against [DS2431 Rev 16 and DS24B33 Rev 6](../first-profile-evidence.md#source-and-applicability),
+electrical tables pp. 2–4 and slot figures pp. 16–18 and 18–19
+respectively. Repeated `master_conformance`, `profiles`, `power_timer`,
+`power` and `idf_transport` against the same implementation. The
+clocked GPIO path in [Master.inc](../../backends/esp32/common/Master.inc)
+and [Gpio.inc](../../backends/esp32/common/Gpio.inc) uses explicit
+edges like AN126 Tables 1–2 and Fig. 1. The stage 63 RMT 1.1.2
+comparison still fails the shared 5 µs read-low minimum at 2 µs and
+the original B write-one limit. A 500 µs reset misses the 504 µs
+mixed-line case at or below 4.5 V. UART is the console only. No
+bridge, RMT channel, queue, wire ISR, refill path or DMA owns a byte.
+
+Require at least 2 ms startup, at most 1 µs total receiver error,
+at most 1 µs rise and 5–8 µs reviewed recovery. A reset low of
+519–521 µs fits 480–640. The 69–71 µs presence sample after release
+fits even the tighter 67–75 window. The idle guard and release
+intervals provide at least 10 and 480 µs respectively. Zero low
+64–66 fits 60–120. Write-one and read low 6–8 fit the shared 5–15
+range. Sampling at 11–13 follows 8 + 1 and precedes 15. Slots
+84–86 exceed 65. At worst 84 − 66 − 1 leaves 17 µs. Reject a
+mismatched configuration, envelope or incompatible population before
+traffic. A connector input can be disabled or fail independently.
+Neither polarity, a hint nor reset presence identifies a ROM.
+
+The masked reset nominally costs 12 + 520 + 500 = 1032 µs, a bit
+85 µs. Reserve 1100 and 150 µs respectively within 1500 per callback,
+leaving at most 400 or 1350 for checks, preemption, pending interrupts
+and return. Lease updates or delay exit need a 10 µs allowance.
+Use the smaller remaining and per-call budget. Add each explicit
+delay and any powered interval separately. A stopped clock trips the
+1024-poll progress guard in `wait`. The cycle loop has a finite poll
+guard and releases GPIO even on overrun. A stopped or interrupted
+counter invalidates the elapsed-time guarantee. Do not bind under
+those conditions.
+
+One search takes 1 + 8 + 3 × 64 = 201 callbacks and Match ROM
+takes 73. Including both target checks, a command and two address
+bytes, one acquisition takes 499 + 8n for n bytes. Two acquisitions
+cost at most 1,692,000 µs at 8 bytes and 2,268,000 at 32. Sixteen
+such steps reserve 27,072,000 or 36,288,000 µs plus 3,000 for one
+outer acquire/release pair. Add application gaps, any other operations
+and polling separately. This is serialized line occupancy under the
+owner contract. There is no upstream bus wait. The owner must bound
+admission and service. No task tick schedules a wire edge.
+
+### SDK and resource review
+
+Source locators below use [6.0.1](https://github.com/espressif/esp-idf/tree/8c19b156084a0753687347cca1f5355782893533/components)
+then [6.1.1](https://github.com/espressif/esp-idf/tree/051e4c4eb20346e043cdd47bc388fde75ff8af63/components),
+relative to `components`. See the [integration conditions](../esp-idf.md).
+
+- Checked `esp_hw_support/include/esp_cpu.h` 181/187,
+  `esp_hw_support/esp_clk.c` 72–83 and the target GPIO LL pairs
+  in [31](prompt_31.md#source-and-bound-checks). The linked
+  `owe_gpio_window` is in IRAM with local data or GPIO registers,
+  internal stack required, cycle reads, no callees and checked
+  Xtensa literals. Rechecked the port mask and adjacent restore
+  against `FreeRTOS-Kernel/portable/xtensa/include/freertos/portmacro.h`
+  537–548 and `riscv/port.c` 485/487. Budget for unmasked priority
+  service and a delayed 1 kHz tick. Require CPU0 ownership, fixed
+  clock and exclusion of migration, sleep and all-core cache or flash
+  activity during traffic. IRAM placement alone cannot bound these.
+- `esp_pm/pm_locks.c` 96/122 and 97/123, and `pm_impl.c` 561,
+  658–669 and 541, 638–649 use spinlocks and frequency switching.
+  There is no portable upper time bound on a contested switch.
+  Use an exclusive maximum-frequency lock over the binding when PM
+  is enabled. Keep bounded setup and teardown outside wire callbacks.
+  The slot engine has no dependency on the RMT ISR or cache options in
+  `esp_driver_rmt/Kconfig` 31, 41 and 50.
+- [UART service](../../examples/common/esp32/Uart.h) reads at most
+  64 bytes per turn and writes only FIFO capacity. LL read/write
+  pairs are S3 361/377 and 456/472, S2 329/347 and 410/428,
+  P4 700/716 and 843/859, S31 845/861. Heap walks and locks in
+  `heap/heap_caps.c` 384/388 require bounded access outside wire
+  windows. Internal 8-bit free, sum of per-heap minima and largest
+  block are bytes. Ceiling conversion of 1000 µs yields one tick
+  at 1 through 1000 Hz, nominally 1 s through 1 ms. Only 1000 Hz
+  passed configuration. S2 uses CCOUNT timer 0, the other targets
+  SYSTIMER level 1. The cooperative delay supplies no deadline.
 
 ## Review
 
-Two independent reviews examined the IDF sources and firmware caller.
-The first three polls after shutdown made six more calls to the retired
-clock. Later diagnostic requests called the retired telemetry hook.
-The working IDF shell now checks the bus binding before each call.
-The new retiredBoard test passes both successful and failed platform
-cleanup. The structural checker now validates CPU affinity, tick interrupt
-selection and the effective optimization level. Seven new negative controls
-failed before the change and passed afterwards. No physical access or
-programming evidence. Hosted CI deferred under OWE-D052.
+Independent source and consumer reviews ran concurrently on the
+interrupted tree. They traced the master, clock, SDK and power
+contract separately from the packed caller, console and recovery
+paths. Reproduced the useful distinction between a correctly closed
+bus and a still-running UART. The original host model continued to
+call the retired owner clock six times in three idle turns, then
+reached retired telemetry. `82c52cf` gated service time and telemetry
+on binding. A second review and replay found two remaining clock
+calls from refused `discover` and `probe`. `ad53756` also routed
+the job clock to the system timer. A further independent pass found a
+cached connector hint after failed teardown. Reproduced three stale
+replies. `68a4f6d` gates `diag`, `settings` and `status` on current
+selection. Fresh source and caller checks agreed, then reproduced the
+separate startup validation gap fixed in [34](prompt_34.md).
+
+The registered `retiredBoard` case selects a simulated ROM and
+drives both shutdown outcomes through the command parser.
+`shellRecovery` retains the binding while recovery owns the lease.
+After unbind neither outcome permits route use or retired callbacks.
+Platform cleanup failure leaves the master and lock with the owner,
+who must resolve the failure and retry `master.end()`. A second
+console shutdown is refused. No restart or deferred buffer access.
+The packed `app_main` replay in `lifetime_all.log` kept the clock
+count at 141 and made zero telemetry calls after shutdown in both
+cases, including refused observations.
+
+### Controlled shell and power tests
+
+The offline harness linked packed `app_main`, the shared protocol,
+fake line and simulated FIFO. Compared with the native engine and
+instrumented `findCommand` and `emitResult`. In `replay-final.log`
+each row, page and shared route gave 31 frames per soak and observe
+run, with three completed soak samples. Checked measured counter
+deltas after accounting for identity, pool, timing and route
+differences. Both generated `0.1.0-dev.1` revisions `0269e16` and
+`96b2fc9` passed their matching runs. Swapping them or substituting
+either for the candidate stopped at `version` with zero pulses,
+permissions and heap calls. The revision was checked separately in
+the actual target binaries.
+
+The diagnostic comparison covered 18 frames, counter epochs and
+loss. Checked `internal8` values 4099/3077/1021, an empty pool,
+missing telemetry, incomplete replies, missing finalization, missing
+acquisition and conflicting reads. Each unusable run stopped. FIFO
+overflow, framing and parity errors with a backlog, a stalled
+transmitter, 13-byte drains, an absent ROM with a responding peer
+and revoked authority gave no false success. The disabled board had
+no ports. A simulated read grant never enabled a mutation.
+
+[Transport tests](../../tests/test_idf.cpp) exercise short budgets,
+cancel, late response, locked peers, missing power confirmation,
+failed drain and stalled caller. A failed idle check quarantines the
+lease. No disconnect, end or peer can seize an admitted hold. The
+S3 model uses an expiring ticket, separate trigger and autonomous
+cutoff. A2+ uses a 10007 µs hold and 10013 µs release bound. A1
+rejects that interval and requires 12507 and 12513 respectively.
+The original B zero-offset case and a missing assist refuse staging.
+No physical PFET, final slot, independent hold clock, loaded voltage
+or autonomous release during stall was verified. The product verdict
+is partial. MinGW GCC 15.1.0 and CMake 4.0.1 passed the 45 host
+tests in Release, Debug with GCC analysis and Debug with undefined
+behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
-Finish the SDK and shell checks, reconcile both reviews and record
-the verdict for every row before passing evidence to the next owner.
+Continue with the next eligible prompt. Keep the passive board default.
+Before a physical trial require the assigned hardware stage, actual
+owner bounds, the exact image and measured timing under load. Keep
+all eight D023 programming rows withheld. Hosted CI remains deferred
+under OWE-D052. No port was opened.
 
 ## Evidence record
 
@@ -49,6 +259,38 @@ the verdict for every row before passing evidence to the next owner.
     {
       "reference": "Local package at 665eb92 and offline consumer extraction with PlatformIO 6.1.19",
       "result": "PASS"
+    },
+    {
+      "reference": "Interrupted tree at 665eb92 and follow-up on 82c52cf, retired owner clocks and telemetry. Failed teardown hint reproduced at ad53756",
+      "result": "FAIL"
+    },
+    {
+      "reference": "Concurrent source and consumer passes, diagnostic follow-up and dispositions in Review",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/z36/pack.log, distribution.log and packed34.log, offline archives and isolated consumers at 68a4f6d",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/z36/replay-final.log and lifetime_all.log, controlled app_main on 68a4f6d and host runner c9c24b4",
+      "result": "PASS"
+    },
+    {
+      "reference": "idf-36.csv, build/z36/matrix.log, collect.log and controls.log. 48 target builds, 14 repeat pairs and 154 negative controls",
+      "result": "PASS"
+    },
+    {
+      "reference": "build/z36/host-final-release.log, host-analysis.log and host-trap.log, 45 host checks per configuration",
+      "result": "PASS"
+    },
+    {
+      "reference": "Physical PFET, timing under load, autonomous cutoff and final slot for programming",
+      "result": "BLOCKED"
+    },
+    {
+      "reference": "Hosted checks deferred under OWE-D052 and live operation",
+      "result": "NOT RUN"
     }
   ],
   "scope": {
@@ -117,9 +359,66 @@ the verdict for every row before passing evidence to the next owner.
     "31:idf611-s31-pm/ds2431.unmarked/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7",
     "31:idf611-s31-pm/ds24b33/standard/read": "e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7"
   },
-  "accepted": [],
+  "accepted": [
+    "31:idf601-s3-default/ds2431.a1/standard/read",
+    "31:idf601-s3-default/ds2431.a2plus/standard/read",
+    "31:idf601-s3-default/ds2431.unmarked/standard/read",
+    "31:idf601-s3-default/ds24b33/standard/read",
+    "31:idf601-s3-pm/ds2431.a1/standard/read",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/read",
+    "31:idf601-s3-pm/ds2431.unmarked/standard/read",
+    "31:idf601-s3-pm/ds24b33/standard/read",
+    "31:idf601-s2-default/ds2431.a1/standard/read",
+    "31:idf601-s2-default/ds2431.a2plus/standard/read",
+    "31:idf601-s2-default/ds2431.unmarked/standard/read",
+    "31:idf601-s2-default/ds24b33/standard/read",
+    "31:idf601-s2-pm/ds2431.a1/standard/read",
+    "31:idf601-s2-pm/ds2431.a2plus/standard/read",
+    "31:idf601-s2-pm/ds2431.unmarked/standard/read",
+    "31:idf601-s2-pm/ds24b33/standard/read",
+    "31:idf601-p4-default/ds2431.a1/standard/read",
+    "31:idf601-p4-default/ds2431.a2plus/standard/read",
+    "31:idf601-p4-default/ds2431.unmarked/standard/read",
+    "31:idf601-p4-default/ds24b33/standard/read",
+    "31:idf601-p4-pm/ds2431.a1/standard/read",
+    "31:idf601-p4-pm/ds2431.a2plus/standard/read",
+    "31:idf601-p4-pm/ds2431.unmarked/standard/read",
+    "31:idf601-p4-pm/ds24b33/standard/read",
+    "31:idf611-s3-default/ds2431.a1/standard/read",
+    "31:idf611-s3-default/ds2431.a2plus/standard/read",
+    "31:idf611-s3-default/ds2431.unmarked/standard/read",
+    "31:idf611-s3-default/ds24b33/standard/read",
+    "31:idf611-s3-pm/ds2431.a1/standard/read",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s3-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s3-pm/ds24b33/standard/read",
+    "31:idf611-s2-default/ds2431.a1/standard/read",
+    "31:idf611-s2-default/ds2431.a2plus/standard/read",
+    "31:idf611-s2-default/ds2431.unmarked/standard/read",
+    "31:idf611-s2-default/ds24b33/standard/read",
+    "31:idf611-s2-pm/ds2431.a1/standard/read",
+    "31:idf611-s2-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s2-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s2-pm/ds24b33/standard/read",
+    "31:idf611-p4-default/ds2431.a1/standard/read",
+    "31:idf611-p4-default/ds2431.a2plus/standard/read",
+    "31:idf611-p4-default/ds2431.unmarked/standard/read",
+    "31:idf611-p4-default/ds24b33/standard/read",
+    "31:idf611-p4-pm/ds2431.a1/standard/read",
+    "31:idf611-p4-pm/ds2431.a2plus/standard/read",
+    "31:idf611-p4-pm/ds2431.unmarked/standard/read",
+    "31:idf611-p4-pm/ds24b33/standard/read",
+    "31:idf611-s31-default/ds2431.a1/standard/read",
+    "31:idf611-s31-default/ds2431.a2plus/standard/read",
+    "31:idf611-s31-default/ds2431.unmarked/standard/read",
+    "31:idf611-s31-default/ds24b33/standard/read",
+    "31:idf611-s31-pm/ds2431.a1/standard/read",
+    "31:idf611-s31-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s31-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s31-pm/ds24b33/standard/read"
+  ],
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~
