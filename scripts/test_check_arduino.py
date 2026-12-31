@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import check_idf
 from check_arduino import (BOARDS, CORE, PLATFORM, ROOT, board_settings, check_inputs, compare, configuration,
-                           dependencies, instructions, metadata, project, providers, registers,
+                           dependencies, instructions, metadata, offline, project, providers, registers,
                            selection, shell_entry)
 from check_package import CONSUMER_FILES, check_source_layout, copy_members
 from check_promptset import workspace
@@ -58,6 +58,14 @@ class ArduinoChecks(unittest.TestCase):
                 (root / adapter).write_text(json.dumps(registration), encoding="utf-8")
                 with self.subTest(filters=filters), self.assertRaisesRegex(ValueError, "PACKAGE_ADAPTER.*" + adapter):
                     check_source_layout(root, manifest)
+
+    def test_environment(self):
+        overrides = ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FLAGS", "PLATFORMIO_BUILD_UNFLAGS",
+                     "PLATFORMIO_BUILD_SRC_FILTER", "PLATFORMIO_LIB_EXTRA_DIRS", "PLATFORMIO_PACKAGES_DIR")
+        with patch.dict(os.environ, {**dict.fromkeys(overrides, "changed"), "PLATFORMIO_CORE_DIR": "core"}):
+            env = offline()
+        self.assertFalse(set(overrides) & set(env))
+        self.assertEqual((env["PLATFORMIO_CORE_DIR"], env["PLATFORMIO_OFFLINE"]), ("core", "1"))
 
     def test_inheritance(self):
         for board, ident in BOARDS.items():
@@ -189,6 +197,13 @@ class ArduinoChecks(unittest.TestCase):
             bad = {**rows[0], "command": rows[0]["command"].replace(" -Os ", f" -Os {flag} ")}
             with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
                 check([bad, *rows[1:]])
+        # A profile option on either side alone breaks the shared selection.
+        for row in (0, -1):
+            bad = [*rows]
+            bad[row] = {**rows[row], "command": rows[row]["command"].replace(
+                " -Os ", " -Os -DONEWIRE_EEPROM_PROFILE_DS28E07=1 ")}
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "ARDUINO_FLAGS"):
+                check(bad)
         with self.assertRaisesRegex(ValueError, "ARDUINO_COMPILE.*s3-core"):
             check(compilation=log.replace("Transport", "Other"))
         for bad, reason in (("LOAD other.o\n", "LINK.*s3-core"), ("LOAD other.a\n", "ARCHIVE.*other"),

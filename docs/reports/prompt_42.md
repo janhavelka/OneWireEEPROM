@@ -129,6 +129,18 @@ discovery step outside the library and fails without the repair.
 `check_idf.py` now starts CMake in the output directory. Complete target
 builds remain to be repeated.
 
+### Consumer checks, 2026-12-31
+
+The reviewer accepted the component repair on fde20b8 and reproduced two
+false passes in the checks of stages 29 and 32. Inherited PlatformIO
+variables could remove the option from the native client build, or give
+it to the Arduino client alone, and both checks still passed. The driver
+itself refused the mismatch. PlatformIO 6.1.19 confirmed the first case
+on fde20b8. Both checks now drop such variables. The native client gets
+its expected selection separately and must fail when the option is lost.
+The Arduino check rejects any library option that is not reviewed. Its
+new cases in `test_check_arduino.py` fail on the old checker.
+
 ## Next action
 
 The lead owns record integration, Git and acceptance. Repeat verification

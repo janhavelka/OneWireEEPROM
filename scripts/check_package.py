@@ -270,6 +270,16 @@ def git(root, *args):
                                    stderr=subprocess.PIPE, env=env)
 
 
+def drop_platformio_overrides(env):
+    """Keep the core location, offline mode and service settings. Any other
+    inherited PlatformIO variable can change flags, sources or paths."""
+    for name in list(env):
+        key = name.upper()
+        if key.startswith("PLATFORMIO_") and not key.startswith(
+                ("PLATFORMIO_CORE_DIR", "PLATFORMIO_OFFLINE", "PLATFORMIO_SETTING_")):
+            del env[name]
+
+
 def repository_snapshot(root):
     """Include dirty bytes even when index and status would not change."""
     status = git(root, "status", "--porcelain=v1", "--untracked-files=all", "-z")

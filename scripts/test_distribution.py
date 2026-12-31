@@ -15,8 +15,8 @@ from unittest.mock import patch
 import check_package
 
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
-                           check_distribution_text, check_source_layout, copy_members, git, prepare_client,
-                           verify_archive)
+                           check_distribution_text, check_source_layout, copy_members,
+                           drop_platformio_overrides, git, prepare_client, verify_archive)
 from check_promptset import CheckError
 from generate_version import HEADER, REVISION, check_version, read_version, update
 from hil_campaign import execute
@@ -34,8 +34,9 @@ def command(*args, expected_error=None, **options):
     env = options.pop("env", os.environ).copy()
     for name in ("CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
                  "LIBRARY_PATH", "CMAKE_PREFIX_PATH", "CMAKE_TOOLCHAIN_FILE", "OneWireEEPROM_DIR",
-                 "OneWireEEPROM_ROOT", "PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_LIB_EXTRA_DIRS"):
+                 "OneWireEEPROM_ROOT"):
         env.pop(name, None)
+    drop_platformio_overrides(env)
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace", **options)
     if expected_error is not None:
@@ -697,11 +698,13 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
     env = dict(os.environ, PLATFORMIO_CORE_DIR=str(core),
                PLATFORMIO_SETTING_ENABLE_TELEMETRY="no", PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL="0")
     pio = [sys.executable, "-m", "platformio", "run", "-e", "native"]
-    for mode, flags in (("baseline", ""), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0"),
-                        ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1")):
+    # The client gets the expected selection separately from the library option.
+    # The last build loses the option and has to fail.
+    for mode, flags, expected in (("baseline", "", 0), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0", 0),
+                                  ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1", 1), ("lost option", "", 1)):
         (project / "platformio.ini").write_text(
             f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
-            f"build_flags = -std=c++17{flags}\n", encoding="utf-8")
+            f"build_flags = -std=c++17{flags} -DONEWIRE_TEST_EXPECT_DS28E07={expected}\n", encoding="utf-8")
         command(*pio, cwd=project, env=env)
         command(*pio, "-t", "compiledb", cwd=project, env=env)
         records = json.loads((project / "compile_commands.json").read_text(encoding="utf-8"))
@@ -716,6 +719,9 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
         programs = project / ".pio/build/native"
         # PlatformIO native names the executable program or program.exe.
         program = next(path for path in (programs / "program.exe", programs / "program") if path.is_file())
+        if mode == "lost option":
+            command(str(program), "unverified", version, expected_error=f"{version} unverified")
+            continue
         if command(str(program), "unverified", version).strip() != f"{version} unverified":
             raise RuntimeError("Git-installed client did not report unverified")
         method = "symlink worktree" if worktree else "git+file"

@@ -21,7 +21,7 @@ import tarfile
 from check_idf import (ADAPTER, CORE as DEFAULT_CORE, TICK_OPTIONS, capture, compiler_arguments, digest, inspect_example,
                        inspect_gpio, inspect_transport, read, reviewed_flags, size_record, verify_macros)
 from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, copy_members,
-                           git, verify_archive, verify_candidate)
+                           drop_platformio_overrides, git, verify_archive, verify_candidate)
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = [*DEFAULT_CORE, 'Ds28e07']  # PlatformIO compiles guarded optional sources too.
@@ -43,8 +43,8 @@ def offline():
         env[f"PLATFORMIO_SETTING_CHECK_{kind}_INTERVAL"] = "0"
     # pioarduino 55.03.311 otherwise overrides offline detection in CI.
     env.pop("GITHUB_ACTIONS", None)
-    for key in ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FILTER", "PLATFORMIO_BUILD_DIR",
-                "PLATFORMIO_LIB_EXTRA_DIRS", "PLATFORMIO_BUILD_CACHE_DIR", "CPATH", "CPLUS_INCLUDE_PATH"):
+    drop_platformio_overrides(env)
+    for key in ("CPATH", "CPLUS_INCLUDE_PATH"):
         env.pop(key, None)
     return env
 
@@ -195,7 +195,8 @@ def providers(project_dir, core, name, files, entries, log, link):
         defines.extend(["-DARDUINO_RUNNING_CORE=1", "-DARDUINO_USB_MODE=1"])
     if mode == "optin":
         defines.append("-DONEWIRE_TEST_GPIO")
-    pinned = re.compile(r"-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_TEST_GPIO|ARDUINO_"
+    # Client and library must agree on every library option, including profiles.
+    pinned = re.compile(r"-[DU](?:PLATFORMIO|F_CPU|ONEWIRE_\w+|ARDUINO_"
                         r"(?:LOOP_STACK_SIZE|RUNNING_CORE|USB_MODE|ESP32S[23]_DEV))\b")
     forbidden = re.compile(r"-[DU](?:$|\s|CONFIG_|CORE_DEBUG_LEVEL|ARDUINO_USB_\w*ON_BOOT|NO_GLOBAL_)")
     for entry in entries:
