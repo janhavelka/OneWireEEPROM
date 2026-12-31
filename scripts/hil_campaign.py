@@ -11,6 +11,8 @@ from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, 
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
 TX_CAPACITY = 12288  # examples/common/Console.h, Console::tx_
+CLOCK_RESOLUTION_US = 2  # Combined host and device interval quantization.
+CLOCK_DRIFT_PPM = 200  # Maximum relative rate difference admitted by this runner.
 
 
 class Runner:
@@ -40,13 +42,13 @@ class Runner:
         check(uint(instant) and self.time <= instant <= self.p["total_us"], "campaign deadline", "failed")
         self.time = instant
 
-    def check_dispatch(self, start, timeout):
-        check(uint(start) and self.time <= start and start + timeout <= self.p["total_us"],
+    def check_dispatch(self, instant, deadline):
+        check(uint(instant) and self.time <= instant <= deadline <= self.p["total_us"],
               "insufficient time", "failed")
         if self.sample_due is not None:
-            check(start <= self.sample_due + self.p["lateness_us"], "late dispatch", "failed")
+            check(instant <= self.sample_due + self.p["lateness_us"], "late dispatch", "failed")
         if self.slot_end is not None:
-            check(start + timeout <= self.slot_end, "sample overrun", "failed")
+            check(deadline <= self.slot_end, "sample overrun", "failed")
 
     def wait(self, target):
         if self.log.replay:
@@ -92,25 +94,43 @@ class Runner:
             check(frozen_call(self.io.current, self.p, command, active) is True,
                   "authority withdrawn", "rejected")
             start = self.now()
-            self.check_dispatch(start, timeout)
+            self.check_dispatch(start, start + timeout)
             remaining = timeout if resume is None else original_start + timeout - start
             check(remaining > 0, "expired paused command")
-            replies, trace = self.io.exchange(frame.encode("ascii"), remaining, setup)
+            if self.native:
+                submitted = start
+                replies, trace = self.io.exchange(frame.encode("ascii"), remaining, setup)
+                received = self.now()
+            else:
+                def authorize():
+                    check(frozen_call(self.io.current, self.p, command, active) is True,
+                          "authority withdrawn", "rejected")
+                    instant = self.now()
+                    check(instant >= start, "clock reversal")
+                    self.check_dispatch(instant, start + timeout)
+                    return self.start + instant
+
+                deadline = self.start + start + remaining
+                replies, sent_at, read_at = self.io.exchange(frame.encode("ascii"), deadline, authorize)
+                submitted, received = sent_at - self.start, read_at - self.start
+                trace = None
             end = self.now()
             check(len(replies) <= 2 and all(len(raw) <= FRAME for raw in replies), "extra response")
-            event = self.log.record(dict(start=start, end=end, raw=[raw.decode("ascii") for raw in replies],
-                                         trace=trace))
+            event = self.log.record(dict(start=start, submitted=submitted, received=received, end=end,
+                                         raw=[raw.decode("ascii") for raw in replies], trace=trace))
             check(frozen_call(self.io.current, self.p, command, active) is True,
                   "authority expired", "rejected")
-        check(isinstance(event, dict) and set(event) == {"start", "end", "raw", "trace"} and
+        check(isinstance(event, dict) and set(event) == {"start", "submitted", "received", "end", "raw", "trace"} and
               isinstance(event["raw"], list) and all(isinstance(s, str) for s in event["raw"]),
               "malformed transcript")
-        self.check_dispatch(event["start"], timeout)
-        self.sample_due = None
         self.advance(event["start"])
+        self.check_dispatch(event["submitted"], event["start"] + timeout)
+        self.sample_due = None
+        self.advance(event["submitted"])
+        self.advance(event["received"])
         self.advance(event["end"])
-        elapsed = self.time - event["start"]
-        check(0 < elapsed <= timeout, "stalled clock or command timeout")
+        elapsed = event["received"] - event["submitted"]
+        check(elapsed > 0 and self.time - event["start"] <= timeout, "stalled clock or command timeout")
         raw, trace = event["raw"], event["trace"]
         self.console_rx += len(frame)
         # Console counts its LF before Windows stdout translates it to CRLF.
@@ -147,6 +167,9 @@ class Runner:
         else:
             exact(r, **{k: None if k == "rom" else 0 for k in TARGET})
         check(r["elapsed_us"] <= timeout and r["elapsed_us"] <= self.timeout, "device deadline", "failed")
+        if not self.native:
+            margin = CLOCK_RESOLUTION_US + (elapsed * CLOCK_DRIFT_PPM + 999999) // 1000000
+            check(r["elapsed_us"] <= elapsed + margin, "inconsistent device duration")
         self.timing.append([r["sequence"], command, elapsed, r["elapsed_us"]])
         return r, trace
 

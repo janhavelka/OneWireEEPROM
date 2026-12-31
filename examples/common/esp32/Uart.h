@@ -49,7 +49,7 @@ void service(Console& console, Clock now) {
         }
         console.feed(b, now());
     }
-    console.poll(now());
+    console.poll(now(), !uart_ll_get_rxfifo_len(uart));
     console.drain(drain, nullptr, now());
     vTaskDelay(sleepTicks(1000));
 }

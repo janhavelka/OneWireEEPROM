@@ -74,11 +74,18 @@ extern "C" IRAM_ATTR __attribute__((noinline)) unsigned owe_gpio_window(unsigned
     if (!low) return 6;
     const auto start = cycles();
     gpio_ll_set_level(&GPIO, pin, 0);
-    timely = until(start, low);
+    // Every driven interval is at least 7 us. Check the pad late in
+    // that interval, leaving 3 us before the original release deadline.
+    // Finish the full window even if the low pulse cannot be confirmed.
+    timely = until(start, low - 3);
+    timely &= !gpio_ll_get_level(&GPIO, pin);
+    timely &= until(start, low);
     gpio_ll_set_level(&GPIO, pin, 1);
     if (sample) {
         timely &= until(start, sample);
         high = gpio_ll_get_level(&GPIO, pin);
+        // Include the pad access itself in the same 1 us overrun guard.
+        timely &= cycles() - start <= (sample + 1) * MHz;
     }
     timely &= until(start, end - 10);
     bool idle = gpio_ll_get_level(&GPIO, pin);

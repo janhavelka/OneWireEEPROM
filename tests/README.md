@@ -268,6 +268,13 @@ also checks field, CRC, short-frame, preimage and session faults, including
 deadline expiry after verification. This fixture has no copy script
 and never issues Copy Scratchpad.
 
+The separate `scratchpadLifetime` probe drives slots directly with
+`modelProtection` enabled. It checks interruption, unaligned and invalid
+addresses, PF, AA, stale authorization and continuous completion against
+[Rev 16 pp. 9–12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=9)
+[source:DS2431]. The Read Scratchpad CRCs use a separate left-shifting
+8005h calculation for the interrupted writes and the copied row.
+
 ## DS2431 control row
 
 [ds2431_controls](test_ds2431_controls.cpp) uses literal register images

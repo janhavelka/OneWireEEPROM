@@ -350,6 +350,26 @@ def pack_archives(output, offline, root, candidate):
     return identity, test_support, package["version"], version
 
 
+def extracted_inventory(root):
+    """Include directories and reject links before descending into either payload."""
+    inventory = set()
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        if directory.is_symlink() or directory.resolve() != directory.absolute() or not directory.is_dir():
+            raise CheckError("SOURCE_INPUT", f"invalid extracted directory: {directory}")
+        for path in directory.iterdir():
+            name = path.relative_to(root).as_posix()
+            if path.is_dir():
+                pending.append(path)
+                inventory.add(name + "/")
+            elif path.is_file() and not path.is_symlink():
+                inventory.add(name)
+            else:
+                raise CheckError("SOURCE_INPUT", f"invalid extracted member: {path}")
+    return inventory
+
+
 def check_extracted_candidate(output, reviewed, candidate):
     """Compare both payloads with Git even if a temporary edit was undone during packing."""
     version = decode_json(reviewed["library.json"].decode("utf-8"))["version"]
@@ -358,6 +378,11 @@ def check_extracted_candidate(output, reviewed, candidate):
         f'set(onewire_test_version "{version}")\n'
         f'set(onewire_test_revision "{candidate}")\n').encode("ascii")
     for directory, names in (("client/OneWireEEPROM", CONSUMER_FILES), ("TestSupport", SUPPORT_FILES)):
+        expected = names | {parent.as_posix() + "/" for name in names
+                            for parent in Path(name).parents if parent != Path(".")}
+        difference = extracted_inventory(output / directory) ^ expected
+        if difference:
+            raise CheckError("SOURCE_INPUT", f"extracted inventory mismatch: {directory} {sorted(difference)}")
         for name in sorted(names):
             if (output / directory / name).read_bytes() != reviewed[name]:
                 raise CheckError("SOURCE_INPUT", f"extracted candidate mismatch: {directory}/{name}")

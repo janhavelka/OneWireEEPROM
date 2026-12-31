@@ -162,6 +162,79 @@ struct Fixture {
     }
 };
 
+// DS2431 Rev 16 Figs. 7a and 7b. Exercise the responder without the
+// driver's full-row staging and single-byte completion checks.
+void scratchpadLifetime() {
+    Wire wire{};
+    ReadImage image{};
+    CopyScript script{};
+    script.modelProtection = true;
+    auto& device = wire.devices[0];
+    device = {target, true};
+    device.image = &image;
+    device.script = &script;
+    const auto byte = [&](unsigned out = 0xff) {
+        unsigned value{};
+        for (unsigned bit = 0; bit < 8; ++bit)
+            value |= unsigned(wire.slot((out >> bit) & 1u)) << bit;
+        return value;
+    };
+    const auto command = [&](unsigned op) {
+        CHECK(wire.reset());
+        byte(0x55);
+        for (auto v : target) byte(v);
+        byte(op);
+    };
+    const auto stage = [&](unsigned address, unsigned count, unsigned value) {
+        command(0x0f);
+        byte(address); byte(address >> 8);
+        for (unsigned i = 0; i < count; ++i) byte(value);
+    };
+    const auto copy = [&](unsigned es) {
+        command(0x55);
+        byte(0); byte(0); byte(es);
+    };
+    for (unsigned bits : {0u, 7u}) {
+        stage(0, 0, 0);
+        for (unsigned i = 0; i < bits; ++i) wire.slot(true);
+        command(0xaa);
+        CHECK(byte() == 0 && byte() == 0 && byte() == 0x20 && byte() == 0);
+        CHECK(byte() == 0xfe && byte() == 0x27);
+        copy(7);
+        CHECK(!script.copies);
+    }
+    stage(0, 8, 0x42);
+    stage(0, 1, 0x99);
+    command(0xaa);
+    CHECK(byte() == 0 && byte() == 0 && byte() == 0x20 && byte() == 0x99);
+    CHECK(byte() == 0x3e && byte() == 0x4d); // CRC follows the last whole byte.
+    CHECK(byte() == 0xff);
+    copy(7);
+    CHECK(!script.copies && !image.bytes[0] && byte() == 0xff);
+    copy(0x20);
+    CHECK(!script.copies);
+    for (unsigned address : {0u, 1u, 256u}) {
+        stage(0, 8, 0x42);
+        stage(address, address ? 8 : 7, 0x11);
+        if (!address) wire.slot(true); // Reset in the eighth byte.
+        copy(7);
+        CHECK(!script.copies && !image.bytes[0]);
+    }
+    stage(0, 8, 0x33);
+    copy(7);
+    CHECK(byte() == 0xaa && byte() == 0xaa && byte() == 0xaa);
+    CHECK(script.copies == 1 && image.bytes[0] == 0x33);
+    command(0xaa);
+    CHECK(byte() == 0 && byte() == 0 && byte() == 0x87 && byte() == 0x33);
+    for (unsigned i = 1; i < 8; ++i) CHECK(byte() == 0x33);
+    CHECK(byte() == 0xc9 && byte() == 0xbb);
+    copy(7);
+    CHECK(script.copies == 1 && image.bytes[0] == 0x33 && byte() == 0xff);
+    stage(0, 8, 0x44);
+    copy(7);
+    CHECK(script.copies == 2 && image.bytes[0] == 0x44);
+}
+
 void literal() {
     for (const auto& vector : vectors) {
         Fixture f(vector);
@@ -453,6 +526,7 @@ void lifetime() {
 } // namespace
 
 int main() {
+    scratchpadLifetime();
     literal();
     crossing();
     refusals();

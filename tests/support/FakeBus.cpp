@@ -68,14 +68,8 @@ void startPageWrite(Ds24b33Image& image, unsigned header) {
 
 // Independent bit-serial responder for Rev 16 pp. 7–12 and 19–21.
 // The write CRC sees input bits. Read Scratchpad sees the loaded image.
-void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address) {
-    if (address > 128 || address % 8 || script.copies >= script.replies.size()) return;
-    auto& reply = script.replies[script.copies];
-    auto& frame = reply.scratchpad.readFrame;
-    frame[0] = static_cast<std::uint8_t>(address);
-    frame[1] = 0;
-    frame[2] = 7;
-    const auto& c = image.controls;
+void scratchCrc(CopyScript& script, unsigned count) {
+    auto& frame = script.live.readFrame;
     unsigned crc = 0;
     const auto feed = [&](unsigned byte) {
         for (unsigned bit = 0; bit < 8; ++bit) {
@@ -84,25 +78,41 @@ void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address
         }
     };
     feed(0x0f);
-    feed(address);
-    feed(0);
-    for (std::size_t i = 0; i < script.incoming.size(); ++i) {
-        auto value = script.incoming[i];
-        feed(value);
-        if (address == 128) {
-            if ((i < 5 && frozen(c[i])) || i == 5 || (i > 5 && c[5] != 0x55)) value = c[i];
-        } else {
-            if (c[address / 32] == 0x55) value = image.bytes[address + i];
-            if (c[address / 32] == 0xaa) value &= image.bytes[address + i];
-        }
-        frame[3 + i] = reply.stored[i] = value;
-    }
-    reply.scratchpad.writeCrc = {static_cast<std::uint8_t>(~crc), static_cast<std::uint8_t>(~crc >> 8)};
+    feed(frame[0]);
+    feed(frame[1]);
+    for (unsigned i = 0; i < count; ++i) feed(script.incoming[i]);
+    script.live.writeCrc = {static_cast<std::uint8_t>(~crc), static_cast<std::uint8_t>(~crc >> 8)};
     crc = 0;
     feed(0xaa);
-    for (unsigned i = 0; i < 11; ++i) feed(frame[i]);
-    frame[11] = static_cast<std::uint8_t>(~crc);
-    frame[12] = static_cast<std::uint8_t>(~crc >> 8);
+    for (unsigned i = 0; i < 3 + count; ++i) feed(frame[i]);
+    frame[3 + count] = static_cast<std::uint8_t>(~crc);
+    frame[4 + count] = static_cast<std::uint8_t>(~crc >> 8);
+}
+
+void loadScratchpad(CopyScript& script, const ReadImage& image, unsigned address, unsigned i) {
+    auto& frame = script.live.readFrame;
+    const auto& c = image.controls;
+    const auto offset = address % 8 + i;
+    auto value = script.incoming[i];
+    if (address + i < 128) {
+        if (c[address / 32] == 0x55) value = image.bytes[address + i];
+        if (c[address / 32] == 0xaa) value &= image.bytes[address + i];
+    } else if (address + i < 136) {
+        if ((offset < 5 && frozen(c[offset])) || offset == 5 || (offset > 5 && c[5] != 0x55))
+            value = c[offset];
+    }
+    frame[3 + i] = value;
+    frame[2] = static_cast<std::uint8_t>(offset | (i == 7 ? 0u : 0x20u));
+    scratchCrc(script, i + 1);
+    if (i != 7 || address > 128 || script.copies >= script.replies.size()) return;
+    script.staged = true;
+    auto& reply = script.replies[script.copies];
+    if (script.modelProtection) {
+        reply.scratchpad = script.live; // Preserve the pre-copy trace, including its CRC.
+        std::copy_n(frame.begin() + 3, 8, reply.stored.begin());
+    } else {
+        script.live = reply.scratchpad; // Explicit fixture responses, including injected faults.
+    }
 }
 
 void idleIfUnmatched(Wire& wire) {
@@ -208,7 +218,13 @@ bool Wire::slot(bool released) {
         // sent low bit first. The stream has no appended CRC.
         if (released) command |= 1u << slots;
         ++slots;
-        if (slots == 8 && command == 0xaa) {
+        if (slots == 8 && command == 0x0f) {
+            for (auto& device : devices) {
+                if (!device.present || !device.participating || !device.script) continue;
+                device.script->staged = false;
+                device.scratchpad = nullptr;
+            }
+        } else if (slots == 8 && command == 0xaa) {
             slots = 0;
             mode = Mode::ReadScratchpad;
         } else if (slots == 8 && command == 0x55) {
@@ -224,8 +240,15 @@ bool Wire::slot(bool released) {
                     auto& script = *device.script;
                     ++script.stages;
                     script.incoming.fill(0);
-                    device.scratchpad = script.copies < script.replies.size()
-                        ? &script.replies[script.copies].scratchpad : nullptr;
+                    script.live = {};
+                    auto& frame = script.live.readFrame;
+                    frame[0] = static_cast<std::uint8_t>(command >> 8);
+                    frame[1] = static_cast<std::uint8_t>(command >> 16);
+                    frame[2] = static_cast<std::uint8_t>(0x20 | (frame[0] & 7));
+                    // E equals the starting offset even before the first
+                    // whole byte. A reset here still exposes one byte and CRC.
+                    scratchCrc(script, 1);
+                    device.scratchpad = &script.live;
                 }
                 slots = 0;
                 mode = Mode::WriteScratchpad;
@@ -276,26 +299,29 @@ bool Wire::slot(bool released) {
                 }
                 if (!device.image || !device.script || !device.scratchpad) continue;
                 auto& script = *device.script;
-                const auto address = device.scratchpad->readFrame[0];
-                if (script.copies >= script.replies.size() || address > 128 || address % 8 ||
-                    command != (0x07000055u | (unsigned{address} << 8))) continue;
+                auto& frame = script.live.readFrame;
+                const unsigned address = frame[0];
+                if (!script.staged || script.copies >= script.replies.size() ||
+                    address > 128 || address % 8 || frame[1] || (frame[2] & 0x7f) != 7 ||
+                    command != (0x55u | (address << 8) | (unsigned{frame[2]} << 24))) continue;
                 auto& controls = device.image->controls;
                 if (script.modelProtection && frozen(controls[4]) &&
                     (address == 128 || controls[address / 32] == 0x55)) continue;
                 const auto& reply = script.replies[script.copies++];
-                if (address == 128) controls = reply.stored;
-                else std::copy(reply.stored.begin(), reply.stored.end(), device.image->bytes.begin() + address);
+                const auto* data = script.modelProtection ? frame.data() + 3 : reply.stored.data();
+                if (address == 128) std::copy_n(data, 8, controls.begin());
+                else std::copy_n(data, 8, device.image->bytes.begin() + address);
+                frame[2] |= 0x80;
+                scratchCrc(script, 8);
                 mode = Mode::Completion;
             }
             slots = 0;
             if (mode != Mode::Completion) mode = Mode::Idle;
         }
     } else if (mode == Mode::Completion) {
-        bool repeating = false;
         for (auto& device : devices) {
             if (!device.present || !device.participating) continue;
             if (device.ds24b33) {
-                repeating = true; // Rev 6 pp. 10, 22. AA continues until reset.
                 auto& image = *device.ds24b33;
                 high &= (image.completion & (1u << slots)) != 0;
                 if (slots == 7) ++image.completions;
@@ -307,10 +333,7 @@ bool Wire::slot(bool released) {
             high &= (response & (1u << slots)) != 0;
             if (slots == 7) ++script.completions;
         }
-        if (++slots == 8) {
-            if (repeating) slots = 0;
-            else mode = Mode::Idle;
-        }
+        if (++slots == 8) slots = 0; // Both parts repeat completion until reset.
     } else if (mode == Mode::WriteScratchpad) {
         bool more = false;
         for (auto& device : devices) {
@@ -330,11 +353,13 @@ bool Wire::slot(bool released) {
                 more |= offset < 31 || slots % 8 != 7;
                 continue;
             }
-            if (slots >= 64) continue;
-            more |= slots < 63;
-            if (!device.script || !device.image || !device.script->modelProtection) continue;
+            const auto address = command >> 8;
+            const auto bits = (8 - address % 8) * 8;
+            if (slots >= bits) continue;
+            more |= slots + 1 < bits;
+            if (!device.script || !device.image) continue;
             if (released) device.script->incoming[slots / 8] |= static_cast<std::uint8_t>(1u << (slots % 8));
-            if (slots == 63) loadScratchpad(*device.script, *device.image, command >> 8);
+            if (slots % 8 == 7) loadScratchpad(*device.script, *device.image, address, slots / 8);
         }
         ++slots;
         if (!more) {
@@ -365,7 +390,11 @@ bool Wire::slot(bool released) {
                 more |= slots + 1 < end * 8;
                 continue;
             }
-            const auto end = mode == Mode::WriteCrc ? 2u : 13u;
+            unsigned end = mode == Mode::WriteCrc ? 2u : 13u;
+            if (mode == Mode::ReadScratchpad && device.script && !device.script->staged) {
+                const auto& frame = device.script->live.readFrame;
+                end = 6u + (frame[2] & 7u) - (frame[0] & 7u);
+            }
             more |= slots + 1 < end * 8;
             if (!device.scratchpad || index >= end) continue;
             const auto& reply = *device.scratchpad;

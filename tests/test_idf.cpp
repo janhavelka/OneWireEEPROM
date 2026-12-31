@@ -313,6 +313,55 @@ void registers() {
 #endif
 }
 
+void padFaults() {
+    constexpr unsigned mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+    enum Scenario { Empty, HighReset, HighRead, HighOne, HighZero, NormalZero, LateZero, LostIdle };
+    for (auto mode : {Empty, HighReset, HighRead, HighOne, HighZero, NormalZero, LateZero, LostIdle}) {
+        regs = {};
+        Fixture f;
+        auto& board = f.owner.setup.board;
+        board.frequencyLock = &f;
+        board.clock = [](void*) -> std::uint32_t { return regs.counter / mhz; };
+        CHECK(f.owner.start(gpioPlatform()).ok());
+        auto& p = f.owner.port;
+        regs.failedDrive = mode == HighReset || mode == HighRead || mode == HighOne || mode == HighZero;
+        regs.lostIdle = mode == LostIdle;
+        Dispatch d{p.line, &f, ProtocolPhase::Select, 1500, 1500, p.envelope};
+        if (mode == Empty || mode == HighReset) {
+            SearchCursor cursor{};
+            RomObservation found{};
+            const auto result = f.owner.bus.search(f.request(), cursor, &found, 1);
+            CHECK(!result.stored && result.complete == (mode == Empty));
+            if (mode == Empty) CHECK(result.transfer.status().ok() && !p.master(p.context).lease);
+            else CHECK(result.transfer.status().is(Err::LineFault));
+            CHECK(regs.high - regs.low >= 520u * mhz && regs.counter - regs.high >= 499u * mhz);
+            d.lease = p.master(p.context).lease;
+        } else {
+            CHECK(p.acquire(p.context, d).status.ok());
+            // The slave's zero is gone by 16 us. Inject latency in the pad access itself.
+            if (mode == NormalZero || mode == LateZero) regs.zeroUntil = 16u * mhz;
+            if (mode == LateZero) regs.sampleDelay = 5u * mhz;
+            const bool write = mode == HighOne || mode == HighZero;
+            d.phase = write ? ProtocolPhase::Stage : ProtocolPhase::Read;
+            const auto reply = write ? p.writeBit(p.context, d, mode == HighOne) : p.readBit(p.context, d);
+            if (mode == LateZero) CHECK(regs.firstSample - regs.low >= regs.zeroUntil);
+            if (mode == NormalZero) CHECK(reply.status.ok() && reply.sample && !*reply.sample);
+            else CHECK(reply.status.is(Err::LineFault) && !reply.sample && !reply.count);
+        }
+        CHECK(regs.writes == 2 && regs.released && !regs.failed && !regs.depth && regs.masked == regs.restored);
+        if (regs.failedDrive) CHECK(regs.lowCheck > regs.low && regs.high - regs.lowCheck <= 4u * mhz);
+        if (mode != Empty && mode != NormalZero) {
+            CHECK(d.lease && p.master(p.context).assist == Assist::Uncertain);
+            CHECK(p.unlock(p.context, d).status.is(Err::Busy));
+            regs.failedDrive = regs.lostIdle = false;
+            CHECK(p.recover(p.context, d).status.ok());
+        }
+        if (d.lease) CHECK(p.unlock(p.context, d).status.ok());
+        CHECK(Owner::stop(&f.owner, {}).ok() && !regs.locks);
+    }
+    regs = {};
+}
+
 void routing() {
     Fixture f;
     CHECK(f.begin().ok() && !f.pulses);
@@ -846,6 +895,7 @@ int main() {
 #endif
     failedOpen();
     registers();
+    padFaults();
     routing();
     memory();
     detection();

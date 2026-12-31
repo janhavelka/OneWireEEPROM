@@ -56,6 +56,9 @@ for an independently established profile.
   and heap. No failed read, loss, missed slot, extra transfer or change in
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
   and lateness are inclusive. Each command must still fit its slot.
+  The runner checks the schedule and grant again after the input queue
+  check, immediately before submitting bytes. Preparation and trailing
+  loss checks consume the original command timeout.
   The reported queue high-water mark must cover all records queued
   together by any prior dispatch, counting one LF per record. Each record
   must fit the formatter's 6,143-byte output limit including that LF.
@@ -112,6 +115,17 @@ original run intact. Do not edit an old transcript to match a new runner.
 The fake host clock advances in 1 ms increments between
 replies and jumps to scheduled waits. Device times come from the simulated
 transport. Neither measures board latency.
+
+The private exchange record timestamps preparation (`start`), submission
+to the endpoint (`submitted`), terminal line receipt (`received`) and
+completion of the loss check (`end`) relative to the campaign start.
+Replay uses the same submission limit. Host times in the summary cover
+submission through receipt. For live-origin records, including replay,
+device elapsed time may exceed this interval by at most 2 µs for combined
+clock quantization plus 200 ppm of the host interval rounded up to whole
+microseconds. The owner must verify these clock bounds before use. They
+are admission limits. Native simulation uses independent
+virtual clocks and skips only this comparison.
 
 For later integration the owner can pass a [Live](../scripts/hil_io.py)
 adapter to [execute](../scripts/hil_campaign.py) with `require_live=True`.

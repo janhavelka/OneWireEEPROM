@@ -215,16 +215,19 @@ class Live:
             check(self.owner.reserve(plan, sequence, step) is True, "owner reservation", "rejected")
         return b""
 
-    def exchange(self, frame, timeout, setup=b""):
+    def exchange(self, frame, deadline, authorize):
         port = self.endpoint
-        end = self.clock.now() + timeout
         check(port.clean() is True, "unsolicited input or loss")
-        left = end - self.clock.now()
-        check(0 < left <= timeout, "pre-write timeout")
+        # Preparation and the final permission check share the original budget.
+        submitted = authorize()
+        left = deadline - submitted
+        check(left > 0, "pre-write timeout")
         check(port.write(frame, left) == len(frame), "short outbound write")
         write_budget = left
-        left = end - self.clock.now()
+        left = deadline - self.clock.now()
         check(0 < left <= write_budget, "write timeout")
         raw = port.readline(FRAME + 1, left)
+        received = self.clock.now()
+        check(deadline - left <= received <= deadline, "read timeout")
         check(port.clean() is True, "extra bytes or loss")
-        return [raw], None
+        return [raw], submitted, received

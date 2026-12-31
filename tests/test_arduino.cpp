@@ -122,6 +122,30 @@ void replay() {
     CHECK(serial.output.find(",0," + std::to_string(dropped + 20000) + ",0,0,") != std::string::npos);
 }
 
+void bufferedStop() {
+    for (bool exhaust : {false, true}) {
+        serial = {};
+        ConsoleFake f;
+        auto now = [&] { return f.time.caller; };
+        const auto send = [&](std::string_view input) {
+            serial.input = input;
+            while (!serial.input.empty()) service(f.console, now);
+        };
+        serial.room = 128;
+        send("1 0 1 version\n1 1 2 select 0 2d01020304050657\n1 1 3 init\n");
+        while (f.console.stats().queued) service(f.console, now);
+        CHECK(f.prepareDemo(CommandId::Update, 4));
+        serial.room = 0;
+        // The stop is already buffered when the 64-byte service quota ends.
+        const std::string first = "1 1 4 write 2 0 1 19 1 1 1\n1 1 5 help\n1 1 6 help\n";
+        send(first + (exhaust ? "1 1 18446744073709551615 status\n" : "1 1 7 job cancel 4\n"));
+        CHECK(f.console.stats().queued > 6144 && !f.script.copies);
+        serial.room = 128;
+        for (unsigned i = 0; i < 128; ++i) service(f.console, now);
+        CHECK(!f.script.copies && serial.output.find("Cancelled") != std::string::npos);
+    }
+}
+
 void bufferedLoss() {
     // The sticky UART flag identifies no particular byte. An LF ahead
     // of the error cannot make another already buffered command safe.
@@ -296,6 +320,7 @@ void topology() {
 int testArduino() {
     replay();
     bufferedLoss();
+    bufferedStop();
     topology();
     return failures;
 }

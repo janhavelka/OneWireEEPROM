@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline negative controls for the ESP-IDF artifact checks."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -10,6 +11,8 @@ from unittest.mock import patch
 from check_idf import (ADAPTER, CORE, ROOT, client_project, configuration, inspect_example, inspect_gpio,
                        inspect_transport, providers, size_record, verify_macros)
 from check_promptset import workspace
+from check_package import (CONSUMER_FILES, REVISION, SUPPORT_FILES, SUPPORT_IDENTITY,
+                           check_extracted_candidate, copy_members, render_revision)
 
 DRIFT = ("--optimize=0", "-Xassembler -Os", "-Xassembler -O2", "-Wp,-Umain", "-Wp,-Dmain=other",
          "-Wp,-I../checkout", "-Xpreprocessor -Umain", "--include-directory=../checkout",
@@ -28,6 +31,32 @@ def client(root, option=""):
 
 
 class Artifacts(unittest.TestCase):
+    def test_extracted_inventory(self):
+        candidate = "1" * 40
+        names = (CONSUMER_FILES | SUPPORT_FILES) - {SUPPORT_IDENTITY}
+        reviewed = {name: (ROOT / name).read_bytes() for name in names}
+        with workspace(ROOT) as output:
+            core = output / "client/OneWireEEPROM"
+            support = output / "TestSupport"
+            copy_members(ROOT, core, CONSUMER_FILES)
+            copy_members(ROOT, support, SUPPORT_FILES - {SUPPORT_IDENTITY})
+            (core / REVISION).write_bytes(render_revision(candidate).encode("ascii"))
+            version = json.loads(reviewed["library.json"])["version"]
+            (support / SUPPORT_IDENTITY).write_bytes(
+                (f'set(onewire_test_version "{version}")\n'
+                 f'set(onewire_test_revision "{candidate}")\n').encode("ascii"))
+            check_extracted_candidate(output, reviewed.copy(), candidate)
+            for path in (core / "src/OneWireEEPROM/Version.h", support / "tests/support/Version.h"):
+                with self.subTest(path=path):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(reviewed["include/OneWireEEPROM/Version.h"].replace(
+                        version.encode("ascii"), b"0.0.4"))
+                    with self.assertRaisesRegex(ValueError, "SOURCE_INPUT.*Version.h"):
+                        check_extracted_candidate(output, reviewed.copy(), candidate)
+                    path.unlink()
+                    if path.is_relative_to(core):
+                        path.parent.rmdir()
+
     @unittest.skipUnless(shutil.which("g++"), "host GCC required")
     def test_driver_options(self):
         # Show why scanning raw words cannot establish the effective macros.

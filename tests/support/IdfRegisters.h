@@ -24,7 +24,9 @@ struct RegisterModel {
     int mhz{CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ}, acquire{}, release{}, locks{}, depth{};
     unsigned counter{}, stallAt{~0u}, reads{}, writes{}, low{}, high{}, masked{}, restored{};
     unsigned firstSample{}, jumpAt{~0u}, acquires{}, releases{};
+    unsigned lowCheck{}, sampleDelay{}, zeroUntil{};
     bool released{true}, failed{}, hint{}, samplePending{}, sampleLow{};
+    bool failedDrive{}, lostIdle{};
 };
 inline RegisterModel regs;
 
@@ -56,12 +58,17 @@ inline unsigned esp_cpu_get_cycle_count() {
 inline bool gpio_ll_get_level(const int*, unsigned) {
     if (regs.depth != 1) regs.failed = true;
     ++regs.reads;
+    if (!regs.released) {
+        regs.lowCheck = regs.counter;
+        return regs.failedDrive;
+    }
     if (regs.samplePending) {
         regs.samplePending = false;
+        regs.counter += regs.sampleDelay;
         regs.firstSample = regs.counter;
-        if (regs.sampleLow) return false;
+        if (regs.sampleLow || regs.firstSample - regs.low < regs.zeroUntil) return false;
     }
-    return regs.released;
+    return !regs.lostIdle || !regs.writes;
 }
 inline void gpio_ll_set_level(int*, unsigned, int level) {
     if (regs.depth != 1) regs.failed = true;

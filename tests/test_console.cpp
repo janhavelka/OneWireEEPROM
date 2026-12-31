@@ -263,6 +263,67 @@ void pacing() {
     CHECK(!h.f.script.copies && !h.f.pages[0].copies && !h.f.pages[1].copies);
 }
 
+void stopBeforeDispatch() {
+    for (bool exhaust : {false, true}) {
+        for (unsigned pressure : {0u, 1u, 2u}) {
+            Harness h;
+            h.start(); h.select();
+            CHECK(h.f.prepareDemo(CommandId::Update, 4));
+            h.editCommand("write");
+            auto& console = h.f.console;
+            CHECK(console.job().state() == Job::State::Active);
+            if (pressure) {
+                h.input("1 1 5 help\n1 1 6 help\n");
+                CHECK(console.stats().queued > 6144);
+                if (pressure == 2) CHECK(console.enqueue(blocked.data(), 12288 - console.stats().queued));
+            }
+            h.input(exhaust ? "1 1 18446744073709551615 status\n" : "1 1 7 job cancel 4\n");
+            console.poll(h.f.time.caller);
+            CHECK(!h.f.script.copies && !h.f.script.stages && !console.job().result().steps);
+            CHECK(console.job().state() == Job::State::Terminal &&
+                  console.job().result().status().is(Err::Cancelled));
+            h.drain();
+            if (pressure == 2) h.text.clear();
+            h.poll();
+            CHECK(h.has(exhaust ? "\"sequence\":18446744073709551615" : "\"sequence\":7"));
+            CHECK(h.has("\"sequence\":4") && h.has("\"status\":\"Cancelled\""));
+            CHECK(!console.stats().lost && !h.f.script.copies);
+            h.text.clear();
+            h.poll();
+            CHECK(h.text.empty());
+            h.seq = 7;
+            if (!exhaust) h.take(4);
+            else {
+                h.command("status");
+                CHECK(h.has("StaleBinding"));
+            }
+        }
+    }
+}
+
+void blockedControls() {
+    Harness h;
+    h.start(); h.select();
+    CHECK(h.f.prepareDemo(CommandId::Update, 4));
+    h.editCommand("write");
+    auto& console = h.f.console;
+    CHECK(console.enqueue(blocked.data(), blocked.size()));
+    h.input("1 1 5 job auto 0\n1 1 6 job step 4\n1 1 7 job auto 1\n");
+    h.input("1 2 8 job cancel 4\n1 1 9 job cancel 5\n");
+    h.poll();
+    h.poll();
+    CHECK(console.job().state() == Job::State::Active && !h.f.script.copies);
+    CHECK(h.has("\"sequence\":5"));
+    h.text.clear();
+    CHECK(console.enqueue(blocked.data(), blocked.size()));
+    h.input("1 1 10 job cancel 4\n1 1 11 job take 4\n");
+    h.poll();
+    h.poll();
+    CHECK(h.has("Cancelled") && !h.f.script.copies);
+    h.seq = 11;
+    h.take(4);
+}
+
 void pausedAuthority() {
     Harness h;
     h.start(); h.select(); h.command("job auto 0");
@@ -769,6 +830,8 @@ int main(int argc, char** argv) {
         disabledMode();
         pacing();
         pausedAuthority();
+        stopBeforeDispatch();
+        blockedControls();
         reconfiguredPort();
         deniedAliases();
         maintenance(false);

@@ -116,6 +116,18 @@ pre-reset guard and 500 µs high interval reserve 10 and 480 µs
 respectively. These are admission requirements. Loaded measurements and
 board qualification are open.
 
+The master reads the pad 3 µs before each scheduled release, including
+read and write slots. A failed pull-down can mimic an empty reset or a
+one bit, or leave a write unsent. If the pad reads high, the master
+still releases the latch and finishes the window. It reports `LineFault`
+and retains the lease for recovery. This check is local. An open cable
+beyond a working pad can still look like an empty bus.
+
+The cycle counter brackets the presence and data samples. The read
+must finish within 1 µs of the scheduled sample, including register
+latency. A late sample causes `LineFault` and yields no bit. Keep the
+complete error budget above even when these checks pass.
+
 Use a pinned task and internal stack. Exclude flash/cache operations on
 all cores, migration, sleep, competing owners and unbounded high-priority
 interrupts. PM-enabled builds borrow a CPU maximum-frequency lock for

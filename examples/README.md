@@ -14,6 +14,14 @@ The host uses only simulated devices. It starts without maintenance
 authority. The [console contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/CLI_CONTRACT.md)
 defines the frame, capabilities and owner callbacks.
 
+Keep polling and draining under output pressure. A matching cancel,
+an active job's transition to manual mode and sequence exhaustion take
+effect even with a full queue. Their replies and the job result wait for
+space. Other commands, including step, resume and take, can overflow
+and consume their sequence without executing. Both UART shells check
+deadlines but defer automatic steps while buffered input remains after
+the 64-byte quota. Only a complete valid frame can stop a job.
+
 The [ESP-IDF shell](../docs/esp-idf.md) starts without wire pins or grants.
 Override the board hook only for a reviewed application configuration.
 The [Arduino build guide](../docs/arduino.md) uses the same console

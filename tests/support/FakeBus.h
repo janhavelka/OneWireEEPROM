@@ -65,6 +65,8 @@ struct CopyScript {
     std::size_t stages{}, copies{}, completions{};
     bool modelProtection{}; // Derive scratchpad and storage from actual 0Fh slots.
     std::array<std::uint8_t, 8> incoming{};
+    ScratchpadReply live{}; // TA, E/S and data survive reset independently of the reply queue.
+    bool staged{};
 };
 
 struct Responder {

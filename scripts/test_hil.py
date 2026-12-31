@@ -119,6 +119,54 @@ class Synthetic(Native):
         return [s.encode() for s in event["raw"]], event["trace"]
 
 
+class TimedEndpoint:
+    """Scripted owner and byte endpoint with independent host and device clocks."""
+
+    def __init__(self, script, plan):
+        self.clock = FakeClock()
+        self.plan, self.rows = plan, script.replies
+        self.sent = []
+        self.before_send = True
+        self.delay_at = None
+        self.before = self.after = 0
+        self.duration = 2000000
+
+    def verify_image(self, plan):
+        return True
+
+    def current(self, plan, command, step):
+        return True
+
+    def modem_policy(self, plan):
+        return False, False
+
+    def configure(self, port, dtr, rts):
+        pass
+
+    def open(self):
+        pass
+
+    def close(self):
+        pass
+
+    def clean(self):
+        if self.before_send and len(self.sent) == self.delay_at:
+            self.clock.us += self.before
+        elif not self.before_send and len(self.sent) - 1 == self.delay_at:
+            self.clock.us += self.after
+        self.before_send = not self.before_send
+        return True
+
+    def write(self, data, timeout):
+        self.sent.append((data, self.clock.us, timeout))
+        return len(data)
+
+    def readline(self, limit, timeout):
+        self.clock.us += self.duration
+        raw = self.rows[len(self.sent) - 1]["raw"][0]
+        return raw.replace("native-fake", self.plan["build"]).rstrip().encode() + b"\n"
+
+
 class Campaign(unittest.TestCase):
     def setUp(self):
         self.temp = workspace(EXE.parent)
@@ -586,7 +634,8 @@ class Campaign(unittest.TestCase):
             negotiate(handshake, board)
             with self.assertRaises(Stop):
                 negotiate(handshake, dict(board, framework="native"))
-        for key, bad in (("protocol", 2), ("build", "idf-esp32s3"), ("boot", 22), ("source", "unverified"),
+        for key, bad in (("request_accepted", 0), ("protocol", 2), ("build", "idf-esp32s3"),
+                         ("boot", 22), ("source", "unverified"),
                          ("source", "2" * 40), ("source", "1" * 7), ("version", "1.0"), ("limit", 1),
                          ("max_line", 193), ("max_units", 1), ("profiles", []), ("ports", []),
                          ("profiles", [[2, 0, 15, 512, 8]]), ("ports", [[0, 1, 1, 15]]),
@@ -765,11 +814,8 @@ class Campaign(unittest.TestCase):
         plan = fixture()
         self.run_plan(plan)
         original = Script(self.directory)
-        for event in original.replies:
-            event["trace"] = None
-
         # Exercise only the persistent-counter rules against synthetic
-        # exchanges. No endpoint, live verdict or external input.
+        # exchanges. No external input or live verdict.
         plan["queue_max"] = 16384
         for label, rx, tx, peak in (("prior", 10, 2, 997), ("full", 10, 20000, 12288),
                                     ("short-rx", -1, 2, 997), ("short-tx", 10, -1, 997),
@@ -787,7 +833,9 @@ class Campaign(unittest.TestCase):
                 tx += len(script.row("diag", i)["raw"][0].rstrip()) - len(raw.rstrip())
             log = Journal(self.root / label, plan)
             self.addCleanup(log.file.close)
-            runner = Runner(plan, bytes.fromhex(plan["baseline"]), [], log, Synthetic(script), "live")
+            endpoint = TimedEndpoint(script, plan)
+            runner = Runner(plan, bytes.fromhex(plan["baseline"]), [], log,
+                            Live(endpoint, endpoint, endpoint.clock), "live")
             if label in ("prior", "full"):
                 runner.run()
                 self.assertEqual(runner.samples, plan["samples"])
@@ -905,6 +953,62 @@ class Campaign(unittest.TestCase):
         self.assertTrue(io.frames[-1].startswith("crc "))
         self.assertFalse(any(any(t[4:8]) for t in io.traces))
 
+    def test_submission_and_live_duration(self):
+        p = fixture()
+        self.run_plan(p)
+        script = Script(self.directory)
+        first = script.replies.index(script.row("read", 1))
+        p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+        # The longest simulated read takes 1,473,732 us. At 1,473,435 us
+        # of host time the allowed difference is 2 + ceil(294.687) us.
+        for label, delay, duration in (("late", 500000, 2000000), ("too-fast", 0, 1),
+                                       ("outside", 0, 1473434), ("limit", p["lateness_us"], 1473435)):
+            with self.subTest(label=label):
+                endpoint = TimedEndpoint(script, p)
+                endpoint.delay_at, endpoint.before, endpoint.duration = first, delay, duration
+                if label == "outside":
+                    # Slow cleanup on either side cannot extend the measured exchange.
+                    endpoint.delay_at = script.replies.index(script.row("read"))
+                    endpoint.before = endpoint.after = 5000
+                directory = self.root / label
+                result = execute(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+                if label == "late":
+                    self.assertEqual(len(endpoint.sent), first)
+                    self.assertEqual(result["reason"], "late dispatch")
+                elif label in ("too-fast", "outside"):
+                    self.assertFalse(result["live_pass"])
+                    self.assertEqual(result["reason"], "inconsistent device duration")
+                    self.assertEqual(endpoint.sent[-1][0].split()[3], b"discover" if label == "too-fast" else b"read")
+                    self.assertEqual(execute(p, directory, replay=True)["reason"], result["reason"])
+                else:
+                    self.assertTrue(result["live_pass"], result["reason"])
+                    self.assertEqual(execute(p, directory, replay=True)["outcome"], "complete")
+                    recorded = Script(directory)
+                    event = recorded.replies[first]
+                    self.assertEqual(event["submitted"], event["start"] + delay)
+                    self.assertEqual(endpoint.sent[first][1:], (event["submitted"], TIMEOUT - delay))
+                    self.assertEqual(result["timing"][first][2], duration)
+                    # Check the decision itself, before replay reaches the changed digest.
+                    event["submitted"] += 1
+                    (directory / "private.jsonl").write_bytes(b"".join(encode(e) + b"\n" for e in recorded.events))
+                    self.assertEqual(execute(p, directory, replay=True)["reason"], "late dispatch")
+
+        # Five commands exactly fill a slot. The last one's preparation
+        # spends part of its budget without moving its absolute deadline.
+        class AtDeadline(TimedEndpoint):
+            def readline(self, limit, timeout):
+                self.duration = timeout
+                return super().readline(limit, timeout)
+
+        p.update(lateness_us=0, cadence_us=5 * TIMEOUT, duration_us=15 * TIMEOUT)
+        endpoint = AtDeadline(script, p)
+        endpoint.delay_at, endpoint.before = first + 4, 1
+        directory = self.root / "exact-slot"
+        result = execute(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+        self.assertTrue(result["live_pass"], result["reason"])
+        self.assertEqual(endpoint.sent[first + 4][2], TIMEOUT - 1)
+        self.assertEqual(execute(p, directory, replay=True)["outcome"], "complete")
+
     def test_owner_endpoint_and_short_write(self):
         # A scripted byte endpoint exercises the same adapter a board
         # owner would supply. Never claim these bytes as live evidence.
@@ -981,7 +1085,7 @@ class Campaign(unittest.TestCase):
                 return True
 
             def current(self, plan, command, step):
-                return True
+                return clock.us < self.expiry
 
             def modem_policy(self, plan):
                 return False, False
@@ -993,10 +1097,13 @@ class Campaign(unittest.TestCase):
                 actions.append("open")
 
             def clean(self):
+                if actions[-1] == "reserve" and self.expire:
+                    clock.us += 5000
                 return True
 
             def reserve(self, plan, sequence, step):
                 actions.append("reserve")
+                self.expiry = clock.us + 1000
                 return True
 
             def write(self, data, timeout):
@@ -1006,7 +1113,7 @@ class Campaign(unittest.TestCase):
             def readline(self, limit, timeout):
                 if b" scratch " in actions[-1]:
                     raise AssertionError("read stale prompt after short write")
-                clock.us += 1000
+                clock.us += 2000000
                 r = decode(next(replies)["raw"][0].encode())
                 return encode(dict(r, build=p["build"], source=p["source"])) + b"\n"
 
@@ -1014,6 +1121,7 @@ class Campaign(unittest.TestCase):
                 actions.append("close")
 
         stub = Stub()
+        stub.expiry, stub.expire = MAX_ID, False
         directory = self.root / "short"
         result = execute(p, directory, Live(stub, stub, clock), require_live=True)
         self.assertFalse(result["live_pass"])
@@ -1026,6 +1134,17 @@ class Campaign(unittest.TestCase):
         self.assertEqual(pending["pending"], stopped["stopped"]["pending"])
         self.assertGreater(pending["at"], 0)
         self.assertEqual((directory / "backup.bin").read_bytes().hex(), p["baseline"])
+
+        # A step was reserved, but its permission expires during port preparation.
+        replies = iter(Script(self.directory).replies)
+        actions.clear()
+        clock = FakeClock()
+        stub.expiry, stub.expire = MAX_ID, True
+        result = execute(p, self.root / "expired", Live(stub, stub, clock), require_live=True)
+        self.assertEqual(actions[-2:], ["reserve", "close"])
+        self.assertEqual((result["outcome"], result["reason"]), ("inconclusive", "authority withdrawn"))
+        self.assertEqual(result["pending"]["sequence"], pending["pending"]["sequence"])
+        self.assertEqual(result["debits"], {"0": 1})
 
     def test_live_boundary_and_exit_status(self):
         p = fixture()
@@ -1074,6 +1193,8 @@ class Parser(unittest.TestCase):
             io.close()
         good = replies[0]
         negotiate(terminal(good, p, 1, "version"), p)
+        with self.assertRaisesRegex(Stop, "request_accepted"):
+            terminal(encode(dict(decode(good), request_accepted=0)) + b"\n", p, 1, "version")
         # Record::add reserves a trailing NUL. The console emits a single
         # LF before any host-side newline translation.
         body = good.rstrip(b"\r\n")

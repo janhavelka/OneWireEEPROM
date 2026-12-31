@@ -195,6 +195,8 @@ void Console::disconnect(std::uint32_t now) {
     add(stats_.lost, stats_.queued);
     stats_.queued = 0;
     stats_.connected = false;
+    pausedRequest_ = cancelledRequest_ = 0;
+    exhaustion_.reset();
     blocked_ = timeoutReported_ = false;
     parser_.reset();
     damagedBytes_ = 0;
@@ -269,7 +271,7 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
     const auto event = parser_.push(byte);
     if (event == LineEvent::Rejected) { add(stats_.rejectedLines); return; }
     if (event != LineEvent::Ready) return;
-    if (!available()) { add(stats_.overflow); return; }
+    terminal(); // Give retained results priority over new requests.
     Arguments args{};
     if (!tokenize(parser_.line(), args)) { add(stats_.rejectedLines); return; }
     Request request{build_.session, sequence_ + 1};
@@ -282,6 +284,7 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
             return;
         }
         if (protocol != ConsoleProtocol) {
+            if (!available()) { add(stats_.overflow); return; }
             Reply reply{};
             reply.requestAccepted = false;
             reply.outcome.transfer.primary = invalid;
@@ -297,6 +300,7 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
     if (!request.sequence || request.sequence <= sequence_ ||
         (request.session != build_.session && !(handshakeRequest && request.session == 0)) ||
         (style_ == Style::Machine && !negotiated_ && !handshakeRequest)) {
+        if (!available()) { add(stats_.overflow); return; }
         reply.requestAccepted = false;
         reply.outcome.transfer.primary = stale;
         publish(request, reply);
@@ -309,15 +313,28 @@ void Console::feed(std::uint8_t byte, std::uint32_t now) {
         // binding and stop at this safe boundary, before any dispatch.
         negotiated_ = selected_ = false;
         if (job_.cancel(job_.id())) stepJob(job_, job_.id(), now, false);
-        reply.requestAccepted = false;
-        reply.outcome.transfer.primary = stale;
-        publish(request, reply);
+        exhaustion_ = reply.command;
         terminal();
         return;
     }
     Arguments operands{};
     operands.count = args.count - commandIndex - 1;
     for (std::size_t i = 0; i < operands.count; ++i) operands.values[i] = args.values[commandIndex + 1 + i];
+    if (!available()) {
+        // A pause can only precede a cancel. Never step, resume or take
+        // without reply capacity. Keep servicing deadlines in poll().
+        if (reply.command == CommandId::Job && operands.count == 2 && job_.state() == Job::State::Active) {
+            std::uint64_t value{};
+            const bool pause = operands.values[0] == "auto" && automatic_ &&
+                               number(operands.values[1], value) && !value;
+            if ((pause || operands.values[0] == "cancel") && jobControl(operands, now)) {
+                (pause ? pausedRequest_ : cancelledRequest_) = sequence_;
+                return;
+            }
+        }
+        add(stats_.overflow);
+        return;
+    }
     if (!command || operands.count < command->minimum || operands.count > command->maximum) {
         reply.requestAccepted = false;
         reply.outcome.transfer.primary = invalid;
@@ -402,6 +419,24 @@ bool Console::jobControl(const Arguments& args, std::uint32_t now) {
 }
 
 void Console::terminal() {
+    for (auto* sequence : {&pausedRequest_, &cancelledRequest_}) {
+        if (!*sequence) continue;
+        if (!available()) return;
+        Reply ack{};
+        ack.command = CommandId::Job;
+        ack.target = pending_.target;
+        publish({build_.session, *sequence}, ack);
+        *sequence = 0;
+    }
+    if (exhaustion_) {
+        if (!available()) return;
+        Reply reply{};
+        reply.command = *exhaustion_;
+        reply.requestAccepted = false;
+        reply.outcome.transfer.primary = stale;
+        publish({build_.session, UINT64_MAX}, reply);
+        exhaustion_.reset();
+    }
     if (job_.state() != Job::State::Terminal || !stats_.connected || !available()) return;
     if (!emitted_) {
         pending_.outcome = job_.result();
@@ -476,8 +511,8 @@ void Console::advance(std::uint32_t now, bool dispatch) {
     stepJob(job_, job_.id(), now, dispatch, binding);
 }
 
-void Console::poll(std::uint32_t now) {
-    if (job_.state() == Job::State::Active) advance(now, automatic_);
+void Console::poll(std::uint32_t now, bool allowDispatch) {
+    if (job_.state() == Job::State::Active) advance(now, automatic_ && allowDispatch);
     terminal();
 }
 

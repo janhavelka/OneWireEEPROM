@@ -157,7 +157,8 @@ public:
     using WriteSome = std::size_t (*)(void*, const char*, std::size_t);
     Console(BuildIdentity, Hooks, Style = Style::Machine);
     void feed(std::uint8_t, std::uint32_t nowUs);
-    void poll(std::uint32_t nowUs);
+    // Suppress automatic dispatch while a shell works through buffered input.
+    void poll(std::uint32_t nowUs, bool allowDispatch = true);
     void drain(WriteSome, void*, std::uint32_t nowUs);
     // Count the next buffered bytes as received, but ignore all of their
     // delimiters. Only a subsequent LF can end the damaged line.
@@ -196,6 +197,9 @@ private:
     bool blocked_{}, timeoutReported_{}, automatic_{true}, verbose_{};
     bool negotiated_{}, selected_{}, emitted_{true};
     bool retired_{};
+    // Only these transitions are admitted without a full reply slot.
+    std::uint64_t pausedRequest_{}, cancelledRequest_{};
+    std::optional<CommandId> exhaustion_{};
     std::uint64_t sequence_{};
     std::uint64_t lastSequence_{};
     Target target_{};
