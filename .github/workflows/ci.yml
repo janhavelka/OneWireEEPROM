@@ -269,6 +269,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
           cmake --build build-ds28e07 --parallel 2
           python3 scripts/run_host_tests.py build-ds28e07
+          python3 scripts/check_console_replay.py ./build-ds28e07/console_host --profile 8
       - name: Run offline example
         run: ./build/rom_crc_example
       - name: Exercise checkout-only overdrive transitions

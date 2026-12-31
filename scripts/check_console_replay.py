@@ -22,7 +22,7 @@ def records(transcript, sequences):
     return {seq: correlated(line, identity, seq) for line, seq in zip(lines, sequences)}
 
 
-def check(executable):
+def check(executable, optional=()):
     startup = ["1 0 1 version", "1 1 2 select 0 2d01020304050657", "1 1 3 init"]
     # Preserve malformed CRs across the Windows process boundary.
     damaged = [*startup, "1 1 4 write 2 0 1 19 1 1 1\r\r", "1 1 5 diag"]
@@ -44,7 +44,8 @@ def check(executable):
     if rows[1]["version"] != "0.1.0-dev.1" or rows[1]["source"] != "1" * 40:
         raise ValueError("wrong injected build identity")
     if (rows[1]["ports"] != [[0, 1, 0, 15], [1, 1, 0, 15]] or
-            {tuple(profile[:2]) for profile in rows[1]["profiles"]} != {(1, 0), (2, 0), (3, 0), (4, 0)}):
+            [tuple(profile[:2]) for profile in rows[1]["profiles"]] !=
+            [(number, 0) for number in (1, 2, 3, 4, *optional)]):
         raise ValueError("unexpected compiled profile or route capabilities")
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
@@ -101,5 +102,7 @@ def check(executable):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
+    parser.add_argument("--profile", type=int, action="append", default=[],
+                        help="exact ID of each enabled optional profile, in registry order")
     args = parser.parse_args()
-    check(args.executable.resolve())
+    check(args.executable.resolve(), args.profile)

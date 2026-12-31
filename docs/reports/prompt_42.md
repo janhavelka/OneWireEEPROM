@@ -92,6 +92,11 @@ was restored at b4bd0e9, the base of this work, with the same handoff.
 The input record now names that revision instead of 612d98c. The host
 runner reads all enabled options from one table, and the stage 45
 traces pass `clientSelection` so both options can be built together.
+Clean builds passed 50/50 by default, 51/51 with either option and 52/52
+with both. `check_console_replay.py` failed on the DS28E07 console
+because it expected only the four default profiles. It now takes the
+expected optional IDs as `--profile` and passes on all four builds. It
+still rejects a missing or unexpected profile.
 Stage acceptance is pending.
 
 ## Next action
