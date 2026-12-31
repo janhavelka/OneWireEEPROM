@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from check_idf import (ADAPTER, CORE, ROOT, client_project, configuration, inspect_example, inspect_gpio,
-                       inspect_transport, providers, size_record)
+                       inspect_transport, providers, size_record, verify_macros)
 from check_promptset import workspace
 
 DRIFT = ("--optimize=0", "-Xassembler -Os", "-Xassembler -O2", "-Wp,-Umain", "-Wp,-Dmain=other",
