@@ -3,33 +3,39 @@
 | Field | Value |
 | --- | --- |
 | Stage | 34 |
-| Status | PARTIAL |
-| Revision | 9692f7bf41b82ef9a22ea03e3feffe1b7977f463 |
+| Status | COMPLETE |
+| Revision | 0dead0e4d67fcd4d4a565aad93001e34c46cd158 |
 | Outputs | `audit-software` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
-On 2026-12-30 the two concurrent reviews and host retests passed on
-the repaired diff. **The final archive check needs the AgentCore commit.**
-The reviewed checkpoint was clean and one commit ahead of local
-`origin/main` at `c2e1aeac70bf9f7bae5e7d569d796c0b195eb6e5`.
-The selection repair changes shipped `examples/common/Console.cpp`
-and `CHANGELOG.md`. The old archive cannot identify this diff.
-The [candidate rule](../prompts/VERIFICATION.md#candidate-archive-identity)
-requires a fresh pair. No other local finding remains open.
+On 2026-12-31 the `audit-software` review verified the committed repairs
+at `0dead0e` with freshly packed consumer and test-support archives.
+The portable API, shared console and offline runner passed the host
+checks below. The product verdict remains partial. The tests cover
+standard-speed DS2431 and original DS24B33 fakes. Target and bench
+qualification remain open.
 
-The earlier local work in `build/a34` included a handshake for
-`c2e1aea` and working copies. Repeated the candidate checks at
-`9692f7b` in fresh directories. Below, B denotes ignored `build/t34`,
-X the separate `sources/t34` test directory, and P = X/pack.
-The reviewed ten files changed since the checkpoint have digest
+On 2026-12-30 the two concurrent reviews and retests covered the diff
+on top of `9692f7bf41b82ef9a22ea03e3feffe1b7977f463`. The repair changed
+shipped `examples/common/Console.cpp` and `CHANGELOG.md`. The packer
+correctly refused to label those bytes with the old SHA.
+On resume, checked the full stage diff from local `origin/main`
+(`c2e1aeac70bf9f7bae5e7d569d796c0b195eb6e5`) and the clean checkout.
+Both recorded review digests matched. The ten files changed since
+`9692f7b` have digest
 `1f8cd3d6f2ad47b5035c2a129b9c25d5ffbf9ac549dd921a209bba1e5f63f90a`.
 The complete 14-file stage diff from `c2e1aea` has digest
 `cabc708112e706642d39120b86eda355de556e2027a9c3487c33154d46e219b1`.
 Both are SHA-256 over sorted UTF-8 repository paths, each followed
 by NUL and the binary file SHA-256. Exclude only this report, its
-index and progress. Compare these inputs before reusing either review.
+index and progress. The two independent reviews therefore still apply.
+Compared both extracted trees with the repaired fixture `2a921cc`.
+Only `SourceRevision.h` and `TestSupportIdentity.cmake` differed.
+See `build/v34/inputs.log`. Earlier logs remain in `build/t34` and
+`build/a34`. Below, B denotes ignored `build/v34`, X the separate
+`sources/v34` test directory, and P = X/pack.
 
 ### Inputs and scope
 
@@ -71,52 +77,60 @@ with a product or TEDS are outside these results.
 
 Windows x64, console Python 3.12.10, PlatformIO Core 6.1.19, MinGW GCC
 15.1.0, CMake and CTest 4.0.1. Ran `python scripts/check_package.py P
---offline --candidate 9692f7bf41b82ef9a22ea03e3feffe1b7977f463`
+--offline --candidate 0dead0e4d67fcd4d4a565aad93001e34c46cd158`
 before the API builds. Independently checked tar checksums, exact members,
 LF bytes, MIT notices, generated revision, extraction and compact JSON hashes
 against the commit. The following SHA-256 values apply **only to that commit**.
 
 | Archive | Sorted names | Unpacked contents |
 | --- | --- | --- |
-| Consumer, 72 | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `079618046f7fd247a758df560b338555d94b8ff85f45a38daea73e38f1f57390` |
-| Test support, 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `38c200e8dc5a2fb8c20747e873193663d0ec2cb7639ecee56a568d397ff3bd4e` |
+| Consumer, 72 | `acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551` | `f4a1ee8206c6defbacd0d31714155de151f0316a12794dfe3fb3cb5a902fec66` |
+| Test support, 8 | `a3208eefa4d6a323af0da04239123e4bf7bba12a1215d1cc54de3e855ff4ea7d` | `15eaefae1feb9c5a5aa1382bc302f67a79dd5e152435391c91a425cf6b5dd3e0` |
+
+The [candidate procedure](../prompts/VERIFICATION.md#candidate-archive-identity)
+gave the same member lists as on 2026-12-30 at `9692f7b`. That earlier
+commit's content hashes were `079618046f7fd247a758df560b338555d94b8ff85f45a38daea73e38f1f57390`
+and `38c200e8dc5a2fb8c20747e873193663d0ec2cb7639ecee56a568d397ff3bd4e`.
 
 - Built P/client alone first. Repeated [the distribution procedure](../distribution.md)
   with the isolated [package client](../../tests/package_client/CMakeLists.txt).
   Direct plus example, composed, separate fake, installed, relocated
   composed with fake and absent passed 1, 1, 2, 1, 2 and 1 CTests.
-  Repeated these modes with the repaired second fixture. Reviewed compile
-  databases, dependencies and 39 GNU maps across the runs. Each client
+  Explicitly disabled overdrive passed 1/1. Enabling it failed at both
+  configuration and compilation. Reviewed compile databases, dependencies
+  and 21 GNU maps across the candidate, control and fixture runs. Each client
   and packed console map used the ten reviewed core objects from one
   provider. No checkout, SDK, sibling or test support in production.
   The UART owner bounds each service call to 64 input bytes, one poll
   and a drain of at most 256 bytes. The SDK service loop stays outside
   the synchronous driver. No new public API or library dependency.
-- Ran `python scripts/test_distribution.py X/d --candidate-pack P
-  --pio-cache CACHE --pio-worktree`, repeated as X/f after repair.
+- Ran `python scripts/test_distribution.py X/f --candidate-pack P
+  --pio-cache CACHE --pio-worktree`.
   Passed version bump and promotion, stale metadata, filters, dirty inputs,
   identity, registration, wrapper, no-fallback and composition checks.
   Used cached Native 1.2.1 and SCons 4.40801.0 with a disposable pinned
   Git worktree. Copied and Git clients reported `unverified`. Baseline
   and overdrive-disabled PlatformIO builds from P reported the commit.
   `verify_conflicts` rejected a second provider and mixed fake at configure
-  time for both P and the fixture, with no driver built. Removing a
+  time for both P and the fixture, with no driver built. Repeated both
+  rejections with the relocated install and composed client. Removing a
   required source or fake, leaking the fake, changing Version.h or
   swapping SourceRevision.h separately failed archive validation.
 - [verify_console](../../scripts/test_distribution.py) links the packed
   example, driver and separate matching fake behind `console_host`.
   Only packed mode supplies linked `version()` and `sourceRevision()`.
   The workflow calls this check in `package` and `package-windows`.
-  At `0.1.0-dev.1`, the initial A/B fixtures were `b90a936` and
-  `4424641`. Repaired A/B were `9df96a8a12edba3580ce61221bde905f364439f0`
-  and `2a921ccc19bef9069c98bd0a8309f133d40fbb88`. Only a non-shipped
+  At `0.1.0-dev.1`, the new A/B fixtures were
+  `aa64af3f00f57a469340c24ac37574457c8f142d` and
+  `b74ab910e05e12c09d1139128f7a86623907fca9`. Only a non-shipped
   marker differed in Git. Name hashes matched, content hashes changed
-  and repacking B reproduced both. Each matched handshake completed
-  three samples and replay. Changing only the expected revision stopped
-  at one passive version request with zero callbacks and zero samples.
-  Rechecked the final runner against repaired A/B and P separately.
+  and repacking the second fixture reproduced both identities. Each
+  matched handshake (both fixtures and the candidate) completed three
+  samples and replay.
+  Changing only the expected revision stopped each at one passive
+  version request with zero callbacks and zero samples.
   X/working also passed the unverified pack, isolated client and example.
-  The repaired fixtures and X/working supply no final commit identity.
+  The earlier `9df96a8` and `2a921cc` handshakes remain fixture evidence.
 
 ### Local checks
 
@@ -130,11 +144,13 @@ and RTTI off. For each configuration ran `cmake --build DIR --parallel 2`,
 | Check | Result |
 | --- | --- |
 | Release, Debug `-fanalyzer`, Debug `-fsanitize=undefined -fsanitize-undefined-trap-on-error` | PASS 45/45 each, example, replay and full sweeps, final runs in `host-*.log`. |
-| `python scripts/prepare_native_client.py X/peers --peers ..` and the [external procedure](prompt_28.md#reproduce) | PASS 5/5 copied coexistence. Replaced the isolated library with P/client/OneWireEEPROM and the matching fixture files from P/TestSupport. `--suite client` passed 4/4 in each mode including symbol checks, 14 portable headers separately and together and both full sweeps. Repaired B fixture repeated Release 4/4. See `ext-*.log` and `repaired/`. |
-| [Fault table](../../tests/support/CrossProfileCases.h) and [caller](../../tests/test_cross_profile.cpp) | PASS 94,591 ordinary and 5,574 diagnostic injections per full run. Changed only DS2431 expected write CRC 49h to 48h in an isolated copy. Exit 1 with 13,297 failures, restored exit 0. For two bytes at 31, lost second completion yielded Timeout detail −7, clean unlock, one verified byte, one confirmed and one possible copy and full uncertainty at 32. Explicit, update, writeVerify, both fills and typed write had identical effects and 1,273 row or 999 page callbacks. See `corrupt.log` and `partial.log` and repeats under `repaired/`. |
+| `python scripts/prepare_native_client.py X/peers --peers ..` and the [external procedure](prompt_28.md#reproduce) | PASS 5/5 copied coexistence. In X/native used P/client/OneWireEEPROM and the matching fixture files from P/TestSupport. `--suite client` passed 4/4 in each mode including symbol checks, 14 portable headers separately and together and both full sweeps. See `ext-*.log`. |
+| [Fault table](../../tests/support/CrossProfileCases.h) and [caller](../../tests/test_cross_profile.cpp) | PASS 94,591 ordinary and 5,574 diagnostic injections per full run. Changed only DS2431 expected write CRC 49h to 48h in an isolated copy. Exit 1 with 13,297 failures, restored exit 0. For two bytes at 31, lost second completion yielded Timeout detail −7, clean unlock, one verified byte, one confirmed and one possible copy and full uncertainty at 32. Explicit, update, writeVerify, both fills and typed write had identical effects and 1,273 row or 999 page callbacks. See `corrupt.log` and `partial.log`. |
 | `python scripts/test_hil.py DIR/console_host.exe` and `--fuzz` | PASS 24 campaign and two parser tests. `scripts/hil.py` templates row, page and shared passed dry run, native fake and replay. Replay requiring live evidence rejected with exit 2. Independently setting free_min 901, largest_min 513 or queue_max 1 gave exit 3, zero samples and no programming or recovery on all routes. Heap drop 24 passed at 24 and failed at 23. See `thresholds.log`, `campaign.log` and `fuzz.log`. |
-| Negative controls | PASS. Removing write-page or changing update risk in an isolated command table failed `test_maintenance_spellings_and_polling`. Removing the expected image from job storage failed the paused StalePreimage assertions. Positive controls passed. See `aliases.log`, `catalogue.log`, `challenge.log` and `maps-verified.log`. |
+| Packed console with `--campaign` outside Runner | PASS. Sent each of 23 maintenance spellings for byte 39 in manual and automatic mode on row, page and shared routes. All 138 matched canonical results, full staged images, read offsets and callback traces, with one terminal per accepted sequence. Each of 69 wrong-profile controls returned `UnsupportedProfile` with zero calls. See `packed-routes.log`. |
+| Negative controls | PASS. Removing write-page or changing update risk in an isolated command table failed `test_maintenance_spellings_and_polling`. Removing the expected image from job storage failed the paused StalePreimage assertions. Positive controls passed. See `aliases.log`, `catalogue.log`, `challenge.log` and `maps-final.log`. |
 | Documentation and registration | PASS `python scripts/check_doxygen.py` in the fresh copied inputs, Doxygen 1.13.2, 15 headers, 835 declarations, links and negative controls. `test_check_idf.py` 9 and `test_check_arduino.py` 10 passed. Workflow YAML and both package invocations parsed locally. `generate_version.py check` passed. `hil.py --plan` returned 0 and `--check-software` correctly returned 2. |
+| Repository | PASS `python scripts/test_check_promptset.py` (282 cases and registration, inventory and reference controls), `python scripts/check_promptset.py` with and without `--next`, `python scripts/check_repository.py`, `git diff --check` and `git diff --cached --check`. The next eligible prompt is 35. |
 
 ## Review
 
@@ -143,6 +159,13 @@ the integrated diff. Two fresh, independent read-only reviewers ran
 concurrently on `c2e1aea..9692f7b`. Both independently rechecked the
 ten-file delta, including the final `hil_campaign.py` blob `2c41e87`.
 They used direct GCC builds after Ninja compiler detection stalled.
+On 2026-12-31, checked both scopes against the digests above and
+replayed 12 final synthetic transcripts from `build/a34-src2` and
+`build/a34-cli2` with the current runner. All reproduced the original
+outcome, reason and sample count (`build/v34/reviews.log`). This
+preserves the independent reviews of the repairs. The new archive
+checks cover the identities generated from the committed candidate.
+The original finding and retest logs below are in `build/t34`.
 
 **Source and requirements.** Verified local manufacturer PDFs against
 the [register](../references/sources.json) and revision histories.
@@ -191,12 +214,12 @@ archive and SDK results remain historical at their recorded revisions.
 
 ## Next action
 
-AgentCore owns Git writes. Resume **34** on the committed repairs.
-Check the digests above. Run the exact pack command with the new full
-HEAD and a fresh P, both isolated clients, variants, conflict and
-negative tests, external sweeps and the distribution command in a new
-directory. Refresh both sets of fingerprints, the structured archive,
-index and progress together. Only then hand off to 35.
+Hand off the reviewed helpers, `stepJob`, fault cases and packaging
+procedure to [35](../prompts/35_consumer-handoff.md). Repack its own
+candidate and retest the owner example in isolation. AgentCore owns
+Git writes and synchronization. The local candidate was two commits
+ahead of the tracking ref. Only this report, its index and progress
+changed after packing.
 
 MinGW lacks libasan and libubsan. Instrumented objects compiled and
 `nm` found runtime references. Linked runtime checks need the Linux
@@ -228,14 +251,22 @@ audit or independent interoperability evidence were supplied.
     {"reference": "build/t34/queue-before.log and mixed port and ROM on 9692f7b", "result": "FAIL"},
     {"reference": "build/t34/host-*.log final runs, ext-*.log, campaign.log, fuzz.log, thresholds.log and queue-after.log", "result": "PASS"},
     {"reference": "build/t34/retest-distribution.log, final-verify.log, challenge.log, aliases.log, maps-verified.log and repaired/ on fixtures", "result": "PASS"},
-    {"reference": "Two concurrent scopes and independent retests in Review", "result": "PASS"},
-    {"reference": "build/t34/repack-guard.log rejected stale HEAD for changed shipped files. Await AgentCore commit", "result": "BLOCKED"},
-    {"reference": "build/t34/instrument.log and repaired/instrument.log, runtime libraries absent", "result": "BLOCKED"},
+    {"reference": "Two concurrent scopes and independent retests in Review, 12 final replays in build/v34/reviews.log", "result": "PASS"},
+    {"reference": "build/t34/repack-guard.log rejected stale HEAD. Both review digests match 0dead0e in build/v34/inputs.log", "result": "PASS"},
+    {"reference": "build/v34/pack.log, verify.log, clients.log, variants.log, distribution.log and maps-final.log on 0dead0e", "result": "PASS"},
+    {"reference": "build/v34/host-*.log, ext-*.log, corrupt.log, partial.log and challenge.log", "result": "PASS"},
+    {"reference": "build/v34/packed-routes.log, aliases.log, catalogue.log, thresholds.log, campaign.log and fuzz.log", "result": "PASS"},
+    {"reference": "build/v34/api.log, prompt-tests.log, repository.log and offline handoff checks in Local checks", "result": "PASS"},
+    {"reference": "build/v34/instrument.log, MinGW libasan and libubsan absent", "result": "BLOCKED"},
     {"reference": "Remote jobs deferred under OWE-D052, online CLI, SDK and physical verification", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": null,
+  "archive": {
+    "candidate": "0dead0e4d67fcd4d4a565aad93001e34c46cd158",
+    "members_sha256": "acdf2f5dc93dc6368ee1ef01d21178141b232856554f538eb25e97c488efd551",
+    "contents_sha256": "f4a1ee8206c6defbacd0d31714155de151f0316a12794dfe3fb3cb5a902fec66"
+  },
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~
