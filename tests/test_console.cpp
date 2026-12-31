@@ -877,6 +877,86 @@ void leaseBounds() {
     }
 }
 
+// The owner's direct loan follows the driver's rules between its callbacks.
+void leaseEvidence() {
+    using Change = LiveView::Change;
+    struct Loan {
+        Harness h;
+        LiveView view;
+        demo::Target target{};
+        BorrowedLease lease{};
+        explicit Loan(Change change) : view(h.f.ports[0], h.f.first, h.f.time, change) {
+            h.start(); h.select();
+            CHECK(h.f.target(0, ConsoleRow, target));
+            h.f.wire(0).owner.exclusiveRom = ConsoleRow;
+            view.selects = view.unlocks = view.latches = 0;
+        }
+        Status acquire() {
+            return demo::acquireJobLease(h.f.ports[0], &h.f.keys[0], target.source,
+                                         {h.f.time.caller, 200000}, 0, lease);
+        }
+        demo::JobRelease release() { return demo::releaseJobLease(h.f.ports[0], &h.f.keys[0], lease); }
+    };
+    // Unexplained power is quarantined even when the master is also retired.
+    for (auto change : {Change::Retired, Change::Generation}) {
+        Loan t(change);
+        t.view.armed = true;
+        CHECK(t.acquire().is(Err::StaleBinding));
+        const bool power = change == Change::Retired;
+        CHECK((t.lease.key == nullptr) == power && t.view.latches == power && !t.view.selects);
+    }
+    // A change right after the checks that follow acquisition bars selection.
+    for (auto change : {Change::Cancel, Change::Revoke, Change::Connection, Change::Generation, Change::Rewind}) {
+        Loan t(change);
+        t.view.after = Op::Acquire;
+        t.view.skip = change == Change::Generation;
+        const auto status = t.acquire();
+        CHECK(status.is(change == Change::Cancel ? Err::Cancelled : change == Change::Revoke ? Err::Protected :
+                        change == Change::Rewind ? Err::Timeout : Err::StaleBinding));
+        CHECK(t.lease.key == &t.h.f.keys[0] && t.lease.generation && !t.view.selects);
+        const auto released = t.release();
+        CHECK(released.status.ok() && !released.held && t.view.unlocks == 1 && !t.view.latches);
+        CHECK(t.view.altered == 1 && !t.h.f.retained(0));
+    }
+    // A dispute or unexplained power seen only there also marks the loan.
+    for (auto change : {Change::Channel, Change::Lease, Change::Power}) {
+        Loan t(change);
+        t.view.after = Op::Acquire;
+        t.view.skip = 1;
+        CHECK(!t.acquire().ok() && t.lease.key && !t.lease.generation && !t.view.selects);
+        const auto released = t.release();
+        CHECK(released.held && released.status.is(Err::Uncertain) && !t.view.unlocks && t.view.latches == 1);
+        CHECK(t.view.altered == 1 && t.h.f.retained(0));
+    }
+    // Lost evidence around the unlock is reported. The unlock itself is safe.
+    for (bool after : {false, true})
+    for (auto change : {Change::Generation, Change::Route, Change::Apu}) {
+        if (after && change != Change::Generation) continue; // A vacant master need not keep its route.
+        Loan t(change);
+        CHECK(t.acquire().ok());
+        if (after) t.view.after = Op::Unlock;
+        else t.view.armed = true;
+        const auto released = t.release();
+        CHECK(released.status.is(Err::StaleBinding) && !released.held && t.view.unlocks == 1);
+        CHECK(!t.view.latches && t.view.altered == 1 && !t.h.f.retained(0));
+    }
+    // A clock that steps back during setup or release has no known duration.
+    {
+        Loan t(Change::Rewind);
+        t.view.after = Op::Select;
+        CHECK(t.acquire().is(Err::Timeout) && t.lease.key && t.view.selects == 1);
+        CHECK(t.release().status.ok() && t.view.unlocks == 1);
+    }
+    for (bool after : {false, true}) {
+        Loan t(Change::Rewind);
+        CHECK(t.acquire().ok());
+        if (after) t.view.after = Op::Unlock;
+        else t.view.armed = true;
+        const auto released = t.release();
+        CHECK(released.status.is(Err::Timeout) && released.held && t.view.unlocks == 1 && t.view.latches == 1);
+    }
+}
+
 void acquisitionFailures() {
     // A complete raw response without the closing search has no valid prefix.
     {
@@ -1186,6 +1266,7 @@ int main(int argc, char** argv) {
         admissionRollback();
         disputedLease();
         leaseBounds();
+        leaseEvidence();
         deniedPlan();
         acquisitionFailures();
         interruptedFill();

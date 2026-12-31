@@ -337,11 +337,11 @@ void admissionRollback() {
         if (fail) t.f.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
         const auto r = t.run();
         CHECK(r.primary.is(Err::StaleBinding) && r.status().is(Err::StaleBinding));
-        CHECK(r.release && r.release->ok() == !fail && !r.restoration);
-        if (fail) CHECK(r.release->is(Err::Transport) && r.release->detail == -7);
+        CHECK(r.release && r.release->is(fail ? Err::Transport : Err::StaleBinding) && !r.restoration);
+        if (fail) CHECK(r.release->detail == -7);
         const auto& route = t.f.routes[0];
         CHECK(route.master(route.context).lease == (fail ? &t.f.keys[0] : nullptr));
-        CHECK(t.f.unsafe[0] == fail && t.locks == 1 && t.unlocks == 1 && !t.frames);
+        CHECK(t.f.unsafe[0] && t.locks == 1 && t.unlocks == 1 && !t.frames);
     }
 
     Test selection;

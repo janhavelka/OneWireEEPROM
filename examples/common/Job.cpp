@@ -137,17 +137,33 @@ void latch(const Transport& port, const void* key) {
     if (state.assist != Assist::Uncertain && (vacant || holds(state, port.line, key)))
         port.quarantine(port.context);
 }
+
+// One callback bound, including the live checks on both sides. Compare
+// consecutive samples, since a total can hide a clock that stepped back.
+struct Phase {
+    const Transport& port;
+    std::uint32_t left{port.callbackUs}, last{port.nowUs(port.context)};
+    bool late{};
+    bool charge() {
+        const auto now = port.nowUs(port.context);
+        const auto spent = now - last;
+        last = now;
+        late |= spent > left;
+        if (!late) left -= spent;
+        return !late;
+    }
+};
 } // namespace
 
 Status acquireJobLease(const Transport& port, const void* key, const MemorySource& source,
                        Deadline deadline, std::uint32_t jobUs, BorrowedLease& lease) {
     lease = {};
-    auto start = port.nowUs(port.context);
+    Phase clock{port};
     const auto before = port.master(port.context);
+    if (before.assist != Assist::Off) latch(port, key);
     if (!key || !before.generation || before.identity != port.line.master ||
         !matches(source.route, port.line) || !port.envelope ||
         source.window.envelopeId != port.envelope->id) return stale;
-    if (before.assist != Assist::Off) latch(port, key);
     if (before.lease || before.reserved || before.assist != Assist::Off)
         return Status::Error(Err::Busy, "Master unavailable");
     Dispatch call{port.line, key, ProtocolPhase::Select, 0, port.callbackUs, port.envelope};
@@ -155,47 +171,52 @@ Status acquireJobLease(const Transport& port, const void* key, const MemorySourc
         return checkOwner(port.owner(port.ownerContext), call, source.connection, source.rom);
     };
     MasterState state{};
-    // The callback bound includes the live checks before and after dispatch.
-    const auto setup = [&](Control callback, unsigned laterCalls) {
-        const auto now = port.nowUs(port.context);
-        const auto spent = now - start;
-        if (spent >= port.callbackUs) return timeout;
-        call.limitUs = port.callbackUs - spent;
-        call.remainingUs = remaining(deadline, now);
-        if (call.remainingUs < call.limitUs + std::uint64_t{jobUs} + std::uint64_t{laterCalls} * port.callbackUs)
-            return timeout;
-        const auto status = checkControlReply(callback(port.context, call), call.phase);
+    const auto inspect = [&](bool taken) {
         const auto live = current();
         state = port.master(port.context);
         const bool ours = holds(state, port.line, key);
         // Even a malformed or failed acquisition can leave a real key. Look
         // again before ruling it out. Keep a dispute or unexplained power
         // in the loan, since a later snapshot can look normal.
-        if (ours || lease.key || status.ok() || state.lease == key || port.master(port.context).lease == key)
-            lease = {key, source.binding, source.connection,
-                     ours && state.assist == Assist::Off ? before.generation : 0, deadline};
-        else if (state.assist != Assist::Off) latch(port, key);
-        const auto elapsed = port.nowUs(port.context) - start;
-        if (!status.ok()) return status;
-        if (elapsed > port.callbackUs) return timeout;
+        if (taken || ours || state.lease == key || port.master(port.context).lease == key) {
+            if (!lease.key)
+                lease = {key, source.binding, source.connection, before.generation, {deadline.startUs, 0}};
+            if (!ours || state.assist != Assist::Off) lease.generation = 0;
+        } else if (state.assist != Assist::Off) latch(port, key);
         if (state.identity != before.identity || state.generation != before.generation) return stale;
         if (!ours) return Status::Error(Err::Busy, "Reservation changed");
         if (state.assist != Assist::Off) return Status::Error(Err::PowerUnavailable, "Unsafe lease");
         return live;
     };
+    const auto run = [&](Control callback, unsigned laterCalls) {
+        if (!clock.charge() || !clock.left) return timeout;
+        call.limitUs = clock.left;
+        call.remainingUs = remaining(deadline, clock.last);
+        if (call.remainingUs < call.limitUs + std::uint64_t{jobUs} + std::uint64_t{laterCalls} * port.callbackUs)
+            return timeout;
+        const auto status = checkControlReply(callback(port.context, call), call.phase);
+        clock.charge();
+        const auto live = inspect(lease.key || status.ok());
+        clock.charge();
+        return !status.ok() ? status : clock.late ? timeout : live;
+    };
     auto status = current();
-    if (status.ok()) status = setup(port.acquire, port.shared ? 2u : 1u);
+    if (status.ok()) status = run(port.acquire, port.shared ? 2u : 1u);
     if (status.ok() && port.shared) {
-        start = port.nowUs(port.context);
-        status = setup(port.select, 1);
+        clock.left = port.callbackUs;
+        status = inspect(true);
+        if (status.ok()) status = run(port.select, 1);
     }
     if (status.ok() && (!matches(state.route, port.line) || state.speed != WireSpeed::Standard ||
                         state.apu != port.envelope->apu)) status = stale;
+    // Without a verified route the lease has no work window. It still needs
+    // its release.
+    if (status.ok()) lease.deadline = deadline;
     return status;
 }
 
 JobRelease releaseJobLease(const Transport& port, const void* key, const BorrowedLease& lease) {
-    const auto start = port.nowUs(port.context);
+    Phase clock{port};
     const auto before = port.master(port.context);
     const auto keep = [&](Status status) {
         latch(port, key);
@@ -205,21 +226,30 @@ JobRelease releaseJobLease(const Transport& port, const void* key, const Borrowe
         return keep(Status::Error(Err::Uncertain, "Disputed reservation"));
     if (before.assist != Assist::Off || before.speed != WireSpeed::Standard)
         return keep(Status::Error(Err::Busy, "Recovery required"));
+    // Lost evidence does not bar a safe unlock, but later checks cannot
+    // restore it. A rollback has no verified route to lose.
+    bool lost = before.generation != lease.generation ||
+                (lease.deadline.budgetUs && (!matches(before.route, port.line) || !port.envelope ||
+                                             before.apu != port.envelope->apu));
     // An expired bound is reported, but cannot excuse a missing unlock.
-    const auto spent = port.nowUs(port.context) - start;
-    const bool late = spent >= port.callbackUs;
-    const Dispatch call{port.line, key, ProtocolPhase::Cleanup, 0, late ? port.callbackUs : port.callbackUs - spent};
+    if (!clock.charge() || !clock.left) {
+        clock.late = true;
+        clock.left = port.callbackUs;
+    }
+    const Dispatch call{port.line, key, ProtocolPhase::Cleanup, 0, clock.left};
     auto status = checkControlReply(port.unlock(port.context, call), call.phase);
+    clock.charge();
     const auto after = port.master(port.context);
-    const auto elapsed = port.nowUs(port.context) - start;
-    if (status.ok() && (late || elapsed > port.callbackUs)) status = timeout;
+    clock.charge();
+    lost |= after.generation != lease.generation;
+    if (status.ok() && clock.late) status = timeout;
     if (status.ok() && after.identity != port.line.master) status = stale;
     if (status.ok() && (after.lease || after.reserved || after.assist != Assist::Off))
         status = Status::Error(Err::Uncertain, "Unconfirmed release");
     // Never repeat the unlock. A failed one needs explicit recovery even
     // if the master now looks vacant.
     if (!status.ok()) return keep(status);
-    return {status};
+    return {lost ? stale : status};
 }
 
 JobAdmission Job::start(const JobSpec& spec, JobOwner owner) {

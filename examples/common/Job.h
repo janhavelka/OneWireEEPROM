@@ -72,6 +72,9 @@ struct JobAdmission {
 // failure. Confirm release separately from any final source check. A lease
 // with generation zero saw a conflicting snapshot or unexplained power. It
 // is never unlocked here. Like a failed release it needs explicit recovery.
+// A failed setup exports a zero work budget. Such a lease permits release only.
+// A confirmed unlock still returns StaleBinding, without a hold, if the master
+// generation or verified route was lost.
 Status acquireJobLease(const Transport&, const void* key, const MemorySource&, Deadline,
                        std::uint32_t jobUs, BorrowedLease&);
 JobRelease releaseJobLease(const Transport&, const void* key, const BorrowedLease&);

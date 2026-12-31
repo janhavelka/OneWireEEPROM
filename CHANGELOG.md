@@ -17,6 +17,8 @@ Hardware qualification remains open.
   stop before channel selection when authority is lost. They keep a
   disputed reservation, quarantine the master after a failed release for
   explicit recovery and charge the live checks to the callback bound.
+  A clock that steps back counts as a timeout. A release that lost its
+  verified route reports `StaleBinding`.
 - Add explicit ROM probes, programming-unit queries, callback budgets and
   idle job statistics to the console. The mixed demo includes a separate
   probe as step action 5, so readers of its results must accept it.
