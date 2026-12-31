@@ -89,7 +89,7 @@ def correlated(raw, identity, sequence):
         if field != "primary" and status is None:
             continue
         check(isinstance(status, list) and len(status) == 2 and isinstance(status[0], str)
-              and type(status[1]) is int, "invalid " + field)
+              and type(status[1]) is int and -(1 << 31) <= status[1] < (1 << 31), "invalid " + field)
     check(not (r["tx_overflow"] or r["rx_overflow"]) and
           r["skipped"] <= r["completed"] and r["verified"] <= r["completed"] and
           r["completed"] <= r["accepted"] + r["skipped"] and
@@ -101,6 +101,54 @@ def correlated(raw, identity, sequence):
 def terminal(raw, identity, sequence, command):
     r = correlated(raw, identity, sequence)
     exact(r, command=command, request_accepted=1)
+    return r
+
+
+BASE_FIELDS = EMPTY.keys() | set(IDENTITY) | set(TARGET) | {
+    "protocol", "sequence", "command", "request_accepted", "status"}
+HEALTH = {"state", "last_status", "last_error", "health_success", "health_failures", "health_success_percent"}
+DIAGNOSTICS = HEALTH | set("""
+    bound initialized job progress deadline_us limit offline_threshold staged_deadline_us staged_limit
+    staged_offline_threshold console rejected_lines counter_epoch counter_saturated telemetry connector
+    observed_present""".split())
+PROFILE_FIELDS = {"geometry", "family", "serial", "rom_crc_valid", "startup_us", "copy_hold_us"}
+
+
+def campaign_terminal(raw, plan, sequence, command):
+    """Only accept fields emitted for this command by the protocol 1 console."""
+    r = terminal(raw, plan, sequence, command)
+    allowed = BASE_FIELDS.copy()
+    if command == "version":
+        allowed.update(LIMITS)
+    elif command == "discover":
+        allowed.update(("observations", "complete", "resumable"))
+    elif command == "diag":
+        allowed.update(DIAGNOSTICS)
+        if r["profile"]:
+            allowed.update(PROFILE_FIELDS)
+    elif command == "heap":
+        allowed.add("heap")
+    elif command in JOBS:
+        allowed.add("rounds")
+        if command == "selftest":
+            allowed.update(HEALTH)
+        if command == "text":
+            allowed.add("text")
+    check(r.keys() <= allowed, "unexpected terminal field")
+    if plan["framework"] != "native":
+        # ESP32 size_t covers the transfer position and all byte counts.
+        check((r["index"] is None or r["index"] < 1 << 32) and
+              all(r[key] < 1 << 32 for key in COUNTS), "firmware count overflow")
+    if r["status"] != "Ok":
+        # A failed DS2431 comparison may refer to the control row.
+        end = plan["capacity"] + (8 if plan["unit"] == 8 else 0)
+        for key in ("requested", "exposed", "failed", "uncertain"):
+            span = r[key]
+            check(span is None or (isinstance(span, list) and len(span) == 2 and
+                  uint(span[0], end) and uint(span[1], end - span[0])), "invalid " + key)
+        mismatch = r["mismatch"]
+        check(mismatch is None or (isinstance(mismatch, list) and len(mismatch) == 3 and
+              uint(mismatch[0], end - 1) and all(uint(n, 255) for n in mismatch[1:])), "invalid mismatch")
     return r
 
 
@@ -159,6 +207,13 @@ def read_result(r, command, image, width, offset, length, rounds=1):
     return list(range(start, start + size, width)) * rounds
 
 
+def edit_counts(width, changed):
+    pairs = 1 + int(width == 8) + int(changed)
+    if changed:
+        return (pairs, 128, 64) if width == 8 else (pairs, 124, 166)
+    return pairs, 28 * pairs, 2 * width * pairs
+
+
 def edit_result(r, step, width):
     restoring = step["command"] == "restore"
     action = 4 if restoring else 3
@@ -170,9 +225,7 @@ def edit_result(r, step, width):
     offsets = ([128] if row else []) + [unit]
     if changed:
         offsets.append(unit)
-        tx, rx = (128, 64) if row else (124, 166)
-    else:
-        tx, rx = 28 * len(offsets), 2 * width * len(offsets)
+    _, tx, rx = edit_counts(width, changed)
     expected = EMPTY.copy()
     expected.update(edits=int(not restoring), restores=int(restoring), steps=1,
                     requested=[offset, size], exposed=[unit, width], tx=tx, rx=rx,
@@ -199,7 +252,7 @@ def wire_counts(pairs, scans, changed):
     return scans + 4 * pairs + changed, 2 * pairs + 3 * changed
 
 
-def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0):
+def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False):
     """Standard speed, DS2431 Rev 16 pp. 2, 16 and DS24B33 Rev 6 pp. 2-3, 18."""
     searches, matches = wire_counts(pairs, scans, changed)
     mixed = len({rom[:2] for rom in plan["inventory"]}) > 1
@@ -207,11 +260,20 @@ def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0):
     # tx includes Search ROM opcodes, but not the 64 read/read/write triplets.
     # Both admitted full-range profiles exclude accelerated slots (Q022).
     slots = 8 * (tx + rx) + 64 * 3 * searches
-    duration = reset * (searches + matches) + 65 * slots
+    resets = searches + matches
+    if callbacks:
+        # TransportCall::command covers each reset and ordinary slot. The
+        # powered callback can return before the rising edge, and complete
+        # can run after the hold. Exclude that slot and all autonomous time.
+        # Whole-us counters can lose <1 us per interval. Budget the worst
+        # case of bit callbacks, including software search triplets.
+        return (reset - 1) * resets + (65 - 1) * (slots - changed)
+    duration = reset * resets + 65 * slots
     if changed:
         # The hold can overlap the tail of the final E/S slot (MSB zero).
         # Count only minimum low (rounded down) and programming offset there.
-        edge = 60 if plan["profile"] == 4 else 52 + 5
+        row = plan["profile"] != 4
+        edge = (52 if row and not mixed else 60) + (5 if row else 0)
         duration += COPY_HOLD_US[plan["profile"]] + edge - 65
     return duration
 

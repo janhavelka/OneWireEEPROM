@@ -16,7 +16,8 @@ from check_promptset import workspace
 from hil_campaign import EXIT, Runner, execute
 from hil_io import FakeClock, Journal, Live, Native, sync
 from hil_plan import IDENTITY, TARGET, fixture
-from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, negotiate, terminal)
+from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, minimum_wire_us,
+                          negotiate, terminal)
 
 TIMEOUT = 2500000
 
@@ -1106,10 +1107,216 @@ class Campaign(unittest.TestCase):
                     self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
                     self.assertEqual(result["debits"], {"0": 1} if command == "scratch" else {})
 
+    def test_live_callback_time(self):
+        # Replay the compiled replies without the simulator's manual job
+        # controls. Recount serialized bytes after renumbering the requests.
+        case = self
+
+        class Automatic(TimedEndpoint):
+            tx = peak = 0
+
+            def reserve(self, plan, sequence, step):
+                return True
+
+            def readline(self, limit, timeout):
+                self.clock.us += self.duration
+                r = next(self.terminals)
+                r.update(build=self.plan["build"], sequence=len(self.sent))
+                case.assertEqual(r["command"], self.sent[-1][0].split()[3].decode())
+                if r["command"] == "diag":
+                    r["console"][1:3] = [sum(len(frame) for frame, _, _ in self.sent), self.tx]
+                    r["console"][8] = self.peak
+                raw = encode(r) + b"\n"
+                self.tx += len(raw)
+                self.peak = max(self.peak, len(raw))
+                return raw
+
+        for mode in ("observe", "soak", "program"):
+            p = programming() if mode == "program" else dict(fixture(), mode=mode)
+            script = self.recording(p)
+            p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+            if p["maintenance"]:
+                p["maintenance"]["binding"].update(build=p["build"], endpoint=p["endpoint"])
+            rows = [decode(event["raw"][-1].encode()) for request, event in
+                    zip((e["send"] for e in script.events if "send" in e), script.replies)
+                    if event["raw"] and " job auto " not in request]
+            # At most one timer interval per reset or ordinary slot. The
+            # final powered slot and the hold are outside this lower bound.
+            pair = 78560 - (6 + 4 * 200 + 2 * 20 * 8)
+            copy = 13960 + 3 * 960 + 59 * 520 - 65 - (4 + 200 + 59 * 8 - 1)
+            minimum = 5 * pair + copy if mode == "program" else 16 * pair
+            edge = minimum - 2 - (minimum + 4999) // 5000
+            for delta in (None, 1, edge - 1, edge):
+                with self.subTest(mode=mode, delta=delta):
+                    replies = deepcopy(rows)
+                    stats = [r["telemetry"] for r in replies if r["command"] == "diag"]
+                    i = 2 if mode == "program" else len(stats) - 1
+                    if delta is not None:
+                        correction = stats[i - 1][7] + delta - stats[i][7]
+                        for sample in stats[i:]:
+                            sample[7] += correction
+                    endpoint = Automatic(script, p)
+                    endpoint.terminals = iter(replies)
+                    path = self.root / f"{mode}-{delta}"
+                    result = execute(p, path, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+                    self.assertEqual(execute(p, path, replay=True), dict(result, mode="replay", live_pass=False))
+                    self.assertEqual(result["live_pass"], delta in (None, edge), result["reason"])
+                    if not result["live_pass"]:
+                        self.assertEqual(result["reason"], "transfer delta")
+                        if mode == "program":
+                            self.assertEqual(result["debits"], {"0": 1})
+                            self.assertFalse(any(b" restore " in frame for frame, _, _ in endpoint.sent))
+
+    def test_native_polling_time(self):
+        p = fixture()
+        script = self.recording(p)
+        event = script.row("read")
+        r = decode(event["raw"][0].encode())
+        r["step_evidence"][0][1] = 99999
+        total = sum(step[1] for step in r["step_evidence"])
+        self.assertLess(total, r["elapsed_us"])
+        self.assertGreater(total, r["elapsed_us"] - 1000 * r["steps"])
+        script.change("read", step_evidence=r["step_evidence"])
+        result = self.run_plan(p, Synthetic(script), "inconclusive")
+        self.assertEqual(result["reason"], "operation timing")
+        self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+
+    def test_failed_job_timing(self):
+        p = fixture()
+        source = self.recording(p)
+        io = Native(EXE)
+        io.open(p)
+        try:
+            for n, line in enumerate(("version", "diag", "heap", f"select 0 {p['rom']}", "init",
+                                      "job auto 0", "read 2 0 1 0 128", "job step 7", "job cancel 7"), 1):
+                raw, _ = io.exchange(f"1 {int(n > 1)} {n} {line}\n".encode(), TIMEOUT)
+            cancelled = terminal(raw[-1], p, 7, "read")
+            exact(cancelled, status="Cancelled", steps=1)
+        finally:
+            io.close()
+        for status in ("Cancelled", "Transport"):
+            for duration in (None, 10000, cancelled["elapsed_us"] + 1):
+                with self.subTest(status=status, duration=duration):
+                    r = deepcopy(cancelled)
+                    r.update(status=status, primary=[status, 0])
+                    if duration:
+                        r["step_evidence"][0][1] = duration
+                    if status == "Transport":
+                        # The second dispatch failed before any complete byte.
+                        r["step_evidence"].append([1, 0, 0, 0, 0, 6])
+                        r.update(steps=2, reads=2)
+                    source.row("read")["raw"][0] = encode(r).decode() + "\n"
+                    result = self.run_plan(p, Synthetic(source), "inconclusive" if duration else "failed")
+                    self.assertIn("terminal " + status, result["reason"])
+                    self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                    self.assertEqual(len(self.io.sent), 7)
+
+    def test_failed_comparison_timing(self):
+        for edit in (False, True):
+            p = programming() if edit else fixture()
+            source = self.recording(p)
+            for short in (False, True):
+                with self.subTest(edit=edit, short=short):
+                    script = deepcopy(source)
+                    raw = (next(e["raw"] for e in script.replies if len(e["raw"]) == 2)
+                           if edit else script.row("read")["raw"])
+                    r = decode(raw[-1].encode())
+                    status = "VerifyMismatch" if edit else "ConflictingReads"
+                    r.update(status=status, primary=[status, 0], data=None)
+                    if edit:
+                        r.update(edit_status=r["primary"], verified=0, failed=[0, 8])
+                    else:
+                        r.update(rounds=0, bytes=120, corroborated_bytes=120, failed=[120, 8])
+                    row = r["step_evidence"][-1]
+                    row[-1] = 18 if edit else 9
+                    if short:
+                        row[1] = 1
+                    raw[-1] = encode(r).decode() + "\n"
+                    result = self.run_plan(p, Synthetic(script), "inconclusive" if short or edit else "failed")
+                    self.assertIn("terminal " + status, result["reason"])
+                    self.assertEqual("impossible step duration" in result["reason"], short)
+                    self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+
+    def test_numeric_reply_bounds(self):
+        p = fixture()
+        source = self.recording(p)
+        for label in ("heap", "startup", "detail", "count", "host", "partial", "bytes", "rounds",
+                      "wrong_field", "failed", "mismatch", "unstarted", "lost_prefix", "pause",
+                      "partial_credit", "index"):
+            with self.subTest(label=label):
+                plan = p
+                script = deepcopy(source)
+                if label == "pause":
+                    plan = programming()
+                    script = self.recording(plan)
+                    event = next(e for e in script.replies if not e["raw"])
+                    event["received"] = event["submitted"] + 1
+                elif label == "heap":
+                    script.change("heap", -1, heap=["fixture", 1 << 32, 900, 512])
+                elif label == "startup":
+                    script.change("diag", startup_us=-1)
+                elif label == "host":
+                    # Longer than the wire minimum but shorter than the
+                    # simulated device interval and the host overhead.
+                    event = script.row("read")
+                    event["received"] -= 5000
+                elif label == "wrong_field":
+                    script.change("diag", -1, rounds=-1)
+                elif label in ("index", "partial_credit", "partial", "bytes", "rounds",
+                               "failed", "mismatch", "unstarted", "lost_prefix"):
+                    r = decode(script.row("read")["raw"][0].encode())
+                    r.update(status="Transport", primary=["Transport", 0], data=None)
+                    if label == "index":
+                        r["index"] = 1 << 40
+                    elif label == "partial_credit":
+                        r["step_evidence"][-1] = [1, 0, 0, 0, 0, 6]
+                        r.update(rounds=0, tx=420, rx=240, acquisitions=30)
+                    elif label == "failed":
+                        r.update(failed=[1 << 70, -1])
+                    elif label == "mismatch":
+                        r.update(mismatch=[-1, 256, 1 << 70])
+                    elif label == "unstarted":
+                        r.update(steps=0, reads=0, tx=0, rx=0, acquisitions=0, rounds=0, step_evidence=[])
+                    elif label == "lost_prefix":
+                        r.update(bytes=0, corroborated_bytes=0)
+                    elif label == "partial":
+                        r["step_evidence"][-1][-1] = 6
+                        r["step_evidence"][-1][2] += 1
+                        r["tx"] += 1
+                        r["rounds"] = 0
+                    else:
+                        r[label] += 1
+                    script.row("read")["raw"][0] = encode(r).decode() + "\n"
+                else:
+                    script.change("read", status="Cancelled",
+                                  primary=["Cancelled", (1 << 31) if label == "detail" else 0],
+                                  tx=449 if label == "count" else 448)
+                if label in ("heap", "index"):
+                    # Preserve the final console byte delta.
+                    if label == "heap":
+                        stats = decode(script.row("diag", -1)["raw"][0].encode())["console"]
+                        stats[2] += 6
+                        script.change("diag", -1, console=stats)
+                    plan = dict(p, build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+                    endpoint = TimedEndpoint(script, plan)
+                    path = self.root / label
+                    result = execute(plan, path, Live(endpoint, endpoint, endpoint.clock))
+                    self.assertEqual(result["outcome"], "inconclusive")
+                else:
+                    result = self.run_plan(plan, Synthetic(script), "inconclusive")
+                    path = self.directory
+                    if label == "startup":
+                        self.assertEqual(len(self.io.sent), 2)
+                self.assertEqual(execute(plan, path, replay=True), dict(result, mode="replay"))
+
     def test_step_wire_minimum(self):
         # Independent minima for a read pair and a complete changed edit.
         # The latter includes verification, scratchpad traffic and the hold.
-        for name, pair, edit in (("row", 78560, 293192), ("page", 102470, 280675)):
+        row = fixture()
+        for profile, minimum in ((1, 291842), (2, 289342)):
+            single = dict(row, inventory=[row["rom"]], profile=profile)
+            self.assertEqual(minimum_wire_us(single, 128, 64, 3, changed=1), minimum)
+        for name, pair, edit in (("row", 78560, 293200), ("page", 102470, 280675)):
             compare = 2 * pair if name == "row" else pair
             for action, minimum in (("read", pair), ("equal", compare), ("stale", compare),
                                     ("changed", edit), ("restore", edit)):
@@ -1167,6 +1374,12 @@ class Campaign(unittest.TestCase):
                 if len(lines) == 2:
                     if fault == "trace":
                         trace = b"#bad\n"
+                    elif fault == "eof":
+                        trace = b""
+                    elif fault == "long":
+                        lines[1] = b"x" * FRAME + b"\n"
+                    elif fault == "extra":
+                        lines.append(b"extra\n")
                     elif fault == "elapsed":
                         r = decode(lines[1])
                         del r["elapsed_us"]
@@ -1178,7 +1391,7 @@ class Campaign(unittest.TestCase):
                     self.responses.put_nowait(line)
                 return super().exchange(frame, timeout, setup)
 
-        for fault in ("trace", "reply", "elapsed", "oversize"):
+        for fault in ("trace", "reply", "elapsed", "oversize", "eof", "long", "extra"):
             with self.subTest(fault=fault):
                 io = Pipe(None)
                 result = self.run_plan(p, io, "inconclusive")

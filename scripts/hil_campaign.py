@@ -3,11 +3,11 @@
 from collections import Counter
 import subprocess
 
-from hil_io import Journal, Live, Native, NativeDecodeError, digest, frozen_call, revision
+from hil_io import Journal, Live, Native, NativeReplyError, digest, frozen_call, revision
 from hil_plan import admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
-                          check, check_trace, decode, edit_result, encode, exact, negotiate,
-                          minimum_wire_us, read_result, terminal, uint, wire_counts)
+                          campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
+                          encode, exact, extent, minimum_wire_us, negotiate, read_result, uint, wire_counts)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
 TX_CAPACITY = 12288  # examples/common/Console.h, Console::tx_
@@ -35,7 +35,7 @@ class Runner:
         self.timing, self.debits = [], Counter()
         self.pending = self.counters = self.console = self.heap = None
         self.delta = [0] * 7
-        self.transfer_us = self.progress = 0
+        self.transfer_min = self.transfer_us = self.progress = 0
         self.console_rx = self.console_tx = self.queue_peak = 0
         self.timeout = 120000000
         self.selected = False
@@ -109,11 +109,11 @@ class Runner:
             check(received <= end <= deadline, "paused command timeout" if resume else
                   "stalled clock or command timeout")
         except ERRORS as error:
-            if isinstance(error, NativeDecodeError):
+            if isinstance(error, NativeReplyError):
                 replies = error.replies
                 received = self.now() if error.timed else None
             reason = str(error)[:128] if isinstance(error, Stop) else type(error).__name__
-            data = b"".join(line[:FRAME] for line in replies[:2])
+            data = b"".join(line[:FRAME] for line in replies)
             return self.log.record(dict(failed_exchange=reason, start=start, submitted=submitted,
                                         received=received if data else None, end=self.now(),
                                         raw_hex=data[:FRAME].hex(), truncated=sum(map(len, replies)) > FRAME))
@@ -185,17 +185,18 @@ class Runner:
             # Only acquire/select before the explicit step. The job result
             # follows the acknowledgement and retains its own sequence.
             paused = [2, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 1 << self.p["port"], [], "", []]
+            check(elapsed >= 1000, "inconsistent simulated duration")
             check(encode(trace) == encode(paused), "unexpected work while paused")
             return self.exchange(f"job step {self.seq}", resume=self.seq, original=event)
         check(len(raw) == (2 if resume else 1), "missing or extra response")
-        r = terminal(raw[0].encode("ascii"), self.p, self.seq, command)
+        r = campaign_terminal(raw[0].encode("ascii"), self.p, self.seq, command)
         if resume:
             exact(r, status="Ok", **self.binding, **EMPTY)
             self.timing.append([self.seq, command, elapsed, 0])
             elapsed = event["received"] - original["submitted"]
             check(elapsed <= timeout, "paused command timeout")
             command = active["command"]
-            r = terminal(raw[1].encode("ascii"), self.p, resume, command)
+            r = campaign_terminal(raw[1].encode("ascii"), self.p, resume, command)
             check(isinstance(trace, list) and trace and uint(trace[0]), "invalid callback count")
             trace = [trace[0] + 2, *trace[1:]]
         elif step and self.native:
@@ -208,7 +209,10 @@ class Runner:
         else:
             exact(r, **{k: None if k == "rom" else 0 for k in TARGET})
         check(r["elapsed_us"] <= timeout and r["elapsed_us"] <= self.timeout, "device deadline", "failed")
-        if not self.native:
+        if self.native:
+            check(event["received"] - event["submitted"] >= r["elapsed_us"] + 1000,
+                  "inconsistent simulated duration")
+        else:
             check(r["elapsed_us"] <= elapsed + allowance(elapsed), "inconsistent device duration")
         self.timing.append([r["sequence"], command, elapsed, r["elapsed_us"]])
         return r, trace, elapsed
@@ -229,6 +233,11 @@ class Runner:
                 if self.native:
                     check_trace(trace, self.p, offsets)
                 self.resolve(r, step)
+            elif command in (*JOBS, *CHANGES):
+                try:
+                    self.check_failed_job(r, elapsed, span, step)
+                except Stop as error:
+                    raise Stop(f"terminal {r['status']} ({error})") from error
             raise Stop("terminal " + r["status"], "inconclusive" if self.pending else "failed")
         elif span:
             pairs = read_result(r, command, self.image, self.width, *span)
@@ -253,14 +262,13 @@ class Runner:
         total_bytes = self.bytes + r["bytes"] + r["verified"]
         check(total_bytes <= self.p["byte_cap"], "byte cap", "failed")
         if pairs or scans:
-            self.check_timing(r, elapsed, len(pairs), scans, changed)
-            if changed:
-                check(r["step_evidence"][0][1] >= COPY_HOLD_US[self.p["profile"]], "short hold")
+            active_us = self.check_timing(r, elapsed, len(pairs), scans, changed)
             if step:
                 self.resolve(r, step)
                 self.health += 1
-            # console_host advances 1 ms per job step outside the bus callbacks.
-            self.transfer_us += r["elapsed_us"] - (1000 * r["steps"] if self.native else 0)
+            self.transfer_us += active_us
+            self.transfer_min += minimum_wire_us(self.p, r["tx"], r["rx"], len(pairs), scans,
+                                                 changed, callbacks=True)
             searches, _ = wire_counts(len(pairs), scans, changed)
             increments = [1, searches, 2 * len(pairs), changed, r["tx"], r["rx"], 0]
             self.delta = [a + b for a, b in zip(self.delta, increments)]
@@ -280,18 +288,77 @@ class Runner:
                              status=r["status"]))
         self.debits, self.pending = debits, None
 
-    def check_timing(self, r, elapsed, pairs, scans=0, changed=0):
-        check(r["elapsed_us"] > 0 and
-              all(uint(entry[1], minimum=1) for entry in r["step_evidence"]) and
-              sum(entry[1] for entry in r["step_evidence"]) <= r["elapsed_us"], "operation timing")
-        minimum = minimum_wire_us(self.p, r["tx"], r["rx"], pairs, scans, changed)
-        check(min(elapsed, r["elapsed_us"]) >= minimum - allowance(minimum), "impossible wire duration")
-        # read_result validates one pair per step. edit_result validates a
-        # single step covering controls, preimage and any copy and readback.
-        step_pairs = pairs if r["edits"] or r["restores"] else 1
-        for _, duration, tx, rx, _, _ in r["step_evidence"]:
-            minimum = minimum_wire_us(self.p, tx, rx, step_pairs, changed=changed)
+    def check_failed_job(self, r, elapsed, span, step):
+        # stepJob records each dispatch, including a possible final failure.
+        # Cancellation and release failure can follow a successful step.
+        rows = r["step_evidence"]
+        if step:
+            action = 4 if r["command"] == "restore" else 3
+            limit = 1
+            _, max_tx, max_rx = edit_counts(self.width, True)
+        else:
+            action = 2 if r["command"] == "verify" else 1
+            offset, length, rounds = span
+            group = extent(offset, length, self.width)[1] // self.width
+            limit = group * rounds
+            max_tx, max_rx = 28, 2 * self.width
+            exact(r, reads=r["steps"], edits=0, restores=0, accepted=0, completed=0, verified=0,
+                  skipped=0, backup_retained=0, units=[])
+        check(isinstance(rows, list) and len(rows) == r["steps"] <= limit, "invalid step count")
+        pairs = changed = 0
+        for i, row in enumerate(rows):
+            check(isinstance(row, list) and len(row) == 6 and all(uint(n) for n in row), "invalid step")
+            kind, _, tx, rx, acquisitions, code = row
+            check(kind == action and code <= 19 and (not code or i == len(rows) - 1), "invalid step status")
+            check(tx <= max_tx and rx <= max_rx and acquisitions <= (0 if step else 2), "invalid step counts")
+            if step:
+                # Err::StalePreimage proves comparison. VerifyMismatch
+                # requires a complete readback after confirmed programming.
+                if code not in (0, 17, 18):
+                    continue
+                changed = int(code == 18 or (not code and step["before"] != step["after"]))
+                pairs, want_tx, want_rx = edit_counts(self.width, changed)
+                check((tx, rx, acquisitions) == (want_tx, want_rx, 0), "invalid edit counts")
+            elif not code or acquisitions == 2 or code in (9, 18):
+                # acquireRead counts only fully bracketed frames, even
+                # when the subsequent comparison detects a conflict.
+                pairs += 1
+                check((tx, rx, acquisitions) == (28, 2 * self.width, 2), "invalid read counts")
+        for index, key in enumerate(("tx", "rx", "acquisitions"), 2):
+            check(sum(row[index] for row in rows) == r[key], "invalid step totals")
+        if not step:
+            def covered(count):
+                sweeps, tail = divmod(count, group)
+                return sweeps * length + max(0, tail * self.width - offset % self.width)
+
+            succeeded = sum(row[-1] == 0 for row in rows)
+            if rows or "rounds" in r:
+                exact(r, rounds=succeeded // group)
+            check(covered(succeeded) <= r["corroborated_bytes"] <= r["bytes"] <= covered(pairs)
+                  and r["bytes"] == r["raw_bytes"] + r["corroborated_bytes"], "invalid read coverage")
+        # A maintenance job has only one row even when it needs multiple pairs.
+        self.check_timing(r, elapsed, pairs, changed=changed, completed=rows[:pairs])
+
+    def check_timing(self, r, elapsed, pairs, scans=0, changed=0, *, completed=None):
+        rows = r["step_evidence"]
+        # console_host polls once per automatic dispatch. A manual edit
+        # has one paused poll before the explicit step. Neither is bus time.
+        active = r["elapsed_us"] - (1000 * len(rows) if self.native else 0)
+        if completed is None:
+            completed = rows
+            tx, rx = r["tx"], r["rx"]
+        else:
+            tx = sum(row[2] for row in completed)
+            rx = sum(row[3] for row in completed)
+        minimum = minimum_wire_us(self.p, tx, rx, pairs, scans, changed)
+        check(min(elapsed, active) >= minimum - allowance(minimum), "impossible wire duration")
+        check(all(uint(row[1]) for row in rows) and sum(row[1] for row in rows) <= active,
+              "operation timing")
+        editing = r["command"] in CHANGES
+        for _, duration, tx, rx, _, _ in completed:
+            minimum = minimum_wire_us(self.p, tx, rx, pairs if editing else 1, changed=changed)
             check(duration >= minimum - allowance(minimum), "impossible step duration")
+        return active
 
     def read(self, command="read", offset=0, length=None):
         length = len(self.image) if length is None else length
@@ -350,7 +417,8 @@ class Runner:
             exact(r, counter_epoch=self.counter_epoch, rejected_lines=self.rejected)
             expected = [n + delta for n, delta in zip(self.counters, self.delta)]
             elapsed = counters[7] - self.counters[7]
-            check(counters[:7] == expected and 0 < elapsed <= self.transfer_us and
+            floor = max(1, self.transfer_min - allowance(self.transfer_min))
+            check(counters[:7] == expected and floor <= elapsed <= self.transfer_us and
                   (not self.native or elapsed == self.transfer_us), "transfer delta", "failed")
             check(console[1] - self.console[1] == self.console_rx - self.last_rx and
                   console[2] - self.console[2] == self.tx_before_reply - self.last_tx and
@@ -367,12 +435,14 @@ class Runner:
         self.counters, self.console = counters, console
         self.counter_epoch, self.rejected = r["counter_epoch"], r["rejected_lines"]
         self.delta = [0] * 7
-        self.transfer_us = 0
+        self.transfer_min = self.transfer_us = 0
 
     def check_heap(self):
         p = self.p
         pool, free, minimum, largest = self.command("heap")["heap"]
-        check(pool == p["pool"] and all(uint(n) for n in (free, minimum, largest))
+        # HeapStats uses size_t. Both supported firmware targets are 32-bit.
+        check(pool == p["pool"] and all(uint(n) and (self.native or n < 1 << 32)
+                                        for n in (free, minimum, largest))
               and minimum <= free and largest <= free, "missing or inconsistent heap")
         if self.heap is None:
             self.heap = free

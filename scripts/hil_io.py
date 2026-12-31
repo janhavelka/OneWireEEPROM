@@ -120,7 +120,7 @@ class FakeClock:
         self.us = max(self.us, target)
 
 
-class NativeDecodeError(Stop):
+class NativeReplyError(Stop):
     """Keep terminal bytes even if the simulator cannot supply a time or trace."""
 
     def __init__(self, error, replies, timed):
@@ -183,26 +183,28 @@ class Native:
         check(pipe.write(setup + frame) == len(setup) + len(frame), "short native write")
         pipe.flush()
         lines = []
-        while True:
-            try:
-                line = self.responses.get(timeout=max(0, deadline - time.monotonic()))
-            except queue.Empty as error:
-                raise Stop("native response timeout") from error
-            check(line and len(line) <= FRAME, "lost native reply")
-            if line.startswith(b"#"):
-                # Model the simulated job plus a millisecond of host overhead.
-                # Manual acknowledgement and terminal share one dispatch.
-                timed = False
+        timed = False
+        try:
+            while True:
                 try:
-                    durations = [decode(raw)["elapsed_us"] for raw in lines]
-                    check(all(uint(us) for us in durations), "invalid native duration")
-                    self.clock.us += 1000 + max(durations, default=0)
-                    timed = True
-                    return lines, decode(line[1:])
-                except (Stop, KeyError, TypeError) as error:
-                    raise NativeDecodeError(error, lines, timed) from error
-            check(len(lines) < 2, "unsolicited reply")
-            lines.append(line)
+                    line = self.responses.get(timeout=max(0, deadline - time.monotonic()))
+                except queue.Empty as error:
+                    raise Stop("native response timeout") from error
+                if line.startswith(b"#") and len(line) <= FRAME:
+                    break
+                # Retain even the offending fragment. _read bounds each
+                # read to FRAME + 1 and we stop at the third reply.
+                lines.append(line)
+                check(line and len(line) <= FRAME, "lost native reply")
+                check(len(lines) <= 2, "unsolicited reply")
+            # Manual acknowledgement and terminal share one dispatch.
+            durations = [decode(raw)["elapsed_us"] for raw in lines]
+            check(all(uint(us) for us in durations), "invalid native duration")
+            self.clock.us += 1000 + max(durations, default=0)
+            timed = True
+            return lines, decode(line[1:])
+        except (Stop, KeyError, TypeError) as error:
+            raise NativeReplyError(error, lines, timed) from error
 
 
 class Live:

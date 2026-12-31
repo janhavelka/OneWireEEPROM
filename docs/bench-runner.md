@@ -133,8 +133,9 @@ the same monotonic origin. A timing refusal before submission records
 `blocked`. A `failed_exchange` retains the reason, available timestamps
 and up to 16,384 bytes in `raw_hex`, with a truncation flag. Late replies
 and replies followed by loss are diagnostic only. A short write or
-absent reply supplies no receipt time. Native decoding failures retain the
-reply lines, including any acknowledgement. The simulated receipt time
+absent reply supplies no receipt time. Native framing and decoding failures
+retain the reply prefix, including any acknowledgement and any oversized
+or extra reply bytes up to the same cap. The simulated receipt time
 is available only if the reply durations were decoded successfully.
 Replay never interprets failed exchange bytes as a terminal result.
 
@@ -149,8 +150,13 @@ same allowance applied to its own minimum. Reads and verification require
 one pair per step. An edit or restore requires a preimage pair and, on
 DS2431, a control pair, even for equality or a proven stale preimage.
 A changed unit also requires copy traffic, the hold and a readback pair.
-Cancelled, incomplete or unstarted steps need no full-step duration.
-Contradictory timing stops the run before resolution or another command.
+Even on cancellation or failure, completed steps must fit. Two completed
+acquisitions establish the pair's traffic even if the data conflicts.
+An incomplete or unstarted step has no full-step minimum. Contradictory timing keeps
+the terminal outcome in the evidence and makes the verdict inconclusive
+before resolution or another command. The simulator reserves 1,000 µs
+outside dispatch per automatic step or for the paused poll before a
+manual edit. Firmware has no such fixed polling interval.
 
 Each Search ROM costs 200 slots including the opcode. Each corroborated
 pair requires four searches and two Match ROM frames. A changed unit
@@ -158,11 +164,27 @@ adds one search, three scratchpad frames and the profile hold. Count
 each transmitted and received byte once and add the search triplets.
 The hold can overlap the end of the last authorization slot, so count
 only its minimum low time and programming offset before the hold.
+For DS2431 this is 52 µs (rounded down) plus 5 µs on a DS2431-only
+line. With original DS24B33 also present, the common zero low is 60 µs.
+The mixed A2+ edit or restore therefore needs 293,200 µs before allowance.
+Use the reviewed line population. ROMs alone cannot establish provenance.
 Each search and matched frame needs a 480 µs reset low and at least
 305 µs high (480 µs for mixed families). Both admitted standard-speed
 profiles use 65 µs slots under the [full-range limits and Q022](first-profile-evidence.md).
 See [DS2431 Rev 16, pp. 2–4, 16](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=2)
 and [DS24B33 Rev 6, pp. 2–4, 18](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=3).
+
+Between diagnostics the runner sums the resets and ordinary slots that
+[TransportCall](../src/Transport.cpp) completes inside callbacks. It
+excludes host waits, polling, pre-reset idle, the final powered slot
+(the callback can return before the rising edge), the offset and the
+autonomous hold. Allow one microsecond of quantization per reset and
+ordinary slot, covering a master with separate bit callbacks. Apply the
+clock allowance once to the accumulated minimum. The transfer counter
+must grow by at least that much and at most the device time available.
+The simulator must account for all device time outside its polling waits.
+The runner accepts only the fields for the requested protocol 1 command.
+ESP32 heap samples and transfer indices use unsigned 32-bit values.
 
 For later integration the owner can pass a [Live](../scripts/hil_io.py)
 adapter to [execute](../scripts/hil_campaign.py) with `require_live=True`.
