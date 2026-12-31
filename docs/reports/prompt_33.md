@@ -4,11 +4,37 @@
 | --- | --- |
 | Stage | 33 |
 | Status | PARTIAL |
-| Revision | 5100174a5af054fa447e8fb16d9a91f833258346 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `bench-runner` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+`b279844` and `f283a6f` bound permission, reservation, submission and
+closure by the original deadlines. Capture and replay check command
+and host intervals, preserve failed exchanges and keep debits pending
+until durable resolution. Old journals fail runner identity.
+`b4bd0e9` adds per-step wire minima in `scripts/hil_campaign.py`, saves
+bounded native responses on decode failure in `scripts/hil_io.py` and
+rejects rollback fields on a zero-callback range refusal.
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+The local `scripts/test_distribution.py` verify_console check used the
+[extracted pair](prompt_29.md) at b4bd0e9 with GCC 15.2 Release.
+Both client tests passed. The matching simulated campaign replayed.
+Expecting 2f5a577 at the same version stopped at the version handshake
+without bus access. This used one archive pair and two expectations.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `5100174a5af054fa447e8fb16d9a91f833258346`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The last heap exchange could escape loss accounting. The runner at
 `e3cfe15` changed the final request order and the replay digest. Earlier
@@ -141,6 +167,22 @@ local reference files to hash. URL-only sources were not revalidated.
 
 ## Review
 
+### Runner confirmation
+
+At `2f5a577` the implementation reviewer confirmed deadline and debit
+repairs but found three remaining cases. Both scopes found impossible
+step durations and spurious rollback. The implementation scope also
+found lost native diagnostics. In `scripts/test_hil.py`,
+`test_step_wire_minimum`, `test_native_decode_failure` and
+`test_range_refusal_has_no_rollback` exposed 17 failures before repair
+and on reversion. Both geometries now accept the timing boundary and
+stop one microsecond below it. The requirements reviewer confirmed
+`b4bd0e9` with runner and `runner_fuzz`. An EOF or oversized single line
+before the trace marker can still lose buffered diagnostics. The
+result remains inconclusive with backup and pending debit intact.
+
+### Earlier findings through 2026-12-31
+
 Reread the entire prompt against the integrated changes. Author review
 covered peer safeguards, native callback accounting,
 journal interruption and independent host checks. Fixed unit skip flag
@@ -222,28 +264,9 @@ the three build directories. Logs in this table are under `build/r33`.
 
 ## Next action
 
-After 30, rerun `scripts/test_hil.py` with and without `--fuzz` against
-the compiled host. Regenerate and replay all three route fixtures.
-Check each final loss counter independently, heap and timing limits,
-identity swaps, frozen steps, backup and debits through interrupted
-maintenance and restore. Repeat the independent runner review.
-
-### Previous handoff
-
-Stage 34 should repeat identity checks with the exact packed revision.
-Stages 64–65 can extend the generated positive and refusal handshakes
-in `test_handshake_and_framing`. Stages 55 and 66 should reuse the same
-plan, clock, parser, evidence and refusal paths for capture correlation
-and rehearsal. Programming soak checks are offline admission tests only.
-Physical use still needs owner integration, private grants and separately
-verified firmware. No device, port, flashing, electrical measurement,
-physical assignment or independent interoperability was exercised.
-
-Remote `runner`, `native`, `native-debug`, `sanitizer`, package and
-documentation jobs remain unverified under D052. Use the exact pushed
-revision when remote verification resumes, including Linux sanitizer
-runtimes and online PlatformIO manifest validation. Merge and release
-requirements stand. AgentCore owns the pending Git operations.
+After 28 and 30, record the implementation reviewer's `b4bd0e9`
+confirmation of the three runner fixes and the two independent
+fixture builds. Use fresh transcripts.
 
 ## Evidence record
 
@@ -256,6 +279,9 @@ requirements stand. AgentCore owns the pending Git operations.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
+    {"reference": "b4bd0e9 host checks, runner, runner_fuzz and native replay, three new capture and replay regressions", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Implementation review confirmation and two fixture builds", "result": "BLOCKED"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/r33/before.log, original false passes and changed payload resulting in one simulated copy at 5100174", "result": "FAIL"},
     {"reference": "build/r33/final.log, campaign.log and fuzz.log, corrected controls, 21 campaign and two parser tests", "result": "PASS"},

@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 16 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds2431-read` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Rechecked source continuity after the health fix. paired, disagreement,
+lostClosingSearch and borrowed distinguish received bytes from validated
+prefixes across offset 7. A lost target or stale buffer earns no
+corroboration.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 15 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds2431_read`, `ds2431_evidence`, `read_blocks`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -143,6 +160,12 @@ Python 3.12.10, GCC 15.1.0, CMake 4.0.1 and Ninja 1.12.1.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 Reread the [full prompt](../prompts/16_ds2431-read.md) against the
 integrated changes. Separate contributors worked on the fake, raw
 client and paired client. Two fresh reviewers independently examined
@@ -166,6 +189,11 @@ No remaining software blocker identified for this stage.
 
 ## Next action
 
+Use the refreshed host handoff for stage 17. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 [Stage 17](../prompts/17_ds2431-controls.md) owns the separate control
 row 0080h–0087h. Reuse Session::readEvidence, with two disjoint images,
 under the caller’s single reservation. Keep ordinary bounds intact and
@@ -178,9 +206,10 @@ and closing-search failures across 31/32 for the original DS24B33.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"15": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"15": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds2431_read, ds2431_evidence, read_blocks", "result": "PASS"},
     {"reference": "Source loss at unlock at 2c74a01 and malformed source-loss replies at 36df6c1", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including ds2431_read ds2431_evidence read_blocks", "result": "PASS"},

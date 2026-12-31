@@ -4,11 +4,33 @@
 | --- | --- |
 | Stage | 63 |
 | Status | COMPLETE |
-| Revision | 660c410bb94b0aa4835bb0a32ce85c686715a9e8 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `master-mapping` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Rechecked docs/master-mapping.md after the transport and fault updates. The
+deleted open overloads change caller lifetime checks only. The callback
+inventory, seven master columns and source limits remain applicable.
+candidateEdges, sdkWaits, lostHost in power_timer and bridgeFaults exercise
+uncertainty, overrun and lost state alongside slot and accelerated search.
+Unproved modes remain unavailable.
+
+Previous checkpoint 660c410bb94b0aa4835bb0a32ce85c686715a9e8 used 6 at
+526cc25, 13 at 526cc25, 25 at 933e46c.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `master_conformance`, `search_conformance`, `fake_bus`,
+`cross_profile`. See [shared verification](prompt_6.md#shared-verification)
+for Debug and source equivalence.
+
+At 2f5a577, cross_profile --full passed 94,591 ordinary and 5,574 diagnostic
+callback cases with zero failures.
+
+### History at 2026-12-28 (660c410)
 
 ### Independent retry at 660c410
 
@@ -254,6 +276,12 @@ Makefiles and verified the generated `-std=c++17 -O3 -DNDEBUG` flags.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-28 (660c410)
+
 Reread the prompt and working diff. Reviewed source/access and
 callback/lifetime coverage separately. Compared each optional capability
 with the matching descriptor flag and ordinary slot fallback. The
@@ -333,6 +361,11 @@ software stage. The following findings are resolved locally.
 
 ## Next action
 
+Use the refreshed host handoff for stage 26. Hardware qualification remains
+open.
+
+### History at 2026-12-28 (660c410)
+
 Hand off the [matrix](../master-mapping.md) to [26](../prompts/26_audit-core.md)
 when AgentCore advances. API settlement remains with that independent
 audit. Require the [named reruns](../master-mapping.md#reruns-and-observation-handoff)
@@ -346,12 +379,14 @@ qualification remain open. No bench access or publication.
 {
   "alternative": null,
   "inputs": {
-    "6": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "13": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "25": "933e46c59bccb6f5a1ff9dd2d24860282f028e36"
+    "6": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "13": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "25": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including master_conformance, search_conformance, fake_bus, cross_profile", "result": "PASS"},
+    {"reference": "2f5a577 cross_profile --full, 100165 cases on identical C++", "result": "PASS"},
     {"reference": "docs/master-mapping.md, 38 descriptor fields in 28 rows and 68 related fields", "result": "PASS"},
     {"reference": "build/p63-audit/native.log and full.log, strict C++17 Release 37/37 and 11895 full sweep cases", "result": "PASS"},
     {"reference": "Local timing and bridge retests of cf9f21f plus repairs, build/p63-audit/edges.log and focus.log", "result": "PASS"},

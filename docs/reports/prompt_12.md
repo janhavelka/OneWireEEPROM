@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 12 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `programming-power` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Selection and simulated copy responses changed inputs. handoff and
+authorizationBudget bound final-slot dispatch. lostHost, expired and
+releaseFailures cover independent cutoff, unused arms and quarantine after
+lost confirmation.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 11 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `copy_limits`, `power_timer`, `power`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -179,6 +196,12 @@ directories under `build/p12/accepted` on clean 1c53077. Used Python
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### Independent recheck on 2026-12-26
 
 Reviewed the [full prompt](../prompts/12_programming-power.md) and
@@ -263,6 +286,11 @@ clock combined with lost release. The final diagnostic retest used
 
 ## Next action
 
+Use the refreshed host handoff for stage 13. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stages 19 and 24 must verify scratchpad authorization and completion.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -283,9 +311,10 @@ claim. Implementation synchronized with origin/main.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"11": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"11": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including copy_limits, power_timer, power", "result": "PASS"},
     {"reference": "Disjoint voltage ranges and excessive pull-up with bypass at 2c74a01, overshoot at 0b135fe", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including copy_limits power_timer power transport_contract", "result": "PASS"},
     {"reference": "Short authorization budget, disputed slot and master evidence loss before repair", "result": "FAIL"},

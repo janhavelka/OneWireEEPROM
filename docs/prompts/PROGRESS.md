@@ -5,60 +5,16 @@ This ledger tracks numbered work only. The existing foundation and
 [report format](../reports/index.md) when a stage starts. The stage ID is
 stable even where a later addition appears earlier in the sequence.
 
-The [stage 26 review](../reports/prompt_26.md#independent-checkpoint-review)
-settles the native standard-speed API for both original parts.
-[Stage 27](../reports/prompt_27.md#independent-checkpoint-review) verifies
-the memory helpers on both fakes, including physical ranges on refused
-scalar writes. [Stage 28](../reports/prompt_28.md#independent-review)
-verifies the external client, full callback sweeps and three-library link.
-[Stage 29](../reports/prompt_29.md#committed-candidate) verifies the
-consumer and separate fake archives at `12335b1`, including standalone
-and relocated clients.
+The 2026-12-31 repairs reopened stages 6-29 and 63. The portable
+[core review](../reports/prompt_26.md) and external client passed on
+`b4bd0e9` with host simulation. [Distribution](../reports/prompt_29.md) still needs the
+full candidate checks.
 
-On 2026-12-31 the [Arduino audit](../reports/prompt_37.md) reopened
-30-34 and 36 for console framing, replay, loss accounting and build
-verification. Resume at 30. The prior results below remain historical
-until the affected checks and independent reviews pass again.
-
-Both reviewers retested `4b87adc`. They found 30, 33 and 34 acceptable
-once the named lead checks pass. The shared PM rollback and build
-verification findings keep 31, 32, 36 and 37 open for repair and
-independent retest. Of the read rows, 48 IDF and 16 Arduino remain
-conditional. The eight 6.0.1 P4 reads were withheld for a missing
-RISC-V compiler. That compiler subsequently passed a preprocessing
-probe. Stage 36 is PARTIAL until the builds and retests pass.
-All 12 programming rows lack D023 evidence. No rows have been
-restored. See the [repair record](../reports/prompt_37.md#third-repair).
-
-[Stage 30](../reports/prompt_30.md#independent-checkpoint-review) verified
-the shared console on host fakes, including paused authority, retained
-copy evidence, paced replies and replay from the extracted examples.
-[Stage 31](../reports/prompt_31.md) adds the ESP-IDF GPIO component,
-passive console and [48 build records](../reports/idf-31.csv) at `e7cdbd7`.
-The [core regression](../reports/prompt_31.md#esp-transport-regression)
-verifies the checkout and package on Xtensa and RISC-V. The repaired
-shell passed the retained-lease replay. All 14 example configurations
-reproduced their images. No wire pins are assigned. Stage 36 owns backend review.
-The [stage 32 review](../reports/prompt_32.md#committed-repair-verification)
-verified the buffered UART loss repair at `72a2151`. The
-[20 build records](../reports/arduino-32.csv) cover both Arduino shells
-and client controls on S3 and S2. All routes stop at target linked.
-Stage 37 owns independent review of the metadata differences and
-conditional S3 programming callbacks.
-The [stage 33 review](../reports/prompt_33.md#independent-checkpoint-review)
-verified the [offline runner](../bench-runner.md) on both geometries and
-three simulated routes. It checks read-only soak limits, frozen maintenance
-steps, per-unit wear and replay. Stages 55 and 66 own capture integration
-and rehearsal. The software handoff grants no hardware access.
-The [stage 34 audit](../reports/prompt_34.md#final-independent-review)
-verified the paired reply queue, serialized diagnostics and connector
-lifetime. Both archives at `c9c24b4`, the isolated clients and the
-same-version identity controls passed. Stage 35 owns consumer handoff.
-The [stage 36 audit](../reports/prompt_36.md) rechecked all
-[48 target builds](../reports/idf-36.csv) at `68a4f6d` and the
-corrected runner. Its 56 conditional standard-speed read
-acceptances are suspended. All eight programming candidates still need physical proof.
-Hardware qualification and hosted runtime sanitizers remain open.
+Stages 30-37 remain PARTIAL pending the applicable package checks,
+second runner confirmation, ESP-IDF and Arduino matrices and final
+[consumer handoff](../reports/prompt_35.md) review. No backend rows
+are accepted. Hardware qualification remains open. Hosted development
+CI is deferred under D052.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
@@ -91,7 +47,7 @@ Hardware qualification and hosted runtime sanitizers remain open.
 | [26](26_audit-core.md) | Review both profiles and settle the portable API | COMPLETE [report](../reports/prompt_26.md) |
 | [27](27_memory-convenience.md) | Provide familiar byte and block memory helpers | COMPLETE [report](../reports/prompt_27.md) |
 | [28](28_native-qualification.md) | Exercise public API and fault handling from an external client | COMPLETE [report](../reports/prompt_28.md) |
-| [29](29_distribution.md) | Verify version and standalone package consumers | COMPLETE [report](../reports/prompt_29.md) |
+| [29](29_distribution.md) | Verify version and standalone package consumers | PARTIAL [report](../reports/prompt_29.md) |
 | [30](30_shared-console.md) | Build one bounded CLI for diagnostics and maintenance | PARTIAL [report](../reports/prompt_30.md) |
 | [31](31_idf-backend.md) | Implement a borrowed ESP-IDF transport and example | PARTIAL [report](../reports/prompt_31.md) |
 | [32](32_arduino-backend.md) | Build the PlatformIO and Arduino integration | PARTIAL [report](../reports/prompt_32.md) |

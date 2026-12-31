@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 11 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `rom-selection` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Rechecked targeting against the refreshed search path. discrepancies and
+missing compare directed search with inventory. failedMatch, duplicates and
+staleContinuation keep partial selection, aliasing and stale resume from
+authorizing memory traffic.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 10 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `target`, `selection`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -136,6 +153,12 @@ subdirectories of `build/p11/accepted`.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### Independent recheck on 2026-12-26
 
 Reread the [full prompt](../prompts/11_rom-selection.md) and reviewed
@@ -198,6 +221,11 @@ and test_selection.cpp 77cddc4. No outstanding findings.
 
 ## Next action
 
+Use the refreshed host handoff for stage 12. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stages 14–16 must retain exact-profile and owner admission.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -217,9 +245,10 @@ interoperability claim.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"10": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"10": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including target, selection", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including target selection fake_bus", "result": "PASS"},
     {"reference": "Unobserved memory traffic following Search ROM before fake correction", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including target selection fake_bus", "result": "PASS"},

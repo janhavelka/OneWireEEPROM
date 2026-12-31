@@ -4,11 +4,30 @@
 | --- | --- |
 | Stage | 36 |
 | Status | PARTIAL |
-| Revision | 68a4f6dea2de2a3fa356a451a81044b0b33535c0 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-idf` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+[Stage 31](prompt_31.md) changed the driven-low and sample checks,
+buffered input and lease rollback. `idf_transport` passed
+with `master_conformance`. At `2f5a577` `scripts/test_check_idf.py` passed
+13/13. The 64 historical scope entries retain their image revisions.
+No current read is accepted. All eight programming rows still lack
+D023 power evidence.
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `68a4f6dea2de2a3fa356a451a81044b0b33535c0`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The changed stage 31 firmware and compiler checks and stage 33 final
 exchange invalidate the IDF audit. The 56 read acceptances at `68a4f6d`
@@ -181,6 +200,14 @@ relative to `components`. See the [integration conditions](../esp-idf.md).
 
 ## Review
 
+The requirements reviewer accepted the source at `b4bd0e9`. The
+implementation reviewer confirmed adjacent-pin rejection and single
+unlock at `2f5a577` but withheld the audit for impossible step timing.
+The [runner retests](prompt_33.md#runner-confirmation) passed locally.
+Implementation confirmation of the final runner changes is pending.
+
+### Earlier findings through 2026-12-31
+
 ### Reopening update on 2026-12-31
 
 Both reviewers retested `4b87adc`. This stage remains open.
@@ -264,24 +291,13 @@ behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
-Retest failed PM rollback, repeated teardown and effective compiler
-settings for each owned source. Repeat the conflicting tick controls.
-
-After 31 and 33, verify the newly available 6.0.1 P4 toolchain.
-Repeat both independent scopes, fresh package and identity controls,
-structural negatives and target builds on 6.0.1 (S3, S2, P4) and
-6.1.1 (S3, S2, P4, S31), including both PM settings and repeat links.
-Recheck maps, placement, image identity, master bounds, shutdown, FIFO
-loss and all runner routes against the repaired IDF shell. Reconcile
-D050 per row before read acceptance. Withhold unproven programming.
-
-### Previous handoff
-
-Continue with the next eligible prompt. Keep the passive board default.
-Before a physical trial require the assigned hardware stage, actual
-owner bounds, the exact image and measured timing under load. Keep
-all eight D023 programming rows withheld. Hosted CI remains deferred
-under OWE-D052. No port was opened.
+After 31 and 33, reconcile both scopes on the fresh pair. Independently
+repeat 6.0.1 and 6.1.1 on S3, S2 and P4 plus 6.1.1 S31,
+default and PM-enabled. Check structural negatives, provider maps,
+cycle-window placement, repeated links and D050 image comparisons.
+Repeat stage 63 mapping, controlled shell replay, loss, shutdown
+and compiled revision swaps. Update scope and decide each operation
+separately before accepting any read.
 
 ## Evidence record
 
@@ -294,6 +310,8 @@ under OWE-D052. No port was opened.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 host checks, idf_transport, master_conformance and runner regressions", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent IDF matrix with identity replay", "result": "BLOCKED"},
     {"reference": "2026-12-31 subsequent 6.0.1 P4 compiler probe, 16 owned macro dumps", "result": "PASS"},
     {"reference": "Repaired 6.0.1 and 6.1.1 matrices and reviewer retests", "result": "NOT RUN"},
     {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},

@@ -4,11 +4,30 @@
 | --- | --- |
 | Stage | 13 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-bus` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The descriptor lifetime guard and responder changes reopened the bus audit.
+waveforms, sampleUncertainty, sdkWaits and returnedStorage exercise timing,
+lock and late-access refusals. The fake mutations, interrupted search and
+autonomous power cases recheck extra transfers, loss, duplicate release and
+truncated holds.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 5 at
+526cc25, 6 at 526cc25, 7 at 526cc25, 8 at 526cc25, 9 at 526cc25, 10 at
+526cc25, 11 at 526cc25, 12 at 526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `master_conformance`, `search_conformance`, `transport_contract`,
+`power`. See [shared verification](prompt_6.md#shared-verification) for
+Debug and source equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -169,6 +188,23 @@ Used Windows, Python 3.12.10, CMake 4.0.1, Ninja 1.12.1 and GCC 15.1.0.
 
 ## Review
 
+2026-12-31. Two independent concurrent reviewers passed the full
+bus prompt against fef1e23..b4bd0e9 and the supplied native results.
+These were separate bus reviews during restoration, independent of
+the two broader reviews used for 21, 25 and 26.
+
+- Source and requirements reconstructed the AN187 bit 2 split, 2D
+  then 23, and the DS2431 A2 rise allowance. A 10,005 us hold from
+  release with 1 us rise falls short. Cancellation still drains.
+- Implementation and consumer traced search and targeting through
+  Session::searchPass and TransportCall::searchBit. Interrupted direction
+  retains the first error and releases once. The powered eighth bit
+  quarantines uncertain ownership. Named descriptors remain valid.
+
+No new findings. Both used the lead runs. Neither measured a bus.
+
+### History at 2026-12-26 (526cc25)
+
 ### 2026-12-26 independent audit
 
 Reread both original prompts and the changes from 577b30f to d8edb5b
@@ -258,6 +294,11 @@ finding in this scope.
 
 ## Next action
 
+Use the refreshed host handoff for stages 63 and 26. Hardware qualification
+remains open.
+
+### History at 2026-12-26 (526cc25)
+
 [Stage 14](../prompts/14_exact-profiles.md) supplies the exact device
 limits. Rerun the timing, search and power cases with those profiles.
 Stage 63 owns the SDK source traces and complete mapping. Stages 31–32
@@ -272,16 +313,18 @@ interoperability evidence. Implementation synchronized with origin/main.
   "alternative": null,
   "inputs": {
     "5": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "6": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "7": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "8": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "9": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "10": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "11": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "12": "526cc25ca2d3f7717a848d3baf7096d27de19a32"
+    "6": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "7": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "8": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "9": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "10": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "11": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "12": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including master_conformance, search_conformance, transport_contract, power", "result": "PASS"},
+    {"reference": "b4bd0e9 independent source and implementation rechecks of search, faults and power", "result": "PASS"},
     {"reference": "Independent rechecks of power and ownership through 526cc25", "result": "PASS"},
     {"reference": "Transient assist and ambiguous clock bounds at 2c74a01", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including master_conformance search_conformance transport_contract", "result": "PASS"},

@@ -4,11 +4,27 @@
 | --- | --- |
 | Stage | 17 |
 | Status | COMPLETE |
-| Revision | 6e43aa6e519732b8e63dc176dae67b2622f88866 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds2431-controls` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The paired-read path feeds control decisions. literal, noPreparation, stale
+and unreliable recheck lock and factory settings, disagreement and missing
+history without staging or copying.
+
+Previous checkpoint 6e43aa6e519732b8e63dc176dae67b2622f88866 used 16 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds2431_controls`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (6e43aa6)
 
 ### Checkpoint review
 
@@ -156,6 +172,12 @@ unchanged with installed Python 3.11.5.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (6e43aa6)
+
 ### Independent checkpoint recheck
 
 Two fresh read-only reviewers independently reproduced the empty
@@ -210,6 +232,11 @@ Memory.h and test_ds2431_controls.cpp were 95b89814, 55ab6597 and
 
 ## Next action
 
+Use the refreshed host handoff for stage 18. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (6e43aa6)
+
 The ordinary programming integration at 19 must reacquire controls and
 call decodeControls and checkOrdinary inside its own session before
 staging. At 20 decode fresh observations again for verification. Rerun
@@ -225,9 +252,10 @@ directories with “approval request failed”. All are outside the package.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"16": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"16": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds2431_controls", "result": "PASS"},
     {"reference": "Default ControlRead at 6e43aa6 reported success with zero acquisitions", "result": "FAIL"},
     {"reference": "Corrected ControlRead status, inspectionEvidence, independent source and consumer rechecks and original sweeps", "result": "PASS"},
     {"reference": "6e43aa6 plus fix, Release and Debug 29/29, offline pack and client, linked API and Doxygen", "result": "PASS"},

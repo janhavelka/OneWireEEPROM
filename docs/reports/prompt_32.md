@@ -4,11 +4,30 @@
 | --- | --- |
 | Stage | 32 |
 | Status | PARTIAL |
-| Revision | 72a215160df26d0eea3ffacbb968a6ef783e0333 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `arduino-backend` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+Both Arduino shells consume the stage 30 rollback and buffered-stop
+changes. `b279844` guards driven-low and sample timing in `Gpio.inc`.
+`1e67389` separates simulated pad state so a neighbouring input can no
+longer mask a pin error. `tests/test_arduino.cpp` covers `bufferedStop`
+and `bufferedLoss`. Both shells and master conformance passed, as did
+the offline Arduino checker tests (11/11 at `2f5a577`).
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `72a215160df26d0eea3ffacbb968a6ef783e0333`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The stage 37 review found stale selection replies in the linked
 images, shared framing and reconnect defects and gaps in bundled SDK
@@ -335,6 +354,13 @@ comparison build. Core and opt-in clients are controls only.
 
 ## Review
 
+The requirements reviewer accepted the source at `b4bd0e9`. The
+implementation reviewer at `2f5a577` confirmed rejection of adjacent-pin
+substitutions and a single release on stale loans, including the
+second line. The 20 recorded rows describe earlier images only.
+
+### Earlier findings through 2026-12-31
+
 ### Reopening update on 2026-12-31
 
 Both reviewers retested `4b87adc`. This stage remains open.
@@ -531,25 +557,11 @@ writes and synchronization. All new logs below are under ignored
 
 ## Next action
 
-Repeat the shared failed-open controls on both shells. Confirm the
-compiled options, macro table and dependency paths on fresh images.
-
-After 30, repack and repeat `scripts/test_check_arduino.py`, both
-Arduino host shells and master conformance. Run `scripts/check_arduino.py`
-for S3 and S2 with the pinned cache and two clean links per mode.
-Recheck opt-in isolation, effective options, maps, placement, sizes
-and image differences. Update the ledger and affected rows under D050
-after independent review. Keep D023 physical gates separate.
-
-### Previous handoff
-
-Stage 33 owns the host runner and trace replay. At 37 repeat the
-package, source filters, bundled SDK checks, builds and command parity
-in both independent scopes. Review the byte differences and conditional
-S3 callbacks. Apply OWE-D050 before carrying evidence forward. Require
-independent acceptance before standard-speed qualification at 56–57.
-Overdrive stays with 65, 54 and 58. Physical campaigns and their
-dependent audit remain open.
+After 26, 29 and 30, run `scripts/check_arduino.py` for S3 and S2
+with PlatformIO 6.1.19 and pioarduino 55.03.311. Check both shell
+links per board, core and opt-in modes, inherited filters, macro and
+dependency paths, bundled SDK, placement, maps, sizes and repeated
+image differences. Refresh the ledger and affected rows under D050.
 
 ## Evidence record
 
@@ -563,6 +575,8 @@ dependent audit remain open.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 host checks, arduino_basic, arduino_multi and master_conformance, 2f5a577 test_check_arduino.py 11/11", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Arduino candidate matrix, maps and image comparisons", "result": "BLOCKED"},
     {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
     {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},

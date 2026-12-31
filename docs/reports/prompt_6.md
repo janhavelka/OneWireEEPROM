@@ -4,11 +4,45 @@
 | --- | --- |
 | Stage | 6 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `transport-contract` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The borrowed descriptor could expire before finish. In
+include/OneWireEEPROM/Transport.h, TransportCall::open now rejects mutable
+and const temporaries. tests/test_transport.cpp checks both against named
+lvalues. Session uses the stored BusConfig descriptor. Callback counts,
+triplets, one-tick refusals, arm conflicts and autonomous release still
+pass.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 5 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `transport_contract`.
+
+### Shared verification
+
+On 2026-12-31 the temporary borrow fix in 39944ce reopened 6 and
+its transitive consumers through 29, including 63 before 26.
+The stage 5 result types and summarizer are unchanged. No alternative
+replaces these inputs. Stages 30-37 were already open.
+
+The lead used Ninja, strict conversion warnings, no exceptions or RTTI
+and `python scripts/run_host_tests.py B` in Release. On
+`2f5a5778ecb57921241e250fa661ee8a83c345ca`, WSL GCC 13.3 Debug
+with nonrecovering ASan and UBSan passed 49/49. Doxygen 1.13.2 passed
+15 headers, 837 declarations and negative controls. Only Python bench
+logic and tests, its guide and the runner timeout changed through
+b4bd0e9. These results cover the identical C++ inputs, not the later
+runner changes or subsequent changelog edit. Host simulation only.
+Hosted CI deferred under D052.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -308,6 +342,12 @@ handoff or the consumer export.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### 2026-12-26 · Independent acceptance and retest
 
 Reread the [complete prompt](../prompts/6_transport-contract.md) and
@@ -395,6 +435,11 @@ failures, added regression cases and repeated the affected reviews.
 
 ## Next action
 
+Use the refreshed host handoff for stage 7. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stage 63 maps the same descriptor to pinned master implementations.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -416,6 +461,7 @@ Git writes and synchronization.
   "inputs": {"5": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including transport_contract", "result": "PASS"},
     {"reference": "Unexplained power and conflicting supply at 2c74a01, combined errors at 36df6c1 and refused recovery at 0b135fe", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including transport_contract", "result": "PASS"},
     {"reference": "Raw copy without a bounded circuit before repair", "result": "FAIL"},

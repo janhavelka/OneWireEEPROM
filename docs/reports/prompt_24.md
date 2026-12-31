@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 24 |
 | Status | COMPLETE |
-| Revision | cc05b7c42bec02d122765456953b87a32fb63251 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds24b33-program` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The fake could hide a repeated copy. responder and dispatch now expose
+possible extra attempts. unlockHealth checks stale evidence.
+completionEvidence, freshSecondCopy and secondPowerLoss preserve the
+completion gate, independent recovery authority and two-attempt ceiling.
+
+Previous checkpoint cc05b7c42bec02d122765456953b87a32fb63251 used 23 at
+d689829.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds24b33_program`, `ds24b33_recovery`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (cc05b7c)
 
 2026-12-27. The assignment, sequence and initial `--next` agreed on
 [stage 24](../prompts/24_ds24b33-program.md). Implementation started
@@ -88,6 +105,12 @@ errata lookup or new electrical qualification.
   and 30-member consumer inventory are unchanged.
 
 ## Review
+
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (cc05b7c)
 
 The implementation self-review covered the complete prompt and integrated
 changes in separate source and caller passes.
@@ -244,6 +267,11 @@ workflow flags under ignored `build/p24-review` using `Release`, `Debug`,
 
 ## Next action
 
+Use the refreshed host handoff for stage 25. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (cc05b7c)
+
 AgentCore owns Git writes and synchronization of the reviewed diff.
 Retain these tests for the cross-profile integration review. Under D052
 remote native, native-debug, sanitizer, package and doxygen remain
@@ -256,9 +284,10 @@ and Q018, Q022 and Q023 remain open. No hardware or later stage work.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"23": "d689829097a1196865ff37ee425f0d17407d3367"},
+  "inputs": {"23": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds24b33_program, ds24b33_recovery", "result": "PASS"},
     {"reference": "Reviewed stage 23 inputs and repaired hashes, original Rev 6 and archived migration note", "result": "PASS"},
     {"reference": "Stale interruption evidence permitted continuation and first A5h omission could verify both profiles", "result": "FAIL"},
     {"reference": "Repaired live history and first record checks, omission guards and focused Release retest", "result": "PASS"},

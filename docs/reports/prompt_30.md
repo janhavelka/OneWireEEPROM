@@ -4,11 +4,46 @@
 | --- | --- |
 | Stage | 30 |
 | Status | PARTIAL |
-| Revision | 217a83233e8b99f36f47c6dc468ade7c81d0ea32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `shared-console` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+The stage 37 framing and reconnect repairs now run with `b279844` and
+`2f5a577`. In `examples/common`, `Console::feed` and poll honor a complete
+stop, pause or exhausted sequence before another automatic step under
+reply pressure. UART service defers polling for buffered input.
+`Job::start` returns `JobAdmission` with separate primary and `JobRelease`
+evidence. The console retains failed rollback and avoids a second unlock.
+See `stopBeforeDispatch`, `blockedControls` and `admissionRollback` in
+`tests/test_console.cpp`.
+
+### Lead checks
+
+On `b4bd0e9` the lead's strict Windows GCC 15.2 Release host run
+passed 49/49 plus `scripts/check_console_replay.py`. At
+`2f5a5778ecb57921241e250fa661ee8a83c345ca`, WSL GCC 13.3 Debug
+ASan and UBSan passed 49/49 and replay. Doxygen 1.13.2 passed
+15 headers, 837 declarations and negative controls. The final delta
+changed only Python runner code and tests, its guide and CTest timeout.
+The C++ evidence carries across. Only the Windows run includes the
+latest runner changes. No hardware evidence. Hosted native, native-debug,
+sanitizer, runner, doxygen, package, package-windows, idf and arduino
+jobs remain NOT RUN under D052.
+
+The local `scripts/test_distribution.py` verify_console check used the
+[extracted pair](prompt_29.md) at b4bd0e9 with GCC 15.2 Release.
+Both client tests passed. The matching simulated campaign replayed.
+Expecting 2f5a577 at the same version stopped at the version handshake
+without bus access. This used one archive pair and two expectations.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `217a83233e8b99f36f47c6dc468ade7c81d0ea32`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The stage 37 regressions invalidated the frame length, reconnect and
 Windows replay evidence. The repairs at `e3cfe15` changed the shared
@@ -96,6 +131,14 @@ python scripts/check_console_replay.py DIR/console_host.exe
 
 ## Review
 
+The requirements reviewer accepted `b4bd0e9`. The implementation reviewer
+retested the rollback finding at `2f5a577`. Failed admission caused no
+staging or copy, one unlock and isolation on retained ownership. The
+full queue permitted the positive control and stopped the seven
+interrupted cases without a copy.
+
+### Earlier findings through 2026-12-31
+
 Compared the accepted console contract with AT21CS11 `BringupCli.h` at
 `7c940041`, MB85RC `CliStyle.h` at `af1aba71` and 24Cxx
 `Eeprom24CxxCli.cpp` and `ConsoleOutput.h` at `104dd7e3`. Reused
@@ -157,20 +200,9 @@ review. The subsequent audit stages retain their independent scopes.
 
 ## Next action
 
-Repeat strict Release and Debug host tests, including `console` and
-`console_fuzz`, plus `scripts/check_console_replay.py` on Windows.
-Check authorized LF and CRLF boundaries, doubled CR, FIFO retirement,
-retained results and zero wire effects on rejection. Repack and repeat
-the extracted console replay and independent review on the repaired SHA.
-
-### Previous handoff
-
-Stages 31 and 32 supply routable backend hooks and the actual version
-and source identity. Stage 33 drives the frozen protocol from its runner
-and adds independent replay and soak checks. Stage 35 reuses `stepJob`
-without a terminal. Physical execution, release requirements and exact
-remote CI evidence remain open. Remote `native`, `native-debug`,
-`sanitizer`, `package` and `package-windows` are NOT RUN under D052.
+Confirm both independent same-version fixture builds in [the candidate distribution](prompt_34.md#candidate-archives).
+Refresh the input and clear the reopening date only at acceptance.
+The further runner review at 33 concerns its own capture and replay.
 
 ## Evidence record
 
@@ -182,6 +214,9 @@ remote CI evidence remain open. Remote `native`, `native-debug`,
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
+    {"reference": "b4bd0e9 host checks, console, console_fuzz and check_console_replay.py", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Independent same-version fixture pair", "result": "BLOCKED"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/p30-audit/release.log, debug.log and trap.log, 40 host tests and process replay per build", "result": "PASS"},
     {"reference": "build/p30-audit/final-release.log, final-debug.log and final-trap.log, console and fuzz tests and compiled replay after final owner checks", "result": "PASS"},

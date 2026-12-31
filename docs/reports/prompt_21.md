@@ -4,11 +4,31 @@
 | --- | --- |
 | Stage | 21 |
 | Status | COMPLETE |
-| Revision | c69fa750439b16d80b1d6ebf558ef96391b0c13c |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-ds2431` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored 2026-12-31
+
+Changes to transport lifetime, source health, scratchpad assumptions
+and control comparison invalidated the review of 14-20.
+Rechecked the full prompt against the refreshed inputs. Prior checkpoint
+`c69fa750439b16d80b1d6ebf558ef96391b0c13c` consumed 14 at 526cc25, 15 at
+526cc25, 16 at 526cc25, 17 at 6e43aa6, 18 at 737453e, 19 at 894abf4, 20 at
+11b4def.
+
+Lead checks passed on b4bd0e9 (Windows GCC 15.2 strict Release, 49/49).
+At 2f5a577, WSL GCC 13.3 Debug ASan and UBSan with
+`-fno-sanitize-recover=all` passed 49/49 and `cross_profile --full`
+(94,591 ordinary and 5,574 diagnostic cases, zero failures).
+`scripts/check_doxygen.py` passed with 1.13.2, 15 headers, 837
+declarations and negative controls. These results carry forward because
+only Python bench tooling, its tests and guide and a CTest timeout
+changed through b4bd0e9. All device results are simulated.
+
+### Earlier evidence (2026-12-27, c69fa75)
 
 2026-12-27. The [assignment](../prompts/21_audit-ds2431.md), sequence,
 reports and initial `--next` agreed on 21. AgentCore saved the ten-file
@@ -90,6 +110,30 @@ the [simulated cutoff](../../tests/support/FakeBus.cpp) and the separate
 [transport trace](../../tests/test_transport.cpp). These are synthetic times.
 
 ## Review
+
+### Independent review, 2026-12-31
+
+Both D021 scopes examined fef1e23 through 39944ce and rechecked
+2f5a577. Source and requirements accepted through b4bd0e9.
+Implementation and consumer accepted at 2f5a577 for this scope.
+The pending bench recheck does not affect this decision.
+
+The source reviewer rejected missing failed-row evidence and a test
+assumption about short replies. After 1e67389, independent conflicting,
+short and stale register probes reported the failed eight bytes at 128
+with zero staging or wear. In src/Memory.cpp, Session::readPreimages
+keeps ordinary data separate. The consumer reviewer accepted the public
+failure distinctions and preparation accounting on both passes.
+The ds2431_protection cases registerReadFailure and staleRegister and
+the alternate scratchpad tail in ds2431_scratchpad passed. PF suffices
+for refusal. Q018 remains open.
+
+The renewed host sweep includes boundarySweep, scratchpadBits, paired
+preimage and participation failures, four charged preparation rows,
+separate activation, one-way edits, final lock and interrupted copies.
+Retain the Rev 16 trace derivation below for the unchanged wire protocol.
+
+### Earlier review (2026-12-27)
 
 Two independent read-only D021 sessions started concurrently on clean
 04e1f97 without shared conclusions. Both inspected actual sources,
@@ -254,6 +298,12 @@ master only for borrowed calls.
 
 ## Next action
 
+Keep these cases with both profiles and the portable API audit.
+Remote jobs remain deferred under D052. Target qualification, physical
+evidence and interoperability remain separate.
+
+### Earlier handoff (2026-12-27)
+
 AgentCore owns Git writes and synchronization. At entry `main` was one
 commit ahead of local `origin/main`. The reviewed working diff updates
 this report and its index only. Keep the span, identity,
@@ -272,16 +322,19 @@ open. No hardware access, release or publication.
 {
   "alternative": null,
   "inputs": {
-    "14": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "15": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "16": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "17": "6e43aa6e519732b8e63dc176dae67b2622f88866",
-    "18": "737453e06609e3fe42655ca8bf8692ef008db8ce",
-    "19": "894abf46d7b08bec05cbd0dff19ee3ea64010bf4",
-    "20": "11b4def50f5671a4eb67e140a95457f85662e9db"
+    "14": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "15": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "16": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "17": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "18": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "19": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "20": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "DS2431 failed register record and short-frame assumption at 39944ce", "result": "FAIL"},
+    {"reference": "2f5a577 independent follow-ups and lead checks, registerReadFailure, staleRegister, PF variants, boundarySweep and protection retested", "result": "PASS"},
+    {"reference": "b4bd0e9 source confirmation and Windows strict Release 49/49", "result": "PASS"},
     {"reference": "Original ordinary read overwrote input ROM in 16 caller cases and failed immutableSource", "result": "FAIL"},
     {"reference": "D021 source and consumer rechecks on five edited files, 24 traces, 32 overlap refusals and 18510 faults", "result": "PASS"},
     {"reference": "Release and Debug 32/32, 50700 boundary calls, 120 bit changes and D027 history and timeout cases", "result": "PASS"},

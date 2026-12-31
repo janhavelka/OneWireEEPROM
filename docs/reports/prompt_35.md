@@ -4,11 +4,67 @@
 | --- | --- |
 | Stage | 35 |
 | Status | PARTIAL |
-| Revision | a8e28f46d5c12f6a69e3a0dfdfc0437b1ded706d |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `consumer-handoff` |
 | Checks | BLOCKED |
 
 ## Evidence
+
+### Phase d comparison on 2026-12-31
+
+The earlier comparison records remain the source and license baseline. The
+candidate retains the public C++17 owner and shared parser-free job.
+The phase c table below gives the earlier fault expectations.
+The lead's simulated retest covers these prompt requirements.
+
+| Requirement | Passing host evidence |
+| --- | --- |
+| Read-only capture and scheduling | `owner_read` exercises `sourceRules`, `direct`, `rawFault`, `captures`, `sharedLine` and `windows` for cross-unit counts, changed sources, paired `captures`, quarantine and bounded dispatch. |
+| Polling and delivery | `owner_maintenance` exercises `scheduling`, `verifyEvidence`, `lateResult`, `pendingRead` and `powerFailures` for one-unit progress, stale delivery, remote filtering, holds and cleanup. |
+| Ordered maintenance | `footprints` and `checkFrames` distinguish three changed-unit pairs from two for a skip and trace temporary 0, 2, 3 and final 0. `refusals` and `rowStops` challenge authority, drift and validation. |
+| Restart and reconciliation | `restarts`, `lostPending`, `missingCompletion`, `lostClose`, `movedTarget` and `closure` retain unresolved charges without replay. `owner_recovery` tests `persistence` and `secondInterruption` for DS24B33 recovery under D036. |
+
+`c4f9a88` moved maintenance types into their own namespace and added
+`tests/owner_headers.cpp`. In `examples/owner/Maintenance.cpp`, `Owner::admit`
+validates temporary bytes before the pending save and `Owner::page`
+rechecks readback. `temporaryValidation` separates zero-copy rejection
+from post-copy failure. `pageBudget` distinguishes 512 from 544 bytes.
+`2f5a577` includes approvals, rollback, validation and reconciliation in
+time bounds. `serviceBounds`, `reviewBounds`, `lateApproval` and `rejectedRecords`
+exercise exact budgets and journal ownership. `admissionRollback` in all
+three suites checks release separately from the primary cause.
+
+Local Ninja Release builds (GCC 15.2) used the extracted candidate
+with examples enabled, expected SHA b4bd0e9 (full revision above)
+and version 0.1.0-dev.1. Direct without support passed packed_client
+1/1. Composed with matching support passed 5/5 including the fake
+client and packed owner read, maintenance and recovery suites.
+These focused builds leave the full verify_owner inventory, link map
+and older-pair controls open.
+
+### Candidate archives
+
+The lead ran `python scripts/check_package.py P --offline --candidate SHA`
+with PlatformIO 6.1.19 on clean Windows `b4bd0e9`. SHA-256 identities
+from the two generated records follow.
+
+| Archive | Sorted members | Unpacked contents |
+| --- | --- | --- |
+| Consumer (79) | `dae8968a5811a733c9b7c44b2652ed51d40b4b6dfb9bab6c0fd2a06e5d53902d` | `4985a0dc57810b82ae22c87d0c636e93926838977855198ee25919dc284a4807` |
+| Native support (12) | `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441` | `173793f1cf24bbdf71b6561b81a20048b83c9d0fe15549f288b50c9e3fffdba5` |
+
+CLI manifest validation was NOT RUN. The distribution result is
+pending, so the structured archive stays open.
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `a8e28f46d5c12f6a69e3a0dfdfc0437b1ded706d`. Earlier results
+apply only to their recorded revisions.
 
 2026-12-31. Phase b working changes over the base above. The
 [software audit](prompt_34.md) at `c9c24b4` differs from the base only
@@ -167,6 +223,15 @@ under D052. No remote dispatch or polling.
 
 ## Review
 
+The requirements reviewer accepted the source at `b4bd0e9`. The
+implementation reviewer at `2f5a577` confirmed the former timing
+overruns now refuse, unallocated refusals preserve the prior journal,
+and allocated refusals record their own cause. These checks cover
+the repaired example. Phase d acceptance still needs a current 34
+verdict and the remaining distribution controls.
+
+### Earlier findings through 2026-12-31
+
 The initial `footprints` test found a DS2431 final page 0 expectation
 pointing at the first temporary row for all four rows. The existing
 `Job::start` repeat check refused the plan before traffic. Corrected
@@ -281,15 +346,14 @@ hardware and deferred CI remain outside these results.
 
 ## Next action
 
-The lead owns Git and must revalidate the reopened prerequisite and
-refresh the handoff before acceptance. In phase d use PlatformIO Core
-6.1.19 and fresh directories outside
-the checkout. Run `python scripts/check_package.py P --candidate SHA`
-and `python scripts/test_distribution.py X --candidate-pack P --pio-cache CACHE --pio-worktree`
-with the full candidate SHA and pinned Native and SCons cache. Follow
-the [isolated procedure](../distribution.md) and record both sorted
-member and unpacked content fingerprints for each archive. Retest any
-changed inputs. The stage stays open until acceptance.
+Finish phase d after 34 including the outstanding runner confirmation.
+Use the [distribution procedure](../distribution.md) with the candidate
+pair and `scripts/test_distribution.py` --candidate-pack P --pio-cache CACHE
+--pio-worktree. Record `verify_owner` standalone and composed execution
+with checkout hidden, both geometries, matching support, older
+same-version rejection and stage 29 provider and relocation controls.
+Reconcile the archive identities and current input before acceptance.
+Adapter adoption and product qualification stay separate.
 
 ## Evidence record
 
@@ -299,6 +363,9 @@ changed inputs. The stage stays open until acceptance.
   "inputs": {"34": "c9c24b4861249d452a976ad922e1c0d1f83110e1"},
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 extracted examples direct 1/1 and composed 5/5 with support", "result": "PASS"},
+    {"reference": "b4bd0e9 host checks, owner_read, owner_maintenance including owner_headers.cpp, owner_recovery and offline archive identities", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Phase d acceptance, current stage 34 and full distribution controls", "result": "BLOCKED"},
     {"reference": "DS2431 repeated row expectation at first checkpoint", "result": "FAIL"},
     {"reference": "Corrected owner offsets and both footprint traces", "result": "PASS"},
     {"reference": "Oversized Windows restart test stack and power and drift fixture timing", "result": "FAIL"},

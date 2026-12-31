@@ -4,11 +4,30 @@
 | --- | --- |
 | Stage | 37 |
 | Status | PARTIAL |
-| Revision | 4b87adcfdf43233e55fdb9d6855ad8477e684726 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-arduino` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+[Stage 32](prompt_32.md) changed the driven-low and sample checks,
+buffered input and lease rollback. `arduino_basic` and `arduino_multi` passed
+with `master_conformance`. At `2f5a577` `scripts/test_check_arduino.py` passed
+11/11. The 20 historical scope entries retain their image revisions.
+No current read is accepted. All four programming rows still lack
+D023 power evidence.
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `4b87adcfdf43233e55fdb9d6855ad8477e684726`. Earlier results
+apply only to their recorded revisions.
 
 On 2026-12-31 two independent reviews examined
 `a8e28f46d5c12f6a69e3a0dfdfc0437b1ded706d`. Both reviewers retested
@@ -132,6 +151,14 @@ archive skipped the Git object fixture. The ledger checks above ran
 in the shared checkout with Git history.
 
 ## Review
+
+The requirements reviewer accepted the source at `b4bd0e9`. The
+implementation reviewer confirmed adjacent-pin rejection and single
+unlock at `2f5a577` but withheld the audit for impossible step timing.
+The [runner retests](prompt_33.md#runner-confirmation) passed locally.
+Implementation confirmation of the final runner changes is pending.
+
+### Earlier findings through 2026-12-31
 
 Reread the [full assignment](../prompts/37_audit-arduino.md) after
 repair. The following scopes and findings refer to the independent
@@ -367,16 +394,13 @@ Foundation checks remain disabled until stage 67 under D052.
 
 ## Next action
 
-Reopened on 2026-12-31 with inputs 32 and 33. The lead resumes with 30.
-The reports for 30–34 and 36 specify the affected checks and
-restoration criteria. After 32 and 33 pass, repack the committed
-repair with PlatformIO 6.1.19, pioarduino 55.03.311 and SCons
-4.40801.0. Repeat isolated client and generated revision swaps,
-both board matrices with `--jobs 6`, source and map checks, ELF
-placement and paired image comparisons. Retest both
-independent scopes on that candidate and reconcile new producer rows
-before accepting any read. The current diff is uncommitted. Remote CI
-is deferred under D052. No physical access or qualification.
+After 32 and 33, reconcile both scopes on the fresh pair. Independently
+repeat the pinned S3 and S2 matrix, both Arduino shells,
+source filters and bundled SDK configuration. Check structural negatives, provider maps,
+cycle-window placement, repeated links and D050 image comparisons.
+Repeat stage 63 mapping, controlled shell replay, loss, shutdown
+and compiled revision swaps. Update scope and decide each operation
+separately before accepting any read.
 
 ## Evidence record
 
@@ -389,6 +413,8 @@ is deferred under D052. No physical access or qualification.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 host checks, arduino_basic and arduino_multi, master_conformance and runner regressions", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent Arduino matrix with identity replay", "result": "BLOCKED"},
     {"reference": "Both reviews of 4b87adc and pre-repair regressions D1 and C1-C4", "result": "FAIL"},
     {"reference": "Lead on 4b87adc, clean CTest 48/48, package 79 and 12, promptset 282 and IDF 6.1.1 S3 default", "result": "PASS"},
     {"reference": "Third repair on 4b87adc, 48 host tests, three focused targets in both modes, 23 checker tests and retained compiler probes", "result": "PASS"},

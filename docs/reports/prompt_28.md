@@ -4,11 +4,45 @@
 | --- | --- |
 | Stage | 28 |
 | Status | COMPLETE |
-| Revision | a7cbc8d6703ca05e86984bc02a5c8b9e3add1cd8 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `native-qualification` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The public overload, compare results and new simulator behavior changed the
+copied client inputs. tests/native_client/CMakeLists.txt still compiles
+headers alone and together, links the fixture separately and runs
+native_dependencies, native_slots and native_faults --full. The unchanged
+CRC negative control and workspace contract are documented below.
+
+Previous checkpoint a7cbc8d6703ca05e86984bc02a5c8b9e3add1cd8 used 26 at
+612d98c, 27 at 37214ef.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `core_client`, `cross_profile`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+At 2f5a577, cross_profile --full passed 94,591 ordinary and 5,574 diagnostic
+callback cases with zero failures.
+
+The independent client passed 4/4 separately under ASan and UBSan on
+2f5a577. Locally on b4bd0e9, scripts/prepare_native_client.py and the
+workflow strict Ninja Release build passed scripts/run_host_tests.py B
+--suite client (4/4, GCC 15.2).
+
+The same client passed 4/4 with the workflow Debug flags including
+`-fanalyzer`. Both runs include the full fault sweep. A separate strict
+Release build with `--peers` and ONEWIRE_EEPROM_NATIVE_PEERS=ON passed
+`ctest -R native_peers` (1/1) using copied AT21CS11 7c94004 and
+24Cxx 104dd7e. No sibling checkout was built. The earlier object sizes
+and stack estimates describe their original toolchain only. No layout
+fields or caller workspace requirements changed in the repair.
+
+### History at 2026-12-28 (a7cbc8d)
 
 Tested `f045556` with the repairs committed in `a7cbc8d`. The
 full stage diff starts at reviewed stage 27 commit `436b816`. Its scalar
@@ -175,6 +209,12 @@ For the checkout use source `.` with `-DONEWIRE_EEPROM_BUILD_TESTS=ON
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-28 (a7cbc8d)
+
 Reread the stage prompt and reviewed the producer contracts and the
 checkpoint-to-working-tree diff. The interrupted smoke log predated the
 triplet preference fix. Fresh tests checked preference separately from
@@ -214,6 +254,10 @@ disabled. No downstream stage had consumed the output.
 
 ## Next action
 
+Retain the external comparisons for the console and owner audits.
+
+### History at 2026-12-28 (a7cbc8d)
+
 Stage 29 owns candidate archive identity and separate fake packaging.
 Stages 30 and 35 reuse the external tests when exercising console and
 owner jobs. Remote `native`, `native-debug`, `sanitizer`, `package` and
@@ -229,11 +273,14 @@ dependent hardware audit remain open. AgentCore owns Git synchronization.
 {
   "alternative": null,
   "inputs": {
-    "26": "612d98c48da7320d881361e37b03f6e1886b83c3",
-    "27": "37214efa31c2b66425ec47ebf21103cc80d7caf2"
+    "26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "27": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 external Release 4/4 and 2f5a577 ASan and UBSan clients 4/4 each", "result": "PASS"},
+    {"reference": "2f5a577 cross_profile --full, 100165 cases on identical C++", "result": "PASS"},
+    {"reference": "b4bd0e9 external analyzer Debug 4/4 and pinned native_peers 1/1", "result": "PASS"},
     {"reference": "a7cbc8d linked without 24Cxx, accepted disabled external faults and converted 12 peer files", "result": "FAIL"},
     {"reference": "A/peers.log, link omission controls, A/external-files.json and A/disabled.log on repaired paths", "result": "PASS"},
     {"reference": "A/solo, peers, analyzer and ubsan, 94591 ordinary and 5574 diagnostic cases in each build", "result": "PASS"},

@@ -4,11 +4,29 @@
 | --- | --- |
 | Stage | 31 |
 | Status | PARTIAL |
-| Revision | e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `idf-backend` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+The ESP-IDF shell consumes the revised stage 30 job release hook.
+The shared `Gpio.inc` now checks the driven pad before release and
+guards sample completion. `tests/test_idf.cpp` exercises `pinSelection`,
+`padFaults` and `shellRecovery`. Host checks passed including master
+conformance and the offline IDF checker tests (13/13 at `2f5a577`).
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `e7cdbd799d9504e8d0ab825873a7f96f5c7c10e7`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The example uses the changed stage 30 parser and disconnect path.
 The IDF compiler checks also missed Windows path boundaries, response
@@ -497,6 +515,14 @@ admission, measurements or qualification.
 
 ## Review
 
+The requirements reviewer accepted the source at `b4bd0e9`. The
+implementation reviewer verified one stale-loan release at `2f5a577`.
+The earlier stub could hide access to the adjacent pin. Independent
+pad state and access counts at `1e67389` exposed that substitution.
+Historical scope covers 64 rows. No image carries forward yet.
+
+### Earlier findings through 2026-12-31
+
 ### Reopening update on 2026-12-31
 
 Both reviewers retested `4b87adc`. This stage remains open.
@@ -632,30 +658,11 @@ Merge and release gates still apply.
 
 ## Next action
 
-Repeat the failed-open and repeated release controls on the final
-package. Check the effective macro dumps and included headers for
-each client and example, including PM builds.
-
-After 30, repack and rerun `scripts/test_check_idf.py`, host transport
-and UART tests, then `scripts/check_idf.py` on 6.0.1 for S3, S2 and P4
-and 6.1.1 for those targets plus S31. Verify the newly available 6.0.1
-RISC-V compiler for P4. Repeat default and PM pairs, clients, maps,
-placement, sizes and identity checks. Refresh the ledger and row SHAs
-after independent review. Carry forward only D050-proven matches.
-
-### Previous handoff
-
-AgentCore owns the pending verification and record changes and Git
-synchronization. Stage 36 needs both independent review scopes on
-these rows after 33 supplies offline replay. Repeat the
-[pinned matrix](../tooling-plan.md#separate-target-and-physical-evidence)
-and challenge the callback bounds and image identities. Follow
-[OWE-D050](../prompts/VERIFICATION.md#ci-ownership) before carrying
-evidence forward. The embedded revision changes the image.
-
-Keep the separately authorized 56–57 standard-speed work and the physical
-audit in 59 open. Overdrive requires 65, review 54 and qualification in
-58. No hardware, port access, flashing, live traffic or remote CI here.
+After 26, 29 and 30, use `scripts/check_idf.py` on the fresh pair for
+6.0.1 and 6.1.1 on S3, S2 and P4, plus S31 on 6.1.1. Verify P4
+6.0.1 beyond preprocessing, default and PM builds, repeated links,
+packed clients, identity, options, source maps, cycle windows and sizes.
+Reconcile the ledger and row revisions under D050 for review at 36.
 
 ## Evidence record
 
@@ -669,6 +676,8 @@ audit in 59 open. Overdrive requires 65, review 54 and qualification in
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 host checks, idf_transport and master_conformance, 2f5a577 test_check_idf.py 13/13", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. IDF candidate matrix, maps and image comparisons", "result": "BLOCKED"},
     {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
     {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},

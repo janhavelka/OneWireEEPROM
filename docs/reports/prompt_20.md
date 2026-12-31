@@ -4,11 +4,29 @@
 | --- | --- |
 | Stage | 20 |
 | Status | COMPLETE |
-| Revision | 11b4def50f5671a4eb67e140a95457f85662e9db |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds2431-protection` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Register reads could leave a failed unit looking untouched.
+Session::readPreimages in src/Memory.cpp records acquisition and transition
+failures for the register row. registerReadFailure and staleRegister
+distinguish these from ordinary prerequisites. preparation and continuity
+retain four charged copies and separate activation authority.
+
+Previous checkpoint 11b4def50f5671a4eb67e140a95457f85662e9db used 19 at
+894abf4.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds2431_protection`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (11b4def)
 
 ### Independent checkpoint review
 
@@ -155,6 +173,12 @@ CTest 4.0.1. Local evidence under ignored `build/p20` for fresh review.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (11b4def)
+
 ### Independent review of 11b4def and working repairs
 
 Reread the [assignment](../prompts/20_ds2431-protection.md), traced both
@@ -229,6 +253,11 @@ phase. No independent review is claimed.
 
 ## Next action
 
+Use the refreshed host handoff for stage 21. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (11b4def)
+
 AgentCore owns Git writes and synchronization of the three local commits
 and working diff. The DS2431 audit owner should recheck the integrated
 activation, ordinary and cleanup paths at the saved revision.
@@ -243,9 +272,10 @@ failed”. They remain ignored. Current review evidence is in `build/review20`.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"19": "894abf46d7b08bec05cbd0dff19ee3ea64010bf4"},
+  "inputs": {"19": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds2431_protection", "result": "PASS"},
     {"reference": "11b4def late owner revision during activation and stale driver status", "result": "FAIL"},
     {"reference": "Broad preparation and emulated permissions and new borrowed cleanup fixture expectation", "result": "FAIL"},
     {"reference": "Exact exposure, 727 activation interruptions, interrupted preparation and two late probes", "result": "PASS"},

@@ -4,11 +4,29 @@
 | --- | --- |
 | Stage | 18 |
 | Status | COMPLETE |
-| Revision | 737453e06609e3fe42655ca8bf8692ef008db8ce |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds2431-scratchpad` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The changed responder and control input affect authorization.
+scratchpadLifetime checks partial writes and reset during the first byte.
+malformed, preimageFaults and lifetime reject damaged fields, stale
+neighbors and short evidence independent of the simulated short-reply
+pattern.
+
+Previous checkpoint 737453e06609e3fe42655ca8bf8692ef008db8ce used 17 at
+6e43aa6.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds2431_scratchpad`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (737453e)
 
 ### Checkpoint review
 
@@ -133,6 +151,12 @@ WinError 5 creating the JUnit output.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (737453e)
+
 ### Resumed independent review
 
 Reread the [full assignment](../prompts/18_ds2431-scratchpad.md).
@@ -193,6 +217,11 @@ and tested the resulting diff.
 
 ## Next action
 
+Use the refreshed host handoff for stage 19. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (737453e)
+
 Stage 19 owns the integrated copy, completion, equal skip and readback
 path. It must check expected bytes before merging and retain enough
 preimage evidence to detect equal rows. Budget powered intervals under
@@ -211,9 +240,10 @@ and independent review probes remain outside the consumer package.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"17": "6e43aa6e519732b8e63dc176dae67b2622f88866"},
+  "inputs": {"17": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds2431_scratchpad", "result": "PASS"},
     {"reference": "42b3bab empty edit and out-of-bounds control history probes", "result": "FAIL"},
     {"reference": "737453e saved preflight regressions, inadequate remaining budget and exact-expiry probes", "result": "FAIL"},
     {"reference": "737453e plus repaired preflightBounds and lifetime, independent source and consumer rechecks and original probes", "result": "PASS"},

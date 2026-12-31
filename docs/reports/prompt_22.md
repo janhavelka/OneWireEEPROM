@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 22 |
 | Status | COMPLETE |
-| Revision | 736bd912f3af620c95f2acd5699c01b262d590e7 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds24b33-read` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The DS2431 audit and source-loss fix affect the shared read path.
+independentImages, incompletePair and staleEvidence recheck the full address
+space, crossing 31/32, missing participation and disagreement. All-high data
+supplies no erased-value claim.
+
+Previous checkpoint 736bd912f3af620c95f2acd5699c01b262d590e7 used 21 at
+c69fa75.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds24b33_read`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (736bd91)
 
 2026-12-27. The [assignment](../prompts/22_ds24b33-read.md), sequence,
 progress and initial `--next` agreed on stage 22. Clean main and local
@@ -85,6 +102,12 @@ adds A at Rev 4 and revises ordering at Rev 6. No live errata check.
   The existing export inventory stays at 30 files.
 
 ## Review
+
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (736bd91)
 
 Reread the full prompt and integrated diff. Separate source and caller
 self-checks covered R003, R004, R008, R009, R011 and R012. This is a
@@ -215,6 +238,11 @@ and `b83b096a97ba`.
 
 ## Next action
 
+Use the refreshed host handoff for stage 23. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (736bd91)
+
 AgentCore owns Git writes and synchronization. Recheck the read
 helpers and selection lifetime when integrating actual staging and
 programming. MinGW could not link the workflow sanitizer configuration
@@ -230,9 +258,10 @@ interoperability gaps. No hardware access, release or publication.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"21": "c69fa750439b16d80b1d6ebf558ef96391b0c13c"},
+  "inputs": {"21": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds24b33_read", "result": "PASS"},
     {"reference": "Reviewed stage 21 inputs and the cached Rev 6 original profile", "result": "PASS"},
     {"reference": "Release and Debug 33/33, examples, focused 7/7 and paired page fault regressions", "result": "PASS"},
     {"reference": "Initial handoff wording mismatch and unresolved Doxygen README fragment", "result": "FAIL"},

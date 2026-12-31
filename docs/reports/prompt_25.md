@@ -4,11 +4,29 @@
 | --- | --- |
 | Stage | 25 |
 | Status | COMPLETE |
-| Revision | 933e46c59bccb6f5a1ff9dd2d24860282f028e36 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `cross-profile-faults` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored 2026-12-31
+
+Stage 24 changed the simulated copy decision and shared health
+accounting changed the fault results under review.
+Rechecked the full prompt against the refreshed inputs. Prior checkpoint
+`933e46c59bccb6f5a1ff9dd2d24860282f028e36` consumed 24 at cc05b7c.
+
+Lead checks passed on b4bd0e9 (Windows GCC 15.2 strict Release, 49/49).
+At 2f5a577, WSL GCC 13.3 Debug ASan and UBSan with
+`-fno-sanitize-recover=all` passed 49/49 and `cross_profile --full`
+(94,591 ordinary and 5,574 diagnostic cases, zero failures).
+`scripts/check_doxygen.py` passed with 1.13.2, 15 headers, 837
+declarations and negative controls. These results carry forward because
+only Python bench tooling, its tests and guide and a CTest timeout
+changed through b4bd0e9. All device results are simulated.
+
+### Earlier evidence (2026-12-28, 933e46c)
 
 2026-12-28. The assignment, sequence and `python -B scripts/check_promptset.py --next`
 agreed on [stage 25](../prompts/25_cross-profile-faults.md). No alternative.
@@ -85,6 +103,31 @@ establish what a real part retained through power loss.
   owner documentation and changelog. Consumer membership is unchanged.
 
 ## Review
+
+### Independent review, 2026-12-31
+
+Both D021 scopes examined fef1e23 through 39944ce and rechecked
+2f5a577. Source and requirements accepted through b4bd0e9.
+Implementation and consumer accepted at 2f5a577 for this scope.
+The pending bench recheck does not affect this decision.
+
+The source reviewer found the DS24B33 fake could hide an extra copy.
+After 1e67389, Wire::slot in tests/support/FakeBus.cpp checks all
+three live register bytes and bounds offsets with E[4:0]. Independent
+retest counted two copies with renewed authorization and one after a
+reload. ds24b33_program responder distinguishes stale and current E/S,
+PF and page-end reloads. These are possible simulated copies. Production
+still requires clean staging. The consumer reviewer passed native_faults
+and both profiles subject to the full sanitizer run above.
+
+tests/test_cross_profile.cpp rechecks one-byte row versus page exposure,
+preimage and grant refusals, copy debits, two-attempt recovery and
+cleanup via one, policies and reconcile. executor in both orders,
+timing and bridgeConflict exercise window edges and isolation.
+The registry and external client remain covered by core_client and
+the separate sanitizer client runs (4/4 each).
+
+### Earlier review (2026-12-28)
 
 Implementation self-review covered the prompt and integrated diff in
 source and caller passes.
@@ -271,6 +314,12 @@ and `api` directories.
 
 ## Next action
 
+Carry the corrected fake and fault table into the master mapping, API and external client checks.
+Remote jobs remain deferred under D052. Target qualification, physical
+evidence and interoperability remain separate.
+
+### Earlier handoff (2026-12-28)
+
 AgentCore owns Git writes and synchronization of the reviewed diff.
 Keep the registry and packed client for 26 and the case table for
 27 and 28. Repeat the sanitizer job on a host with both GCC runtimes
@@ -285,9 +334,12 @@ Q018, Q022 and Q023 remain open. No hardware access or later stage work.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"24": "cc05b7c42bec02d122765456953b87a32fb63251"},
+  "inputs": {"24": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "DS24B33 copy undercount in simulated current-register and reload cases at 39944ce", "result": "FAIL"},
+    {"reference": "2f5a577 independent follow-ups and lead checks, responder and cross_profile --full under ASan plus UBSan, 94591 ordinary and 5574 diagnostic cases, zero failures", "result": "PASS"},
+    {"reference": "b4bd0e9 source confirmation and Windows strict Release 49/49", "result": "PASS"},
     {"reference": "Reviewed stage 24 hashes and both 30-path digests, pinned DS2431 Rev 16 and DS24B33 Rev 6 vectors", "result": "PASS"},
     {"reference": "Interrupted Debug archive could not link, instrumented builds exposed signed ROM shifts", "result": "FAIL"},
     {"reference": "Fresh builds, Release 17 focused, Release and Debug 37 each, examples, both sweeps and Release mutation", "result": "PASS"},

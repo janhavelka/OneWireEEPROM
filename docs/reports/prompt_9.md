@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 9 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `reset-slots` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Session admission now consumes the rechecked ownership path.
+electricalLimits, resetLimits and highInterval cover mixed-line margins and
+recovery. wireOrder and prefixFaults retain LSB order and interrupted
+counts.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 8 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `timing`, `reset`, `transfers`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -141,6 +158,12 @@ as errors, no exceptions and no RTTI. Repeated the checks on clean
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### Independent recheck on 2026-12-26
 
 Reviewed the full [prompt](../prompts/9_reset-slots.md), 3b43063 through
@@ -203,6 +226,11 @@ concurrently on 557987c plus the implementation and regression tests.
 
 ## Next action
 
+Use the refreshed host handoff for stage 10. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stage 14 supplies the exact profiles. Stage 55 owns physical timing.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -221,9 +249,10 @@ for owner qualification. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"8": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"8": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including timing, reset, transfers", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including worksheet timing reset transfers", "result": "PASS"},
     {"reference": "Wrapped peer and board load in copyLine before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including worksheet timing reset transfers", "result": "PASS"},

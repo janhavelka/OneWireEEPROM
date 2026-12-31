@@ -4,11 +4,27 @@
 | --- | --- |
 | Stage | 10 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `rom-search` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The reset and transfer handoff changed revision. enumeration, cursorScope,
+topology and lowSamples cover discrepancy traversal, bounded continuation,
+disappearing responders and all-zero rejection with no memory access.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 9 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `search`, `search_conformance`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -171,6 +187,12 @@ and RTTI.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### Independent recheck on 2026-12-26
 
 Compared the full [prompt](../prompts/10_rom-search.md), 69776ef through
@@ -232,6 +254,11 @@ tests concurrently. Rechecked the original callers through cleanup.
 
 ## Next action
 
+Use the refreshed host handoff for stage 11. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stage 47 owns Conditional Search and the DS28E04-100 exception.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -249,9 +276,10 @@ No target build, physical qualification or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"9": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"9": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including search, search_conformance", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including search search_conformance", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including search search_conformance", "result": "PASS"},
     {"reference": "Resumed low samples and damaged cursors before fixes", "result": "FAIL"},

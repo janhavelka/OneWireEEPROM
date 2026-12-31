@@ -4,11 +4,29 @@
 | --- | --- |
 | Stage | 7 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `fake-bus` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The descriptor guard and changed responders required both fake clients
+again. In tests/support/FakeBus.cpp, Wire retains partial scratchpad state
+and models possible repeated copies. The standalone client and mutations
+still detect traffic and release errors. Bridge faults and shortedHold
+exercise exclusion and independent timing.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 6 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `fake_bus`, `fake_client`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -185,6 +203,12 @@ remain outside the package and Git.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 ### 2026-12-26 · Recheck of 9833fb7
 
 Reopened stage 7 after reproducing two independent Release findings.
@@ -246,6 +270,11 @@ integrated diff. Two independent concurrent read-only reviewers checked
 
 ## Next action
 
+Use the refreshed host handoff for stage 8. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stage 25 extends the simulator with cross-profile fault cases.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -263,9 +292,10 @@ all Git writes and synchronization.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"6": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"6": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including fake_bus, fake_client", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including fake_bus fake_client", "result": "PASS"},
     {"reference": "Post-search frames, armed lifetime and final low trace before repair", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including fake_bus fake_client", "result": "PASS"},

@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 19 |
 | Status | COMPLETE |
-| Revision | 894abf46d7b08bec05cbd0dff19ee3ea64010bf4 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds2431-program` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Rechecked the revised simulator and source-loss accounting. boundarySweep,
+progress, completionEvidence and lostAtClose cover equal skips, unread rows,
+partial progress and uncertain copies. Confirmed work survives unlock
+failure without false health credit.
+
+Previous checkpoint 894abf46d7b08bec05cbd0dff19ee3ea64010bf4 used 18 at
+737453e.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds2431_program`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (894abf4)
 
 ### Independent checkpoint review
 
@@ -159,6 +176,12 @@ copy under `build/a19/final`. The original run used `build/resume19`.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (894abf4)
+
 ### Independent review at 894abf4 and working diff
 
 Reread the [full assignment](../prompts/19_ds2431-program.md) and
@@ -246,6 +269,11 @@ with overlapping coverage.
 
 ## Next action
 
+Use the refreshed host handoff for stage 20. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (894abf4)
+
 AgentCore owns Git writes and synchronization. The three commits
 ahead of local origin/main and this working diff are unsynced.
 The protection integration owner must keep explicit preparation
@@ -262,9 +290,10 @@ The remaining review outputs under `build/a19` are ignored.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"18": "737453e06609e3fe42655ca8bf8692ef008db8ce"},
+  "inputs": {"18": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds2431_program", "result": "PASS"},
     {"reference": "9acbb30 control, scratchpad and power release failure phases and repeated arm ID", "result": "FAIL"},
     {"reference": "894abf4 plus reviewed diff, phase regressions, 1080 arm trials, failedRelease and partition refusals", "result": "PASS"},
     {"reference": "Fresh stage 18 and 19 sweeps, Release and Debug 31/31 each, offline pack and client, Doxygen and local checks", "result": "PASS"},

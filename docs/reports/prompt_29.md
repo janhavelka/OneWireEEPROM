@@ -3,12 +3,57 @@
 | Field | Value |
 | --- | --- |
 | Stage | 29 |
-| Status | COMPLETE |
-| Revision | 12335b1f7c5add1c364b06b810e20fffc6626962 |
+| Status | PARTIAL |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `distribution` |
-| Checks | PASS |
+| Checks | NOT RUN |
 
 ## Evidence
+
+### Reopened on 2026-12-31
+
+New consumer and fake bytes and stricter extracted inventory and source
+checks invalidate the previous package approval. The candidate check in
+scripts/check_package.py now rejects extra extracted files before reuse. The
+distribution controls must also reject multiline source overrides and
+mismatched pairs.
+
+Previous checkpoint 12335b1f7c5add1c364b06b810e20fffc6626962 used 26 at
+612d98c.
+
+On b4bd0e9, `python scripts/check_package.py P --offline --candidate SHA`
+with PlatformIO 6.1.19 reproduced the lead's two identities. An initial
+run rejected concurrent report edits. A fresh directory passed.
+SHA-256 in member and content order follows.
+
+- Consumer (79)
+  `dae8968a5811a733c9b7c44b2652ed51d40b4b6dfb9bab6c0fd2a06e5d53902d`
+  `4985a0dc57810b82ae22c87d0c636e93926838977855198ee25919dc284a4807`
+- Test support (12)
+  `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441`
+  `173793f1cf24bbdf71b6561b81a20048b83c9d0fe15549f288b50c9e3fffdba5`
+
+Configured P/client with Ninja Release, GCC 15.2. The default unverified
+identity was rejected. With ONEWIRE_TEST_EXPECTED_REVISION set to the
+full candidate, ONEWIRE_TEST_EXPECTED_VERSION to 0.1.0-dev.1 and
+ONEWIRE_TEST_SUPPORT_PATH to extracted TestSupport, CTest passed
+packed_client and packed_fake_client (2/2). These fingerprints predate
+the changelog edit. The historical pair below is superseded.
+
+The focused `scripts/test_distribution.py` check_versions run also
+passed prerelease bumps, stable promotion, stale header and metadata,
+and invalid inputs. See [30](prompt_30.md) for packed identity checks.
+The complete fixture run requires disposable Git writes and the lead's
+result was unavailable at this checkpoint.
+
+Using the [composed build](prompt_35.md) and a copy of the exact
+extracted consumer as the comparison tree, verify_install passed
+find_package clients before and after relocation (1/1 each). It checked
+installed headers, license and identity, shared provider selection,
+conflicting prefixes, prerelease promotion and stale metadata.
+These focused results do not cover the two disposable commits.
+
+### History at 2026-12-29 (12335b1)
 
 Independent review covered the diff from `42357375a69a0c54f9afc5efdfedea7db7f7dd1d`
 through `dc0ea2d`, `3e4281f` and the committed repairs at `12335b1`.
@@ -128,6 +173,12 @@ for consumer and support respectively. These are fixture results only.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-29 (12335b1)
+
 I reread [prompt 29](../prompts/29_distribution.md) against the full
 diff including the committed repairs, stage 26 evidence, [peer tooling rows](../peer-api.md#template-distribution-and-release)
 and [source map](../prompts/SOURCE_MAP.md). The pinned 24Cxx generator
@@ -159,6 +210,14 @@ software review. No hardware, SDK or TEDS qualification is claimed.
 
 ## Next action
 
+Obtain the lead result for scripts/test_distribution.py OUT --candidate-pack
+P --pio-cache CORE --pio-worktree. Check version and identity controls,
+composition, installed and relocated clients, Git and copied-source
+consumers and mixed-pair rejection. CLI manifest validation remains
+separate. Repack any new candidate before accepting it.
+
+### History at 2026-12-29 (12335b1)
+
 AgentCore owns Git writes. Local main was three commits ahead of its
 cached upstream. Reproduce this candidate from its recorded revision.
 Repeat the [candidate procedure](../distribution.md) for each new SHA,
@@ -176,8 +235,12 @@ requirements remain open.
   "inputs": {
     "26": "612d98c48da7320d881361e37b03f6e1886b83c3"
   },
-  "reopened": null,
+  "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 verify_install original and relocated 1/1 each plus negative controls", "result": "PASS"},
+    {"reference": "check_versions with the working changelog and unchanged version", "result": "PASS"},
+    {"reference": "b4bd0e9 offline pack 79/12 and extracted Release clients 2/2", "result": "PASS"},
+    {"reference": "Current distribution fixtures and PlatformIO CLI validation unavailable", "result": "NOT RUN"},
     {"reference": "12335b1/pack.log and archives.log, both committed archives and independent repack comparison", "result": "PASS"},
     {"reference": "12335b1/clients.log, direct, installed, relocated and paired clients and four refusal cases", "result": "PASS"},
     {"reference": "12335b1/pio-archive.log and controls.log, extracted candidate and pinned local Git dependency", "result": "PASS"},
@@ -190,11 +253,7 @@ requirements remain open.
     {"reference": "Online CLI SPDX validation and deferred remote jobs including Windows and Linux parity", "result": "NOT RUN"}
   ],
   "scope": {},
-  "archive": {
-    "candidate": "12335b1f7c5add1c364b06b810e20fffc6626962",
-    "members_sha256": "ea8cd31b1f5b600e3554bb17c165f012a4046693226dfdeb4d3f4f8c101b5c3c",
-    "contents_sha256": "62215e072e0075d320b9ef4fb50a553db0bc8bf7f229ce3253f8dd1c61b7eb86"
-  },
+  "archive": null,
   "ci": {},
   "verdict": null
 }

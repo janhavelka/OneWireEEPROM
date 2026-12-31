@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 8 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `session-lifecycle` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The revised fake and borrowed descriptor feed session setup. claims,
+generations, borrowing and releaseFaults still isolate buses, reject stale
+ownership and keep one release per acquired lease, including failed unlock
+recovery.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 7 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `session_lifecycle`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -90,6 +107,12 @@ used fresh directories under `build/p8-close`.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 Reread the [full prompt](../prompts/8_session-lifecycle.md) and reviewed
 the integrated changes from `a71d16d`. Two independent reviewers checked
 `23fc8f6` concurrently and repeated their probes on the repairs in `dd59cb3`.
@@ -115,6 +138,11 @@ the integrated changes from `a71d16d`. Two independent reviewers checked
 
 ## Next action
 
+Use the refreshed host handoff for stage 9. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 Stage 15 integrates claims and targeted driver recovery.
 The [audit](prompt_13.md) closes the host review only.
 
@@ -131,9 +159,10 @@ claims and targeted recovery. No target, hardware or interoperability result.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"7": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"7": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including session_lifecycle", "result": "PASS"},
     {"reference": "Teardown after transient power at 0b135fe and lost interlock under contention at c84198c", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including session_lifecycle master_conformance", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including session_lifecycle master_conformance", "result": "PASS"},

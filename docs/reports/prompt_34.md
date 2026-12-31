@@ -4,11 +4,50 @@
 | --- | --- |
 | Stage | 34 |
 | Status | PARTIAL |
-| Revision | c9c24b4861249d452a976ad922e1c0d1f83110e1 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-software` |
-| Checks | NOT RUN |
+| Checks | BLOCKED |
 
 ## Evidence
+
+### Retest on 2026-12-31
+
+The repaired console and runner replace the earlier integrated verdict.
+The lead verified native replay, both fuzzers and the maintenance
+suites. At `2f5a577` `cross_profile --full` had 94,591 ordinary and 5,574
+diagnostic cases with zero failures. The independent native client
+passed 4/4 under each sanitizer. See [35](prompt_35.md) for the focused
+extracted client builds. Full fixture checks remain open.
+
+### Candidate archives
+
+The lead ran `python scripts/check_package.py P --offline --candidate SHA`
+with PlatformIO 6.1.19 on clean Windows `b4bd0e9`. SHA-256 identities
+from the two generated records follow.
+
+| Archive | Sorted members | Unpacked contents |
+| --- | --- | --- |
+| Consumer (79) | `dae8968a5811a733c9b7c44b2652ed51d40b4b6dfb9bab6c0fd2a06e5d53902d` | `4985a0dc57810b82ae22c87d0c636e93926838977855198ee25919dc284a4807` |
+| Native support (12) | `34489cb8ff1a9e43a1b4370fbf4fcc84c40c9c2dc9298135abb27f11154b2441` | `173793f1cf24bbdf71b6561b81a20048b83c9d0fe15549f288b50c9e3fffdba5` |
+
+CLI manifest validation was NOT RUN. The distribution result is
+pending, so the structured archive stays open.
+
+The [lead checks](prompt_30.md#lead-checks) cover Windows Release
+49/49 at `b4bd0e9` and sanitizer 49/49 at `2f5a577` on unchanged C++.
+The sanitizer run predates the Python runner fixes. CI deferred under
+D052. Host evidence only.
+
+The local `scripts/test_distribution.py` verify_console check used the
+[extracted pair](prompt_29.md) at b4bd0e9 with GCC 15.2 Release.
+Both client tests passed. The matching simulated campaign replayed.
+Expecting 2f5a577 at the same version stopped at the version handshake
+without bus access. This used one archive pair and two expectations.
+
+### History through the reopening on 2026-12-31
+
+Previous report revision `c9c24b4861249d452a976ad922e1c0d1f83110e1`. Earlier results
+apply only to their recorded revisions.
 
 **Reopened 2026-12-31.** The stage 30 and 33 changes invalidate the integrated console, final
 accounting and package verdict. The fingerprints at `c9c24b4` below
@@ -214,6 +253,15 @@ and RTTI off. For each configuration ran `cmake --build DIR --parallel 2`,
 | Repository | PASS `python scripts/test_check_promptset.py` (282 cases and registration, inventory and reference controls), `python scripts/check_promptset.py` with and without `--next`, `python scripts/check_repository.py`, `git diff --check` and `git diff --cached --check`. |
 
 ## Review
+
+The requirements reviewer accepted `b4bd0e9` after the timing and
+refusal retests. At `2f5a577` the implementation reviewer confirmed
+rollback, timing and debit repairs, rejection of an injected Version.h,
+indirect source overrides and a missing `owner_headers.cpp`. Native
+decode failures still lost bytes. See the [three runner fixes](prompt_33.md#runner-confirmation)
+and the remaining pipe diagnostic limit. The second verdict is pending.
+
+### Earlier findings through 2026-12-31
 
 Reread the complete [assignment](../prompts/34_audit-software.md) against
 the integrated diff. Two fresh, independent read-only reviewers ran
@@ -442,22 +490,11 @@ Used Python 3.12.10, MinGW GCC 15.1.0, CMake and CTest 4.0.1.
 
 ## Next action
 
-After 30 and 33, repeat both independent scopes on a fresh committed
-consumer and support pair. Recheck fingerprints, isolated and relocated
-clients, generated identity swaps, strict host suites, full callback
-sweep and packed console aliases, maintenance and loss controls.
-Reconcile findings before supplying the audited input to 35.
-
-### Previous handoff
-
-Resume with [35](../prompts/35_consumer-handoff.md). Preserve the
-remaining platform limits. MinGW lacks the Linux ASan and UBSan
-runtimes. Online PlatformIO manifest validation and cross-OS archive
-comparison remain open. No remote jobs were dispatched or polled
-under OWE-D052. Preserve merge and release checks. Stages 36 and 37
-own their respective SDK reviews. This host verdict supplies no
-physical evidence, authority to operate a bench or independent
-interoperability claim.
+After 27-30 and 33, reconcile both scopes including the final runner
+confirmation. Record `scripts/test_distribution.py` with --candidate-pack,
+--pio-cache and --pio-worktree. Verify isolated and relocated consumers,
+matching test support, maps, provider conflicts, aliases, maintenance,
+loss and same-version handshake swaps before handing off to 35.
 
 ## Evidence record
 
@@ -473,6 +510,9 @@ interoperability claim.
   },
   "reopened": "2026-12-31",
   "evidence": [
+    {"reference": "b4bd0e9 verify_console matching replay and rejection of 2f5a577 at the handshake", "result": "PASS"},
+    {"reference": "b4bd0e9 host checks, console, runner, both fuzzers, replay and offline archive identities", "result": "PASS"},
+    {"reference": "2026-12-31 open at b4bd0e9. Final implementation review and isolated distribution checks", "result": "BLOCKED"},
     {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "NOT RUN"},
     {"reference": "build/t34/pack.log, clients.log, verify.log and distribution.log at 9692f7b", "result": "PASS"},
     {"reference": "build/t34/queue-before.log and mixed port and ROM on 9692f7b", "result": "FAIL"},

@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 15 |
 | Status | COMPLETE |
-| Revision | 526cc25ca2d3f7717a848d3baf7096d27de19a32 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `driver-lifecycle` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The refreshed profiles and unlock behavior affect health. Session::track now
+passes sourceLost() to recordHealth in src/Driver.cpp. A stale comparison
+cannot reset failures. Threshold, claim replacement, borrowed recovery and
+release failures still preserve owner boundaries.
+
+Previous checkpoint 526cc25ca2d3f7717a848d3baf7096d27de19a32 used 14 at
+526cc25.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `driver_health`, `driver_claims`, `driver_recovery`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-26 (526cc25)
 
 Reopened 2026-12-26 during the review of stages 13 and 14 at 2c74a01.
 Prior acceptance at 37d4639 is retained below.
@@ -132,6 +149,12 @@ No SDK, hardware or independent interoperability evidence.
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-26 (526cc25)
+
 Reread the [full prompt](../prompts/15_driver-lifecycle.md) against the
 integrated diff over 63c0a8b. Two contributors owned separate claim and
 recovery test files. Two fresh reviewers independently examined caller
@@ -155,6 +178,11 @@ same cases after fixes. No open software finding in this scope.
 
 ## Next action
 
+Use the refreshed host handoff for stage 16. Hardware qualification remains
+open.
+
+### History at 2026-12-26 (526cc25)
+
 [Stage 16](../prompts/16_ds2431-read.md) owns DS2431 ordinary reads.
 Use checkAccess before opening, recheck the same source under the
 reservation and bracket each acquisition with full-ROM evidence. Call
@@ -167,9 +195,10 @@ target and hardware claims open.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"14": "526cc25ca2d3f7717a848d3baf7096d27de19a32"},
+  "inputs": {"14": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including driver_health, driver_claims, driver_recovery", "result": "PASS"},
     {"reference": "Pre-dispatch refusal on a quarantined loan charged again at 36df6c1", "result": "FAIL"},
     {"reference": "2026-12-26 integrated retest at 526cc25 including driver_claims driver_health driver_recovery", "result": "PASS"},
     {"reference": "2026-12-26 integrated retest at 37d4639 including driver_claims driver_health driver_recovery", "result": "PASS"},

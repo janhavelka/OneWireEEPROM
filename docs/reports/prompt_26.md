@@ -4,11 +4,31 @@
 | --- | --- |
 | Stage | 26 |
 | Status | COMPLETE |
-| Revision | 612d98c48da7320d881361e37b03f6e1886b83c3 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `audit-core`, `profile-selection` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored 2026-12-31
+
+Transport lifetime, lost-source health, control evidence and the
+DS24B33 fake changed the portable contract or its test inputs.
+Rechecked the full prompt against the refreshed inputs. Prior checkpoint
+`612d98c48da7320d881361e37b03f6e1886b83c3` consumed 13 at 526cc25, 21 at
+c69fa75, 22 at 736bd91, 23 at d689829, 24 at cc05b7c, 25 at 933e46c, 63 at
+660c410.
+
+Lead checks passed on b4bd0e9 (Windows GCC 15.2 strict Release, 49/49).
+At 2f5a577, WSL GCC 13.3 Debug ASan and UBSan with
+`-fno-sanitize-recover=all` passed 49/49 and `cross_profile --full`
+(94,591 ordinary and 5,574 diagnostic cases, zero failures).
+`scripts/check_doxygen.py` passed with 1.13.2, 15 headers, 837
+declarations and negative controls. These results carry forward because
+only Python bench tooling, its tests and guide and a CTest timeout
+changed through b4bd0e9. All device results are simulated.
+
+### Earlier evidence (2026-12-28, 612d98c)
 
 **2026-12-28. OWE-D014 passes for the native standard-speed contract.**
 Close [Q001](../open-questions.md) for original DS2431 and original
@@ -291,6 +311,34 @@ python -B scripts/run_host_tests.py <dir> -C <config>
 
 ## Review
 
+### Independent review, 2026-12-31
+
+Both D021 scopes examined fef1e23 through 39944ce and rechecked
+2f5a577. Source and requirements accepted through b4bd0e9.
+Implementation and consumer accepted at 2f5a577 for this scope.
+The pending bench recheck does not affect this decision.
+
+The source reviewer withheld settlement pending the register, PF
+fixture and copy-model corrections. Rechecks in [21](prompt_21.md)
+and [25](prompt_25.md) closed all three. The consumer reviewer verified
+named descriptors and explicitly typed member pointers still compile.
+TransportCall::open rejects mutable and const temporaries. Taking its
+address now requires overload selection. All seven guide fragments
+passed the independent probe at 39944ce. Only the scalar and conditional
+fragments run in readme_examples. The full fault matrix and Doxygen
+results above meet the consumer review conditions.
+
+The [master mapping](prompt_63.md) and master_conformance retain the
+hardware refusals. tests/core_client.cpp exercises registry, captures,
+rawFailure, secondAcquisition and conditional for selection, passive
+bounds, counts, lost participation and preimage protection. Together
+with transport_contract, driver_health, CRC and slot tests and the
+external client (4/4 under each sanitizer), these support the D014
+settlement and Q001 closure for native use. Retain the unchanged
+parity, duration and selection analysis below.
+
+### Earlier review (2026-12-28)
+
 Two independent read-only D021 sessions ran concurrently against
 `b1855d1..8cdd77d`. Both found the same discrepancy. The source reviewer
 derived selection, scratchpad, hold, CRC, D029 and D046 expectations from
@@ -342,6 +390,12 @@ credit. Reread the full prompt and integrated changes after retesting.
 
 ## Next action
 
+Retain the raw failure and conditional cases for helpers, console and owner integration.
+Remote jobs remain deferred under D052. Target qualification, physical
+evidence and interoperability remain separate.
+
+### Earlier handoff (2026-12-28)
+
 AgentCore owns the pending commit and synchronization. Stage 27 should
 reuse `conditional` and the stage 25 fault table for each helper and
 single-unit crossing refusal. See [handoffs](../prompts/HANDOFFS.md)
@@ -355,16 +409,19 @@ Verify them at 38 and 61. Merge and release gates are unchanged.
 {
   "alternative": null,
   "inputs": {
-    "13": "526cc25ca2d3f7717a848d3baf7096d27de19a32",
-    "21": "c69fa750439b16d80b1d6ebf558ef96391b0c13c",
-    "22": "736bd912f3af620c95f2acd5699c01b262d590e7",
-    "23": "d689829097a1196865ff37ee425f0d17407d3367",
-    "24": "cc05b7c42bec02d122765456953b87a32fb63251",
-    "25": "933e46c59bccb6f5a1ff9dd2d24860282f028e36",
-    "63": "660c410bb94b0aa4835bb0a32ce85c686715a9e8"
+    "13": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "21": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "22": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "23": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "24": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "25": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",
+    "63": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "Settlement withheld at 39944ce for DS2431 evidence and DS24B33 simulated copy gaps", "result": "FAIL"},
+    {"reference": "2f5a577 independent follow-ups and lead checks, core_client, transport_contract, native_slots, native_faults, full callback sweep and Doxygen overload checks", "result": "PASS"},
+    {"reference": "b4bd0e9 source confirmation and Windows strict Release 49/49", "result": "PASS"},
     {
       "reference": "Verified stage 63 source digests and prerequisite ledger at b1855d1",
       "result": "PASS"

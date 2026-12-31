@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Test the README examples for corroborated scalar reads and conditional
+  page edits on simulated devices.
+
 - Add a portable external owner example for bounded two-pass reads,
   polled requests and simulated maintenance. Test durable per-unit
   outcomes, read-only reconciliation and separately approved DS24B33
@@ -108,6 +111,14 @@ Hardware qualification remains open.
 
 ### Changed
 
+- Keep a named transport descriptor alive through finish. `TransportCall::open`
+  now rejects temporaries. Use a typed pointer when selecting the overload.
+- Update example callers for `JobAdmission`, `JobRelease` and the
+  `onewireeeprom::example::maintenance` namespace. Validators receive
+  original bytes. The port owns rollback and reports release separately.
+- Regenerate bench journals. Capture and replay now check individual step
+  times, command and campaign deadlines, submission authority and durable
+  wear accounting. Failed exchanges retain bounded diagnostics.
 - Initialize the first verification or conditional read buffer to the
   complement of its reference so an unwritten byte cannot match by
   coincidence. Exercise both original profiles with incomplete replies.
@@ -129,5 +140,21 @@ Hardware qualification remains open.
 - Limit the consumer package to portable sources, build inputs, license,
   user documentation and the example. Check the packed contents, line
   endings and an isolated client. Run strict native, analysis and sanitizer CI.
+
+### Fixed
+
+- Withhold health credit and stale mismatch details when the source changes
+  at unlock. Preserve the comparison phase, first failure and confirmed work.
+  Report the failed DS2431 register row without blaming unread data rows.
+- Honor console stops and pauses under reply pressure and defer automatic
+  steps while UART input is buffered. Detect failed ESP32 pull-downs and
+  late presence or data samples.
+- Validate temporary edits before copying and check readback separately.
+  Account for approval, rollback and reconciliation time. Report oversized
+  edits, early refusals and retained leases without a second unlock.
+- Correct simulated DS2431 scratchpad state and completion handling and
+  expose possible repeated DS24B33 copies.
+- Reject unexpected files in extracted packages and multiline source
+  overrides before building clients.
 
 [Unreleased]: https://github.com/janhavelka/OneWireEEPROM/tree/main

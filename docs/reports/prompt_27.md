@@ -4,11 +4,32 @@
 | --- | --- |
 | Stage | 27 |
 | Status | COMPLETE |
-| Revision | 37214efa31c2b66425ec47ebf21103cc80d7caf2 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `memory-convenience` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+Driver::runRead in src/Memory.cpp retains Compare when unlock invalidates
+mismatch details. The full callback sweep covers helper parity, codecs,
+crossing edits, skip counts and mutation failures. tests/readme.cpp.in
+checks the corrected corroborated scalar and conditional page edit against
+the README.
+
+Previous checkpoint 37214efa31c2b66425ec47ebf21103cc80d7caf2 used 26 at
+612d98c.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `core_client`, `cross_profile`, `readme_examples`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+At 2f5a577, cross_profile --full passed 94,591 ordinary and 5,574 diagnostic
+callback cases with zero failures.
+
+### History at 2026-12-28 (37214ef)
 
 The clean base was `35922d9`. Compared the [stage 26 audit](prompt_26.md)
 at `612d98c` with its final review repair. The repair changed
@@ -117,6 +138,12 @@ python -B scripts/run_host_tests.py $D -C $C
 
 ## Review
 
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-28 (37214ef)
+
 Reread the original prompt and traced successful and failed calls through
 the shared admission, protocol and cleanup paths. Confirmed no ordinary
 shortcut enters preparation or recovery. A reset that exceeds its callback
@@ -151,6 +178,11 @@ its trace observer with the fake's event numbering on each new request.
 
 ## Next action
 
+Use the refreshed host handoff for stage 28. Hardware qualification remains
+open.
+
+### History at 2026-12-28 (37214ef)
+
 Stages 30 and 35 own replaying the verify, mismatch, conflicting neighbor
 and conditional preimage cases through the console and owner jobs.
 Stage 28 owns external native qualification. Stage 29 owns candidate
@@ -164,10 +196,12 @@ synchronization of this reviewed diff.
 {
   "alternative": null,
   "inputs": {
-    "26": "612d98c48da7320d881361e37b03f6e1886b83c3"
+    "26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"
   },
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including core_client, cross_profile, readme_examples", "result": "PASS"},
+    {"reference": "2f5a577 cross_profile --full, 100165 cases on identical C++", "result": "PASS"},
     {"reference": "37214ef archive with final helperWrites tests, four lost physical ranges in B/red.log", "result": "FAIL"},
     {"reference": "Corrected scalar refusals on both profiles in B/probe-after.log and helperWrites", "result": "PASS"},
     {"reference": "B/archive, B/packed-sweep.log, README example and B/docs.log on reviewed inputs", "result": "PASS"},

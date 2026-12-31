@@ -4,11 +4,28 @@
 | --- | --- |
 | Stage | 23 |
 | Status | COMPLETE |
-| Revision | d689829097a1196865ff37ee425f0d17407d3367 |
+| Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds24b33-scratchpad` |
 | Checks | PASS |
 
 ## Evidence
+
+### Reopened and restored on 2026-12-31
+
+The refreshed page reader and fake feed staging. protocolLengths and
+readSlots distinguish offsets 30 and 31 and exclude a read CRC.
+damagedFrames and missingEvidence reject short authorization and missing
+neighbors before copy.
+
+Previous checkpoint d689829097a1196865ff37ee425f0d17407d3367 used 22 at
+736bd91.
+
+At b4bd0e9 the lead's strict Windows GCC 15.2 Release suite passed 49/49
+including `ds24b33_scratchpad`. See [shared
+verification](prompt_6.md#shared-verification) for Debug and source
+equivalence.
+
+### History at 2026-12-27 (d689829)
 
 2026-12-27. The assignment, sequence and initial `--next` agreed on
 stage 23. Clean `main` and local `origin/main` matched the implementation
@@ -71,6 +88,12 @@ FakeBus.h and test_ds24b33_scratchpad.cpp are `3465d26749cb`,
 `412f75a53a2f`, `ef8051c8bc71`, `2bc115932319` and `0a013a84bb82`.
 
 ## Review
+
+2026-12-31. Rechecked the full prompt against the revised inputs and the
+cases above. The earlier evidence below remains specific to its original
+revision.
+
+### History at 2026-12-27 (d689829)
 
 The initial implementation review covered the full prompt and integrated
 hunks in separate source and caller passes.
@@ -199,6 +222,11 @@ with the same tools and flags.
 
 ## Next action
 
+Use the refreshed host handoff for stage 24. Hardware qualification remains
+open.
+
+### History at 2026-12-27 (d689829)
+
 AgentCore owns Git writes and synchronization of the reviewed diff.
 Stage 24 owns integration with actual copy dispatch, completion and
 full-page verification. Retest the staging cases when connecting that
@@ -212,9 +240,10 @@ and Q018, Q022 and Q023 remain open. Preserve merge and release gates.
 ~~~json
 {
   "alternative": null,
-  "inputs": {"22": "736bd912f3af620c95f2acd5699c01b262d590e7"},
+  "inputs": {"22": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "b4bd0e9 strict Release host 49/49 including ds24b33_scratchpad", "result": "PASS"},
     {"reference": "Original DS24B33 Rev 6 source, current stage 22 input and integrated source/caller review", "result": "PASS"},
     {"reference": "Literal scratchpad vectors, slot counts, page grants and merges, faults and token lifetime", "result": "PASS"},
     {"reference": "Release and Debug 34/34, examples and focused DS24B33 and DS2431 staging and CRC tests", "result": "PASS"},
