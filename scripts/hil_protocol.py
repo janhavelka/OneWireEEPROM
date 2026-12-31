@@ -193,6 +193,29 @@ def edit_result(r, step, width):
     return offsets
 
 
+def wire_counts(pairs, scans, changed):
+    # Each F0 pair has two bracketed reads. A changed unit also needs a
+    # target check and three Match ROM frames for stage, inspect and copy.
+    return scans + 4 * pairs + changed, 2 * pairs + 3 * changed
+
+
+def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0):
+    """Standard speed, DS2431 Rev 16 pp. 2, 16 and DS24B33 Rev 6 pp. 2-3, 18."""
+    searches, matches = wire_counts(pairs, scans, changed)
+    mixed = len({rom[:2] for rom in plan["inventory"]}) > 1
+    reset = 480 + (480 if mixed else 60 + 240 + 5)
+    # tx includes Search ROM opcodes, but not the 64 read/read/write triplets.
+    # Both admitted full-range profiles exclude accelerated slots (Q022).
+    slots = 8 * (tx + rx) + 64 * 3 * searches
+    duration = reset * (searches + matches) + 65 * slots
+    if changed:
+        # The hold can overlap the tail of the final E/S slot (MSB zero).
+        # Count only minimum low (rounded down) and programming offset there.
+        edge = 60 if plan["profile"] == 4 else 52 + 5
+        duration += COPY_HOLD_US[plan["profile"]] + edge - 65
+    return duration
+
+
 def check_trace(trace, plan, pairs=(), scans=0, edit=None, recovery=0):
     """Match native callback counts, targeted ROM and acquisition order independently."""
     reads = [address for address in pairs for _ in range(2)]
@@ -205,8 +228,7 @@ def check_trace(trace, plan, pairs=(), scans=0, edit=None, recovery=0):
         prior = 4 if plan["unit"] == 8 else 2
         effects = [[name, prior, base if name in ("stage", "copy") else 0]
                    for name in ("stage", "inspect", "copy", "arm", "trigger", "complete")]
-    searches = scans + 2 * len(reads) + changed
-    matches = len(reads) + 3 * changed
+    searches, matches = wire_counts(len(pairs), scans, changed)
     calls = (3 if searches or recovery else 0) + 66 * scans + 136 * len(reads) + recovery
     calls += (91 if plan["unit"] == 8 else 90) * changed
     expected = [calls, searches, 64 * searches, searches + matches, changed, changed, changed,

@@ -57,8 +57,11 @@ for an independently established profile.
   identity is tolerated. Heap floors, maximum free-byte drop, queue bounds
   and lateness are inclusive. Each command must still fit its slot.
   The runner checks the schedule and grant again after the input queue
-  check, immediately before submitting bytes. Preparation and trailing
-  loss checks consume the original command timeout.
+  check, immediately before submitting bytes. One deadline runs from
+  command entry through permission checks, journal preparation, any
+  reservation, submission, receipt and trailing loss and grant checks.
+  A pause cannot extend it. Final checks and endpoint close must finish
+  by the total deadline.
   The reported queue high-water mark must cover all records queued
   together by any prior dispatch, counting one LF per record. Each record
   must fit the formatter's 6,143-byte output limit including that LF.
@@ -88,6 +91,10 @@ for an independently established profile.
   step even for equality, one restoration per exposed unit, and two
   recovery attempts per original DS24B33 page. Only an explicit restore
   with its own authority may put changed bytes back, even one at a time.
+  Only a synced `resolved` record clears a pending step. Replay must match
+  that record exactly. Equality and a proven stale preimage return the
+  debit at that point. A confirmed copy keeps the charge. Missing or
+  inconsistent resolution leaves the step and its debit pending.
   The timeout must cover at least the registered copy hold of 12,500 µs
   for DS2431 A1, 10,000 µs for A2+ or 5,000 µs for original DS24B33.
   The owner and driver must also allow for transfer and safe release.
@@ -112,20 +119,38 @@ the private records preceding finalization, including the frozen options
 and baseline digest. It reports per-command times and the slowest operation.
 The digest detects drift. It does not authenticate a recorder. Keep the
 original run intact. Do not edit an old transcript to match a new runner.
-The fake host clock advances in 1 ms increments between
-replies and jumps to scheduled waits. Device times come from the simulated
-transport. Neither measures board latency.
+The fake host clock advances by the simulated terminal duration plus
+1 ms per exchange and jumps to scheduled waits. Device times come from
+the simulated transport. Neither measures board latency.
 
-The private exchange record timestamps preparation (`start`), submission
-to the endpoint (`submitted`), terminal line receipt (`received`) and
-completion of the loss check (`end`) relative to the campaign start.
-Replay uses the same submission limit. Host times in the summary cover
-submission through receipt. For live-origin records, including replay,
-device elapsed time may exceed this interval by at most 2 µs for combined
-clock quantization plus 200 ppm of the host interval rounded up to whole
-microseconds. The owner must verify these clock bounds before use. They
-are admission limits. Native simulation uses independent
-virtual clocks and skips only this comparison.
+The send checkpoint's `at` and the exchange's `start` mark command entry.
+The private journal times submission (`submitted`), terminal receipt
+(`received`), trailing checks (`end`) and campaign closure (`closed`) from
+the same monotonic origin. A timing refusal before submission records
+`blocked`. A `failed_exchange` retains the reason, available timestamps
+and up to 16,384 bytes in `raw_hex`, with a truncation flag. Late replies
+and replies followed by loss are diagnostic only. A short write or
+absent reply supplies no receipt time. Replay never interprets failed
+exchange bytes as a terminal result.
+
+Host times in the summary cover submission through receipt. For live
+records, device time may exceed that interval by at most 2 µs plus
+200 ppm of the interval rounded up to whole microseconds. The owner
+must verify those clock bounds. On capture and replay, both intervals
+must also cover the minimum traffic time less the same allowance
+calculated on that minimum. This lower bound applies to simulations too.
+
+Each Search ROM costs 200 slots including the opcode. Each corroborated
+pair requires four searches and two Match ROM frames. A changed unit
+adds one search, three scratchpad frames and the profile hold. Count
+each transmitted and received byte once and add the search triplets.
+The hold can overlap the end of the last authorization slot, so count
+only its minimum low time and programming offset before the hold.
+Each search and matched frame needs a 480 µs reset low and at least
+305 µs high (480 µs for mixed families). Both admitted standard-speed
+profiles use 65 µs slots under the [full-range limits and Q022](first-profile-evidence.md).
+See [DS2431 Rev 16, pp. 2–4, 16](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=2)
+and [DS24B33 Rev 6, pp. 2–4, 18](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=3).
 
 For later integration the owner can pass a [Live](../scripts/hil_io.py)
 adapter to [execute](../scripts/hil_campaign.py) with `require_live=True`.

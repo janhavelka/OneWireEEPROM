@@ -65,7 +65,16 @@ class Journal:
         self.used += len(line)
         check(len(line) <= RECORD and self.used <= self.limit, "storage cap")
         if not self.replay:
-            sync(self.file, line)
+            # A failed flush/fsync can leave a complete but uncommitted
+            # resolution visible. Discard only the attempted append.
+            offset = self.file.tell()
+            try:
+                sync(self.file, line)
+            except (OSError, Stop, KeyboardInterrupt):
+                self.file.seek(offset)
+                self.file.truncate()
+                os.fsync(self.file.fileno())
+                raise
         self.hash.update(line)
         return value
 
@@ -173,7 +182,11 @@ class Native:
                 raise Stop("native response timeout") from error
             check(line and len(line) <= FRAME, "lost native reply")
             if line.startswith(b"#"):
-                self.clock.us += 1000
+                # Model the simulated job plus a millisecond of host overhead.
+                # Manual acknowledgement and terminal share one dispatch.
+                elapsed = max((decode(raw)["elapsed_us"] for raw in lines), default=0)
+                check(uint(elapsed), "invalid native duration")
+                self.clock.us += 1000 + elapsed
                 return lines, decode(line[1:])
             check(len(lines) < 2, "unsolicited reply")
             lines.append(line)
@@ -215,19 +228,18 @@ class Live:
             check(self.owner.reserve(plan, sequence, step) is True, "owner reservation", "rejected")
         return b""
 
-    def exchange(self, frame, deadline, authorize):
-        port = self.endpoint
-        check(port.clean() is True, "unsolicited input or loss")
-        # Preparation and the final permission check share the original budget.
-        submitted = authorize()
+    def prepare(self):
+        check(self.endpoint.clean() is True, "unsolicited input or loss")
+
+    def exchange(self, frame, submitted, deadline):
         left = deadline - submitted
         check(left > 0, "pre-write timeout")
-        check(port.write(frame, left) == len(frame), "short outbound write")
-        write_budget = left
-        left = deadline - self.clock.now()
-        check(0 < left <= write_budget, "write timeout")
-        raw = port.readline(FRAME + 1, left)
-        received = self.clock.now()
-        check(deadline - left <= received <= deadline, "read timeout")
-        check(port.clean() is True, "extra bytes or loss")
-        return [raw], submitted, received
+        check(self.endpoint.write(frame, left) == len(frame), "short outbound write")
+        read_start = self.clock.now()
+        check(submitted <= read_start < deadline, "write timeout")
+        # Hand off the bytes before any trailing check can discard them.
+        return [self.endpoint.readline(FRAME + 1, deadline - read_start)], read_start
+
+    def check_receipt(self, read_start, received, deadline):
+        check(read_start <= received <= deadline, "read timeout")
+        check(self.endpoint.clean() is True, "extra bytes or loss")

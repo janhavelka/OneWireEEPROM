@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from check_promptset import workspace
 from hil_campaign import EXIT, Runner, execute
-from hil_io import FakeClock, Journal, Live, Native
+from hil_io import FakeClock, Journal, Live, Native, sync
 from hil_plan import IDENTITY, TARGET, fixture
 from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, negotiate, terminal)
 
@@ -115,7 +115,7 @@ class Synthetic(Native):
     def exchange(self, frame, timeout, setup=b""):
         self.sent.append(frame)
         event = next(self.replies)
-        self.clock.us += 1000
+        self.clock.us += event["received"] - event["submitted"]
         return [s.encode() for s in event["raw"]], event["trace"]
 
 
@@ -165,6 +165,48 @@ class TimedEndpoint:
         self.clock.us += self.duration
         raw = self.rows[len(self.sent) - 1]["raw"][0]
         return raw.replace("native-fake", self.plan["build"]).rstrip().encode() + b"\n"
+
+
+class MutationEndpoint(TimedEndpoint):
+    """Deliver the compiled job terminal directly, without native manual stepping."""
+
+    reserved = 0
+    fault = ""
+
+    def reserve(self, plan, sequence, step):
+        self.reserved += 1
+        if self.fault == "reserve":
+            self.clock.us += TIMEOUT + 1
+        return True
+
+    def clean(self):
+        if self.reserved and not self.before_send:
+            if self.fault == "loss":
+                return False
+            if self.fault == "exception":
+                raise OSError()
+            if self.fault == "trailing":
+                self.clock.us += 1
+        return super().clean()
+
+    def write(self, data, timeout):
+        size = super().write(data, timeout)
+        if self.reserved and self.fault == "write":
+            self.clock.us += timeout
+        return size
+
+    def readline(self, limit, timeout):
+        if not self.reserved:
+            return super().readline(limit, timeout)
+        self.clock.us += timeout + int(self.fault == "late")
+        if self.fault == "timeout":
+            raise TimeoutError()
+        raw = next(e["raw"][1] for e in self.rows if len(e["raw"]) == 2)
+        terminal = dict(decode(raw.encode()), build=self.plan["build"], sequence=len(self.sent))
+        self.reply = encode(terminal) + b"\n" if self.fault != "oversize" else b"\xff" * limit
+        if self.fault == "empty":
+            self.reply = b""
+        return self.reply
 
 
 class Campaign(unittest.TestCase):
@@ -1009,6 +1051,192 @@ class Campaign(unittest.TestCase):
         self.assertEqual(endpoint.sent[first + 4][2], TIMEOUT - 1)
         self.assertEqual(execute(p, directory, replay=True)["outcome"], "complete")
 
+    def test_wire_minimum_on_both_clocks(self):
+        # 200 slots per search plus reset low and the entire reset high.
+        for name, minimum in (("row", 13960), ("page", 13785)):
+            p = fixture(name)
+            self.run_plan(p)
+            source = Script(self.directory)
+            p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+            edge = minimum - 5  # 2 us plus ceil(200 ppm)
+            for label, device, host in (("both", 10000, 10000), ("device", edge - 1, 2000000),
+                                        ("host", edge, edge - 1), ("edge", edge, edge)):
+                with self.subTest(name=name, label=label):
+                    script = deepcopy(source)
+                    script.change("init", elapsed_us=device)
+                    index = script.replies.index(script.row("init"))
+
+                    class Endpoint(TimedEndpoint):
+                        def readline(self, limit, timeout):
+                            self.duration = host if len(self.sent) == index + 1 else 2000000
+                            return super().readline(limit, timeout)
+
+                    endpoint = Endpoint(script, p)
+                    path = self.root / (name + label)
+                    result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
+                    replay = execute(p, path, replay=True)
+                    self.assertEqual(result["live_pass"], label == "edge", result["reason"])
+                    self.assertEqual(replay, dict(result, mode="replay", live_pass=False))
+                    if label != "edge":
+                        self.assertEqual(len(endpoint.sent), index + 1)
+                        self.assertEqual(result["reason"], "impossible wire duration")
+
+    def test_frame_and_copy_minimum(self):
+        for name, reset, hold, scratch_bytes in (("row", 960, 10000, 59), ("page", 785, 5000, 105)):
+            p = programming(name)
+            self.run_plan(p)
+            source = Script(self.directory)
+            # One pair is two search / Match + F0 / search sequences.
+            search = reset + 200 * 65
+            pair = 4 * search + 2 * (reset + (12 + p["unit"]) * 520)
+            # Control (row only), preimage and verification, plus three
+            # scratchpad frames. Leave only half the mandatory hold.
+            edit = pair * (3 if name == "row" else 2) + search + 3 * reset + scratch_bytes * 520 + hold // 2
+            for command, duration in (("discover", len(p["inventory"]) * search - 100),
+                                      ("read", 16 * pair - 1000), ("scratch", edit)):
+                with self.subTest(name=name, command=command):
+                    script = deepcopy(source)
+                    raw = (next(e["raw"] for e in script.replies if len(e["raw"]) == 2)
+                           if command == "scratch" else script.row(command)["raw"])
+                    r = decode(raw[-1].encode())
+                    r["elapsed_us"] = duration
+                    for step in r["step_evidence"]:
+                        step[1] = duration // r["steps"]
+                    raw[-1] = encode(r).decode() + "\n"
+                    result = self.run_plan(p, Synthetic(script), "inconclusive")
+                    self.assertEqual(result["reason"], "impossible wire duration")
+                    self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                    self.assertEqual(result["debits"], {"0": 1} if command == "scratch" else {})
+
+    def test_command_entry_and_campaign_closure(self):
+        p = fixture()
+        self.run_plan(p)
+        script = Script(self.directory)
+        p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+
+        class Delay(TimedEndpoint):
+            opened = False
+
+            def open(self):
+                self.opened = True
+
+            def current(self, plan, command, step):
+                if label == "permission" and self.opened and not self.sent and not self.clock.us:
+                    self.clock.us += TIMEOUT + 1
+                if label == "final" and len(self.sent) == len(self.rows):
+                    self.clock.us = plan["total_us"] + 1
+                return True
+
+            def close(self):
+                if label in ("close", "exact"):
+                    self.clock.us = p["total_us"] + int(label == "close")
+
+        def delayed_sync(stream, data):
+            sync(stream, data)
+            if label == "journal" and b"1 0 1 version" in data:
+                endpoint.clock.us += 300000
+
+        for label in ("permission", "journal", "final", "close", "exact"):
+            with self.subTest(label=label), patch("hil_io.sync", delayed_sync):
+                endpoint = Delay(script, p)
+                path = self.root / label
+                result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
+                self.assertEqual(result["live_pass"], label in ("journal", "exact"))
+                self.assertEqual(result["elapsed_us"], endpoint.clock.us)
+                if label == "permission":
+                    self.assertFalse(endpoint.sent)
+                elif label == "journal":
+                    self.assertEqual(endpoint.sent[0][2], TIMEOUT - 300000)
+                self.assertEqual(execute(p, path, replay=True), dict(result, mode="replay", live_pass=False))
+
+    def test_reservation_and_failed_exchange(self):
+        p = programming()
+        self.run_plan(p)
+        script = Script(self.directory)
+        p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
+        p["maintenance"]["binding"] = {k: p[k] for k in (*IDENTITY, *TARGET, "endpoint", "setup")}
+        for fault in ("reserve", "late", "loss", "exception", "oversize", "trailing", "empty", "write", "timeout"):
+            with self.subTest(fault=fault):
+                endpoint = MutationEndpoint(script, p)
+                endpoint.fault = fault
+                path = self.root / fault
+                result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
+                self.assertEqual(endpoint.reserved, 1)
+                mutations = [f for f, _, _ in endpoint.sent if f.split()[3] in (b"scratch", b"restore")]
+                self.assertEqual(len(mutations), int(fault != "reserve"))
+                self.assertEqual(result["outcome"], "inconclusive")
+                self.assertEqual(result["debits"], {"0": 1})
+                self.assertEqual(result["pending"]["step"]["command"], "scratch")
+                if fault != "reserve":
+                    event = Script(path).events[-2]
+                    self.assertIn("failed_exchange", event)
+                    self.assertEqual(event["failed_exchange"], result["reason"])
+                    self.assertEqual(event["submitted"], endpoint.sent[-1][1])
+                    reply = getattr(endpoint, "reply", b"")
+                    received = endpoint.clock.us - int(fault == "trailing") if reply else None
+                    self.assertEqual(event["received"], received)
+                    self.assertEqual(bytes.fromhex(event["raw_hex"]), reply[:FRAME])
+                    self.assertEqual(event["truncated"], len(reply) > FRAME)
+                    self.assertNotIn("raw", event)
+                self.assertEqual(result["elapsed_us"], endpoint.clock.us)
+                self.assertEqual(execute(p, path, replay=True), dict(result, mode="replay"))
+
+    def test_resolution_requires_checkpoint(self):
+        class Revoked(Instrumented):
+            def current(self, plan, command, step):
+                return not self.steps
+
+        def fail_resolution(stream, data):
+            if b'"resolved":' in data:
+                if fault == "flush":
+                    stream.write(data)
+                    stream.flush()
+                raise OSError()
+            sync(stream, data)
+
+        for action in ("changed", "equal", "stale"):
+            p = programming(equal=action == "equal")
+            change = "change 0" if action == "stale" else ""
+            for fault in ("revoked", "sync", "flush", "missing", "mismatch"):
+                with self.subTest(action=action, fault=fault):
+                    if fault in ("missing", "mismatch"):
+                        result = self.run_plan(p, Instrumented(change), "failed" if change else "complete")
+                        self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                        events = Script(self.directory).events
+                        resolutions = [e for e in events if "resolved" in e]
+                        self.assertTrue(resolutions)
+                        if fault == "missing":
+                            events.remove(resolutions[0])
+                        else:
+                            resolutions[0]["confirmed"] ^= 1
+                        (self.directory / "private.jsonl").write_bytes(b"".join(encode(e) + b"\n" for e in events))
+                    else:
+                        io = Revoked(change) if fault == "revoked" else Instrumented(change)
+                        with patch("hil_io.sync", sync if fault == "revoked" else fail_resolution):
+                            result = self.run_plan(p, io, "inconclusive")
+                        self.assertEqual(result["debits"], {"0": 1})
+                        self.assertTrue(result["pending"])
+                        self.assertFalse(any(f.startswith("restore") for f in io.frames))
+                    replay = execute(p, self.directory, replay=True)
+                    self.assertEqual(replay["outcome"], "inconclusive")
+                    self.assertEqual(replay["debits"], {"0": 1})
+                    self.assertEqual(replay["bytes"], 2 * p["capacity"] + p["unit"])
+                    self.assertEqual(replay["pending"], next(e["pending"] for e in Script(self.directory).events
+                                                             if e.get("pending")))
+
+    def test_stale_stop_must_match_resolution(self):
+        p = programming()
+        self.run_plan(p, Instrumented("change 0"), "failed")
+        events = Script(self.directory).events
+        pending = next(e["pending"] for e in events if e.get("pending"))
+        events[-1]["stopped"].update(pending=pending, debits=pending["debits"])
+        (self.directory / "private.jsonl").write_bytes(b"".join(encode(e) + b"\n" for e in events))
+        replay = execute(p, self.directory, replay=True)
+        self.assertEqual(replay["outcome"], "inconclusive")
+        # A conflicting summary cannot undo the matched resolution either.
+        self.assertIsNone(replay["pending"])
+        self.assertEqual(replay["debits"], {"0": 0})
+
     def test_owner_endpoint_and_short_write(self):
         # A scripted byte endpoint exercises the same adapter a board
         # owner would supply. Never claim these bytes as live evidence.
@@ -1108,6 +1336,8 @@ class Campaign(unittest.TestCase):
 
             def write(self, data, timeout):
                 actions.append(data)
+                if b" scratch " in data:
+                    clock.us += timeout
                 return len(data) - int(b" scratch " in data)
 
             def readline(self, limit, timeout):
@@ -1130,7 +1360,14 @@ class Campaign(unittest.TestCase):
         self.assertEqual(actions[-3], "reserve")
         self.assertIn(b" scratch ", actions[-2])
         self.assertEqual(actions[-1], "close")
-        pending, stopped = Script(directory).events[-2:]
+        pending, failure, stopped = Script(directory).events[-3:]
+        self.assertIn("failed_exchange", failure)
+        self.assertEqual(failure["failed_exchange"], "short outbound write")
+        self.assertEqual(failure["submitted"] + TIMEOUT, failure["end"])
+        self.assertIsNone(failure["received"])
+        self.assertEqual(failure["raw_hex"], "")
+        self.assertEqual(result["elapsed_us"], clock.us)
+        self.assertEqual(execute(p, directory, replay=True), dict(result, mode="replay"))
         self.assertEqual(pending["pending"], stopped["stopped"]["pending"])
         self.assertGreater(pending["at"], 0)
         self.assertEqual((directory / "backup.bin").read_bytes().hex(), p["baseline"])

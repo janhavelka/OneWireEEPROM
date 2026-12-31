@@ -7,12 +7,18 @@ from hil_io import Journal, Live, Native, digest, frozen_call, revision
 from hil_plan import admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           check, check_trace, decode, edit_result, encode, exact, negotiate,
-                          read_result, terminal, uint)
+                          minimum_wire_us, read_result, terminal, uint, wire_counts)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
 TX_CAPACITY = 12288  # examples/common/Console.h, Console::tx_
 CLOCK_RESOLUTION_US = 2  # Combined host and device interval quantization.
 CLOCK_DRIFT_PPM = 200  # Maximum relative rate difference admitted by this runner.
+ERRORS = (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError,
+          RuntimeError, EOFError, StopIteration, KeyboardInterrupt)
+
+
+def allowance(duration):
+    return CLOCK_RESOLUTION_US + (duration * CLOCK_DRIFT_PPM + 999999) // 1000000
 
 
 class Runner:
@@ -39,16 +45,17 @@ class Runner:
         return self.io.clock.now() - self.start
 
     def advance(self, instant):
-        check(uint(instant) and self.time <= instant <= self.p["total_us"], "campaign deadline", "failed")
+        check(uint(instant) and self.time <= instant, "clock reversal")
         self.time = instant
+        check(instant <= self.p["total_us"], "campaign deadline", "failed")
 
     def check_dispatch(self, instant, deadline):
-        check(uint(instant) and self.time <= instant <= deadline <= self.p["total_us"],
-              "insufficient time", "failed")
+        self.advance(instant)
         if self.sample_due is not None:
             check(instant <= self.sample_due + self.p["lateness_us"], "late dispatch", "failed")
         if self.slot_end is not None:
-            check(deadline <= self.slot_end, "sample overrun", "failed")
+            check(instant <= self.slot_end and deadline <= self.slot_end, "sample overrun", "failed")
+        check(instant < deadline <= self.p["total_us"], "insufficient time", "failed")
 
     def wait(self, target):
         if self.log.replay:
@@ -60,8 +67,60 @@ class Runner:
         self.advance(event["at"])
         check(target <= self.time <= target + self.p["lateness_us"], "schedule slip", "failed")
 
-    def exchange(self, line, step=None, resume=None, original_start=None):
+    def capture(self, frame, command, active, step, start, deadline, resume):
+        def dispatch_time():
+            instant = self.now()
+            try:
+                self.check_dispatch(instant, deadline)
+            except Stop:
+                self.log.record({"blocked": instant})
+                raise
+            return instant
+
+        def authorize():
+            check(frozen_call(self.io.current, self.p, command, active) is True,
+                  "authority withdrawn", "rejected")
+            return dispatch_time()
+
+        dispatch_time()  # Do not reserve after permission or journaling used up the budget.
+        setup = frozen_call(self.io.setup, self.p, self.seq, step)
+        if active:
+            self.log.backup(self.backup)
+        payload = frame.encode("ascii")
+        submitted = authorize()
+        if not self.native:
+            self.io.prepare()
+            submitted = authorize()
+        replies, received, trace = [], None, None
+        try:
+            if self.native:
+                replies, trace = self.io.exchange(payload, deadline - submitted, setup)
+            else:
+                replies, read_start = self.io.exchange(payload, self.start + submitted, self.start + deadline)
+                check(replies[0], "missing receipt")
+            received = self.now()
+            if not self.native:
+                self.io.check_receipt(read_start - self.start, received, deadline)
+            check(len(replies) <= 2 and all(len(raw) <= FRAME for raw in replies), "extra response")
+            raw = [line.decode("ascii") for line in replies]
+            check(frozen_call(self.io.current, self.p, command, active) is True,
+                  "authority expired", "rejected")
+            end = self.now()
+            check(received <= end <= deadline, "paused command timeout" if resume else
+                  "stalled clock or command timeout")
+        except ERRORS as error:
+            reason = str(error)[:128] if isinstance(error, Stop) else type(error).__name__
+            data = b"".join(line[:FRAME] for line in replies[:2])
+            return self.log.record(dict(failed_exchange=reason, start=start, submitted=submitted,
+                                        received=received if data else None, end=self.now(),
+                                        raw_hex=data[:FRAME].hex(), truncated=sum(map(len, replies)) > FRAME))
+        return self.log.record(dict(start=start, submitted=submitted, received=received, end=end,
+                                    raw=raw, trace=trace))
+
+    def exchange(self, line, step=None, resume=None, original=None):
         """One outbound frame. No cleanup writes, cancellation, retry or re-open on loss."""
+        if not self.log.replay:
+            self.advance(self.now())
         command = line.split()[0]
         self.seq += 1
         session = 0 if self.seq == 1 else self.p["session"]
@@ -70,67 +129,46 @@ class Runner:
         active = step if resume is None else self.pending["step"]
         timeout = self.p["timeout_us"]
         if not self.log.replay:
-            self.advance(self.now())
             check(frozen_call(self.io.current, self.p, command, active) is True,
                   "cancelled or revoked", "rejected")
+        pending = self.pending
         if step:
             self.log.backup(self.backup)
             key = str(step["risk"][0])
-            self.debits[key] += 1
-            self.pending = dict(step=step, sequence=self.seq, debits=dict(self.debits))
-        outbound = {"send": frame, "pending": self.pending}
+            debits = self.debits.copy()
+            debits[key] += 1
+            pending = dict(step=step, sequence=self.seq, debits=dict(debits))
+        outbound = {"send": frame, "pending": pending}
         if self.log.replay:
             checkpoint = self.log.record()
             exact(checkpoint, **outbound)
             self.advance(checkpoint["at"])
         else:
             self.log.record(dict(outbound, at=self.time))
+        if step:
+            self.debits, self.pending = debits, pending
+        start = self.time
+        deadline = (start if resume is None else original["start"]) + timeout
         if self.log.replay:
             event = self.log.record()
+            if "blocked" in event:
+                self.check_dispatch(event["blocked"], deadline)
+                raise Stop("inconsistent dispatch refusal")
         else:
-            setup = frozen_call(self.io.setup, self.p, self.seq, step)
-            if active:
-                self.log.backup(self.backup)
-            check(frozen_call(self.io.current, self.p, command, active) is True,
-                  "authority withdrawn", "rejected")
-            start = self.now()
-            self.check_dispatch(start, start + timeout)
-            remaining = timeout if resume is None else original_start + timeout - start
-            check(remaining > 0, "expired paused command")
-            if self.native:
-                submitted = start
-                replies, trace = self.io.exchange(frame.encode("ascii"), remaining, setup)
-                received = self.now()
-            else:
-                def authorize():
-                    check(frozen_call(self.io.current, self.p, command, active) is True,
-                          "authority withdrawn", "rejected")
-                    instant = self.now()
-                    check(instant >= start, "clock reversal")
-                    self.check_dispatch(instant, start + timeout)
-                    return self.start + instant
-
-                deadline = self.start + start + remaining
-                replies, sent_at, read_at = self.io.exchange(frame.encode("ascii"), deadline, authorize)
-                submitted, received = sent_at - self.start, read_at - self.start
-                trace = None
-            end = self.now()
-            check(len(replies) <= 2 and all(len(raw) <= FRAME for raw in replies), "extra response")
-            event = self.log.record(dict(start=start, submitted=submitted, received=received, end=end,
-                                         raw=[raw.decode("ascii") for raw in replies], trace=trace))
-            check(frozen_call(self.io.current, self.p, command, active) is True,
-                  "authority expired", "rejected")
+            event = self.capture(frame, command, active, step, start, deadline, resume)
+        if "failed_exchange" in event:
+            self.advance(event["end"])
+            raise Stop(event["failed_exchange"])
         check(isinstance(event, dict) and set(event) == {"start", "submitted", "received", "end", "raw", "trace"} and
               isinstance(event["raw"], list) and all(isinstance(s, str) for s in event["raw"]),
               "malformed transcript")
-        self.advance(event["start"])
-        self.check_dispatch(event["submitted"], event["start"] + timeout)
+        exact(event, start=start)
+        self.check_dispatch(event["submitted"], deadline)
         self.sample_due = None
-        self.advance(event["submitted"])
         self.advance(event["received"])
         self.advance(event["end"])
         elapsed = event["received"] - event["submitted"]
-        check(elapsed > 0 and self.time - event["start"] <= timeout, "stalled clock or command timeout")
+        check(elapsed > 0 and self.time <= deadline, "stalled clock or command timeout")
         raw, trace = event["raw"], event["trace"]
         self.console_rx += len(frame)
         # Console counts its LF before Windows stdout translates it to CRLF.
@@ -145,13 +183,13 @@ class Runner:
             # follows the acknowledgement and retains its own sequence.
             paused = [2, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 1 << self.p["port"], [], "", []]
             check(encode(trace) == encode(paused), "unexpected work while paused")
-            return self.exchange(f"job step {self.seq}", resume=self.seq, original_start=event["start"])
+            return self.exchange(f"job step {self.seq}", resume=self.seq, original=event)
         check(len(raw) == (2 if resume else 1), "missing or extra response")
         r = terminal(raw[0].encode("ascii"), self.p, self.seq, command)
         if resume:
             exact(r, status="Ok", **self.binding, **EMPTY)
             self.timing.append([self.seq, command, elapsed, 0])
-            elapsed = self.time - original_start
+            elapsed = event["received"] - original["submitted"]
             check(elapsed <= timeout, "paused command timeout")
             command = active["command"]
             r = terminal(raw[1].encode("ascii"), self.p, resume, command)
@@ -168,27 +206,28 @@ class Runner:
             exact(r, **{k: None if k == "rom" else 0 for k in TARGET})
         check(r["elapsed_us"] <= timeout and r["elapsed_us"] <= self.timeout, "device deadline", "failed")
         if not self.native:
-            margin = CLOCK_RESOLUTION_US + (elapsed * CLOCK_DRIFT_PPM + 999999) // 1000000
-            check(r["elapsed_us"] <= elapsed + margin, "inconsistent device duration")
+            check(r["elapsed_us"] <= elapsed + allowance(elapsed), "inconsistent device duration")
         self.timing.append([r["sequence"], command, elapsed, r["elapsed_us"]])
-        return r, trace
+        return r, trace, elapsed
 
     def command(self, line, *, span=None, step=None, refusal=None):
         command = line.split()[0]
         check((command in CHANGES) == bool(step), "maintenance gate", "rejected")
-        r, trace = self.exchange(line, step)
+        r, trace, elapsed = self.exchange(line, step)
         scans = recovery = changed = 0
         pairs = []
         if refusal:
-            exact(r, status=refusal, **dict(EMPTY, primary=[refusal, 0]))
+            # A refused start can report the rollback. Failed cleanup still stops the run.
+            check(all(r[k] in (None, OK) for k in ("release", "cleanup")), "admission cleanup")
+            exact(r, status=refusal, **dict(EMPTY, primary=[refusal, 0],
+                                            release=r["release"], cleanup=r["cleanup"]))
         elif r["status"] != "Ok":
             if step and r["status"] == "StalePreimage":
                 offsets = edit_result(r, step, self.width)
-                self.check_timing(r)
+                self.check_timing(r, elapsed, len(offsets))
                 if self.native:
                     check_trace(trace, self.p, offsets)
-                self.debits[str(step["risk"][0])] -= 1
-                self.pending = None
+                self.resolve(r, step)
             raise Stop("terminal " + r["status"], "inconclusive" if self.pending else "failed")
         elif span:
             pairs = read_result(r, command, self.image, self.width, *span)
@@ -196,7 +235,6 @@ class Runner:
         elif step:
             pairs = edit_result(r, step, self.width)
             changed = r["confirmed"]
-            self.health += 1
         elif command in ("discover", "init", "recover"):
             scans = len(self.p["inventory"]) if command == "discover" else 1
             recovery = int(command == "recover")
@@ -211,33 +249,42 @@ class Runner:
             check_trace(trace, self.p, pairs, scans, step if changed else None, recovery)
         else:
             check(trace is None, "unexpected simulated trace")
+        total_bytes = self.bytes + r["bytes"] + r["verified"]
+        check(total_bytes <= self.p["byte_cap"], "byte cap", "failed")
         if pairs or scans:
-            self.check_timing(r)
+            self.check_timing(r, elapsed, len(pairs), scans, changed)
             if changed:
                 check(r["step_evidence"][0][1] >= COPY_HOLD_US[self.p["profile"]], "short hold")
+            if step:
+                self.resolve(r, step)
+                self.health += 1
             # console_host advances 1 ms per job step outside the bus callbacks.
             self.transfer_us += r["elapsed_us"] - (1000 * r["steps"] if self.native else 0)
-            increments = [1, scans + 4 * len(pairs) + changed, 2 * len(pairs), changed, r["tx"], r["rx"], 0]
+            searches, _ = wire_counts(len(pairs), scans, changed)
+            increments = [1, searches, 2 * len(pairs), changed, r["tx"], r["rx"], 0]
             self.delta = [a + b for a, b in zip(self.delta, increments)]
-        self.bytes += r["bytes"] + r["verified"]
-        check(self.bytes <= self.p["byte_cap"], "byte cap", "failed")
+        self.bytes = total_bytes
         if command == "selftest":
             self.check_health(r)
-        if step:
-            if not changed:
-                self.debits[str(step["risk"][0])] -= 1
-            self.pending = None
-            self.log.record({"resolved": r["sequence"], "debits": dict(self.debits), "confirmed": changed})
         if not refusal and command in (*JOBS, *CHANGES):
             self.progress = r["steps"]
             self.command(f"job take {r['sequence']}")
         return r
 
-    @staticmethod
-    def check_timing(r):
+    def resolve(self, r, step):
+        debits = self.debits.copy()
+        if not r["confirmed"]:
+            debits[str(step["risk"][0])] -= 1
+        self.log.record(dict(resolved=r["sequence"], debits=dict(debits), confirmed=r["confirmed"],
+                             status=r["status"]))
+        self.debits, self.pending = debits, None
+
+    def check_timing(self, r, elapsed, pairs, scans=0, changed=0):
         check(r["elapsed_us"] > 0 and
               all(uint(entry[1], minimum=1) for entry in r["step_evidence"]) and
               sum(entry[1] for entry in r["step_evidence"]) <= r["elapsed_us"], "operation timing")
+        minimum = minimum_wire_us(self.p, r["tx"], r["rx"], pairs, scans, changed)
+        check(min(elapsed, r["elapsed_us"]) >= minimum - allowance(minimum), "impossible wire duration")
 
     def read(self, command="read", offset=0, length=None):
         length = len(self.image) if length is None else length
@@ -478,11 +525,12 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
         if opened:
             opened = False
             transport.close()
+        closure = log.record() if replay else log.record({"closed": runner.now()})
+        runner.advance(closure["closed"])
         result = runner.result("complete")
         log.finish(result, markdown(result, p, origin, log.hash.hexdigest()))
         return dict(result, mode=mode, live_pass=mode == "live")
-    except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError,
-            RuntimeError, EOFError, StopIteration, KeyboardInterrupt) as error:
+    except ERRORS as error:
         outcome = error.outcome if isinstance(error, Stop) else "inconclusive"
         if runner is None:
             outcome = "inconclusive" if replay and not require_live else "rejected"
@@ -492,7 +540,15 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
         result = runner.result(outcome, reason) if runner else dict(outcome=outcome, reason=reason)
         if hasattr(error, "ranges"):
             result.update(error.ranges)
-        if log and not replay:
+        if log and replay and runner and outcome != "inconclusive":
+            # A terminal failure (including a resolved stale preimage) is
+            # conclusive only if the recorded stop agrees with replay.
+            try:
+                log.record({"stopped": result})
+                check(not log.file.read(1), "trailing evidence")
+            except ERRORS:
+                result["outcome"] = "inconclusive"
+        elif log and not replay:
             try:
                 log.record({"stopped": result})
             except (OSError, Stop):
