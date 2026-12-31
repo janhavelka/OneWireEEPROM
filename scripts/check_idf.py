@@ -552,7 +552,9 @@ def build_app(root, output, target, pm, mode, generator):
                          "-DPYTHON=" + sys.executable, "-DSDKCONFIG=" + (output / "sdkconfig").as_posix(),
                          "-DSDKCONFIG_DEFAULTS=" + defaults, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *options],
                         ["cmake", "--build", output, "--target", "app", "--parallel", "4"]):
-            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+            # Never start inside the library. Its relative paths would
+            # resolve there and hide a component that no other project can load.
+            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT, cwd=output)
 
 
 def main():

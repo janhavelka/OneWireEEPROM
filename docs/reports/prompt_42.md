@@ -114,6 +114,21 @@ by default, 51/51 with each option alone and 52/52 together. All four
 console replays passed, using `--profile 8` when selected. The earlier
 record errors cleared. PlatformIO builds remain for the lead.
 
+### Component discovery, 2026-12-31
+
+The independent reviewer accepted the memory path and the source-list
+repair and found an older defect of the root component. Its relative
+paths resolved only when CMake started inside the library. Confirmed
+with ESP-IDF 6.1.1, where the documented archive commands failed to
+configure. Earlier target builds had started in the checkout and hid
+this. All paths before registration now follow the component file.
+ESP-IDF 6.0.1 and 6.1.1 configure the S3 example from the parent and an
+unrelated directory. `CONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=y` selects
+the source and definition in both. `verify_idf_registration` runs the
+discovery step outside the library and fails without the repair.
+`check_idf.py` now starts CMake in the output directory. Complete target
+builds remain to be repeated.
+
 ## Next action
 
 The lead owns record integration, Git and acceptance. Repeat verification

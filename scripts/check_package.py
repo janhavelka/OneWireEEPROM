@@ -173,8 +173,8 @@ list(TRANSFORM onewireeeprom_sources PREPEND "${CMAKE_CURRENT_LIST_DIR}/../")
         raise CheckError("PACKAGE_CMAKE_SOURCES", "portable CMake inventory differs from the package")
     entry = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     lines = [line.partition("#")[0].strip() for line in entry.splitlines()]
-    for line in ("include(cmake/OneWireEEPROMSources.cmake)",
-                 "include(cmake/OneWireEEPROMVersion.cmake)",
+    for line in ('include("${CMAKE_CURRENT_LIST_DIR}/cmake/OneWireEEPROMSources.cmake")',
+                 'include("${CMAKE_CURRENT_LIST_DIR}/cmake/OneWireEEPROMVersion.cmake")',
                  "idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)",
                  "target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)",
                  "target_compile_definitions(${COMPONENT_LIB} PUBLIC ${onewireeeprom_definitions})",

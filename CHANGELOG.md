@@ -158,6 +158,10 @@ Hardware qualification remains open.
 
 ### Fixed
 
+- Load the ESP-IDF component from any project directory. Configuration
+  failed unless CMake was started inside the library, including with the
+  documented archive commands. The target check now starts outside it.
+
 - Withhold health credit and stale mismatch details when the source changes
   at unlock. Preserve the comparison phase, first failure and confirmed work.
   Report the failed DS2431 register row without blaming unread data rows.

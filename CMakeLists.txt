@@ -1,14 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
 
-include(cmake/OneWireEEPROMSources.cmake)
-include(cmake/OneWireEEPROMVersion.cmake)
+# ESP-IDF first includes this file from a script process in the caller's
+# working directory. Resolve everything before registration from here.
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/OneWireEEPROMSources.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/OneWireEEPROMVersion.cmake")
 
 option(ONEWIRE_EEPROM_OVERDRIVE "Build checkout-only portable overdrive traces" OFF)
 if(ONEWIRE_EEPROM_OVERDRIVE AND (COMMAND idf_component_register OR NOT ONEWIRE_EEPROM_BUILD_TESTS
-   OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/overdrive/Transition.cpp"))
+   OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/tests/overdrive/Transition.cpp"))
     message(FATAL_ERROR "OneWireEEPROM overdrive is unavailable outside native tests")
 endif()
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/OneWireEEPROM/SourceRevision.h" revision_line
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/include/OneWireEEPROM/SourceRevision.h" revision_line
     REGEX "SOURCE_REVISION\\[\\] =")
 string(REGEX MATCH "\"([a-f0-9]+|unverified)\"" revision_match "${revision_line}")
 set(onewireeeprom_revision "${CMAKE_MATCH_1}")

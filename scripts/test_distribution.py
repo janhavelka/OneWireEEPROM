@@ -630,6 +630,27 @@ function(idf_component_register)
 endfunction()
 add_subdirectory(OneWireEEPROM)
 ''', encoding="utf-8")
+    # Before configuring, the SDK includes every component from a script
+    # process that keeps the caller's working directory.
+    outside = base / "idf-outside"
+    outside.mkdir()
+    (outside / "discover.cmake").write_text('''cmake_minimum_required(VERSION 3.16)
+macro(idf_component_register)
+    set(registered "${onewireeeprom_selection}")
+    return()
+endmacro()
+function(discover)
+    include("${COMPONENT}/CMakeLists.txt")
+    if(NOT registered STREQUAL EXPECTED)
+        message(FATAL_ERROR "component discovery failed: ${registered}")
+    endif()
+endfunction()
+discover()
+''', encoding="utf-8")
+    for option, selection in (("0", "standard:1,2,3,4"), ("1", "standard:1,2,3,4,8")):
+        command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", f"-DEXPECTED={selection}",
+                f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07={option}", "-P", "discover.cmake", cwd=outside)
+    print("PASS: component discovery outside the library directory (host stub)", flush=True)
     configure(source, base / "idf-invalid", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
               "-DONEWIRE_EEPROM_PROFILE_DS28E07=2", expected_error="Invalid DS28E07")
     configure(source, base / "idf-conflict", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
