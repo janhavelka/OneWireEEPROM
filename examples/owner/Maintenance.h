@@ -128,6 +128,7 @@ private:
     Status live(std::size_t, std::uint64_t) const noexcept;
     Status save(Save) noexcept;
     Status compare(Range, const std::uint8_t*, bool once) noexcept;
+    std::uint64_t pageCheckUs(const Entry&) const noexcept;
     Status page(std::size_t) noexcept;
     void finish(Status) noexcept;
     bool editing() const noexcept { return log_.request.work >= Work::Write; }
@@ -146,7 +147,7 @@ private:
     std::array<UnitResult, MaxJobUnits> results_{};
     std::array<std::uint8_t, 160> scratch_{};
     Image bytes_{};
-    std::uint32_t stepUs_{}, tailUs_{};
+    std::uint32_t stepUs_{}, tailUs_{}, controlUs_{}, pageUs_{};
 };
 
 // load must obtain the authenticated outstanding record for id. The

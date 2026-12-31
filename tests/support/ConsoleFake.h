@@ -49,6 +49,8 @@ struct ConsoleFake {
     std::size_t copiesReserved{2};
     bool verifiedBackup{}, permit{}, live{true}, cancellation{}, campaign{}, observed{true}, heapAvailable{}, ready{};
     char keys[2]{};
+    bool mismatchLease{};
+    std::size_t releaseCalls{};
     WireSpeed speed{WireSpeed::Standard};
     demo::XferStats stats{1};
     demo::Console console;
@@ -106,6 +108,9 @@ struct ConsoleFake {
     FakeBus& bridge(std::size_t n) { return n ? second : first; }
     Wire& wire(std::size_t n) { return bridge(n).wires[0]; }
     std::size_t wireCalls() const { return first.trace.total + second.trace.total; }
+    bool retained(std::size_t n) const {
+        return ports[n].master(ports[n].context).lease == &keys[n];
+    }
 
     bool route(std::uint32_t port, demo::Route& route) {
         if (port > 1 || !buses[port].binding().epoch) return false;
@@ -130,6 +135,7 @@ struct ConsoleFake {
                          const MemoryRequest* request, MemoryGrant& grant) {
         if (!live || selected.connection != wire(selected.port).owner.connection)
             return Status::Error(Err::Protected, "No fixture observation authority");
+        if (retained(selected.port)) return Status::Error(Err::Busy, "Retained job lease");
         (void)command;
         if (request) {
             wire(selected.port).owner.exclusiveRom = request->source.rom;
@@ -279,6 +285,7 @@ private:
         auto& f = self(c);
         // Retire claims and owner generations before publishing a change.
         const auto port = target.route.port;
+        if (f.retained(port)) return Status::Error(Err::Busy, "Retained job lease");
         const auto firstDriver = port ? 2u : 0u;
         const auto end = port ? 3u : 2u;
         Config configurations[2]{};
@@ -303,6 +310,7 @@ private:
     }
     static Status shutdownHook(void* c, const demo::Route& route) {
         auto& f = self(c);
+        if (f.retained(route.port)) return Status::Error(Err::Busy, "Retained job lease");
         for (auto i = route.port ? 2u : 0u; i < (route.port ? 3u : 2u); ++i) {
             const auto status = f.drivers[i].end();
             if (!status.ok()) return status;
@@ -331,43 +339,31 @@ private:
         return f.live && owner.authorized ? Status::Ok() :
             Status::Error(Err::Protected, "Fixture authority revoked");
     }
-    static Status releaseHook(void* c, const BorrowedLease& lease) { return self(c).release(lease); }
+    static demo::JobRelease releaseHook(void* c, const BorrowedLease& lease) { return self(c).release(lease); }
     static std::uint32_t clockHook(void* c) { return self(c).time.caller; }
 
     Status reserve(const demo::JobSpec& spec, const TransportBounds& bounds, BorrowedLease& lease) {
         const auto n = spec.source.binding.bus == &buses[0] ? 0u : 1u;
-        const auto available = remaining(spec.deadline, time.caller);
-        if (!live || bounds.jobUs > available) return Status::Error(Err::Timeout, "Fixture reservation");
-        // Budget the fixture's owner acquisition and route selection too.
-        if (available - bounds.jobUs < 2 * ports[n].callbackUs)
-            return Status::Error(Err::Timeout, "Fixture reservation overhead");
-        Dispatch call{ports[n].line, &keys[n], ProtocolPhase::Select, available, ports[n].callbackUs};
-        auto status = ports[n].acquire(ports[n].context, call).status;
-        if (!status.ok()) return status;
-        status = ports[n].select(ports[n].context, call).status;
-        const auto state = ports[n].master(ports[n].context);
-        lease = {&keys[n], spec.source.binding, spec.source.connection, state.generation, spec.deadline};
-        if (!status.ok()) release(lease);
+        if (!live) return Status::Error(Err::Timeout, "Fixture reservation");
+        const auto status = demo::acquireJobLease(ports[n], &keys[n], spec.source, spec.deadline, bounds.jobUs, lease);
+        if (mismatchLease && status.ok()) ++lease.generation;
         return status;
     }
 
-    Status release(const BorrowedLease& lease) {
-        const auto n = lease.binding.bus == &buses[0] ? 0u : 1u;
-        const auto state = ports[n].master(ports[n].context);
-        if (state.assist != Assist::Off || state.lease != &keys[n])
-            return Status::Error(Err::Uncertain, "Fixture retains lease");
-        const Dispatch call{ports[n].line, &keys[n], ProtocolPhase::Cleanup, 0, ports[n].callbackUs};
-        const auto status = ports[n].unlock(ports[n].context, call).status;
-        if (!status.ok()) return status;
+    demo::JobRelease release(const BorrowedLease& lease) {
+        ++releaseCalls;
+        const auto n = lease.key == &keys[0] ? 0u : 1u;
+        const auto released = demo::releaseJobLease(ports[n], &keys[n], lease);
+        if (!released.status.ok()) return released;
         // The borrowed driver call cannot see changes during the owner's
         // final callback. Do not certify a checksum across a replacement.
         const auto& owner = wire(n).owner;
         const auto after = ports[n].master(ports[n].context);
         if (owner.connection != lease.connection || owner.configuration != ports[n].line.configuration ||
             after.generation != lease.generation || after.lease || after.assist != Assist::Off)
-            return Status::Error(Err::StaleBinding, "Fixture changed at release");
-        if (owner.cancelled || cancellation) return Status::Error(Err::Cancelled, "Fixture cancelled");
-        return owner.authorized && live ? Status::Ok() : Status::Error(Err::Protected, "Fixture authority revoked");
+            return {Status::Error(Err::StaleBinding, "Fixture changed at release")};
+        if (owner.cancelled || cancellation) return {Status::Error(Err::Cancelled, "Fixture cancelled")};
+        return {owner.authorized && live ? Status::Ok() : Status::Error(Err::Protected, "Fixture authority revoked")};
     }
 };
 

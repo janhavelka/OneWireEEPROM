@@ -381,8 +381,8 @@ void temporaryValidation() {
         CHECK(f.disk.saved.debit() == 1 && f.image[31] == 1 && !f.image[70]);
     }
 
-    // Increasing the service bound by one microsecond must cover Original,
-    // Approved and Temporary at admission, four polls and final validation.
+    // Each additional microsecond applies to every approval and validation,
+    // including the independent temporary image check after readback.
     Fixture a, b;
     a.multi();
     b.multi();
@@ -390,7 +390,159 @@ void temporaryValidation() {
     const auto first = a.run();
     const auto second = b.run();
     CHECK(first.status().ok() && second.status().ok());
-    CHECK(second.bounds.jobUs >= first.bounds.jobUs + 8);
+    CHECK(second.bounds.jobUs == first.bounds.jobUs + a.approvals + a.validations);
+}
+
+Services timedServices(Fixture& f) {
+    auto services = f.services();
+    services.allow = [](void* c, const Journal& j, std::size_t i) noexcept {
+        auto& x = Fixture::self(c);
+        x.time.advance(x.schedule.ownerUs);
+        return Fixture::permit(c, j, i);
+    };
+    services.validate = [](void* c, Validate stage, Bytes data, Bytes original) noexcept {
+        auto& x = Fixture::self(c);
+        x.time.advance(x.schedule.ownerUs);
+        return Fixture::validate(c, stage, data, original);
+    };
+    return services;
+}
+
+void serviceBounds() {
+    for (unsigned index : {0u, 1u}) {
+        for (bool multi : {false, true}) {
+            TransportBounds bounds{};
+            enum Trial { ShortPoll, Measure, Exact, BelowDispatch, BelowJob };
+            for (int trial = multi ? Measure : ShortPoll; trial <= BelowJob; ++trial) {
+                Fixture f(index);
+                if (multi) f.multi();
+                auto& s = f.schedule;
+                s.ownerUs = multi ? 8000000 : 100000000;
+                if (trial == ShortPoll) s.windows.dispatchUs = 500000000;
+                if (trial >= Exact) {
+                    s.windows.dispatchUs = bounds.blockingUs - unsigned(trial == BelowDispatch);
+                    s.deadline.budgetUs = bounds.jobUs - unsigned(trial == BelowJob);
+                }
+                const auto start = f.port.now();
+                const auto status = f.owner.start(f.port, 7, f.request, s, timedServices(f));
+                if (trial == ShortPoll || trial > Exact) {
+                    CHECK(status.is(Err::Timeout) && !f.first.trace.total && !f.pending && !f.copies());
+                    CHECK(!f.approvals && !f.validations);
+                    continue;
+                }
+                CHECK(status.ok());
+                const auto key = f.owner.id();
+                auto longest = f.port.now() - start;
+                for (std::size_t n = 0; !f.owner.take(key, f.result); ++n) {
+                    CHECK(n < MaxJobUnits);
+                    f.time.advance(s.pollGapUs);
+                    const auto poll = f.port.now();
+                    CHECK(f.owner.poll(key));
+                    longest = std::max(longest, f.port.now() - poll);
+                }
+                CHECK(f.result.status().ok() && f.copies() == (multi ? 4u : 1u));
+                if (trial == Measure) bounds = f.result.bounds;
+                CHECK(f.result.bounds.jobUs == bounds.jobUs && f.result.bounds.blockingUs == bounds.blockingUs);
+                CHECK(longest <= bounds.blockingUs && f.port.now() - start <= bounds.jobUs);
+                CHECK(f.approvals == 6 * f.reservations + 2 && f.validations == (multi ? 5u : 3u));
+                if (!index && multi) {
+                    // The 16-step admission can lose its Pending acknowledgement
+                    // at the last instant and must still release in the same call.
+                    const auto& p = f.port;
+                    MemoryPlan whole{}, controls{};
+                    CHECK(planMemory({p.source, MemoryOp::Corroborate, p.region, p.region.physical, true}, whole).ok());
+                    CHECK(planMemory({p.source, MemoryOp::ReadControls, {RegionKind::Control, {128, 8}},
+                                      {0, 8}, true}, controls).ok());
+                    CHECK(bounds.blockingUs >= 19 * s.ownerUs + whole.bounds.jobUs + controls.bounds.jobUs +
+                          3 * p.callbackUs + s.saveUs);
+                }
+            }
+        }
+    }
+}
+
+void reviewBounds() {
+    Fixture old;
+    old.fault = Incident::Revoke;
+    CHECK(old.run().status().is(Err::Protected));
+    for (bool shortWindow : {true, false}) {
+        Fixture f;
+        f.disk = old.disk;
+        f.pending = f.fresh = true;
+        auto& s = f.schedule;
+        s.ownerUs = 100000000;
+        const auto& p = f.port;
+        MemoryPlan read{};
+        CHECK(planMemory({p.source, MemoryOp::Corroborate, p.region, p.region.physical, true}, read).ok());
+        s.deadline.budgetUs = read.bounds.jobUs + 3 * p.callbackUs + 3 * s.ownerUs + s.saveUs;
+        s.windows.dispatchUs = s.deadline.budgetUs - unsigned(shortWindow);
+        const Review hooks{timedServices(f),
+            [](void* c, std::uint64_t id, Journal& j) noexcept {
+                Fixture::self(c).time.advance(Fixture::self(c).schedule.ownerUs);
+                return Fixture::load(c, id, j);
+            },
+            [](void* c, const Journal& j, const Stamp& current) noexcept {
+                Fixture::self(c).time.advance(Fixture::self(c).schedule.ownerUs);
+                return Fixture::review(c, j, current);
+            }};
+        Journal loaded{};
+        const auto r = reconcile(p, f.disk.saved.id, s, hooks, loaded);
+        if (shortWindow) CHECK(r.status().is(Err::Timeout) && !loaded.id && !f.first.trace.total);
+        else CHECK(r.closed && r.status().ok() && p.now() - s.deadline.startUs <= s.windows.dispatchUs);
+    }
+}
+
+void lateApproval() {
+    for (unsigned index : {0u, 1u}) {
+        Fixture f(index);
+        auto hooks = f.services();
+        hooks.allow = [](void* c, const Journal& j, std::size_t i) noexcept {
+            auto& x = Fixture::self(c);
+            if (x.inStep && x.frames() > x.ackFrames) {
+                // Leave enough for the driver but one microsecond too little
+                // for Outcome, its live check, final checks, release and Close.
+                const auto& p = x.port;
+                const auto& s = x.schedule;
+                MemoryPlan write{}, whole{};
+                CHECK(planMemory({p.source, MemoryOp::Edit, p.region, j.entries[i].slice, true}, write).ok());
+                CHECK(planMemory({p.source, MemoryOp::Corroborate, p.region, p.region.physical, true}, whole).ok());
+                const auto needed = write.bounds.jobUs + whole.bounds.jobUs + p.callbackUs +
+                    2 * s.saveUs + 4 * s.ownerUs;
+                x.time.advance(remaining(s.deadline, p.now()) - needed + 1);
+            }
+            return Fixture::permit(c, j, i);
+        };
+        CHECK(f.owner.start(f.port, 7, f.request, f.schedule, hooks).ok());
+        const auto key = f.owner.id();
+        CHECK(f.owner.poll(key) && f.owner.take(key, f.result));
+        CHECK(f.result.status().is(Err::Timeout) && !f.stages() && !f.copies());
+        CHECK(f.reservations == 1 && f.outcomes == 1 && !f.disk.saved.debit());
+    }
+}
+
+void rejectedRecords() {
+    for (unsigned mode = 0; mode < 4; ++mode) {
+        Fixture f(0);
+        if (mode == 0) f.authorized = false;
+        if (mode == 1) f.schedule.copies = 0;
+        if (mode == 2) f.request.span = {128, 1};
+        if (mode == 3) f.schedule.history.reset();
+        const auto status = f.start();
+        CHECK(status.is(mode == 2 ? Err::InvalidArgument : Err::Protected));
+        const auto& record = f.owner.record();
+        CHECK(record.id == 0x300000007ULL && record.failure.is(status.code) &&
+              record.failure.detail == status.detail && !record.release);
+        CHECK(!f.owner.id() && !f.first.trace.total && !f.disk.saved.id);
+
+        // No new slot for invalid scheduling, a busy port or a stale sequence.
+        auto bad = f.schedule;
+        bad.ownerUs = 0;
+        CHECK(f.owner.start(f.port, 8, f.request, bad).is(Err::InvalidArgument));
+        f.pending = true;
+        CHECK(f.owner.start(f.port, 9, f.request, f.schedule).is(Err::Busy));
+        CHECK(f.owner.start(f.port, 0, f.request, f.schedule).is(Err::StaleBinding));
+        CHECK(record.id == 0x300000007ULL && record.failure.is(status.code) && !record.release);
+    }
 }
 
 void refusals() {
@@ -757,6 +909,16 @@ void lateResult() {
 }
 
 void admissionRollback() {
+    for (bool fail : {false, true}) {
+        Fixture acquired;
+        acquired.first.faults[0] = {0, Fault::BackendFull};
+        if (fail) acquired.first.faults[1] = {1, Fault::Fail, 0, Err::Transport};
+        CHECK(acquired.start().is(Err::BufferTooSmall) && !acquired.owner.id());
+        const auto& record = acquired.owner.record();
+        CHECK(record.failure.detail == -17 && record.release && record.release->ok() == !fail);
+        CHECK(acquired.first.trace.total == 2 && acquired.unsafe[0] == fail && !acquired.pending);
+    }
+
     Fixture f;
     f.changeOnAcquire = true;
     f.first.faults[0] = {2, Fault::Fail, 0, Err::Transport};
@@ -882,6 +1044,10 @@ void changedPlan() {
 } // namespace
 
 int main() {
+    serviceBounds();
+    lateApproval();
+    reviewBounds();
+    rejectedRecords();
     temporaryValidation();
     admissionRollback();
     pageBudget();

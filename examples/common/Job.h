@@ -51,14 +51,37 @@ struct JobSpec {
     bool backupVerified{}; // Owner attests a retained durable backup for this plan.
 };
 
+struct JobRelease {
+    Status status{};
+    bool held{}; // Still held or disputed, independent of final source checks.
+};
+
+struct JobAdmission {
+    Status primary{};
+    std::optional<Status> release{};
+    bool held{};
+
+    JobAdmission(Status error) : primary(error) {}
+    JobAdmission(Status error, JobRelease rollback)
+        : primary(error), release(rollback.status), held(rollback.held) {}
+    bool ok() const { return primary.ok(); }
+    bool is(Err error) const { return primary.is(error); }
+};
+
+// For owners that acquire the master directly. Report any new key even on
+// failure. Confirm release separately from any final source check.
+Status acquireJobLease(const Transport&, const void* key, const MemorySource&, Deadline,
+                       std::uint32_t jobUs, BorrowedLease&);
+JobRelease releaseJobLease(const Transport&, const void* key, const BorrowedLease&);
+
 // The serialized owner retains storage, durable backup, reservations and
-// authorization. Release must never unlock an unsafe or disputed master.
-// Include final identity and authority checks in the release status.
+// authorization. Return the key even on failed selection. Only Job rolls
+// back a keyed admission. Release must quarantine disputed ownership.
 struct JobOwner {
     void* context{};
     Status (*admit)(void*, const JobSpec&, const TransportBounds&, BorrowedLease&){};
     Status (*current)(void*, const JobSpec&, std::size_t){};
-    Status (*release)(void*, const BorrowedLease&){};
+    JobRelease (*release)(void*, const BorrowedLease&){};
     std::uint32_t (*now)(void*){};
 };
 
@@ -87,7 +110,7 @@ struct Job {
     Job(const Job&) = delete;
     Job& operator=(const Job&) = delete;
 
-    Status start(const JobSpec&, JobOwner);
+    JobAdmission start(const JobSpec&, JobOwner);
     bool cancel(std::uint64_t id);
     bool take(std::uint64_t id, JobResult&);
     State state() const { return state_; }

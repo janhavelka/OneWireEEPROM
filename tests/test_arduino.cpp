@@ -259,7 +259,14 @@ void topology() {
     CHECK(ArduinoOwner::route(&owner, 1, route) && route.connector == false && route.backend == 2);
     b.detected = false;
     CHECK(ArduinoOwner::route(&owner, 1, route) && route.connector == true && !b.actions);
-    Console cli({version(), sourceRevision(), 1, 1, "multi-model"}, owner.hooks(nullptr));
+    auto hooks = owner.hooks(nullptr);
+    hooks.job.admit = [](void* c, const JobSpec& spec, const TransportBounds& bounds, BorrowedLease& lease) {
+        const auto status = ArduinoOwner::admit(c, spec, bounds, lease);
+        // A bad loan must not redirect rollback to the other line.
+        if (status.ok() && spec.id == 21) lease.binding = ArduinoOwner::self(c).lines[0].bus.binding();
+        return status;
+    };
+    Console cli({version(), sourceRevision(), 1, 1, "multi-model"}, hooks);
     const auto issue = [&](std::string_view line, const char* token = "\"status\":\"Ok\"") {
         std::string out;
         for (char c : line) cli.feed(static_cast<std::uint8_t>(c), serial.now);
@@ -305,13 +312,17 @@ void topology() {
     issue("1 1 19 read 4 0 2 1 1\n", "\"61\"");
     CHECK(pageB.frames == 2 && pageA.frames == 2 && previous == a.actions);
     issue("1 1 20 job take 19\n");
-    issue("1 1 21 shutdown\n");
+    const auto before = b.actions;
+    issue("1 1 21 read 4 0 2 1 1\n", "\"primary\":[\"StaleBinding\",0]");
+    issue("1 1 22 last\n", "\"cleanup\":[\"Ok\",0],\"release\":[\"StaleBinding\",0]");
+    CHECK(!second.port.master(second.port.context).lease && b.actions == before && a.actions == previous);
+    issue("1 1 23 shutdown\n");
     CHECK(!ArduinoOwner::route(&owner, 1, route) && ArduinoOwner::route(&owner, 0, route));
     CHECK(ArduinoOwner::stop(&owner, route).ok() && a.closed == 2 && b.closed == 2);
     const auto actions = b.actions;
     const auto samples = a.samples;
     CHECK(ArduinoOwner::clock(&owner) == serial.now);
-    issue("1 1 22 diag\n", "\"telemetry\":null");
+    issue("1 1 24 diag\n", "\"telemetry\":null");
     CHECK(a.samples == samples + 1 && !b.samples && a.actions == previous && b.actions == actions);
     CHECK(!pageA.stages && !pageB.stages && !pageA.copies && !pageB.copies);
 }

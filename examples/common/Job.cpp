@@ -121,7 +121,44 @@ void merge(Transfer& total, const Transfer& next) {
 }
 } // namespace
 
-Status Job::start(const JobSpec& spec, JobOwner owner) {
+Status acquireJobLease(const Transport& port, const void* key, const MemorySource& source,
+                       Deadline deadline, std::uint32_t jobUs, BorrowedLease& lease) {
+    lease = {};
+    const auto before = port.master(port.context);
+    if (before.lease || before.assist != Assist::Off)
+        return Status::Error(Err::Busy, "Master unavailable");
+    const auto left = remaining(deadline, port.nowUs(port.context));
+    if (left < jobUs + (port.shared ? 3ULL : 2ULL) * port.callbackUs) return timeout;
+    Dispatch call{port.line, key, ProtocolPhase::Select, left, port.callbackUs};
+    auto status = port.acquire(port.context, call).status;
+    if (port.master(port.context).lease != key) return status.ok() ? stale : status;
+    if (status.ok() && port.shared) {
+        call.remainingUs = remaining(deadline, port.nowUs(port.context));
+        status = port.select(port.context, call).status;
+    }
+    const auto after = port.master(port.context);
+    lease = {key, source.binding, source.connection, after.generation, deadline};
+    if (status.ok() && (after.lease != key || after.assist != Assist::Off)) return stale;
+    return status;
+}
+
+JobRelease releaseJobLease(const Transport& port, const void* key, const BorrowedLease& lease) {
+    const auto before = port.master(port.context);
+    if (!key || lease.key != key || before.lease != key)
+        return {Status::Error(Err::Uncertain, "Disputed reservation"), true};
+    if (before.assist != Assist::Off)
+        return {Status::Error(Err::Busy, "Recovery required"), true};
+    const Dispatch call{port.line, key, ProtocolPhase::Cleanup, 0, port.callbackUs};
+    const auto status = port.unlock(port.context, call).status;
+    const auto after = port.master(port.context);
+    if (after.lease || after.assist != Assist::Off) {
+        port.quarantine(port.context);
+        return {status.ok() ? Status::Error(Err::Uncertain, "Unconfirmed release") : status, true};
+    }
+    return {status, false};
+}
+
+JobAdmission Job::start(const JobSpec& spec, JobOwner owner) {
     if (state_ != State::Idle) return Status::Error(Err::Busy, "Job or result pending");
     if (!spec.id || !spec.driver || !spec.units || !spec.count || spec.count > MaxJobUnits ||
         spec.region.kind != RegionKind::Ordinary || !owner.admit || !owner.current || !owner.release ||
@@ -188,14 +225,15 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
     // Wire and master stay reserved even between calls.
     total.wire = total.master = {spec.deadline.budgetUs, spec.deadline.budgetUs};
     BorrowedLease selected{};
-    const auto admitted = owner.admit(owner.context, spec, total, selected);
-    if (!admitted.ok()) return admitted;
-    if (!selected.key || selected.binding.bus != spec.source.binding.bus ||
+    auto admitted = owner.admit(owner.context, spec, total, selected);
+    if (admitted.ok() && (!selected.key || selected.binding.bus != spec.source.binding.bus ||
         selected.binding.epoch != spec.source.binding.epoch || selected.connection != spec.source.connection ||
         selected.generation != spec.generation ||
-        selected.deadline.startUs != spec.deadline.startUs || selected.deadline.budgetUs != spec.deadline.budgetUs) {
-        owner.release(owner.context, selected);
-        return stale;
+        selected.deadline.startUs != spec.deadline.startUs || selected.deadline.budgetUs != spec.deadline.budgetUs))
+        admitted = stale;
+    if (!admitted.ok()) {
+        if (!selected.key) return admitted;
+        return {admitted, owner.release(owner.context, selected)};
     }
     spec_ = spec;
     owner_ = owner;
@@ -208,7 +246,9 @@ Status Job::start(const JobSpec& spec, JobOwner owner) {
     outputBytes_ = 0;
     crc_ = 0xffffffffu;
     state_ = State::Active;
-    return Status::Ok();
+    JobAdmission admission{Status::Ok()};
+    admission.held = true;
+    return admission;
 }
 
 bool Job::cancel(std::uint64_t id) {
@@ -227,7 +267,7 @@ bool Job::take(std::uint64_t id, JobResult& result) {
 
 void Job::finish(Status status, std::uint32_t now) {
     if (result_.transfer.status().ok() && !status.ok()) result_.transfer.primary = status;
-    result_.release = owner_.release(owner_.context, lease_);
+    result_.release = owner_.release(owner_.context, lease_).status;
     result_.elapsedUs = (owner_.now ? owner_.now(owner_.context) : now) - spec_.deadline.startUs;
     if (result_.status().ok() && result_.elapsedUs > spec_.deadline.budgetUs)
         result_.transfer.primary = timeout;

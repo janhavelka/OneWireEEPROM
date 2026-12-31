@@ -96,15 +96,9 @@ struct Owner {
         auto& o = self(c);
         const auto status = current(c, spec, 0);
         if (!status.ok()) return status;
-        const auto left = remaining(spec.deadline, clock(c));
-        if (left < bounds.jobUs || left - bounds.jobUs < 2 * o.port.callbackUs)
-            return Status::Error(Err::Timeout, "Owner reservation");
-        const Dispatch call{o.port.line, &o.key, ProtocolPhase::Select, left, o.port.callbackUs};
-        const auto acquired = o.port.acquire(o.port.context, call);
-        if (!acquired.status.ok()) return acquired.status;
-        o.leasedRom = spec.source.rom;
-        lease = {&o.key, spec.source.binding, spec.source.connection, spec.generation, spec.deadline};
-        return Status::Ok();
+        const auto acquired = acquireJobLease(o.port, &o.key, spec.source, spec.deadline, bounds.jobUs, lease);
+        if (lease.key) o.leasedRom = spec.source.rom;
+        return acquired;
     }
     static Status recoveryLease(void* c, BusRequest& request) {
         auto& o = self(c);
@@ -119,20 +113,19 @@ struct Owner {
                                       state.generation, request.deadline};
         return Status::Ok();
     }
-    static Status release(void* c, const BorrowedLease& lease) {
+    static JobRelease release(void* c, const BorrowedLease& lease) {
         auto& o = self(c);
-        const Dispatch call{o.port.line, lease.key, ProtocolPhase::Cleanup, 0, o.port.callbackUs};
-        const auto released = o.port.unlock(o.port.context, call);
-        if (!released.status.ok()) return released.status;
+        const auto released = releaseJobLease(o.port, &o.key, lease);
+        if (!released.status.ok()) return released;
         Target t{};
         if (!target(c, 0, o.leasedRom, t) || lease.binding.bus != &o.bus ||
             lease.binding.epoch != t.source.binding.epoch || lease.connection != t.source.connection)
-            return Status::Error(Err::StaleBinding, "Owner binding retired");
+            return {Status::Error(Err::StaleBinding, "Owner binding retired")};
         JobSpec spec{};
         spec.driver = t.driver;
         spec.source = t.source;
         spec.generation = lease.generation;
-        return current(c, spec, 0);
+        return {current(c, spec, 0)};
     }
     static bool telemetry(void* c, XferStats& sample) {
         auto& setup = self(c).setup;

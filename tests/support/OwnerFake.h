@@ -125,13 +125,7 @@ private:
     static Status reserve(void* c, const Port& p, Deadline d, BorrowedLease& lease) noexcept {
         auto& t = get(c);
         auto& route = t.f.routes[t.line()];
-        Dispatch call{route.line, &t.f.keys[t.line()], ProtocolPhase::Select, remaining(d, p.now()), route.callbackUs};
-        if (call.remainingUs < 3 * route.callbackUs) return Status::Error(Err::Timeout, "Fixture lease");
-        auto status = route.acquire(route.context, call).status;
-        if (!status.ok()) return status;
-        call.remainingUs = remaining(d, p.now());
-        status = route.select(route.context, call).status;
-        lease = {call.lease, p.source.binding, p.source.connection, p.generation, d};
+        const auto status = example::acquireJobLease(route, &t.f.keys[t.line()], p.source, d, 0, lease);
         if (!status.ok()) return status;
         if (t.f.changeOnAcquire) ++t.f.revisions[t.index];
         else if (t.f.mismatchLease) ++lease.generation;

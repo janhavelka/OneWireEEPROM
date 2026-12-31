@@ -202,12 +202,8 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
     log_.request = input;
     pending_ = reserved_ = done_ = cancelled_ = false;
     status = prepare();
-    if (!status.ok()) return status;
-    if (editing()) {
-        if (s.copies < log_.count) return denied;
-        for (std::size_t i = 0; i < log_.count; ++i)
-            if (!hooks.allow(hooks.context, log_, i)) return denied;
-    }
+    if (!status.ok()) return rejectStart(status);
+    if (editing() && s.copies < log_.count) return rejectStart(denied);
     auto& sequence = seq < automaticFirst ? last_ : generated_;
     if (!log_.count) {
         // Equal page images still require a fresh, complete comparison.
@@ -235,7 +231,7 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
     spec_.buffer = {bytes_.data(), bytes_.size(), scratch_.data(), scratch_.size()};
     if (editing()) {
         spec_.edit = {p.source, MemoryOp::Edit, p.region, row ? std::optional<Region>{controls} : std::nullopt, s.copies};
-        if (row && !s.history) return denied;
+        if (row && !s.history) return rejectStart(denied);
         if (row) spec_.controls = &*schedule_.history;
         spec_.records = results_.data();
         spec_.recordCount = results_.size();
@@ -256,9 +252,9 @@ Status Owner::begin(const Port& p, std::uint32_t seq, const Request& r, Schedule
         [](void* c, const JobSpec&, std::size_t i) { return static_cast<Owner*>(c)->before(i); },
         // Return the borrowed job to its enclosing transaction. The
         // outer owner retains the master for outcome and image checks.
-        [](void* c, const BorrowedLease&) { return static_cast<Owner*>(c)->port_.check(); },
+        [](void* c, const BorrowedLease&) { return JobRelease{static_cast<Owner*>(c)->port_.check(), true}; },
         [](void* c) { return static_cast<Owner*>(c)->port_.now(); }};
-    status = job_.start(spec_, owner);
+    status = job_.start(spec_, owner).primary;
     // A pending save can commit even if its acknowledgement never arrives.
     if (status.ok() || report_.storage) sequence = seq;
     if (!status.ok()) return rejectStart(status);
@@ -271,9 +267,10 @@ Status Owner::limits(const TransportBounds& steps) noexcept {
     const auto& s = schedule_;
     auto& b = report_.bounds;
     b = steps;
-    std::uint64_t initial = 2ULL * port_.callbackUs + s.ownerUs;
-    std::uint64_t tail = port_.callbackUs + std::uint64_t{s.ownerUs};
-    std::uint64_t extra = s.ownerUs;
+    const std::uint64_t service = s.ownerUs;
+    std::uint64_t initial = 2ULL * port_.callbackUs;
+    std::uint64_t tail = port_.callbackUs;
+    std::uint64_t extra{}, lock{}, pageRead{}, pages{};
     std::uint64_t upstream = steps.upstream.totalUs;
     const auto cost = [&](MemoryOp op, Region region, Range span, std::size_t count) -> std::uint64_t {
         MemoryPlan plan{};
@@ -283,27 +280,45 @@ Status Owner::limits(const TransportBounds& steps) noexcept {
         return plan.bounds.jobUs;
     };
     if (editing()) {
-        const auto whole = cost(MemoryOp::Corroborate, port_.region, port_.region.physical, 2);
-        const auto* part = resolveProfile(port_.source.identity, port_.source.rom);
-        const auto lock = part->controls ? cost(MemoryOp::ReadControls, controls, {0, 8}, 2 * log_.count + 1) : 0;
-        // The initial owner allowance covers Original. Budget Approved and,
-        // for a multi-page edit, the candidate separately from readback.
-        initial += whole + lock + s.saveUs + s.ownerUs;
-        if (log_.entries[0].phase == Phase::Temporary) initial += s.ownerUs;
-        tail += whole + s.saveUs;
-        extra += 2ULL * (lock + s.saveUs) +
-            cost(MemoryOp::Corroborate, port_.region, {0, part->unitBytes}, log_.count);
-        if (log_.request.work == Work::Pages)
-            extra += cost(MemoryOp::Corroborate, port_.region, {0, 32}, log_.request.pages);
+        const auto whole = cost(MemoryOp::Corroborate, port_.region, port_.region.physical, log_.count ? 2 : 1);
+        // One approval per step, then Original and Approved even for equal images.
+        initial += whole + (log_.count + 2) * service;
+        if (log_.count) {
+            const auto* part = resolveProfile(port_.source.identity, port_.source.rom);
+            if (part->controls) lock = cost(MemoryOp::ReadControls, controls, {0, 8}, 2 * log_.count + 1);
+            initial += lock + s.saveUs;
+            // Four live checks before writeOnce and one after Outcome.
+            extra = 5 * service + 2 * (lock + s.saveUs) +
+                cost(MemoryOp::Corroborate, port_.region, {0, part->unitBytes}, log_.count);
+            // Two live checks bracket the final comparison and validation.
+            tail += whole + 3 * service + s.saveUs;
+            if (log_.request.work == Work::Pages) {
+                pageRead = cost(MemoryOp::Corroborate, port_.region, {0, 32}, log_.request.pages);
+                pages = pageRead * log_.request.pages;
+                if (log_.entries[0].phase == Phase::Temporary) {
+                    initial += service; // Proposed temporary page.
+                    pages += service;   // Independent temporary readback.
+                }
+            }
+        }
+    } else {
+        // Keep the read owner's existing per-dispatch allowances.
+        initial += service;
+        extra = service;
+        tail += service;
     }
-    const auto total = initial + tail + steps.jobUs + log_.count * (extra + s.pollGapUs);
+    const auto total = initial + tail + steps.jobUs + log_.count * (extra + s.pollGapUs) + pages;
     const auto step = steps.blockingUs + extra;
-    const auto longest = log_.count ? std::max(initial, step + tail) : total;
+    // Rejected admission may still need to release after Pending. On
+    // success the final poll's tail covers more than temporary validation.
+    const auto longest = log_.count ? std::max(initial + port_.callbackUs, step + pageRead + tail) : total;
     upstream += 3ULL * b.upstream.longestUs;
     if (upstream > UINT32_MAX || !shape(port_, s, b, total, longest)) return timeout;
     b.upstream.totalUs = static_cast<std::uint32_t>(upstream);
     stepUs_ = static_cast<std::uint32_t>(step);
     tailUs_ = static_cast<std::uint32_t>(tail);
+    controlUs_ = static_cast<std::uint32_t>(lock);
+    pageUs_ = static_cast<std::uint32_t>(pageRead);
     return Status::Ok();
 }
 
@@ -366,6 +381,13 @@ Status Owner::rejectStart(Status status) noexcept {
 }
 
 Status Owner::admit() noexcept {
+    // Fit the whole admission before calling even the first approval hook.
+    if (editing()) {
+        for (std::size_t i = 0; i < log_.count; ++i)
+            if (!services_.allow(services_.context, log_, i)) return denied;
+        const auto approvals = log_.count * std::uint64_t{schedule_.ownerUs};
+        if (remaining(schedule_.deadline, port_.now()) < report_.bounds.jobUs - approvals) return timeout;
+    }
     const auto admission = port_.reserve(schedule_.deadline, lease_);
     report_.release = admission.rollback;
     auto status = admission.primary;
@@ -403,27 +425,39 @@ Status Owner::live(std::size_t i, std::uint64_t needed) const noexcept {
     return remaining(schedule_.deadline, port_.now()) >= needed ? Status::Ok() : timeout;
 }
 
+std::uint64_t Owner::pageCheckUs(const Entry& entry) const noexcept {
+    if (!entry.pageEnd) return 0;
+    return std::uint64_t{pageUs_} + (entry.phase == Phase::Temporary ? schedule_.ownerUs : 0);
+}
+
 Status Owner::before(std::size_t i) noexcept {
-    const auto needed = std::uint64_t{stepUs_} + tailUs_;
-    auto status = live(i, needed);
-    if (!status.ok() || !editing()) return status;
-    status = inspect();
-    if (status.ok()) status = live(i, tailUs_);
-    if (!status.ok()) return status;
+    if (!editing()) return live(i, std::uint64_t{stepUs_} + tailUs_);
     auto& entry = log_.entries[i];
+    const std::uint64_t service = schedule_.ownerUs;
+    const auto pageCheck = pageCheckUs(entry);
+    // live checks the clock after allow. Remove each completed allowance once.
+    auto needed = stepUs_ + pageCheck + tailUs_ - service;
+    auto status = live(i, needed);
+    if (!status.ok()) return status;
+    status = inspect();
+    needed -= controlUs_ + service;
+    if (status.ok()) status = live(i, needed);
+    if (!status.ok()) return status;
     entry.reserved = true;
     status = save(Save::Reserve);
     if (!status.ok()) return status;
     reserved_ = true;
     // The store may have blocked. Check the entire expected unit here.
     // The driver's conditional write repeats this on its own final pair.
-    status = live(i, needed - schedule_.saveUs);
+    status = live(i, needed - schedule_.saveUs - service);
     if (status.ok()) status = inspect();
     if (status.ok()) status = compare(entry.physical, units_[i].expected.data, true);
     if (!status.ok()) return status;
     MemoryPlan plan{};
     status = planMemory({port_.source, MemoryOp::Edit, port_.region, entry.slice, true}, plan);
-    return status.ok() ? live(i, std::uint64_t{plan.bounds.jobUs} + schedule_.saveUs + tailUs_) : status;
+    // Immediately before dispatch reserve Outcome, its live check, any page
+    // readback and validation, and all final checks through durable closure.
+    return status.ok() ? live(i, plan.bounds.jobUs + service + schedule_.saveUs + pageCheck + tailUs_) : status;
 }
 
 Status Owner::page(std::size_t i) noexcept {
@@ -442,7 +476,7 @@ void Owner::finish(Status status) noexcept {
     if (job_.take(log_.id, report_.job) && !report_.job.status().ok() && status.ok())
         status = report_.job.status();
     if (status.ok() && editing() && log_.count) {
-        status = live(log_.count - 1, tailUs_);
+        status = live(log_.count - 1, tailUs_ - schedule_.ownerUs);
         if (status.ok()) status = compare(port_.region.physical, log_.request.approved.data(), false);
         if (status.ok() && !services_.valid(Validate::Final,
             {bytes_.data(), port_.region.physical.length}, log_.request)) status = rejected;
@@ -489,7 +523,7 @@ bool Owner::poll(std::uint64_t key, unsigned budget) noexcept {
         const auto saved = save(Save::Outcome);
         reserved_ = false;
         if (status.ok()) status = saved;
-        if (status.ok()) status = live(i, tailUs_);
+        if (status.ok()) status = live(i, pageCheckUs(e) + tailUs_);
         if (status.ok() && e.pageEnd) status = page(i);
     }
     if (!status.ok() || job_.state() == Job::State::Terminal) finish(status);
@@ -528,7 +562,10 @@ ReviewResult reconcile(const Port& p, std::uint64_t id, Schedule s, Review hooks
     result.primary = planMemory(read, plan);
     if (!result.primary.ok()) return result;
     auto b = plan.bounds;
-    const auto total = b.jobUs + 3ULL * p.callbackUs + s.ownerUs + s.saveUs;
+    // Load and authorization precede reservation. Keep a separate allowance
+    // for validating the observed image after release.
+    const auto afterApproval = b.jobUs + 3ULL * p.callbackUs + s.ownerUs + s.saveUs;
+    const auto total = 2ULL * s.ownerUs + afterApproval;
     if (!shape(p, s, b, total, total)) return {timeout};
     if (!hooks.load(svc.context, id, log)) return {storage};
     const auto fresh = stamp(p);
@@ -538,7 +575,7 @@ ReviewResult reconcile(const Port& p, std::uint64_t id, Schedule s, Review hooks
         old.chip.provenance != fresh.chip.provenance || old.region.kind != fresh.region.kind ||
         !same(old.region.physical, fresh.region.physical) || !hooks.authorize(svc.context, log, fresh))
         return {stale};
-    if (remaining(s.deadline, p.now()) < total - s.ownerUs) return {timeout};
+    if (remaining(s.deadline, p.now()) < afterApproval) return {timeout};
     BorrowedLease lease{};
     const auto admission = p.reserve(s.deadline, lease);
     result.primary = admission.primary;

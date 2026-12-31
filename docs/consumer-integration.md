@@ -190,13 +190,32 @@ failure and leave rollback to the port. If selection fails, the lease
 mismatches or the source changes after acquisition, the port attempts
 release once. A failed rollback quarantines the port.
 Capture and reconciliation expose that attempt in `release`, even on
-success. After a failed maintenance admission, inspect
-`record().failure` and `record().release` before reusing the slot. There
-is no active job to take. Recovery reports the attempt in its optional
+success. Recovery reports the attempt in its optional
 `cleanup` and keeps the key available on failure. An absent result means
 the port attempted no release. Keep the primary cause even if release
 fails. The simulated unlock also checks the live source. Check actual
 ownership before recovery because that check can fail after unlocking.
+
+After maintenance allocates a journal, every failed start records its
+cause in `record().failure` and any rollback in `record().release`.
+There is no new job to take. Invalid or exhausted sequence numbers, a
+busy slot or port, missing session or poll and service bounds, and a
+failed initial port check return before allocation. In those cases
+`record()` still belongs to the previous request or is empty. Use the
+returned status for the refusal.
+
+In the shared console, `Job::start` returns `JobAdmission` with the
+primary status, optional release status and whether this reservation
+is held or disputed. The admission hook returns any acquired key even
+on error. Only the job calls the release hook on rollback, exactly once.
+The failed admission reply and passive `last` retain the first error.
+`release` reports the hook result including final source checks.
+`cleanup` reports `Ok` for confirmed unlock or `Uncertain` for retained
+or disputed ownership. Both are null when no rollback was attempted.
+Keep a disputed reservation quarantined for explicit recovery. Never
+repeat unlock based on a failed source check. In other replies a null
+`release` means no job-owner release was attempted. Direct driver calls
+report their own cleanup in `cleanup`. Passive queries do no bus work.
 
 | Local result | Proposed TEDS ReadStatus |
 | --- | --- |
@@ -367,8 +386,15 @@ approval or bus reservation, `start` returns `Err::InvalidArgument` with
 the 512-byte limit in `msg` and required bytes in `detail`.
 
 The last argument to `Services::validate` supplies the corresponding
-original bytes. Budget a separate `Schedule::ownerUs` for the extra
-`Validate::Temporary` call during admission. DS2431 checks
+original bytes. Budget `Schedule::ownerUs` for each approval and
+validation. Admission checks every step and validates both images.
+Each edit poll checks authority four times before dispatch and once
+after saving the outcome. The final poll also checks authority before
+and after comparing and validating the full image. Charge temporary
+page validation once at admission and once on readback. The last
+pre-write check reserves time through outcome, applicable page checks,
+final checks, release and durable closure. Reconciliation budgets load,
+authorization and validation separately. DS2431 checks
 the supplied control history and requires all pages in its scope open.
 Poll gaps, each save including its acknowledgment, and all other owner
 work per dispatch need independent upper bounds. The lease spans the

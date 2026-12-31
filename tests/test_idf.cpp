@@ -768,7 +768,13 @@ void shellRecovery() {
     auto& port = owner.port;
     f.paired = true;
     CHECK(f.begin().ok());
-    Console console({version(), sourceRevision(), 1, 1, "idf-test"}, owner.hooks(nullptr));
+    auto hooks = owner.hooks(nullptr);
+    hooks.job.admit = [](void* c, const JobSpec& spec, const TransportBounds& b, BorrowedLease& lease) {
+        const auto status = Owner::admit(c, spec, b, lease);
+        if (status.ok() && spec.id == 13) ++lease.generation;
+        return status;
+    };
+    Console console({version(), sourceRevision(), 1, 1, "idf-test"}, hooks);
     const auto issue = [&](std::string_view input, const char* expected) {
         Output out{};
         for (char c : input) console.feed(static_cast<std::uint8_t>(c), f.time);
@@ -814,7 +820,11 @@ void shellRecovery() {
     CHECK(port.master(port.context).lease == &f && f.pulses == 606);
     CHECK(port.unlock(port.context, d).status.ok());
     issue("1 1 12 select 0 2d01020304050657\n", ok);
-    issue("1 1 13 shutdown\n", ok);
+    issue("1 1 13 read 2 0 1 17 2\n", "\"primary\":[\"StaleBinding\",0]");
+    issue("1 1 14 status\n", "\"cleanup\":null,\"release\":null");
+    issue("1 1 15 last\n", "\"cleanup\":[\"Ok\",0],\"release\":[\"StaleBinding\",0]");
+    CHECK(!port.master(port.context).lease && f.pulses == 606);
+    issue("1 1 16 shutdown\n", ok);
     CHECK(f.closed == 1 && !owner.driver.isBound());
 }
 

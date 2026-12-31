@@ -78,9 +78,11 @@ struct ArduinoOwner {
         auto* o = line(c, request.binding.bus);
         return o ? Owner::recoveryLease(o, request) : stale();
     }
-    static Status release(void* c, const BorrowedLease& lease) {
-        auto* o = line(c, lease.binding.bus);
-        return o ? Owner::release(o, lease) : stale();
+    static JobRelease release(void* c, const BorrowedLease& lease) {
+        auto& owner = self(c);
+        for (unsigned i = 0; i < owner.count; ++i)
+            if (lease.key == &owner.lines[i].key) return Owner::release(&owner.lines[i], lease);
+        return {stale(), true};
     }
     static std::uint32_t clock(void* c) { return Owner::clock(&self(c).lines[0]); }
     static bool telemetry(void* c, XferStats& sample) {

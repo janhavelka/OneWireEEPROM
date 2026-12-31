@@ -535,6 +535,59 @@ void failSelftestRelease(void* context, const Event& event) {
         f.first.faults[0] = {event.sequence + 1, failure};
 }
 
+void admissionRollback() {
+    for (bool mismatch : {false, true}) {
+        for (bool fail : {false, true}) {
+            Harness h;
+            h.start(); h.select();
+            auto& f = h.f;
+            const auto first = f.wireCalls();
+            f.mismatchLease = mismatch;
+            if (!mismatch) f.first.faults[0] = {first + 1, Fault::Fail, 0, Err::Timeout};
+            if (fail) f.first.faults[1] = {first + 2, Fault::Fail, 0, Err::Transport};
+            if (mismatch) {
+                CHECK(f.prepareDemo(CommandId::Scratch, h.seq + 1));
+                h.editCommand("scratch");
+            } else h.command("read 2 0 1 0 1");
+            CHECK(f.console.job().state() == Job::State::Idle && !f.script.stages && !f.script.copies);
+            const auto state = f.ports[0].master(f.ports[0].context);
+            CHECK(state.lease == (fail ? &f.keys[0] : nullptr));
+            CHECK(state.assist == (fail ? Assist::Uncertain : Assist::Off));
+            const auto calls = f.wireCalls();
+            for (bool last : {false, true}) {
+                if (last) h.command("last");
+                CHECK(h.has(mismatch ? "\"primary\":[\"StaleBinding\",0]" : "\"primary\":[\"Timeout\",-7]"));
+                CHECK(h.has(fail ? "\"release\":[\"Transport\",-7]" :
+                            mismatch ? "\"release\":[\"StaleBinding\",0]" : "\"release\":[\"Ok\",0]"));
+                CHECK(h.has(fail ? "\"cleanup\":[\"Uncertain\",0]" : "\"cleanup\":[\"Ok\",0]"));
+                CHECK(h.has("\"steps\":0") && h.has("\"confirmed\":0,\"possible\":0"));
+            }
+            for (auto passive : {"status", "settings", "diag", "profile", "select 0 2d01020304050657"}) {
+                h.command(passive);
+                CHECK(h.has("\"cleanup\":null,\"release\":null"));
+            }
+            CHECK(f.wireCalls() == calls && f.releaseCalls == 1);
+            if (fail) {
+                h.command("read 2 0 1 0 1");
+                CHECK(h.has("\"status\":\"Busy\"") && h.has("\"release\":null"));
+                CHECK(f.releaseCalls == 1 && f.wireCalls() == calls);
+            }
+        }
+    }
+    Harness h;
+    h.start(); h.select();
+    h.f.first.faults[0] = {h.f.wireCalls(), Fault::Fail, 0, Err::Timeout};
+    h.command("read 2 0 1 0 1");
+    CHECK(h.has("\"primary\":[\"Timeout\",-7]") && h.has("\"cleanup\":null,\"release\":null"));
+    CHECK(!h.f.releaseCalls);
+    // Error reported after acquisition. Selection was never attempted.
+    const auto calls = h.f.wireCalls();
+    h.f.first.faults[0] = {calls, Fault::BackendFull};
+    h.command("read 2 0 1 0 1");
+    CHECK(h.has("\"primary\":[\"BufferTooSmall\",-17]") && h.has("\"release\":[\"Ok\",0]"));
+    CHECK(h.f.releaseCalls == 1 && h.f.wireCalls() == calls + 2);
+}
+
 void acquisitionFailures() {
     // A complete raw response without the closing search has no valid prefix.
     {
@@ -838,6 +891,7 @@ int main(int argc, char** argv) {
         maintenance(false, false);
         maintenance(true);
         approvedDemos();
+        admissionRollback();
         deniedPlan();
         acquisitionFailures();
         interruptedFill();

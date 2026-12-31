@@ -619,8 +619,14 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
         const auto permitted = hooks_.observe(hooks_.context, request, command.id, target.route, &read, spec.paired);
         if (!permitted.ok()) return permitted;
     }
-    const auto status = job_.start(spec, hooks_.job);
-    if (!status.ok()) return status;
+    const auto admission = job_.start(spec, hooks_.job);
+    if (!admission.ok()) {
+        reply.outcome.release = admission.release;
+        if (admission.release)
+            reply.outcome.transfer.cleanup = admission.held ?
+                Status::Error(Err::Uncertain, "Reservation retained") : Status::Ok();
+        return admission.primary;
+    }
     reply.units = units_.data();
     reply.records = records_.data();
     reply.evidence = stepEvidence_.data();
@@ -821,7 +827,7 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
                 if (!status.ok()) break;
             }
             reply.outcome.transfer = reply.target.driver->recover(call);
-            if (call.lease) reply.outcome.release = hooks_.job.release(hooks_.job.context, *call.lease);
+            if (call.lease) reply.outcome.release = hooks_.job.release(hooks_.job.context, *call.lease).status;
         } else if (cmd.id == CommandId::Init) reply.outcome.transfer = reply.target.driver->initialize(call);
         else {
             reply.outcome.transfer = reply.target.driver->probe(call);
