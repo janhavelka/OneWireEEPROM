@@ -37,7 +37,10 @@ int main(int argc, char** argv) {
     constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
     constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds2433};
     constexpr auto expected = clientSelection;
-#if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
+#ifdef ONEWIRE_TEST_EXPECT_DS28E07
+    // Independent of the selection published by a source-list provider.
+    constexpr bool enabled = ONEWIRE_TEST_EXPECT_DS28E07;
+#elif defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     constexpr bool enabled = true;
 #else
     constexpr bool enabled = false;

@@ -206,6 +206,8 @@ def verify_source_guards(repo):
     for invalid in (original.replace(registration, b"# " + registration),
                     original.replace(registration, registration + b"\n" + registration),
                     original.replace(b"target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)", b""),
+                    original.replace(b"PUBLIC ${onewireeeprom_definitions}", b"PRIVATE ${onewireeeprom_definitions}"),
+                    original.replace(b"OWE_OVERDRIVE_TRACE ${onewireeeprom_definitions}", b"OWE_OVERDRIVE_TRACE"),
                     original + b"target_sources(OneWireEEPROM PRIVATE tests/extra.cpp)\n",
                     original + b"target_sources(\n    OneWireEEPROM PRIVATE examples/host/rom_crc.cpp)\n",
                     original + b"target_sources(\n    [[OneWireEEPROM]] PRIVATE tests/extra.cpp)\n",
@@ -215,6 +217,17 @@ def verify_source_guards(repo):
         entry.write_bytes(invalid)
         reject("PACKAGE_CMAKE_SOURCES", check_source_layout, repo, manifest)
     entry.write_bytes(original)
+    sources = repo / "cmake/OneWireEEPROMSources.cmake"
+    original = sources.read_bytes()
+    for invalid in (original.replace(b"DS28E07 8", b"DS28E07 9"),
+                    original.replace(b"src/Ds28e07.cpp", b"src/Bus.cpp"),
+                    original.replace(b"src/Bus.cpp", b"src/Bus.cpp src/Bus.cpp"),
+                    original.replace(b"CONFIG_${name}=1", b"CONFIG_${name}=0"),
+                    original.replace(b"ON|OFF|0|1", b"ON|OFF|0|1|2"),
+                    original.replace(b"endmacro()", b"list(APPEND onewireeeprom_sources extra.cpp)\nendmacro()")):
+        sources.write_bytes(invalid)
+        reject("PACKAGE_CMAKE_SOURCES", check_source_layout, repo, manifest)
+    sources.write_bytes(original)
     manifest["build"]["srcFilter"].append("+<*.cpp>")
     reject("PACKAGE_LAYOUT", check_source_layout, repo, manifest)
 
@@ -564,6 +577,45 @@ add_subdirectory(adapter)
               expected_error="installed metadata mismatch")
 
 
+def verify_source_list(base):
+    source = base / "source-list"
+    core = source / "OneWireEEPROM"
+    copy_members(ROOT, core, CONSUMER_FILES)
+    copy_members(ROOT / "tests/package_client", source, ["main.cpp"])
+    (source / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 3.16)
+project(SourceList LANGUAGES CXX)
+include(OneWireEEPROM/cmake/OneWireEEPROMSources.cmake)
+add_library(custom STATIC ${onewireeeprom_sources})
+target_compile_features(custom PUBLIC cxx_std_17)
+target_include_directories(custom PUBLIC OneWireEEPROM/include)
+if(NOT OMIT_DEFINITIONS)
+    target_compile_definitions(custom PUBLIC ${onewireeeprom_definitions})
+endif()
+file(WRITE "${CMAKE_BINARY_DIR}/selection.txt" "${onewireeeprom_selection}")
+add_executable(probe main.cpp)
+target_compile_definitions(probe PRIVATE ONEWIRE_TEST_EXPECT_DS28E07=${EXPECT_DS28E07})
+target_link_libraries(probe PRIVATE custom)
+enable_testing()
+add_test(NAME source_list COMMAND probe)
+''', encoding="utf-8")
+    option = "-DONEWIRE_EEPROM_PROFILE_DS28E07="
+    for mode, flags, expected in (("selected", (option + "ON",), 1), ("default", (), 0)):
+        build = base / ("source-" + mode)
+        configure(source, build, *flags, f"-DEXPECT_DS28E07={expected}")
+        compile_inventory(build, core, PIO_SOURCES if expected else SOURCES, [source / "main.cpp"])
+        command("cmake", "--build", str(build), "--parallel", "1")
+        command("ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error")
+        selection = "standard:1,2,3,4,8" if expected else "standard:1,2,3,4"
+        if (build / "selection.txt").read_text(encoding="utf-8") != selection:
+            raise RuntimeError(f"wrong source list metadata: {mode}")
+        print(f"PASS: source list {mode} inventory and registry", flush=True)
+    configure(source, base / "source-invalid", option + "2", expected_error="Invalid DS28E07")
+    omitted = base / "source-omitted"
+    configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", "-DEXPECT_DS28E07=1")
+    command("cmake", "--build", str(omitted), "--target", "custom", "--parallel", "1",
+            expected_error="onewireeeprom_definitions")
+
+
 def verify_idf_registration(base):
     source = base / "idf-component"
     copy_members(ROOT, source / "OneWireEEPROM", CONSUMER_FILES)
@@ -720,6 +772,7 @@ def main():
                 verify_conflicts(base / "candidate", pack, base / "a", head)
                 verify_owner(base / "owner-head", pack, base / "a", version, head)
                 verify_console(base / "console-head", pack, version, head, first)
+            verify_source_list(base)
             verify_idf_registration(base)
             if os.name == "nt":
                 verify_windows_wrapper(base / "wrapper")

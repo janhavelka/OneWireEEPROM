@@ -127,11 +127,49 @@ def check_source_layout(root, package):
     cmake = (root / "cmake/OneWireEEPROMSources.cmake").read_text(encoding="utf-8")
     # Match the complete source declaration. Comments cannot register a target.
     cmake = re.sub(r"#[^\n]*", "", cmake).strip()
-    block = re.fullmatch(r'set\(onewireeeprom_sources\s+([^)]*)\)\s+'
-                         r'if\(ONEWIRE_EEPROM_PROFILE_DS28E07\)\s+'
-                         r'list\(APPEND onewireeeprom_sources (src/Ds28e07\.cpp)\)\s+endif\(\)\s+'
-                         r'list\(TRANSFORM onewireeeprom_sources PREPEND "\$\{CMAKE_CURRENT_LIST_DIR\}/\.\./"\)', cmake)
-    if not block or sorted(block[1].split() + [block[2]]) != source_files:
+    # Keep one independent inventory of the baseline and optional additions.
+    # Pin the complete mapping too, including validation and the omission guard.
+    optional = [("DS28E07", 8, "src/Ds28e07.cpp")]
+    additions = [path for _, _, path in optional]
+    baseline = [name for name in source_files if name not in additions]
+    registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]
+    expected_cmake = '''
+set(onewireeeprom_sources @BASELINE@)
+set(onewireeeprom_selection "standard:1,2,3,4")
+set(onewireeeprom_definitions "")
+macro(_onewireeeprom_profile name id source)
+    if(COMMAND idf_component_register)
+        if(NOT DEFINED ONEWIRE_EEPROM_PROFILE_${name})
+            set(ONEWIRE_EEPROM_PROFILE_${name} OFF)
+            if(CONFIG_ONEWIRE_EEPROM_PROFILE_${name})
+                set(ONEWIRE_EEPROM_PROFILE_${name} ON)
+            endif()
+        elseif(CONFIG_ONEWIRE_EEPROM_PROFILE_${name} AND NOT ONEWIRE_EEPROM_PROFILE_${name})
+            message(FATAL_ERROR "Conflicting ${name} profile selection")
+        endif()
+    else()
+        option(ONEWIRE_EEPROM_PROFILE_${name} "Include the ${name} profile" OFF)
+    endif()
+    if(NOT "${ONEWIRE_EEPROM_PROFILE_${name}}" MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
+        message(FATAL_ERROR "Invalid ${name} profile selection")
+    endif()
+    if(ONEWIRE_EEPROM_PROFILE_${name})
+        list(APPEND onewireeeprom_sources ${source})
+        string(APPEND onewireeeprom_selection ",${id}")
+        list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_${name}=1)
+        if(NOT CMAKE_SCRIPT_MODE_FILE)
+            set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../${source}" APPEND PROPERTY
+                         COMPILE_DEFINITIONS ONEWIRE_EEPROM_SELECTED_SOURCE)
+        endif()
+    else()
+        list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_${name}=0)
+    endif()
+endmacro()
+@PROFILES@
+list(TRANSFORM onewireeeprom_sources PREPEND "${CMAKE_CURRENT_LIST_DIR}/../")
+'''
+    expected_cmake = expected_cmake.replace("@BASELINE@", " ".join(baseline)).replace("@PROFILES@", " ".join(registrations))
+    if sorted(baseline + additions) != source_files or cmake.split() != expected_cmake.split():
         raise CheckError("PACKAGE_CMAKE_SOURCES", "portable CMake inventory differs from the package")
     entry = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     lines = [line.partition("#")[0].strip() for line in entry.splitlines()]
@@ -139,14 +177,19 @@ def check_source_layout(root, package):
                  "include(cmake/OneWireEEPROMVersion.cmake)",
                  "idf_component_register(SRCS ${onewireeeprom_sources} INCLUDE_DIRS include)",
                  "target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)",
+                 "target_compile_definitions(${COMPONENT_LIB} PUBLIC ${onewireeeprom_definitions})",
                  "add_library(OneWireEEPROM STATIC ${onewireeeprom_sources})",
+                 "target_compile_definitions(OneWireEEPROM PUBLIC ${onewireeeprom_definitions})",
+                 "target_compile_definitions(overdrive PRIVATE OWE_OVERDRIVE_TRACE ${onewireeeprom_definitions})",
                  "target_compile_features(OneWireEEPROM PUBLIC cxx_std_17)"):
         if lines.count(line) != 1:
             raise CheckError("PACKAGE_CMAKE_SOURCES", f"missing or duplicate registration: {line}")
     # Only the owner header test extends a target. Check the call start
     # even when the target is on another line or supplied indirectly.
     override = re.search(r"^target_sources\s*\((?!\s*owner_maintenance\s)", "\n".join(lines), re.I | re.M)
-    if override or any("onewireeeprom_sources" in line and "${onewireeeprom_sources}" not in line for line in lines):
+    if override or any(name in line and "${" + name + "}" not in line
+                       for name in ("onewireeeprom_sources", "onewireeeprom_definitions", "onewireeeprom_selection")
+                       for line in lines):
         raise CheckError("PACKAGE_CMAKE_SOURCES", "unexpected portable source override")
     expected = {"includeDir": "include", "srcDir": "src",
                 "srcFilter": [f"+<{Path(name).name}>" for name in source_files]}

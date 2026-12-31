@@ -513,6 +513,11 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     const bool restore = speed == WireSpeed::Overdrive;
     if (!opened_ || finished_ || plan_.commands < followingSlots + (restore ? 2u : 1u))
         return fail(invalid).ok();
+#ifdef OWE_OVERDRIVE_TRACE
+    // Only the explicit speed callback can switch or park without wire traffic.
+    if (!nextSpeed && request_.envelope && speed_ != request_.envelope->speed)
+        return fail(Status::Error(Err::UnsupportedProfile, "Controller speed outside line envelope")).ok();
+#endif
     const auto start = port_->nowUs(port_->context);
     if (!checkpoint(Assist::Off).ok()) return false;
     const auto bound = port_->callbackUs;

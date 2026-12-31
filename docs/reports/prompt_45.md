@@ -6,7 +6,7 @@
 | Status | PARTIAL |
 | Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `overdrive` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -87,8 +87,8 @@ offset. Both shortcuts remain disabled.
 
 Windows, Python 3.13.12, CMake 4.2.1, Ninja 1.13.2, GNU C++ 15.2.0.
 Clean Release builds passed 49/49 host tests by default and 50/50 with
-overdrive traces enabled. Both offline examples passed. The failed
-checks in the header concern only the pending central records below.
+overdrive traces enabled. Both offline examples passed. The original
+check failures concerned the pending central records below.
 The native job in `.github/workflows/ci.yml` exercises both builds.
 `scripts/run_host_tests.py` requires the enabled test and
 `scripts/check_repository.py` tracks its checkout sources.
@@ -102,8 +102,7 @@ in archive timestamps.
 From the repository root, `python scripts/check_promptset.py --next`
 passed before edits. The queue suggested 30. Stage 45 was explicitly
 assigned, and the prerequisite revision is an ancestor of the base.
-The two clean builds used the commands below. The single new option
-alone also covers the combined selection.
+The two clean builds used the commands below. Neither enabled DS28E07.
 
 ~~~powershell
 cmake -S . -B build/host -G Ninja -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
@@ -152,10 +151,26 @@ builds of the merged source passed 49/49 by default and 50/50 with
 overdrive traces enabled, with the console replay in both. Stage
 acceptance is pending.
 
+### Transition retest, 2026-12-31
+
+On a9897ad plus the repair, `Wire::reset` uses the emitted interval.
+`resetWindows` observes peers before cleanup, including inverted entry
+and exit pulses, silent unknown speed through a short reset and the
+DS28E04-100 supply boundary. Review also caught false presence below
+48 or 53 µs. `parkedController` verifies that `TransportCall::prepare`
+blocks wire callbacks before Direct and after parking. `worksheets`
+rejects fractional standard edges on the shared 2.5 MHz sequencer and
+accepts aligned edges. The three regressions failed before repair,
+passed together and failed separately when each fix was removed in a
+scratch build. Strict Release passed 50/50 by default, 51/51 with either
+option alone and 52/52 together, plus four console replays. Default Bus,
+Search, Transport, Driver and Memory objects matched a9897ad byte for
+byte. Both transition scopes remain host simulations.
+
 ## Next action
 
-The lead merges the proposed index and progress records, verifies the
-integrated revision and obtains acceptance. [65](../prompts/65_overdrive-integration.md)
+The lead verifies the integrated revision and obtains acceptance.
+[65](../prompts/65_overdrive-integration.md)
 owns exact profile, memory, backend, package and firmware integration.
 Repeat both transition traces, timing, power and cleanup checks on each
 selected combination. All real overdrive operations remain disabled.
@@ -170,7 +185,7 @@ selected combination. All real overdrive operations remain disabled.
   "evidence": [
     {"reference": "tests/overdrive/test_overdrive.cpp focused native traces", "result": "PASS"},
     {"reference": "Clean strict Release host 49/49 and fast 50/50, offline examples", "result": "PASS"},
-    {"reference": "Checkout records awaiting index and progress rows, REPORT_UNEXPECTED 45", "result": "FAIL"},
+    {"reference": "2026-12-31 transition regressions, four host suites and console replays, default object comparison, repository and promptset checks", "result": "PASS"},
     {"reference": "Isolated repository and promptset checks with proposed records", "result": "PASS"},
     {"reference": "Integrated acceptance by lead", "result": "NOT RUN"}
   ],

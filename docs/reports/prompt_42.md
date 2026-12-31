@@ -6,12 +6,12 @@
 | Status | PARTIAL |
 | Revision | b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f |
 | Outputs | `ds28e07` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
 2026-12-31. Uncommitted changes on the listed base consume
-[26](prompt_26.md) at 612d98c48da7320d881361e37b03f6e1886b83c3.
+[26](prompt_26.md), restored at b4bd0e9 with the same handoff.
 Since that review, convenience calls and distribution metadata extend
 the same driver. No alternative input. Both scope rows describe host
 standard-speed reads on ADI DS28E07 under Rev 7. The read row includes
@@ -75,13 +75,13 @@ programmable timer comparison varies the per-request release ceiling.
 
 Windows GNU 15.2, Ninja, Release, three build jobs. Clean default 50/50
 and DS28E07 51/51 passed with `python scripts/run_host_tests.py`.
-A separate combined build passed 51/51 with the same single option.
+A second 51/51 run also enabled only DS28E07.
 Host component stubs passed enabled, default and disabled inventories
 and rejected conflicting and invalid flags. Both standalone clients ran.
 The enabled run includes the corrected console suite. The default archive
 contains no DS28E07 object or symbol (`ar t` and `nm -C`).
-The live repository and promptset checks report REPORT_UNEXPECTED for 42
-until the lead integrates the proposed rows in `build/audit/record.md`.
+Before integration the repository and promptset checks reported
+`REPORT_UNEXPECTED` for 42 because the shared rows were pending.
 Both checks passed on a disposable copy with those rows.
 CI deferred. WSL, PlatformIO, ESP-IDF and Doxygen NOT RUN.
 
@@ -98,6 +98,21 @@ because it expected only the four default profiles. It now takes the
 expected optional IDs as `--profile` and passes on all four builds. It
 still rejects a missing or unexpected profile.
 Stage acceptance is pending.
+
+### Source-list retest, 2026-12-31
+
+The earlier combined run missed a baseline registry in the trace and
+in application-owned components. On a9897ad plus the repair,
+`OneWireEEPROMSources.cmake` supplies the validated option, sources,
+selection text and numeric definitions together. Apply the definitions
+PUBLIC to the owning target and PRIVATE to the standalone trace.
+`verify_source_list` and `overdrive` checked independent ordered ID lists.
+Both failed before the fix, passed after it and failed again with the old
+mapping in scratch builds. The selected source rejected omitted definitions
+in the same CMake directory. Clean strict Release host runs passed 50/50
+by default, 51/51 with each option alone and 52/52 together. All four
+console replays passed, using `--profile 8` when selected. The earlier
+record errors cleared. PlatformIO builds remain for the lead.
 
 ## Next action
 
@@ -116,7 +131,7 @@ No SDK build, physical qualification or independent interoperability claim.
   "reopened": null,
   "evidence": [
     {"reference": "Clean Windows native default 50/50 and DS28E07 51/51 on base plus working diff", "result": "PASS"},
-    {"reference": "Repository and promptset checks pending stage 42 record integration", "result": "FAIL"}
+    {"reference": "2026-12-31 source_list and trace registry retest, four host suites and console replays, repository and promptset checks", "result": "PASS"}
   ],
   "scope": {
     "42:ds28e07.rev7/read": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f",

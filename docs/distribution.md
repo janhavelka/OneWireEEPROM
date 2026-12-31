@@ -115,14 +115,18 @@ output with default flags and with `ONEWIRE_EEPROM_OVERDRIVE=0`. On Windows,
 `scripts\pio.cmd` selects the first managed PlatformIO installation that
 reports 6.1.19. Fixture results are separate from candidate qualification.
 
-Stage 29 exposes the standard-speed original DS2431 and DS24B33 declarations.
-Explicitly disabling overdrive retains the baseline inventory. An enabled
-overdrive request is rejected until its producer supplies an implementation.
+The default build exposes the standard-speed original DS2431 and DS24B33
+declarations. Consumer builds reject overdrive. Its checkout-only traces
+compile separately.
 CMake and root ESP-IDF registration use
 [OneWireEEPROMSources.cmake](../cmake/OneWireEEPROMSources.cmake).
-The portable translation units in `src/` are `Bus.cpp`, `Crc.cpp`,
+The default translation units in `src/` are `Bus.cpp`, `Crc.cpp`,
 `Driver.cpp`, `Memory.cpp`, `Profile.cpp`, `RomId.cpp`, `Search.cpp`,
 `Transport.cpp`, `Types.cpp` and `Version.cpp`.
-A local component can include that list and register it with the public
-headers. PlatformIO source filters use the same inventory when Git
-installation ignores the export filter. Stages 31 and 32 own the SDK links.
+Set `ONEWIRE_EEPROM_PROFILE_DS28E07=ON` before including the list to
+add `Ds28e07.cpp` and ID 8 to `onewireeeprom_selection`.
+An application-owned component must register `${onewireeeprom_sources}`,
+expose the public headers and apply `${onewireeeprom_definitions}` **PUBLIC**
+to the owning target. See the [component example](esp-idf.md#build-from-the-archive).
+PlatformIO always compiles `Ds28e07.cpp`. Its body stays empty unless the
+profile is enabled. Stages 31 and 32 own the SDK links.

@@ -168,7 +168,11 @@ void Wire::clear() {
     }
 }
 
+#ifdef OWE_OVERDRIVE_TRACE
+bool Wire::reset(TimingWindow low, bool controllerFast) {
+#else
 bool Wire::reset() {
+#endif
     if (mode == Mode::WriteScratchpad && slots % 8) {
         for (auto& device : devices) {
             if (!device.present || !device.participating || !device.ds24b33) continue;
@@ -181,8 +185,20 @@ bool Wire::reset() {
     bool presence = false;
     for (auto& device : devices) {
 #ifdef OWE_OVERDRIVE_TRACE
-        if (!fastReset) device.fast = false;
-        if (fastReset != (device.fastOnly || device.fast)) continue;
+        if (!device.present) continue;
+        // The entire emitted interval must establish a speed. A short
+        // reset can preserve overdrive but cannot recover an unknown peer.
+        const bool lowVoltageE04 = device.ds28e04 && supplyMv <= 4500;
+        const bool shortPulse = low.minNs <= low.maxNs && low.maxNs <= 80000;
+        if (!device.fastOnly && !shortPulse) {
+            device.fast = false;
+            device.speedUnknown = low.minNs > low.maxNs || low.minNs < (lowVoltageE04 ? 504000u : 480000u);
+        }
+        // A preserved speed alone does not establish a valid reset or
+        // a response at the controller's sampling speed.
+        if (device.speedUnknown || shortPulse != (device.fastOnly || device.fast) ||
+            (shortPulse && low.minNs < (lowVoltageE04 ? 53000u : 48000u)) ||
+            controllerFast != shortPulse) continue;
 #endif
         device.participating = device.present;
         presence |= device.present;
@@ -836,7 +852,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
         }
         if (op == Op::Reset && wire.measurePulses && e.reply.sample.value_or(false)) {
 #ifdef OWE_OVERDRIVE_TRACE
-            if (wire.fastReset) {
+            if (state_.speed == WireSpeed::Overdrive) {
                 if (d.envelope && d.envelope->presenceEndNs) {
                     e.reply.presenceDelay = TimingWindow{5000, 5000};
                     e.reply.presenceWidth = TimingWindow{16000, 16000};
@@ -1025,9 +1041,11 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
         e.polls[e.pollCount++] = status_;
         if (e.op == Op::Reset) {
 #ifdef OWE_OVERDRIVE_TRACE
-            wire.fastReset = state_.speed == WireSpeed::Overdrive;
-#endif
+            const auto low = wire.resetPulse.value_or(d.envelope ? d.envelope->resetLow : TimingWindow{});
+            e.reply.sample = wire.reset(low, state_.speed == WireSpeed::Overdrive);
+#else
             e.reply.sample = wire.reset();
+#endif
         } else if (e.op == Op::ReadBit || e.op == Op::WriteBit) {
             const bool read = e.op == Op::ReadBit;
             status_.sbr = wire.slot(read || e.argument);

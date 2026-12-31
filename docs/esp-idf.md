@@ -26,7 +26,18 @@ include [the core list](../cmake/OneWireEEPROMSources.cmake) and
 [the adapter list](../backends/esp32/idf/Sources.cmake) in one application
 component. Register both lists once, expose their respective include
 directories and use the adapter's private SDK dependencies. Keep the two
-provider strategies exclusive.
+provider strategies exclusive. Set any profile options before including
+the lists. After registering `${onewireeeprom_sources}` and
+`${onewire_idf_sources}`, apply the matching definitions **PUBLIC** to
+the owning component so every client uses the same registry.
+
+~~~cmake
+target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+target_compile_definitions(${COMPONENT_LIB} PUBLIC ${onewireeeprom_definitions})
+~~~
+
+`onewireeeprom_selection` gives the ordered selection text. With
+`ONEWIRE_EEPROM_PROFILE_DS28E07=ON`, expect `standard:1,2,3,4,8`.
 
 Use the shipped defaults including the P4 and S31 suffixes. On these
 two targets require `CONFIG_HAL_GPIO_USE_ROM_IMPL=n` for direct register

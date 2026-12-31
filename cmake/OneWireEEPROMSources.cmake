@@ -11,7 +11,41 @@ set(onewireeeprom_sources
     src/Transport.cpp
     src/Types.cpp
     src/Version.cpp)
-if(ONEWIRE_EEPROM_PROFILE_DS28E07)
-    list(APPEND onewireeeprom_sources src/Ds28e07.cpp)
-endif()
+set(onewireeeprom_selection "standard:1,2,3,4")
+set(onewireeeprom_definitions "")
+
+# Each optional part supplies its option suffix, stable ID and implementation.
+# Apply onewireeeprom_definitions PUBLIC to the target owning these sources.
+macro(_onewireeeprom_profile name id source)
+    if(COMMAND idf_component_register)
+        # Never cache a menu default across SDK configuration changes.
+        if(NOT DEFINED ONEWIRE_EEPROM_PROFILE_${name})
+            set(ONEWIRE_EEPROM_PROFILE_${name} OFF)
+            if(CONFIG_ONEWIRE_EEPROM_PROFILE_${name})
+                set(ONEWIRE_EEPROM_PROFILE_${name} ON)
+            endif()
+        elseif(CONFIG_ONEWIRE_EEPROM_PROFILE_${name} AND NOT ONEWIRE_EEPROM_PROFILE_${name})
+            message(FATAL_ERROR "Conflicting ${name} profile selection")
+        endif()
+    else()
+        option(ONEWIRE_EEPROM_PROFILE_${name} "Include the ${name} profile" OFF)
+    endif()
+    if(NOT "${ONEWIRE_EEPROM_PROFILE_${name}}" MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
+        message(FATAL_ERROR "Invalid ${name} profile selection")
+    endif()
+    if(ONEWIRE_EEPROM_PROFILE_${name})
+        list(APPEND onewireeeprom_sources ${source})
+        string(APPEND onewireeeprom_selection ",${id}")
+        list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_${name}=1)
+        # Mark selected sources independently of the owner's target flags.
+        if(NOT CMAKE_SCRIPT_MODE_FILE)
+            set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../${source}" APPEND PROPERTY
+                         COMPILE_DEFINITIONS ONEWIRE_EEPROM_SELECTED_SOURCE)
+        endif()
+    else()
+        list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_${name}=0)
+    endif()
+endmacro()
+
+_onewireeeprom_profile(DS28E07 8 src/Ds28e07.cpp)
 list(TRANSFORM onewireeeprom_sources PREPEND "${CMAKE_CURRENT_LIST_DIR}/../")

@@ -79,7 +79,8 @@ struct Responder {
     CopyScript* script{};
     Ds24b33Image* ds24b33{}; // Borrowed instead of the DS2431 image.
 #ifdef OWE_OVERDRIVE_TRACE
-    bool fast{}, fastOnly{};
+    bool fast{}, fastOnly{}, speedUnknown{};
+    bool ds28e04{};
 #endif
 };
 
@@ -97,12 +98,14 @@ struct Wire {
                       WriteScratchpad, WriteCrc, ReadScratchpad, Authorization, Completion };
     Mode mode{};
     unsigned command{}, slots{};
-#ifdef OWE_OVERDRIVE_TRACE
-    bool fastReset{};
-#endif
 
     void clear();
+#ifdef OWE_OVERDRIVE_TRACE
+    std::uint32_t supplyMv{3300};
+    bool reset(TimingWindow low, bool controllerFast);
+#else
     bool reset();
+#endif
     bool slot(bool released);
 };
 

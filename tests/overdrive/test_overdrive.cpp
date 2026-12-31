@@ -32,7 +32,7 @@ struct Fixture {
     Transport port{bridge.port(0)};
     Bus bus;
     OverdriveLine line{};
-    bool secondFast{}, secondPresent{};
+    bool secondFast{}, secondPresent{}, secondUnknown{};
     std::optional<TimingWindow> pulse{};
     bool disturbExit{};
 
@@ -60,9 +60,10 @@ struct Fixture {
                 f.wire.resetPulse = f.pulse;
             if (event.op == Op::Reset) {
                 f.wire.resetPulse.reset();
-                if (event.speed == fast) {
+                if (event.speed == fast || f.disturbExit) {
                     f.secondFast = f.wire.devices[1].fast;
                     f.secondPresent = f.wire.devices[1].participating;
+                    f.secondUnknown = f.wire.devices[1].speedUnknown;
                 }
             }
         };
@@ -176,6 +177,33 @@ void admission() {
     CHECK(missing.last().op == Op::Quarantine);
     Fixture lone(false, false);
     CHECK(lone.run(Entry::Skip).status().ok());
+}
+
+void parkedController() {
+    for (auto op : {Op::Reset, Op::ReadBit, Op::Write, Op::Triplet}) {
+        for (bool roundTrip : {false, true}) {
+            Fixture f(true, false, true);
+            char key{};
+            TransportCall raw;
+            bool present = true;
+            CHECK(raw.open(f.port, {1, 0, roundTrip ? 4u : 1u}, limits, f.job().deadline, 1, &key).ok());
+            if (roundTrip) {
+                CHECK(raw.setSpeed(fast).ok());
+                present = false;
+                CHECK(raw.reset(present).ok() && present);
+                CHECK(raw.setSpeed(normal).ok());
+            }
+            const auto before = f.trace.total;
+            Triplet bits{};
+            const auto status = op == Op::Reset ? raw.reset(present) :
+                                op == Op::ReadBit ? raw.readBit(present) :
+                                op == Op::Write ? raw.writeBlock(dedicated.data(), 1) :
+                                raw.triplet(false, bits);
+            CHECK(status.is(Err::UnsupportedProfile) && present && f.trace.total == before);
+            CHECK(raw.finish().status().is(Err::UnsupportedProfile));
+            CHECK(f.trace.total == before + 1 && f.last().op == Op::Unlock && !f.state().lease);
+        }
+    }
 }
 
 void recovery(Fixture& f, bool only = false) {
@@ -296,25 +324,63 @@ void interruptions() {
 }
 
 void resetWindows() {
+    // Both peers enter overdrive on Skip. Observe the device before recovery,
+    // even when a pulse in the other speed's window faults the callback.
+    for (bool exiting : {false, true}) {
+        Fixture f(false, true, true);
+        f.disturbExit = exiting;
+        const auto ns = exiting ? 80000u : 480000u;
+        f.pulse = TimingWindow{ns, ns};
+        CHECK(f.run(Entry::Skip, true).primary.is(Err::LineFault));
+        CHECK(f.secondFast == exiting && !f.secondUnknown && !f.secondPresent);
+        f.pulse.reset();
+        recovery(f);
+        CHECK(!f.wire.devices[1].speedUnknown && !f.wire.devices[1].fast);
+    }
     for (unsigned us = 81; us <= 479; ++us) {
         Fixture f(false, true, true);
         f.pulse = TimingWindow{us * 1000, us * 1000};
         CHECK(f.run().primary.is(Err::LineFault) && f.trace.total == 8);
+        CHECK(f.secondUnknown && !f.secondPresent && !f.secondFast);
         recovery(f);
+        CHECK(!f.wire.devices[1].speedUnknown && f.wire.devices[1].participating);
     }
     for (auto pulse : {TimingWindow{79999, 80001}, TimingWindow{479999, 480001},
                        TimingWindow{480000, 480000}}) {
         Fixture f(false, true, true);
         f.pulse = pulse;
         CHECK(f.run().primary.is(Err::LineFault) && f.trace.total == 8);
+        CHECK(f.secondUnknown == (pulse.minNs < 480000) && !f.secondFast && !f.secondPresent);
         recovery(f);
     }
     Fixture exit(false, true, true);
     exit.disturbExit = true;
     exit.pulse = TimingWindow{479999, 480001};
     CHECK(exit.run().primary.is(Err::LineFault));
+    CHECK(exit.secondUnknown && !exit.secondFast && !exit.secondPresent);
     exit.pulse.reset();
     recovery(exit);
+    // On the same wire a low-voltage DS28E04-100 still needs 504 us.
+    Wire wire;
+    auto& e04 = wire.devices[1];
+    wire.devices[0].present = e04.present = e04.ds28e04 = true;
+    for (auto mv : {4499u, 4500u, 4501u}) {
+        wire.supplyMv = mv;
+        wire.devices[0].fast = e04.fast = true;
+        // A shorter low can preserve speed without establishing presence.
+        CHECK(!wire.reset({47999, 48000}, true) && e04.fast && !e04.participating);
+        CHECK(wire.reset({48000, 48000}, true) && wire.devices[0].participating);
+        CHECK(e04.fast && e04.participating == (mv > 4500));
+        CHECK(wire.reset({53000, 80000}, true) && e04.fast && e04.participating);
+        CHECK(wire.reset({480000, 480000}, false));
+        CHECK(wire.devices[0].participating && !wire.devices[0].fast);
+        CHECK(e04.speedUnknown == (mv <= 4500) && e04.participating == (mv > 4500));
+        if (mv <= 4500) {
+            CHECK(!wire.reset({80000, 80000}, true) && e04.speedUnknown && !e04.participating);
+            CHECK(wire.reset({503999, 504000}, false) && e04.speedUnknown && !e04.participating);
+        }
+        CHECK(wire.reset({504000, 504000}, false) && e04.participating && !e04.speedUnknown);
+    }
     Fixture edges;
     Review review(edges.port.line, 1, 1);
     review.sheet.errorNs = fixed(0);
@@ -331,6 +397,18 @@ void resetWindows() {
 void worksheets() {
     Fixture f;
     const auto route = f.port.line;
+    // At 2.5 MHz all fast edges fit. Standard one and slot need half ticks.
+    Review shared(route, 1);
+    shared.sheet.clockHz = fixed(2500000);
+    shared.sheet.errorNs = fixed(0);
+    shared.fast = {60000, 50000, 8800, 9200, 1200, 1200, 1600, 16000};
+    CHECK(!shared.evaluate());
+    shared.standard.writeOneNs = 7200;
+    CHECK(!shared.evaluate());
+    shared.standard.slotNs = 75200;
+    CHECK(shared.evaluate());
+    shared.standard.writeOneNs = 7000;
+    CHECK(!shared.evaluate());
     for (unsigned id = 1; id <= 6; ++id) {
         Review r(route, id, 0, 4500);
         CHECK(r.evaluate());
@@ -438,11 +516,17 @@ void copyAdmission() {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    // CTest supplies the requested option independently of the compiled registry.
+    CHECK(argc == 2 && (argv[1][0] == '0' || argv[1][0] == '1') && !argv[1][1]);
+    constexpr ProfileId ids[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
+                              ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, ProfileId::Ds28e07};
+    CHECK(matchesSelection(ids, argv[1][0] == '1' ? 5 : 4, normal));
     traceEntry(Entry::Match);
     traceEntry(Entry::Skip);
     traceEntry(Entry::Direct);
     admission();
+    parkedController();
     borrowedLease();
     interveningSearch();
     interruptions();
@@ -451,4 +535,5 @@ int main() {
     cursor(false);
     cursor(true);
     copyAdmission();
+    return 0;
 }

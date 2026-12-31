@@ -49,14 +49,15 @@ constexpr ParticipantTiming fastE04(bool high) {
 inline std::optional<LineEnvelope> timing(const LineWorksheet& sheet, Waveform wave, WireSpeed speed) {
     const auto line = validateWorksheet(sheet, speed);
     if (!line) return {};
-    if (speed == WireSpeed::Standard)
-        return deriveEnvelope(*line, wave, {ds2431, ds24b33, ds28e04,
-                standardTiming(4, e07), standardTiming(5, ec20), standardTiming(6, originals)});
-
-    // tickUs is the deadline clock. The independent edge sequencer
-    // must resolve the waveform, including read initiation and sample.
+    // One edge sequencer drives both waveforms. tickUs bounds deadlines.
     const auto hz = sheet.clockHz.low();
     if (hz != sheet.clockHz.high() || 1000000000u % hz) return {};
+    const auto edgeTickNs = 1000000000u / hz;
+    if (speed == WireSpeed::Standard)
+        return deriveEnvelope(*line, wave, {ds2431, ds24b33, ds28e04,
+                standardTiming(4, e07), standardTiming(5, ec20), standardTiming(6, originals)},
+                speed, edgeTickNs);
+
     return deriveEnvelope(*line, wave, {
         fastTiming(1, originals, 2000, 8000, 15500, 1000, 1000, 2000),
         fastTiming(2, originals, 2000, 8000, 16000, 1000, 1000, 2000),
@@ -64,7 +65,7 @@ inline std::optional<LineEnvelope> timing(const LineWorksheet& sheet, Waveform w
         fastTiming(4, e07, 3000, 9000, 15500, 250, 250, 2000),
         fastTiming(5, ec20, 5000, 11000, 15500, 1000, 800, 2270),
         fastTiming(6, originals, 3000, 9000, 15500, 250, 250, 2000),
-        direct}, speed, 1000000000u / hz);
+        direct}, speed, edgeTickNs);
 }
 
 inline Quantity fixed(std::uint32_t n) { return {n, n, 0, 0, n, n, 4, 5}; }

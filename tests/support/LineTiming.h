@@ -74,7 +74,8 @@ inline std::optional<LineEnvelope> deriveEnvelope(const ReviewedLine& line, cons
                                                    WireSpeed speed = WireSpeed::Standard,
                                                    std::uint32_t edgeTickNs = 0) {
     if (!line.tickUs || !line.population || w.mode != Waveform::Mode::Standard) return {};
-    const auto tick = speed == WireSpeed::Standard ? 1000ULL * line.tickUs : edgeTickNs;
+    // Standard-only fixtures without a separate sequencer use the microsecond timer.
+    const auto tick = edgeTickNs || speed != WireSpeed::Standard ? edgeTickNs : 1000ULL * line.tickUs;
     if (!tick) return {};
     const auto expand = [&](std::uint32_t ns) -> TimingWindow {
         if (ns % tick || ns <= line.errorNs || ns > UINT32_MAX - line.errorNs)

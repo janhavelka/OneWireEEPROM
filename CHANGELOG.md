@@ -19,6 +19,9 @@ Hardware qualification remains open.
   for the profiles compiled into a client. Rebuild clients and pass
   `clientSelection` to both binds when an optional profile is enabled.
   A mismatch is rejected before any callback.
+- Supply profile options, sources and numeric definitions together in
+  `OneWireEEPROMSources.cmake`. Components that include this list must
+  apply `onewireeeprom_definitions` PUBLIC.
 
 - Add optional native simulations of overdrive entry by Match, Skip and
   dedicated fast lines, with timing checks and recovery. Firmware, public
