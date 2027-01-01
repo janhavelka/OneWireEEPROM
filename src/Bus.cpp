@@ -106,28 +106,38 @@ Status Session::release(const Claim& token, const void* owner) noexcept {
 
 namespace {
 // Claimed positions are a lower bound on the population. They must fit the
-// declared count or, without one, the idle current the circuit allows for peers.
-struct ClaimedLoad {
-    std::size_t positions{};
+// declared count. Without one, apply the rules for a shared line and compare
+// the circuit's allowance for peers with their published idle current.
+struct ClaimedLine {
+    const Transport& port;
+    const Profile* part{};
+    std::size_t total{}, same{};
     std::uint64_t idleNa{};
     std::uint32_t programmerNa{UINT32_MAX};
+    bool recovery{true};
 
-    void add(const Profile* claimed, const Profile* part) noexcept {
-        if (!claimed) return;
-        positions += claimed == part;
+    void add(const Profile* claimed) noexcept {
+        if (!claimed || !port.envelope) return;
+        ++total;
+        same += claimed == part;
         idleNa += claimed->idleNa;
         if (claimed->copy && claimed->idleNa < programmerNa) programmerNa = claimed->idleNa;
+        recovery = recovery && fitsSharedRecovery(*claimed, *port.envelope);
     }
-    Status check(const Transport& port, const Profile* part) const noexcept {
+    Status check() const noexcept {
         if (!port.envelope || !part) return Status::Ok();
         if (const auto* line = port.envelope->population) {
             for (std::size_t i = 0; i < line->size; ++i)
-                if (line->parts[i].id == part->id && positions <= line->parts[i].count) return Status::Ok();
+                if (line->parts[i].id == part->id && same <= line->parts[i].count) return Status::Ok();
             return Status::Error(Err::UnsupportedProfile, "Claims exceed declared population");
         }
-        if (!port.circuit || programmerNa == UINT32_MAX ||
-            1000ULL * port.circuit->peerUa >= idleNa - programmerNa) return Status::Ok();
-        return Status::Error(Err::PowerUnavailable, "Circuit omits claimed peers");
+        if (total < 2) return Status::Ok();
+        if (!recovery || !fitsSharedReset(*port.envelope, same != total))
+            return Status::Error(Err::UnsupportedProfile, "Line timing covers one position");
+        if (port.circuit && programmerNa != UINT32_MAX &&
+            1000ULL * port.circuit->peerUa < idleNa - programmerNa)
+            return Status::Error(Err::PowerUnavailable, "Circuit omits claimed peers");
+        return Status::Ok();
     }
 };
 } // namespace
@@ -146,19 +156,19 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
 
     const auto& config = bus.config_;
     auto index = token.bus == &bus ? token.index : config.capacity;
-    ClaimedLoad load;
-    load.add(part, part);
+    ClaimedLine line{config.transport, part};
+    line.add(part);
     for (std::size_t i = 0; i < config.capacity; ++i) {
         const auto& slot = config.slots[i];
         if (!slot.owner_) {
             if (index == config.capacity) index = i;
         } else if (!(token.bus == &bus && token.index == i)) {
             if (slot.rom_ == rom || slot.owner_ == owner) return busy;
-            load.add(slot.profile_, part);
+            line.add(slot.profile_);
         }
     }
     if (index == config.capacity) return Status::Error(Err::BufferTooSmall, "Claim storage full");
-    const auto status = load.check(config.transport, part);
+    const auto status = line.check();
     if (!status.ok()) return status;
 
     // Commit only after validating both sides, even across routes.

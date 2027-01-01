@@ -51,8 +51,9 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     // With a 4 mA row device, allow both VOL at 5.25 V and copy headroom at 4.8 V.
     // A 2 mA page copy next to a DS2433 works only at exactly 5.25 V and 1213 ohm.
     const bool sink = prior.sinkMa || proposed.sinkMa;
+    const bool rated = prior.ratedSinkMa || proposed.ratedSinkMa; // 10 mA from 5.25 V
     const bool exact = model == Model::Page && sink;
-    const auto pullup = limited ? 1500u : exact ? 1213u : sink ? 1230u : 500u;
+    const auto pullup = limited ? 1500u : exact ? 1213u : sink ? 1230u : rated ? 540u : 500u;
     circuit.pullupMilliOhm = exact ? pullup * 1000 : pullup * 1010;
     if (exact) {
         circuit.sourceMinMv = 5250;

@@ -563,7 +563,7 @@ void approvedDemos() {
         if (command->id == CommandId::Mixed) {
             CHECK(result.skipped == 8 && result.steps == 7 && result.confirmed == 2);
             CHECK(h.f.stats.values[1] - counters[1] == 45 && result.transfer.txBytes == 383);
-            CHECK(h.has("[5,16268,1,0,0,0]") && h.f.drivers[0].getSettings().totalSuccess == 7);
+            CHECK(h.has("[5,16269,1,0,0,0]") && h.f.drivers[0].getSettings().totalSuccess == 7);
         }
         h.take(id);
         if (command->id == CommandId::Mixed) {

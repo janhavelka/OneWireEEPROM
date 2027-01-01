@@ -34,10 +34,14 @@ inline LineEnvelope testLine(const Transport& port) {
 }
 
 // Charge all eight fixture positions, including any silent peers.
-inline LineEnvelope searchLine(const Transport& port) {
+// Two bound drivers need more than the single-device 5000 ns recovery.
+inline LineEnvelope searchLine(const Transport& port, std::uint32_t recovery = 5000) {
+    const auto fixed = [](std::uint32_t n) { return Quantity{n, n, 0, 0, n, n, 4, 5}; };
     auto sheet = syntheticWorksheet(port.line, 1, 2);
     sheet.maxPeers = sheet.branches[0]->maxPeers = 8;
     sheet.resistorOhm.peers = sheet.recoveryNs.peers = 8;
+    sheet.recoveryNs.range = fixed(recovery);
+    sheet.slotIdleNs = sheet.resetIdleNs = fixed(1000 + recovery);
     for (auto& group : sheet.groups)
         if (group) group->count = {4, 4};
     sheet.pinsPf = {400, 400, 0, 0, 400, 400, 4, 5};

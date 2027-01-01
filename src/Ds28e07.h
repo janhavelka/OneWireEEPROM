@@ -11,6 +11,7 @@ constexpr Profile ds28e07Facts() noexcept {
               128, 32, 8, 8, 8, true,
               {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 7, 0x58}};
     p.minimumMv = 3000;
+    p.ratedSinkMa = 10; // p. 2, absolute maximum. Other parts allow 20 mA or have a 4 mA limit.
     p.readImplemented = true;
     p.copyLockBytes = 16;
     p.protectedRefresh = true;

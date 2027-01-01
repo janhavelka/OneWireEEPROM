@@ -39,8 +39,8 @@ struct Mixed {
         circuit.sourceMinMv = 3600;
         circuit.sourceMaxMv = 5250;
         circuit.edge = {500, 1000};
-        circuit.releaseUs = 10011;
-        line = copyLine(circuit, true);
+        circuit.releaseUs = 10012;
+        line = copyLine(circuit, true, 1000, 5001);
         port.envelope = &line;
         port.circuit = &circuit;
         port.supply = CopySupply{2500, 2800, 5250, 0, 10006};
@@ -75,7 +75,7 @@ struct Mixed {
         CHECK(bus.bind({port, claims, 2, false, clientSelection}).is(Err::StaleBinding));
         port.line.configuration = wire.owner.configuration;
         circuit.line = port.line;
-        line = copyLine(circuit, true);
+        line = copyLine(circuit, true, 1000, 5001);
         port.callbackUs = callbackUs;
         port.maxTxBytes = port.maxRxBytes = block;
         bind();
@@ -1347,12 +1347,12 @@ void timing(bool b, Mixed& f, Mixed& peer, bool extraUs) {
     // The successful trace has Arm, Final, Complete. The stage 6
     // estimate also allows disputed Disarm and both autonomous timers.
     const auto callbacks = path.size + 1;
-    const auto bound = callbacks * 50000 + 10 + 10011;
+    const auto bound = callbacks * 50000 + 10 + 10012;
     CHECK(bounds.jobUs == bound && bounds.blockingUs == bound);
     for (auto use : {bounds.wire, bounds.master, bounds.cpu})
         CHECK(use.totalUs == bound && use.longestUs == bound);
     CHECK(bounds.upstream.longestUs == 4 && bounds.upstream.totalUs == callbacks * 4);
-    CHECK(bounds.power.totalUs == 210021 && bounds.power.longestUs == bounds.power.totalUs);
+    CHECK(bounds.power.totalUs == 210022 && bounds.power.longestUs == bounds.power.totalUs);
 
     const auto start = f.time.us;
     const Reservation window{start + bound + unsigned(extraUs)};

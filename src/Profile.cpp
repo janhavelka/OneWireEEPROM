@@ -283,10 +283,7 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
         e.speed != WireSpeed::Standard || line.tolerancePpm >= 1000000 ||
         std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm) < 300000000 ||
         maximumPullup(line) > UINT32_MAX) return false;
-    // SILICON: mixed standard reset high. On a wired AND, separate
-    // positions can assert at 15 us and release at 60 + 240 us.
-    if (line.size > 1 && e.resetHighNs < 480000) return false;
-    if ((line.size > 1 || line.parts[0].count > 1) && e.presenceWidth.maxNs < 285000) return false;
+    if ((line.size > 1 || line.parts[0].count > 1) && !fitsSharedReset(e, line.size > 1)) return false;
 
     std::uint64_t idleNa{};
     for (std::size_t i = 0; i < line.size; ++i) {
@@ -299,7 +296,8 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
         // guaranteed sink current at VOL. Do not extrapolate the DC curve.
         const auto low = std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm);
         if (maximumPullup(line) > 1000ULL * p->maximumPullupOhm ||
-            (p->sinkMa && (line.maximumMv - 400) * 1000000ULL > low * p->sinkMa)) return false;
+            (p->sinkMa && (line.maximumMv - 400) * 1000000ULL > low * p->sinkMa) ||
+            (p->ratedSinkMa && line.maximumMv * 1000000ULL > low * p->ratedSinkMa)) return false;
         for (std::size_t j = 0; j < i; ++j)
             if (line.parts[j].id == part.id) return false;
         idleNa += std::uint64_t{inputNa(*p, part)} * part.count;

@@ -54,13 +54,23 @@ inline Status checkOpenBlocks(const MemoryPlan& plan, const std::uint8_t* bytes,
 
 #endif
 
-// Call after checking that any declared population has a first entry.
-inline bool fitsRecovery(const Profile& p, const LineEnvelope& e) noexcept {
+inline bool fitsSharedRecovery(const Profile& p, const LineEnvelope& e) noexcept {
     if (e.recoveryNs != 5000) return e.recoveryNs > 5000;
-    const auto* pop = e.population;
-    if (!pop || (pop->size == 1 && pop->parts[0].count == 1)) return true;
     return p.multidropRecovery == MultidropRecovery::Standard ||
            (e.apu && p.multidropRecovery == MultidropRecovery::ExtendPassive);
+}
+
+// Call after checking that any declared population has a first entry.
+inline bool fitsRecovery(const Profile& p, const LineEnvelope& e) noexcept {
+    const auto* pop = e.population;
+    if (!pop || (pop->size == 1 && pop->parts[0].count == 1)) return e.recoveryNs >= 5000;
+    return fitsSharedRecovery(p, e);
+}
+
+// SILICON: mixed standard reset high. On a wired AND, separate
+// positions can assert at 15 us and release at 60 + 240 us.
+inline bool fitsSharedReset(const LineEnvelope& e, bool mixed) noexcept {
+    return (!mixed || e.resetHighNs >= 480000) && e.presenceWidth.maxNs >= 285000;
 }
 
 // A missing bound allows reads. Copy planning separately requires a known bound.

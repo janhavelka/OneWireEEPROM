@@ -461,7 +461,7 @@ class Campaign(unittest.TestCase):
                 action = 4 if restore else 3
                 if mixed:
                     exact(row, probes=1)
-                    self.assertEqual(row["step_evidence"][0], [5, 16268, 1, 0, 0, 0])
+                    self.assertEqual(row["step_evidence"][0], [5, 16269, 1, 0, 0, 0])
                 exact(row, status="Ok", primary=["Ok", 0], cleanup=["Ok", 0], release=["Ok", 0],
                       requested=[39, 1], exposed=[32, 8], steps=1 + mixed, skipped=0, confirmed=1, possible=0,
                       accepted=1, completed=1, verified=1, uncertain=None, failed=None, mismatch=None,
@@ -1174,10 +1174,10 @@ class Campaign(unittest.TestCase):
         script = self.recording(p)
         first = script.replies.index(script.row("read", 1))
         p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
-        # The longest simulated read takes 1,473,732 us. At 1,473,435 us
-        # of host time the allowed difference is 2 + ceil(294.687) us.
+        # The longest simulated read takes 1,473,828 us. At 1,473,531 us
+        # of host time the allowed difference is 2 + ceil(294.706) us.
         for label, delay, duration in (("late", 500000, 2000000), ("too-fast", 0, 1),
-                                       ("outside", 0, 1473434), ("limit", p["lateness_us"], 1473435)):
+                                       ("outside", 0, 1473530), ("limit", p["lateness_us"], 1473531)):
             with self.subTest(label=label):
                 endpoint = TimedEndpoint(script, p)
                 endpoint.delay_at, endpoint.before, endpoint.duration = first, delay, duration

@@ -106,7 +106,7 @@ PROFILE = {
     "MultidropRecovery": "Standard ExtendPassive ExtendAlways",
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
-                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning userByteEdit protectedRefresh minimumSlotNs eprom requiresPopulation multidropRecovery maximumPullupOhm sinkMa copyLockBytes"),
+                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning userByteEdit protectedRefresh minimumSlotNs eprom requiresPopulation multidropRecovery maximumPullupOhm sinkMa ratedSinkMa copyLockBytes"),
     "CompiledPart": "variants count mode",
     "ProfileSelection": "ids mode optional matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",

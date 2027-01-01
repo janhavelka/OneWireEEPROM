@@ -369,6 +369,7 @@ struct Profile {
     MultidropRecovery multidropRecovery{}; ///< Rule for multiple positions on the same wire.
     std::uint16_t maximumPullupOhm{2200}; ///< Largest supported resistor including tolerance.
     std::uint16_t sinkMa{}; ///< If nonzero, current guaranteed at 400 mV low.
+    std::uint16_t ratedSinkMa{}; ///< If nonzero, absolute maximum input current that a 300 ohm line can exceed.
     std::uint8_t copyLockBytes{}; ///< Final lock span from the register row, zero if inapplicable.
 };
 

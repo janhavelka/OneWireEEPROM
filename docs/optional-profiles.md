@@ -42,8 +42,11 @@ targets require an explicit population, including a lone DS2433.
 Each bound `Driver` counts as one position. `Driver::bind` refuses more
 drivers of an exact profile than its declared `LinePart::count`. End the
 old driver before binding a replacement at the same position. With a null
-population and a copy circuit, `peerUa` must cover the published idle
-maxima of the other bound parts. Silent peers stay the owner's duty.
+population, the second driver must fit the rules for a shared line below:
+extended recovery, a presence window of at least 285 us and, for different
+parts, at least 480 us reset high. With a copy circuit, `peerUa` must also
+cover the published idle maxima of the other bound parts. This includes the
+original DS2431 and DS24B33. Silent peers stay the owner's duty.
 
 The current column covers the line input after charging. TI excludes
 digital activity and memory access. Each limit applies within the listed
@@ -70,7 +73,9 @@ and all GXCAS parts, at the highest rail and smallest resistance, the current at
 400 mV low must stay within the 4 mA test point. A 500 ohm TI line
 cannot meet this condition in either TI band. At 5.25 V it needs at least
 1213 ohm, which leaves almost no margin for a 2 mA DS24B33 copy through the
-resistor alone. The copy circuit must give the
+resistor alone. DS28E07 has an absolute maximum of 10 mA. A declared line
+must stay within it even at 0 V, so 5.25 V needs at least 525 ohm including
+tolerance. With a null population the owner checks this. The copy circuit must give the
 same maximum resistance rounded up to milliohms. Include overshoot and
 droop within the declared rail. Budget `peerUa` for all other positions,
 rounding the total up once. Include charging and board loads separately.

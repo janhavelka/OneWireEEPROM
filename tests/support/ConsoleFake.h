@@ -83,8 +83,8 @@ struct ConsoleFake {
             circuit.sourceMinMv = 3600;
             circuit.sourceMaxMv = 5250;
             circuit.edge = {500, 1000};
-            circuit.releaseUs = 10011;
-            lines[n] = copyLine(circuit, true);
+            circuit.releaseUs = 10012;
+            lines[n] = copyLine(circuit, true, 1000, 5001);
             ports[n].envelope = &lines[n];
             ports[n].circuit = &circuit;
             ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
@@ -322,7 +322,7 @@ private:
         ++owner.configuration;
         f.ports[port].line.configuration = owner.configuration;
         f.circuits[port].line = f.ports[port].line;
-        f.lines[port] = copyLine(f.circuits[port], true);
+        f.lines[port] = copyLine(f.circuits[port], true, 1000, 5001);
         auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2, false, clientSelection});
         for (auto i = firstDriver; i < end && result.ok(); ++i) {
             auto config = configurations[i - firstDriver];

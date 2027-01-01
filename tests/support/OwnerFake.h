@@ -57,8 +57,8 @@ struct OwnerFake {
             circuit.sourceMinMv = 3600;
             circuit.sourceMaxMv = 5250;
             circuit.edge = {500, 1000};
-            circuit.releaseUs = 10011;
-            lines[n] = copyLine(circuit, true);
+            circuit.releaseUs = 10012;
+            lines[n] = copyLine(circuit, true, 1000, 5001);
             auto& route = routes[n];
             route.envelope = &lines[n];
             route.circuit = &circuit;

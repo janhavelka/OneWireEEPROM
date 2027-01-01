@@ -218,7 +218,7 @@ struct LineModel {
         wire.owner.exclusiveRom = s.target.rom;
         s.board = {data, -1, false, this,
             [](void* c) { return static_cast<LineModel*>(c)->wire.owner; },
-            [](void*) { return serial.now; }, 1000, 1000, 5000, 2000, 1, 7};
+            [](void*) { return serial.now; }, 1000, 1000, shared ? 5001u : 5000u, 2000, 1, 7};
         s.boot = s.session = 1;
         s.allow = [](void*, Request, CommandId, const Route&, const MemoryRequest* r, MemoryGrant& g) {
             if (r) g = {r->source, r->operation, r->region};

@@ -48,7 +48,7 @@ struct Fixture {
         wire.devices[1] = {peer.rom, true};
         port = bridge.port(0);
         port.callbackUs = 50000;
-        line = searchLine(port);
+        line = searchLine(port, 5001);
         port.envelope = &line;
         CHECK(bus.bind({port, slots, 2, false, clientSelection}).ok());
     }

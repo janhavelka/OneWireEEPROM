@@ -251,10 +251,17 @@ void inventoryPairs() {
             const bool sink = limitedSink(parts[0].id) || limitedSink(parts[1].id);
             const bool ti = a->variants->manufacturer == Manufacturer::TexasInstruments ||
                             b->variants->manufacturer == Manufacturer::TexasInstruments;
+            // DS28E07 may not sink more than 10 mA, even with the output at 0 V.
+            const bool rated = parts[0].id == Id::Ds28e07 || parts[1].id == Id::Ds28e07;
             population.pullupOhm = 500;
-            CHECK(estimate(port, {}, bounds).ok() == !sink);
-            if (sink) population.pullupOhm = 1500;
-            CHECK(estimate(port, {}, bounds).ok() == !(sink && ti));
+            CHECK(estimate(port, {}, bounds).ok() == !(sink || rated));
+            if (rated && !sink) {
+                population.tolerancePpm = 0;
+                CHECK(estimate(port, {}, bounds).ok());
+                population.tolerancePpm = 10000;
+            }
+            if (sink || rated) population.pullupOhm = 1500;
+            CHECK(estimate(port, {}, bounds).ok() == !((sink || rated) && ti));
             if (parts[1].id == Id::Ds28e54) {
                 line.recoveryNs = 5000;
                 CHECK(!estimate(port, {}, bounds).ok());
@@ -426,6 +433,36 @@ void claimedPositions() {
             CHECK(first.end().ok() && (!second.isBound() || second.end().ok()) && bus.end().ok());
         }
         port.circuit = nullptr;
+        // One bound driver may use the single-device row, two may not.
+        for (auto fault : {0, 1, 2}) {
+            auto shared = line;
+            if (fault == 1) shared.recoveryNs = 5000;
+            if (fault == 2) shared.presenceWidth.maxNs = 284999;
+            port.envelope = &shared;
+            CHECK(bus.bind({port, slots, 3, false, clientSelection}).ok());
+            CHECK(first.bind(bus, config(1)).ok());
+            const auto status = second.bind(bus, config(2));
+            CHECK(fault ? status.is(Err::UnsupportedProfile) && !second.isBound() : status.ok());
+            CHECK(first.end().ok() && (!second.isBound() || second.end().ok()) && bus.end().ok());
+        }
+        port.envelope = &line;
+    }
+    // Two different parts also exclude the shorter reset high.
+    line.population = nullptr;
+    line.singleTiming = true;
+    line.presenceEndNs = 360000;
+    for (auto high : {479999u, 480000u}) {
+        line.resetHighNs = high;
+        ClaimSlot slots[2];
+        Bus bus;
+        Driver row, page;
+        CHECK(bus.bind({port, slots, 2, false, clientSelection}).ok());
+        CHECK(row.bind(bus, {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, {Id::Ds2431A2Plus, 1},
+                             {line.id, Id::Ds2431A2Plus, 5000, 5000, 0, 70}, true, 3, clientSelection}).ok());
+        const auto status = page.bind(bus, {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, {Id::Ds24b33, 2},
+                                            {line.id, Id::Ds24b33, 5000, 5000, 0, 70}, true, 3, clientSelection});
+        CHECK(high == 480000 ? status.ok() : status.is(Err::UnsupportedProfile));
+        CHECK(row.end().ok() && (!page.isBound() || page.end().ok()) && bus.end().ok());
     }
     CHECK(!t.total);
 }
