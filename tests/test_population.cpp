@@ -282,6 +282,80 @@ void inventoryPairs() {
     CHECK(!line.valid());
     CHECK(!bridge.trace.total && !bridge.trace.owners && !bridge.trace.clocks && !bridge.trace.snapshots);
 }
+
+void switchedSupply() {
+    Time time;
+    Upstream upstream;
+    FakeBus bridge(time, upstream, Power::ExternalCutoff);
+    constexpr RomId target{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+    auto& wire = bridge.wires[0];
+    Ds24b33Image image{};
+    wire.devices[0] = {target, true};
+    wire.devices[0].ds24b33 = &image;
+    wire.owner.exclusiveRom = target;
+    auto port = bridge.port(0);
+    auto line = searchLine(port);
+    line.riseNs = 2500; // Even the contradictory 2001 ns edge fits the line.
+    line.slot = {90000, 90000};
+    const LinePart part{Id::Ds24b33, 1};
+    const LinePopulation population{&part, 1, 3300, 3300, 0, 70, 2000, 300, 0, 0, true, true, true};
+    auto circuit = syntheticCircuit(port.line);
+    circuit.edge = {500, 2000};
+    port.circuit = &circuit;
+    port.callbackUs = 50000;
+    port.supply->maximumMv = 3300;
+    ClaimSlot slot;
+    Bus bus;
+    const auto& t = bridge.trace;
+    const auto callbacks = [&] { return t.total + t.owners + t.clocks + t.snapshots; };
+    const auto refuse = [&] {
+        for (auto us : {0u, 1u}) {
+            port.supply->activationUs = us;
+            CHECK(bus.bind({port, &slot, 1, false, clientSelection}).is(Err::PowerUnavailable));
+            CHECK(!callbacks());
+        }
+    };
+    refuse();
+    port.envelope = &line;
+    refuse();
+    line.population = &population;
+    refuse();
+    const Config config{target, {part.id, 19}, {7, part.id, 3300, 3300, 0, 70}, true, 3, clientSelection};
+    for (bool known : {false, true}) {
+        port.supply->activationUs.reset();
+        if (known) port.supply->activationUs = 2;
+        CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
+        TransportBounds init{}, recovery{};
+        CHECK(bus.estimateSearch(1, false, init).ok());
+        auto job = [&](TransportBounds b) { return BusRequest{bus.binding(), 1, {time.caller, b.jobUs}, b}; };
+        Driver driver;
+        CHECK(driver.begin(bus, config, job(init)).status().ok());
+        CHECK(driver.estimateCheck(true, false, recovery).ok());
+        MemoryRequest q{{bus.binding(), port.line, 1, target, config.identity, config.window, 27},
+                        MemoryOp::Read, {RegionKind::Ordinary, {0, 512}}, {0, 1}};
+        MemoryPlan plan{};
+        CHECK(planMemory(q, plan).ok());
+        std::uint8_t out{}, scratch[64]{};
+        auto read = [&] { return driver.read(job(plan.bounds), q, {q.source, q.operation, q.region},
+                                             {&out, 1, scratch, sizeof scratch}).status(); };
+        CHECK(read().ok());
+        if (known) {
+            // Recheck the borrowed circuit at each entry, even after successful admission.
+            const auto before = callbacks();
+            circuit.edge.maxNs = 2001;
+            SearchCursor cursor{};
+            RomObservation found{};
+            CHECK(!bus.search(job(init), cursor, &found, 1).transfer.status().ok());
+            CHECK(!driver.bind(bus, config).ok());
+            CHECK(read().is(Err::PowerUnavailable));
+            CHECK(!driver.recover(job(recovery)).status().ok());
+            CHECK(!bus.recover(job(recovery)).status().ok());
+            CHECK(callbacks() == before);
+        }
+        CHECK(driver.end().ok() && bus.end().ok());
+    }
+}
+
 // A raw plan supplies no exact target. Cover the worst peer set.
 void rawCopy() {
     Time time;
@@ -354,6 +428,7 @@ void rawCopy() {
 int main() {
     inventoryPairs();
     rawCopy();
+    switchedSupply();
     // These parts share a first page and ROM family in the wire simulator.
     constexpr struct { Id ec, ti; } pairs[]{
         {Id::Ds28ec20, Id::Tmf0020}, {Id::Ds28ec20A, Id::Tmf0020}

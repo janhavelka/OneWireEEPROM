@@ -12,6 +12,7 @@ constexpr Profile ds28e07 = [] {
               {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 7, 0x58},
               CopyRequirement{1200, 3000, 5250, 6, 12000}};
     p.minimumMv = 3000;
+    p.idleNa = 6700;
     p.readImplemented = p.writeImplemented = p.pageProvisioning = true;
     p.copyLockBytes = 16;
     p.userByteEdit = true;

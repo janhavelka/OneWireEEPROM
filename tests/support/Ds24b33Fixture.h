@@ -62,6 +62,9 @@ struct PageLine {
     Transport port{bridge.port(0)};
     CopyCircuit circuit{syntheticCircuit(port.line)};
     LineEnvelope line{};
+    // Independent synthetic bound per DS2433 position, plus the 2Dh peer.
+    LinePart parts[2]{{ProfileId::Ds2433, 1, 8}, {ProfileId::Ds2431A2Plus, 1}};
+    LinePopulation population{parts, 2, 2800, 5250, -40, 85, 2500, 300, 0, 0, true, true, true};
     ClaimSlot slot;
     Bus bus;
     Ds24b33Image image{};
@@ -79,7 +82,11 @@ struct PageLine {
         circuit.edge = {500, 1000};
         circuit.releaseUs = part == ProfileId::Ds24b33A ? 6006u : 5006u;
         image.ds2433 = part == ProfileId::Ds2433;
-        line = copyLine(circuit, true);
+        line = copyLine(circuit, true, 1000, image.ds2433 ? 6000 : 5000);
+        if (image.ds2433) {
+            line.population = &population;
+            ++circuit.releaseUs; // DS2431 peer requires extended recovery.
+        }
         port.envelope = &line;
         port.circuit = &circuit;
         port.supply = CopySupply{2500, 2800, 5250, 0, capacity};

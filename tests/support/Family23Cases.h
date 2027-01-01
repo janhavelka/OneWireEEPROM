@@ -24,7 +24,8 @@ void pageVector(ProfileId part, std::uint8_t last, unsigned crc, unsigned hold, 
     CHECK(plan.workspaceBytes == 101 && plan.copies == 1 && plan.acquisitions == 4);
     // Four 136-command acquisitions, 71 for staging, 5 for inspection,
     // 11 for authorization and completion, 3 lease and 4 power callbacks.
-    CHECK(plan.commandsPerCall == 631 && plan.bounds.jobUs == 638u * 50000u + 10u + hold + 6u);
+    const auto releaseUs = hold + (part == legacy ? 7u : 6u);
+    CHECK(plan.commandsPerCall == 631 && plan.bounds.jobUs == 638u * 50000u + 10u + releaseUs);
     const auto w = f.run();
     CHECK(w.status().ok() && w.risk && w.risk->offset == 480 && w.risk->length == 32);
     CHECK(w.verified == 1 && w.wear() == 1 && w.confirmedCopies == 1 && !w.uncertain);
@@ -45,7 +46,7 @@ void pageVector(ProfileId part, std::uint8_t last, unsigned crc, unsigned hold, 
     for (unsigned i = 0; i < 7; ++i)
         CHECK(t[bits + i].op == Op::WriteBit && t[bits + i].argument == (i < 5));
     CHECK(t[arm].duration == hold + 1 && t[finalBit].op == Op::Final && !t[finalBit].data[0]);
-    CHECK(t[release].reply.heldUs == hold + 1 && t[release].reply.safeUs == hold + 6);
+    CHECK(t[release].reply.heldUs == hold + 1 && t[release].reply.safeUs == releaseUs);
     CHECK(t[completion].start >= f.bridge.safeAt() && t[completion].data[0] == 0xaa);
 }
 

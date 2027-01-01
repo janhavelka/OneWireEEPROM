@@ -45,6 +45,13 @@ void declarations() {
         auto replacement = config;
         replacement.window.participant = part;
         replacement.identity = {part, part == legacy ? 99u : 100u};
+        if (part == legacy) {
+            const auto callbacks = f.trace.owners + f.trace.snapshots + f.trace.clocks + f.trace.total;
+            CHECK(f.driver.bind(f.bus, replacement).is(Err::UnsupportedProfile));
+            CHECK(f.driver.isOnline() && f.driver.getSettings().config.identity.profile == id);
+            CHECK(f.trace.owners + f.trace.snapshots + f.trace.clocks + f.trace.total == callbacks);
+            continue;
+        }
         CHECK(f.driver.bind(f.bus, replacement).ok() && !f.driver.isOnline());
         CHECK(f.driver.getSettings().config.identity.profile == part);
     }
@@ -84,6 +91,7 @@ inline void reads(ProfileId part) {
     const auto* p = resolveProfile(f.request.source.identity, target);
     CHECK(p && p->capacity == 512 && p->unitBytes == 32 && p->minimumCopyBytes == 1 && !p->controls);
     if (!p) return;
+    CHECK(f.driver.getSettings().config.identity.profile == part);
     CHECK(p->maximumMv == (part == legacy ? 6000u : 5250u) && p->minimumMv == 2800);
     CHECK(p->commands.readEffect == (part == legacy ? ReadEffect::OverwriteTarget :
                                                     ReadEffect::OverwriteTargetAndScratchpad));
@@ -96,6 +104,7 @@ inline void reads(ProfileId part) {
     line.writeOne.minNs = 999;
     CHECK(!fitsProfile(*p, line));
     line = f.line;
+    line.population = nullptr; // Isolate target timing from the peer's 2 ms startup.
     line.startupUs = p->startupUs - 1;
     CHECK(!fitsProfile(*p, line));
     ++line.startupUs;
@@ -143,6 +152,18 @@ inline void reads(ProfileId part) {
     CHECK(last.status().ok() && last.result.transfer.rxBytes == 1 && output[0] == 17);
     CHECK(f.trace.events[header].data[1] == 0xff && f.trace.events[header].data[2] == 1);
     f.trace.total = f.trace.size = 0;
+    if (part == legacy) {
+        const auto job = f.job();
+        TransportBounds recovery{};
+        CHECK(f.driver.estimateCheck(true, false, recovery).ok());
+        const auto queries = f.trace.owners + f.trace.snapshots + f.trace.clocks;
+        f.line.population = nullptr;
+        CHECK(f.driver.read(job, f.request, f.grant, buffer).status().is(Err::UnsupportedProfile));
+        CHECK(f.driver.recover({f.bus.binding(), 1, {f.time.caller, recovery.jobUs}, recovery})
+                  .status().is(Err::UnsupportedProfile));
+        CHECK(!f.trace.total && f.trace.owners + f.trace.snapshots + f.trace.clocks == queries);
+        f.line.population = &f.population;
+    }
     for (auto span : {Range{511, 2}, Range{512, 1}, Range{0x81ff, 1}, Range{SIZE_MAX, 2}}) {
         f.request.span = span;
         CHECK(f.driver.read({}, f.request, f.grant, buffer).status().is(Err::OutOfRange));

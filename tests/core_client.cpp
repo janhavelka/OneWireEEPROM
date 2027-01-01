@@ -95,6 +95,8 @@ struct Client {
     Transport port{fake.port(0)};
     CopyCircuit circuit{syntheticCircuit(port.line)};
     LineEnvelope line{};
+    LinePart legacy{ProfileId::Ds2433, 1, 8}; // Synthetic per-position maximum.
+    LinePopulation population{&legacy, 1, 2800, 5250, -40, 85, 2000, 1500, 0, 0, true, true, true};
     ReadImage row{};
     CopyScript script{};
     Ds24b33Image page{};
@@ -115,7 +117,7 @@ struct Client {
 
     Client(ProfileId id, bool programming)
         : fake(time, upstream, programming ? Power::Continuous : Power::HostOnly),
-          large(id == ProfileId::Ds24b33),
+          large(id == ProfileId::Ds24b33 || id == ProfileId::Ds2433),
           // Arm, final, disarm contingency, completion and autonomous cutoff.
           interval(4 * cap + 10 + (id == ProfileId::Ds2431A1 ? 12511u : 10011u)),
           width(large ? 32u : 8u), capacity(large ? 512u : 128u),
@@ -141,6 +143,8 @@ struct Client {
         } else {
             CHECK(!port.supply && !port.arm && !port.finalSlot && !port.switched);
             line = searchLine(port);
+            page.ds2433 = id == ProfileId::Ds2433;
+            if (page.ds2433) line.population = &population;
         }
         port.envelope = &line;
         const auto rom = large ? pageRom : rowRom;
@@ -505,6 +509,7 @@ void conditional(ProfileId id) {
 
 int main() {
     registry();
+    if (ONEWIRE_EEPROM_PROFILE_DS2433) captures(ProfileId::Ds2433);
     for (auto id : baseline.ids) {
         emptyEdit(id);
         captures(id);

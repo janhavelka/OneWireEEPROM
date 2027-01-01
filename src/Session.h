@@ -63,6 +63,14 @@ inline bool fitsRecovery(const Profile& p, const LineEnvelope& e) noexcept {
            (e.apu && p.multidropRecovery == MultidropRecovery::ExtendPassive);
 }
 
+// A missing bound allows reads. Copy planning separately requires a known bound.
+inline bool consistentActivation(const Transport& port) noexcept {
+    if (!port.supply || !port.supply->activationUs) return true;
+    const auto us = *port.supply->activationUs;
+    if (!port.switched) return us == 0;
+    return us && (!port.circuit || 1000ULL * us >= port.circuit->edge.maxNs);
+}
+
 bool fitsPopulation(const LineEnvelope& envelope) noexcept;
 bool linePower(const Transport& port, const Profile* copying = nullptr,
                const CopyRequirement* raw = nullptr) noexcept;

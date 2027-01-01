@@ -32,9 +32,9 @@ with one `LinePart{ProfileId, count}` per distinct exact profile. Include
 the target and every silent peer. Keep both records and the array alive
 and immutable until unbound. Requalify and change configuration on any
 change. An unknown, uncompiled, repeated or zero-count entry fails.
-A null declaration retains the earlier owner-reviewed contract for
-original parts. EC, TI, DS28E04-100, DS2502/5/6, DS28E54 and DS2432
-targets require an explicit population.
+The original parts, DS24B33A, DS28E07 and DS2430A retain the earlier
+owner-reviewed contract with a null population. All other registered
+targets require an explicit population, including a lone DS2433.
 
 The current column covers the line input after charging. TI excludes
 digital activity and memory access. Each limit applies within the listed
@@ -66,6 +66,11 @@ rounding the total up once. Include charging and board loads separately.
 Idle current alone cannot establish communication or startup margins.
 Set `startupVerified` only after reviewing the fully populated route.
 Set `insertionControlled` for copies only with exclusion or isolation.
+
+For a switched supply, a declared `activationUs` must be positive and
+cover the circuit's worst edge (`edge.maxNs`). The bus rejects a
+contradiction before callbacks, even for discovery. Leave the time
+unset if unknown. Reads can proceed but copies require a known bound.
 
 ### Recovery on a shared line
 
@@ -124,7 +129,9 @@ a bound ROM requires fresh provenance.
 Use `Driver::read` on ordinary bytes 0-511. Allow 64 workspace bytes
 for paired reads and grant every touched 32-byte page. A read changes
 the target address and can also replace scratchpad contents on DS24B33A.
-Discard prior staging. DS2433 has no guaranteed maximum programming
+Discard prior staging. For DS2433 reads, declare the population and
+a reviewed positive `LinePart::idleUa` for each DS2433 position.
+DS2433 has no guaranteed maximum programming
 current in the [October 2010 table](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20).
 The driver refuses every DS2433 edit.
 

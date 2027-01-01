@@ -300,7 +300,7 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
 
 bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow& w) noexcept {
     if (w.participant != p.id || !fitsProfile(p, e) || !fitsWindow(p, w)) return false;
-    if (!e.population) return !p.requiresPopulation && !p.supplyTable;
+    if (!e.population) return p.idleNa && !p.requiresPopulation && !p.supplyTable;
     const auto& line = *e.population;
     if (line.minimumMv < w.minimumMv || line.maximumMv > w.maximumMv ||
         line.minimumC < w.minimumC || line.maximumC > w.maximumC) return false;
@@ -312,11 +312,12 @@ bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow
 // Called after envelope validation. Even discovery must reject contradictory
 // declarations about the same resistor, source or simultaneous loads.
 bool linePower(const Transport& port, const Profile* copying, const CopyRequirement* raw) noexcept {
-    if (!port.envelope->population) return true;
+    if (!consistentActivation(port)) return false;
+    if (!port.envelope || !port.envelope->population) return true;
     const auto& line = *port.envelope->population;
     const auto& supply = port.supply;
     if (supply && (supply->speed != port.envelope->speed || supply->maximumMv > line.maximumMv ||
-                   supply->minimumMv > supply->maximumMv || (!port.switched && supply->activationUs.value_or(0))))
+                   supply->minimumMv > supply->maximumMv))
         return false;
     if (!port.circuit && !supply) return !copying && !raw;
 

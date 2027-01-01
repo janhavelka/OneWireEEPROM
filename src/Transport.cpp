@@ -26,7 +26,7 @@ constexpr auto lineFault = Status::Error(Err::LineFault, "Line timing or idle re
 
 Status routeTiming(const Transport& port) noexcept {
     const auto* e = port.envelope;
-    if (!e) return Status::Ok(); // Raw callback conformance tests have no Bus.
+    if (!e) return linePower(port) ? Status::Ok() : power;
     if (!matches(e->line, port.line) || e->tickUs != port.tickUs) return stale;
     if (!e->valid() || (e->apu && !port.activePullup)) return invalid;
     if (!linePower(port)) return power;
@@ -129,7 +129,7 @@ Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duratio
     const auto& s = *t.supply;
     if (s.speed != need.speed || s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
         s.maximumMv > need.ceilingMv || s.minimumMv > s.maximumMv ||
-        !s.activationUs || (!t.switched && *s.activationUs)) return power;
+        !s.activationUs || !consistentActivation(t)) return power;
     std::uint64_t end = std::uint64_t{need.offsetUs} + need.holdUs;
     const auto& c = *t.circuit;
     if (!matches(c.line, t.line) || !c.envelopeId || !c.line.configuration ||
@@ -139,8 +139,6 @@ Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duratio
         !c.armUs || c.armUs > horizon || c.releaseUs > horizon ||
         c.edge.minNs > c.edge.maxNs || (t.envelope && c.edge.maxNs > t.envelope->riseNs) ||
         !loaded(c, s, need)) return power;
-    if (c.switched && (!*s.activationUs || *s.activationUs * 1000ULL < c.edge.maxNs))
-        return power;
     if (c.switched && !need.offsetUs) {
         // Q023. Only a synthetic row may supply this missing bound.
         if (*s.activationUs > c.handoffLimitUs()) return power;

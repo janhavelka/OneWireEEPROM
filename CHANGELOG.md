@@ -218,6 +218,9 @@ Hardware qualification remains open.
 
 ### Fixed
 
+- Require an explicit population and owner idle-current bound for DS2433
+  reads. Reject zero or too-short switched activation times before bus
+  callbacks. An unknown time still allows reads.
 - Stop at contradictory TMEX observations, preserving the checked prefix
   and failure location without additional traffic. Valid transfers with
   malformed links or exhausted visit limits leave raw reads available.
