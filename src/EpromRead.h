@@ -221,12 +221,14 @@ inline Status readTmexPage(Session& session, const MemoryPlan& plan, MemoryRead&
         }
         // These are add-only pages. Any cleared bit strictly decreases
         // the sum (at most 32 * 255), even if the frame CRC is unchanged.
+        // CRC-16 covers rearranged bytes that keep the sum.
         unsigned sum = 0;
         for (std::size_t i = 0; i < p.pageBytes; ++i) sum += bytes[i];
+        const auto crc = crc16(bytes, p.pageBytes);
         for (std::size_t i = 0; i < start; ++i) {
             const auto& prior = trace.hops[i];
             if (prior.physical != trace.page) continue;
-            if (prior.dataSum != sum)
+            if (prior.dataSum != sum || prior.dataCrc != crc)
                 return Status::Error(Err::ConflictingReads, "TMEX data changed");
             if (redirect != 0xff) continue;
             // Also compare every byte already published for this destination.
@@ -237,7 +239,7 @@ inline Status readTmexPage(Session& session, const MemoryPlan& plan, MemoryRead&
                 return Status::Error(Err::ConflictingReads, "TMEX output changed");
         }
         trace.hops[trace.count++] = {logicalPage, static_cast<std::uint8_t>(trace.page), redirect,
-                                     protectedLink, static_cast<std::uint16_t>(sum)};
+                                     protectedLink, static_cast<std::uint16_t>(sum), crc};
         if (redirect == 0xff) return Status::Ok();
         trace.statusSpace = true;
         trace.address = link;

@@ -190,7 +190,8 @@ void faults(const Part& p) {
 void consistency(const Part& p) {
     // The first result is only the suffix. Even a synthetic equal-sum
     // change on the next visit must agree with that published byte.
-    for (auto change : {Change::None, Change::Swap}) {
+    // EarlySwap keeps the sum and the published byte. Only the CRC differs.
+    for (auto change : {Change::None, Change::Swap, Change::EarlySwap}) {
         Fixture f(p);
         f.tmex(3);
         f.q.span = {31, 2};

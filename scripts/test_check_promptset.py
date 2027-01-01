@@ -304,7 +304,7 @@ def check_host_runner(base):
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
                 + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated + gx2431 + gxcas)
     for tests, expected in (
-        (complete, "PASS: 60 host tests executed"),
+        (complete, "PASS: 62 host tests executed"),
         (complete.replace(gxcas, ""), "[HOST_REQUIRED] gxcas"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),

@@ -24,6 +24,7 @@ struct TmexHop {
     std::uint8_t redirect{};   ///< Raw status byte. FFh terminates this chain.
     bool writeProtected{};     ///< Positive redirection lock evidence only. False permits change.
     std::uint16_t dataSum{};   ///< Sum of all 32 bytes. Any add-only programming lowers it.
+    std::uint16_t dataCrc{};   ///< CRC-16 of all 32 bytes, for changes that keep the sum.
 };
 
 /// Exclusive caller storage through return. Inspect only the first count entries.

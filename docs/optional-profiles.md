@@ -96,6 +96,9 @@ the loaded line needs. Check `beforeResetNs` and the total slot too.
 | DS2433 | 20-21 | Keep the library floor. The sheet gives 1 us |
 | DS2502, DS2505, DS2506 | 21, 23, 24 respectively | Keep the library floor. Each sheet gives 1 us |
 | TMF0008, TMF0020, TMF0064 | 5-6 each | Keep the library floor. The resistor limit assumes six devices at minimum recovery |
+| GXE00 | 19 | Extend or use active pull-up |
+| GX2431 | 16-17, 22 | Keep the library floor. The sheet gives 5 us and no separate multidrop rule |
+| GX2505 | 23 | Keep the library floor. The sheet gives 1 us |
 
 ## Optional DS28E07
 
@@ -426,7 +429,12 @@ Declare every position and supply `LinePart::idleUa`. Verify startup,
 rail and signal margins for that population. At standard speed include
 timing error in every bound. Reset low is 480–640 µs and high at least
 480 µs. A 60–120 µs slot has to contain the longest zero low (60–120 µs),
-rise and at least 5 µs recovery. Keep the effective write-one low
+rise and at least 5 µs recovery. Page 16 counts recovery inside the slot
+while Figure 14 on p. 23 draws it outside. The profile applies the
+stricter reading to both ends and refuses longer slots.
+The sheet asks for a pull-up of about 1 kΩ (p. 10) without a tolerance.
+The line check admits 300–2200 Ω within the 4 mA sink limit. Away from
+1 kΩ, base the signal margins on your own evidence. Keep the effective write-one low
 strictly between 1 and 15 µs to fit the timing diagram.
 Sample strictly before 15 µs. See
 [V7.3 pp. 16–18 and 21–23](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf#page=16).
@@ -516,12 +524,13 @@ Usage flags and file-system decisions belong to the caller.
 
 Each repeated AA frame must match its first observation, including
 neighboring links and lock bits. For each page the trace retains
-`TmexHop::dataSum`. Clearing any set bit lowers this sum, even when
-the frame CRC stays the same. The driver also compares previously
-returned bytes directly. A change that both sets and clears bits
-outside those bytes can preserve the sum. Such changes fall outside
-add-only programming. The caller's trace grows by 800 bytes on the
-host (512 for sums and 288 for status frames). Scratch stays at
+`TmexHop::dataSum` and `TmexHop::dataCrc`. Clearing any set bit lowers
+the sum, even when the CRC-16 stays the same. The CRC-16 detects
+rearranged bytes that keep the sum. The driver also compares previously
+returned bytes directly. A change outside those bytes escapes only if it
+sets and clears bits while keeping both values, which add-only programming
+cannot produce. The caller's trace grows by 1312 bytes on the
+host (1024 for both values and 288 for status frames). Scratch stays at
 40 bytes and no extra traffic is needed. A contradiction returns
 `ConflictingReads` at the affected status byte or data page with the prior
 checked prefix intact.

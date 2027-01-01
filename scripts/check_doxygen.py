@@ -153,7 +153,7 @@ MEMORY = {
 }
 EPROM = {
     "EpromMap": "pageLocks redirectLocks usage redirects",
-    "TmexHop": "logical physical redirect writeProtected dataSum",
+    "TmexHop": "logical physical redirect writeProtected dataSum dataCrc",
     "TmexTrace": "hops count page address statusSpace links locks",
 }
 DS2430A = {

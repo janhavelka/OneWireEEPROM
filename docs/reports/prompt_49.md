@@ -79,12 +79,14 @@ DS2502's factory zero at 07h (p. 10).
 previously observed byte in that block. A fresh review reproduced
 a link and lock changing before first use and two different page
 images sharing CRC-16 6F6Bh. `consistency` now tests those cases
-and partial aliases. Keep 288 bytes of AA frames and 256 two-byte
-`TmexHop::dataSum` values, 800 extra bytes per host trace.
+and partial aliases. Keep 288 bytes of AA frames and 256 pairs of
+`TmexHop::dataSum` and `dataCrc`, 1312 extra bytes per host trace.
 Scratch stays at 40 bytes. No extra reads. The maximum sum is 8160
 and every one-to-zero change lowers it. Compare previously published
-terminal slices byte-for-byte too. Arbitrary same-sum changes outside
-those slices require setting bits and can escape detection.
+terminal slices byte-for-byte too. A second review swapped two unequal
+bytes outside those slices, which kept the sum. The CRC-16 now rejects
+that case (`Change::EarlySwap`). Only a change that sets bits and keeps
+both values can escape detection.
 `ConflictingReads` preserves the earlier checked prefix and identifies
 the offending status byte or physical data page. Cycle detection still
 uses only the current chain, so a stable shared destination works.

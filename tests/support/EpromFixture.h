@@ -40,7 +40,7 @@ constexpr Part parts[]{
 };
 
 enum class Damage { None, Header, StatusHeader, Payload, Status, Continuation, Conflict, Drift, Remove };
-enum class Change { None, PriorLink, PriorLock, Link, Lock, Data, NextLink, NextLock, SameCrc, Swap };
+enum class Change { None, PriorLink, PriorLock, Link, Lock, Data, NextLink, NextLock, SameCrc, Swap, EarlySwap };
 struct Chip {
     const Part& part;
     Responder& device;
@@ -121,6 +121,7 @@ struct Chip {
         if (!aa && page && page + 1 < part.pages) frame[begin] = static_cast<std::uint8_t>(page);
         if (!aa && pages == 3 && change == Change::Data) frame[begin] = 0;
         if (!aa && pages == 3 && change == Change::Swap) std::swap(frame[begin+30], frame[begin+31]);
+        if (!aa && pages == 3 && change == Change::EarlySwap) std::swap(frame[begin], frame[begin+2]);
         if (!aa && pages == 3 && change == Change::SameCrc) {
             // Only clear bits. Both 32-byte page images have CRC-16 0x6f6b.
             frame[begin] = frame[begin + 2] = 0;

@@ -191,7 +191,8 @@ void recoveryLimits(LineEnvelope line) {
         }
         member.count = 2;
         const bool minimum = ti || p.id == Id::Ds2433 || p.id == Id::Ds2502 ||
-                             p.id == Id::Ds2505 || p.id == Id::Ds2506;
+                             p.id == Id::Ds2505 || p.id == Id::Ds2506 ||
+                             p.id == Id::Gx2431 || p.id == Id::Gx2505;
         if (line.valid() != minimum) {
             std::fprintf(stderr, "profile %u: two positions, passive, 5000 ns\n", unsigned(p.id));
             ++failures;
