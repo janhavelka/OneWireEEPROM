@@ -182,13 +182,21 @@ def validate_plan(p):
     admit(samples == (duration - 1) // cadence + 1 and samples <= 256 and
           p["benchmark_rounds"] <= 8 and timeout <= 0x7fffffff and
           p["total_us"] <= 86400000000, "duration or sample count")
-    # Five requests per sample. Include the last, possibly shorter slot.
+    # Each mixed job also needs a separately acknowledged probe step. Bound
+    # the last, possibly shorter slot before starting even an observation row.
+    mixed = sum(job["command"] == "stress_mix" for job in jobs)
+    bound = 20 + 11 * len(jobs) + mixed
+    slot = min(cadence, duration - (samples - 1) * cadence)
     soak = p["mode"] == "soak"
     if soak:
-        admit(5 * timeout + late <= duration - (samples - 1) * cadence and
-              5 * timeout + late <= cadence, "infeasible cadence")
-    # Each mixed job also needs a separately acknowledged probe step.
-    bound = 20 + 11 * len(jobs) + sum(job["command"] == "stress_mix" for job in jobs)
+        admit(5 * timeout + late <= slot, "infeasible cadence")
+    elif p["mode"] == "program-soak":
+        commands = 12 if mixed else 11
+        admit(sum(j["command"] != "restore" for j in jobs) == samples
+              and all(j["command"] != "restore" for j in jobs[:samples])
+              and commands * timeout + late <= slot
+              and (20 + commands * len(jobs)) * timeout + duration <= p["total_us"],
+              "write soak schedule")
     if p["mode"] == "program-timeouts":
         bound += 11 * len(SWEEP_US)  # set, select, init, selftest, stress, diagnostics and verify
     if p["mode"] in ("observe", "procedures"):

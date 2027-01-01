@@ -5,6 +5,14 @@ opens a serial device. `--plan` lists the remaining software and case
 dependencies. `--check-software` also exits 2 while that handoff is pending.
 Neither evaluates a private grant.
 
+For the complete case matrix, private owner interface and independent
+offline audit see [the stage 66 handoff](hil-rehearsal.md).
+
+For version 1 electrical replay use the [synthetic worksheet and
+capture procedure](bench-protocol.md). Freeze it before the native run
+and supply the same worksheet on replay. A plain transcript cannot
+establish electrical coverage.
+
 ## Try a simulated soak
 
 Use console Python 3.10 or later. These commands use a single-configuration
@@ -121,8 +129,9 @@ for an independently established profile.
   Check the expected unit, fill conditionally and verify the whole unit.
   Stop at the first discrepancy or missing reply. Keep the backup and
   unresolved debit without retry, automatic restore or further settings.
-- `program-soak` exercises the additional grant and cycle gates in dry
-  run only. A programming workload is never admitted by the read-only soak.
+- `program-soak` exercises additional grant and cycle gates in dry run.
+  Scheduled execution needs a separately admitted case in the stage 66
+  matrix. A programming workload is never admitted by the read-only soak.
 
 ## Evidence and owner boundary
 
@@ -202,8 +211,12 @@ The simulator must account for all device time outside its polling waits.
 The runner accepts only the fields for the requested protocol 1 command.
 ESP32 heap samples and transfer indices use unsigned 32-bit values.
 
-For later integration the owner can pass a [Live](../scripts/hil_io.py)
-adapter to [execute](../scripts/hil_campaign.py) with `require_live=True`.
+Supply a closed [Live](../scripts/hil_io.py) adapter only through the
+[attended campaign](hil-rehearsal.md#one-attended-invocation). Direct
+calls to [execute](../scripts/hil_campaign.py) cannot admit Live.
+The campaign supplies a single-use session after checking its pinned
+inputs, operator checkpoints and private approvals. `require_live`
+does not grant access. No simulated reply receives live credit.
 Supply a monotonic microsecond clock with bounded waits, a closed byte
 endpoint with loss detection, and a private owner implementing image
 verification, pre-open modem policy, current grant checks and per-step

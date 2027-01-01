@@ -13,6 +13,9 @@ import unittest
 from unittest.mock import patch
 
 from check_promptset import workspace
+from hil_bench import GrantCheck, check_power, power_limits, rehearse_flash, worksheet
+from hil_capture import evaluate, image_digest, synthetic_samples
+from hil_io import digest
 from hil_campaign import EXIT, Runner, execute
 from hil_io import FakeClock, Journal, Live, Native, sync
 from hil_plan import IDENTITY, TARGET, fixture
@@ -141,6 +144,16 @@ class Synthetic(Native):
         return [s.encode() for s in event["raw"]], event["trace"]
 
 
+def scripted(plan, path, io, **kwargs):
+    """Exercise the stage 33 byte boundary in isolation, with NO live credit."""
+    def fake(session, transport, *args):
+        assert transport is io and isinstance(io.clock, FakeClock)
+    with patch("hil_campaign.claim", fake):
+        result = execute(plan, path, io, **kwargs)
+    assert not result["live_pass"]
+    return result
+
+
 class TimedEndpoint:
     """Scripted owner and byte endpoint with independent host and device clocks."""
 
@@ -189,6 +202,40 @@ class TimedEndpoint:
         return raw.replace("native-fake", self.plan["build"]).rstrip().encode() + b"\n"
 
 
+def automatic_rows(script):
+    return [decode(event["raw"][-1].encode()) for request, event in
+            zip((e["send"] for e in script.events if "send" in e), script.replies)
+            if event["raw"] and " job auto " not in request]
+
+
+class Automatic(TimedEndpoint):
+    """Recount serialized bytes after removing simulator-only manual job controls."""
+    tx = peak = 0
+
+    def __init__(self, case, script, plan):
+        super().__init__(script, plan)
+        self.case = case
+        self.terminals = iter(automatic_rows(script))
+
+    def reserve(self, plan, sequence, step):
+        return True
+
+    def readline(self, limit, timeout):
+        self.clock.us += self.duration
+        r = next(self.terminals)
+        r.update(build=self.plan["build"], source=self.plan["source"], sequence=int(self.sent[-1][0].split()[2]))
+        self.case.assertEqual(r["command"], self.sent[-1][0].split()[3].decode())
+        if r["command"] == "diag":
+            r["console"][1:3] = [getattr(self, "prior_rx", 0) + sum(len(frame) for frame, _, _ in self.sent), self.tx]
+            r["console"][8] = self.peak
+        elif r["command"] == "heap":
+            r["heap"][0] = self.plan["pool"]
+        raw = encode(r) + b"\n"
+        self.tx += len(raw)
+        self.peak = max(self.peak, len(raw))
+        return raw
+
+
 class MutationEndpoint(TimedEndpoint):
     """Deliver the compiled job terminal directly, without native manual stepping."""
 
@@ -224,7 +271,7 @@ class MutationEndpoint(TimedEndpoint):
         if self.fault == "timeout":
             raise TimeoutError()
         raw = next(e["raw"][1] for e in self.rows if len(e["raw"]) == 2)
-        terminal = dict(decode(raw.encode()), build=self.plan["build"], sequence=len(self.sent))
+        terminal = dict(decode(raw.encode()), build=self.plan["build"], sequence=int(self.sent[-1][0].split()[2]))
         self.reply = encode(terminal) + b"\n" if self.fault != "oversize" else b"\xff" * limit
         if self.fault == "empty":
             self.reply = b""
@@ -704,7 +751,8 @@ class Campaign(unittest.TestCase):
             self.rejected(programming(command=command))
         for mode in ("observe", "soak", "procedures", "program-soak"):
             self.rejected(dict(programming(), mode=mode))
-        p = dict(programming("page", crossing=True), mode="program-soak")
+        p = dict(programming("page", crossing=True), mode="program-soak",
+                 samples=2, duration_us=60000000, cadence_us=30000000)
         grant = p["maintenance"]
         grant["soak_ref"] = "separate"
         self.assertEqual(execute(p)["outcome"], "complete")
@@ -1002,6 +1050,7 @@ class Campaign(unittest.TestCase):
             endpoint = TimedEndpoint(script, plan)
             runner = Runner(plan, bytes.fromhex(plan["baseline"]), [], log,
                             Live(endpoint, endpoint, endpoint.clock), "live")
+            runner.io.opened = True  # isolated synthetic byte-accounting probe
             if label in ("prior", "full"):
                 runner.run()
                 self.assertEqual(runner.samples, plan["samples"])
@@ -1135,7 +1184,7 @@ class Campaign(unittest.TestCase):
                     endpoint.delay_at = script.replies.index(script.row("read"))
                     endpoint.before = endpoint.after = 5000
                 directory = self.root / label
-                result = execute(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+                result = scripted(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
                 if label == "late":
                     self.assertEqual(len(endpoint.sent), first)
                     self.assertEqual(result["reason"], "late dispatch")
@@ -1145,7 +1194,7 @@ class Campaign(unittest.TestCase):
                     self.assertEqual(endpoint.sent[-1][0].split()[3], b"discover" if label == "too-fast" else b"read")
                     self.assertEqual(execute(p, directory, replay=True)["reason"], result["reason"])
                 else:
-                    self.assertTrue(result["live_pass"], result["reason"])
+                    self.assertEqual(result["outcome"], "complete", result["reason"])
                     self.assertEqual(execute(p, directory, replay=True)["outcome"], "complete")
                     recorded = Script(directory)
                     event = recorded.replies[first]
@@ -1168,8 +1217,8 @@ class Campaign(unittest.TestCase):
         endpoint = AtDeadline(script, p)
         endpoint.delay_at, endpoint.before = first + 4, 1
         directory = self.root / "exact-slot"
-        result = execute(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
-        self.assertTrue(result["live_pass"], result["reason"])
+        result = scripted(p, directory, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+        self.assertEqual(result["outcome"], "complete", result["reason"])
         self.assertEqual(endpoint.sent[first + 4][2], TIMEOUT - 1)
         self.assertEqual(execute(p, directory, replay=True)["outcome"], "complete")
 
@@ -1194,9 +1243,9 @@ class Campaign(unittest.TestCase):
 
                     endpoint = Endpoint(script, p)
                     path = self.root / (name + label)
-                    result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
+                    result = scripted(p, path, Live(endpoint, endpoint, endpoint.clock))
                     replay = execute(p, path, replay=True)
-                    self.assertEqual(result["live_pass"], label == "edge", result["reason"])
+                    self.assertEqual(result["outcome"] == "complete", label == "edge", result["reason"])
                     self.assertEqual(replay, dict(result, mode="replay", live_pass=False))
                     if label != "edge":
                         self.assertEqual(len(endpoint.sent), index + 1)
@@ -1229,38 +1278,13 @@ class Campaign(unittest.TestCase):
                     self.assertEqual(result["debits"], {"0": 1} if command == "scratch" else {})
 
     def test_live_callback_time(self):
-        # Replay the compiled replies without the simulator's manual job
-        # controls. Recount serialized bytes after renumbering the requests.
-        case = self
-
-        class Automatic(TimedEndpoint):
-            tx = peak = 0
-
-            def reserve(self, plan, sequence, step):
-                return True
-
-            def readline(self, limit, timeout):
-                self.clock.us += self.duration
-                r = next(self.terminals)
-                r.update(build=self.plan["build"], sequence=len(self.sent))
-                case.assertEqual(r["command"], self.sent[-1][0].split()[3].decode())
-                if r["command"] == "diag":
-                    r["console"][1:3] = [sum(len(frame) for frame, _, _ in self.sent), self.tx]
-                    r["console"][8] = self.peak
-                raw = encode(r) + b"\n"
-                self.tx += len(raw)
-                self.peak = max(self.peak, len(raw))
-                return raw
-
         for mode in ("observe", "soak", "program"):
             p = programming() if mode == "program" else dict(fixture(), mode=mode)
             script = self.recording(p)
             p.update(build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
             if p["maintenance"]:
                 p["maintenance"]["binding"].update(build=p["build"], endpoint=p["endpoint"])
-            rows = [decode(event["raw"][-1].encode()) for request, event in
-                    zip((e["send"] for e in script.events if "send" in e), script.replies)
-                    if event["raw"] and " job auto " not in request]
+            rows = automatic_rows(script)
             # At most one timer interval per reset or ordinary slot. The
             # final powered slot and the hold are outside this lower bound.
             pair = 78560 - (6 + 4 * 200 + 2 * 20 * 8)
@@ -1276,13 +1300,13 @@ class Campaign(unittest.TestCase):
                         correction = stats[i - 1][7] + delta - stats[i][7]
                         for sample in stats[i:]:
                             sample[7] += correction
-                    endpoint = Automatic(script, p)
+                    endpoint = Automatic(self, script, p)
                     endpoint.terminals = iter(replies)
                     path = self.root / f"{mode}-{delta}"
-                    result = execute(p, path, Live(endpoint, endpoint, endpoint.clock), require_live=True)
+                    result = scripted(p, path, Live(endpoint, endpoint, endpoint.clock), require_live=True)
                     self.assertEqual(execute(p, path, replay=True), dict(result, mode="replay", live_pass=False))
-                    self.assertEqual(result["live_pass"], delta in (None, edge), result["reason"])
-                    if not result["live_pass"]:
+                    self.assertEqual(result["outcome"] == "complete", delta in (None, edge), result["reason"])
+                    if result["outcome"] != "complete":
                         self.assertEqual(result["reason"], "transfer delta")
                         if mode == "program":
                             self.assertEqual(result["debits"], {"0": 1})
@@ -1421,7 +1445,7 @@ class Campaign(unittest.TestCase):
                     plan = dict(p, build="idf-esp32s3", framework="esp-idf", endpoint="synthetic-only")
                     endpoint = TimedEndpoint(script, plan)
                     path = self.root / label
-                    result = execute(plan, path, Live(endpoint, endpoint, endpoint.clock))
+                    result = scripted(plan, path, Live(endpoint, endpoint, endpoint.clock))
                     self.assertEqual(result["outcome"], "inconclusive")
                 else:
                     result = self.run_plan(plan, Synthetic(script), "inconclusive")
@@ -1584,8 +1608,8 @@ class Campaign(unittest.TestCase):
             with self.subTest(label=label), patch("hil_io.sync", delayed_sync):
                 endpoint = Delay(script, p)
                 path = self.root / label
-                result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
-                self.assertEqual(result["live_pass"], label in ("journal", "exact"))
+                result = scripted(p, path, Live(endpoint, endpoint, endpoint.clock))
+                self.assertEqual(result["outcome"] == "complete", label in ("journal", "exact"))
                 self.assertEqual(result["elapsed_us"], endpoint.clock.us)
                 if label == "permission":
                     self.assertFalse(endpoint.sent)
@@ -1603,7 +1627,7 @@ class Campaign(unittest.TestCase):
                 endpoint = MutationEndpoint(script, p)
                 endpoint.fault = fault
                 path = self.root / fault
-                result = execute(p, path, Live(endpoint, endpoint, endpoint.clock))
+                result = scripted(p, path, Live(endpoint, endpoint, endpoint.clock))
                 self.assertEqual(endpoint.reserved, 1)
                 mutations = [f for f, _, _ in endpoint.sent if f.split()[3] in (b"scratch", b"restore")]
                 self.assertEqual(len(mutations), int(fault != "reserve"))
@@ -1728,7 +1752,7 @@ class Campaign(unittest.TestCase):
             stub = Stub(failure)
             clock = FakeClock()
             io = Live(stub, stub, clock)
-            result = execute(p, self.root / failure, io, require_live=True)
+            result = scripted(p, self.root / failure, io, require_live=True)
             self.assertFalse(result["live_pass"])
             if failure in ("denied", "wrong-image"):
                 self.assertFalse(stub.calls)
@@ -1795,7 +1819,7 @@ class Campaign(unittest.TestCase):
         stub = Stub()
         stub.expiry, stub.expire = MAX_ID, False
         directory = self.root / "short"
-        result = execute(p, directory, Live(stub, stub, clock), require_live=True)
+        result = scripted(p, directory, Live(stub, stub, clock), require_live=True)
         self.assertFalse(result["live_pass"])
         self.assertEqual((result["outcome"], result["reason"]), ("inconclusive", "short outbound write"))
         self.assertEqual(result["debits"], {"0": 1})
@@ -1819,7 +1843,7 @@ class Campaign(unittest.TestCase):
         actions.clear()
         clock = FakeClock()
         stub.expiry, stub.expire = MAX_ID, True
-        result = execute(p, self.root / "expired", Live(stub, stub, clock), require_live=True)
+        result = scripted(p, self.root / "expired", Live(stub, stub, clock), require_live=True)
         self.assertEqual(actions[-2:], ["reserve", "close"])
         self.assertEqual((result["outcome"], result["reason"]), ("inconclusive", "authority withdrawn"))
         self.assertEqual(result["pending"]["sequence"], pending["pending"]["sequence"])
@@ -1844,6 +1868,496 @@ class Campaign(unittest.TestCase):
             call = subprocess.run([sys.executable, script, *args], capture_output=True, timeout=10)
             self.assertEqual(call.returncode, code)
             self.assertFalse(decode(call.stdout)["live_pass"])
+
+
+    def test_worksheet_identity_and_coverage(self):
+        plan = fixture()
+        sheet = worksheet(plan, image_digest(EXE))
+        self.assertEqual(execute(plan, worksheet=sheet)["outcome"], "complete")
+        for path, value in (
+                ("fixture", ""), ("board", ""), ("board_revision", 0), ("gpio", ""),
+                ("fixture_revision", 2), ("campaign", "TEDS"), ("campaign", "SensorCore"),
+                ("private_serial", "not-public"), ("qualification", "approved"),
+                ("line.backend", 2), ("line.master", 2), ("line.configuration", 2),
+                ("line.mode", "legacy"), ("line.speed", 1), ("line.resistor_ohm", 2200),
+                ("line.resistor_review.peers", 1), ("line.recovery_review.peers", 1),
+                ("line.recovery_ns", None), ("line.slot_idle_ns", 6999),
+                ("line.branches", []), ("line.groups", sheet["line"]["groups"][:1]),
+                ("line.loaded_pf", 181), ("line.longest_mm", 1001), ("line.topology", "AN148"),
+                ("workload.mode", "program"), ("workload.max_drop", 125),
+                ("firmware_sha256", "2" * 64)):
+            with self.subTest(path=path):
+                bad = deepcopy(sheet)
+                obj = bad
+                *keys, key = path.split(".")
+                for part in keys:
+                    obj = obj[part]
+                obj[key] = value
+                io = Instrumented()
+                result = execute(plan, self.root / "denied", io, worksheet=bad)
+                self.assertEqual(result["outcome"], "rejected")
+                self.assertIsNone(io.process)
+        for key in ("free_min", "queue_max", "duration_us", "operations", "profile"):
+            self.assertEqual(execute(dict(plan, **{key: plan[key] + 1}), worksheet=sheet)["outcome"],
+                             "rejected")
+        for kind in ("TEDS", "SensorCore"):
+            bad = programming()
+            bad["maintenance"]["ref"] = kind
+            with self.assertRaises(Stop):
+                worksheet(bad, image_digest(EXE))
+
+    def test_capture_round_trip(self):
+        p = fixture("page")
+        sheet = worksheet(p, image_digest(EXE))
+        directory = self.root / "page"
+        with patch.object(Live, "open", side_effect=AssertionError):
+            io = Instrumented()
+            result = execute(p, directory, io, worksheet=sheet)
+            self.assertEqual((result["samples"], result["bytes"], result.get("captures")), (3, 3168, 11))
+            self.assertFalse(any(f.split()[0] in CHANGES for f in io.frames))
+            self.assertFalse(any(any(t[4:8]) for t in io.traces))
+        def replay(expected="complete"):
+            with patch("subprocess.Popen", side_effect=AssertionError), patch.object(
+                    Live, "open", side_effect=AssertionError):
+                r = execute(p, directory, replay=True, worksheet=sheet)
+            self.assertEqual(r["outcome"], expected, r["reason"])
+            self.assertFalse(r["live_pass"])
+            return r
+
+        self.assertEqual(replay(), dict(result, mode="replay"))
+        self.assertEqual(execute(p, directory, replay=True)["outcome"], "inconclusive")
+        meta = directory / "captures/7.json"
+        raw = meta.with_suffix(".raw")
+        original, samples = meta.read_bytes(), raw.read_bytes()
+        for key, value in (("schema", 2), ("schema", True), ("session", 2), ("boot", 20),
+                           ("sequence", 6), ("command", "update"), ("profile", 1), ("speed", 1),
+                           ("firmware_sha256", "f" * 64), ("fixture", "row"), ("fixture_revision", 2),
+                           ("campaign", "TEDS"), ("workload", "SensorCore"), ("risk", [0, 1]),
+                           ("time_resolution_ns", 1000), ("sync_ns", 2), ("submitted_us", 0),
+                           ("payload_sha256", "0" * 64), ("serial", "synthetic-private")):
+            with self.subTest(field=key):
+                meta.write_bytes(encode(dict(decode(original), **{key: value})))
+                replay("inconclusive")
+        for key, value in (("clipped", True), ("overrange", True), ("dropped", 1),
+                           ("unit", ""), ("basis", ""), ("count", 1), ("resolution", 100)):
+            m = decode(original)
+            m["channels"]["high"][key] = value
+            meta.write_bytes(encode(m))
+            replay("inconclusive")
+        for malformed in (b"{}", b'{"a":1,"a":2}', b" " * 32769, b'{"a":NaN}'):
+            meta.write_bytes(malformed)
+            replay("inconclusive")
+        meta.write_bytes(original)
+        raw.unlink()
+        replay("inconclusive")
+        for fault in ("missing", "gap", "early", "reverse", "range", "short", "margin"):
+            with self.subTest(fault=fault):
+                payload = decode(samples)
+                rows = payload["samples"]["reset_low"]
+                if fault == "missing":
+                    del payload["samples"]["low"]
+                elif fault == "gap":
+                    rows[1][0] += 1
+                elif fault == "early":
+                    rows[-1][1] -= 1
+                elif fault == "reverse":
+                    rows.reverse()
+                elif fault == "range":
+                    rows[0][3] = 1048576
+                elif fault == "short":
+                    rows.pop()
+                else:
+                    rows[0][3] = 521000  # Nominal equality fails with instrument error.
+                data = encode(payload)
+                raw.write_bytes(data)
+                meta.write_bytes(encode(dict(decode(original), payload_sha256=digest(data))))
+                replay("failed" if fault == "margin" else "inconclusive")
+        raw.write_bytes(samples)
+        meta.write_bytes(original)
+        replay()
+        log = directory / "private.jsonl"
+        full = log.read_bytes()
+        self.assertIn(b"1 1 7 read ", full)
+        log.write_bytes(full.replace(b"1 1 7 read ", b"1 1 7 fill "))
+        self.assertIn("send", replay("inconclusive")["reason"])
+        log.write_bytes(full[:len(full) // 2])
+        replay("inconclusive")
+        log.write_bytes(full)
+        replay()
+
+    def test_capture_recovery(self):
+        from hil_capture import timing_limits
+
+        sheet = worksheet(fixture("page"), image_digest(EXE))
+        line = sheet["line"]
+        for high in (305000, 306000):
+            with self.subTest(high=high), self.assertRaisesRegex(Stop, "predicted waveform"):
+                timing_limits(dict(line, waveform_ns=dict(line["waveform_ns"], reset_high=high)))
+        with self.subTest(fixture="page"):
+            self.assertEqual(timing_limits(line)["reset_high"][0], 306000)
+        for channel, field in (("reset_recovery", "reset_idle_ns"), ("recovery", "slot_idle_ns")):
+            line[field] = 12000
+            data = synthetic_samples(sheet, 100000000, False)
+            rows = data["samples"][channel]
+            for row in rows:
+                row[2:] = [10003] * 2
+            evaluate(sheet, data, 100000000, False)
+            rows[0][2] -= 1
+            with self.subTest(channel=channel), self.assertRaises(Stop):
+                evaluate(sheet, data, 100000000, False)
+            line[field] = 7000
+        rows[0][3] = 100000
+        with self.assertRaisesRegex(Stop, "recovery"):
+            evaluate(sheet, data, 100000000, False)
+
+    def test_capture_presence_pairs(self):
+        sheet = worksheet(fixture(), image_digest(EXE))
+        data = synthetic_samples(sheet, 100000000, False)
+        samples = data["samples"]
+        for i, (delay, width) in enumerate(((59000, 220000), (16000, 280000))):
+            samples["presence_delay"][i][2:] = [delay] * 2
+            samples["presence_width"][i][2:] = [width] * 2
+        evaluate(sheet, data, 100000000, False)
+        samples["presence_width"][1][3] = 283995
+        with self.assertRaises(Stop):
+            evaluate(sheet, data, 100000000, False)
+
+    @staticmethod
+    def move_power(data, delta):
+        markers = data["markers_ns"]
+        markers.update({k: v + delta for k, v in markers.items()})
+        for key in ("loaded", "current"):
+            for row in data["samples"][key]:
+                row[0] += delta
+                row[1] += delta
+
+    def test_capture_final_zero(self):
+        sheet = worksheet(programming(), image_digest(EXE))
+        data = synthetic_samples(sheet, 341083000, True)
+        markers = data["markers_ns"]
+        for row in data["samples"]["rise"]:
+            row[2:] = [100, 100]
+        markers["edge"] = markers["low_release"] + 100
+        prefix = 16 * 1000994 + 2903 * 74997
+        self.move_power(data, prefix + 61997 + 3 - markers["edge"])
+        evaluate(sheet, data, 341083000, True)
+        for delta in (-1, -893):
+            self.move_power(data, delta)
+            with self.subTest(delta=delta), self.assertRaisesRegex(Stop, "traffic"):
+                evaluate(sheet, data, 341083000, True)
+
+    def test_capture_copy_budget(self):
+        for name, resets, slots, high, powered in (
+                ("row", 22, 4032, 481000, 10014000), ("page", 16, 4048, 307000, 5008000)):
+            sheet = worksheet(programming(name), image_digest(EXE))
+            data = synthetic_samples(sheet, 400000000, True)
+            # Last zero to the device edge, then edge to next slot with
+            # two timestamp errors. The last slot is counted just once.
+            needed = resets * (520000 + high - 6) + (slots - 1) * 74997 + 61997 + powered - 900 - 6
+            with self.subTest(name=name):
+                evaluate(sheet, data, 400000000, True, traffic=[resets, slots, needed])
+                with self.assertRaisesRegex(Stop, "measured traffic"):
+                    evaluate(sheet, data, 400000000, True, traffic=[resets, slots, needed - 1])
+
+    def test_capture_reset_gap(self):
+        sheet = worksheet(programming(), image_digest(EXE))
+        duration = 400000000
+        gap = 999997 - 75003
+        for key, boundary, direction in (
+                ("edge", 233732195 + 15 * gap + 61997 + 3, -1),
+                ("next_slot", duration - 90602580 - 6 * gap - 3, 1)):
+            data = synthetic_samples(sheet, duration, True)
+            for row in data["samples"]["reset_recovery"]:
+                row[2:] = [1000000, 1000000]
+            self.move_power(data, boundary - data["markers_ns"][key])
+            evaluate(sheet, data, duration, True)
+            self.move_power(data, direction)
+            with self.subTest(key=key), self.assertRaisesRegex(Stop, "traffic"):
+                evaluate(sheet, data, duration, True)
+
+    def test_capture_gates(self):
+        sheet = worksheet(programming(), image_digest(EXE))
+        for key in ("loaded", "current"):
+            data = synthetic_samples(sheet, 1000000000, True)
+            rows = data["samples"][key]
+            rows[0][0], rows[-1][1] = -1, 1000000001
+            with self.subTest(key=key), self.assertRaisesRegex(Stop, "gate"):
+                evaluate(sheet, data, 1000000000, True)
+
+    def test_capture_measured_budget(self):
+        from test_hil_cases import CaseTests, FakeOwner
+        from test_hil_worksheet import quantity
+
+        case = CaseTests()
+        case.root = self.root
+        frozen, template = case.owner_fixture()
+        for row in frozen["rows"][:-1]:
+            row["sheet"]["waveform"]["slot"] = quantity("ns", 76000, uncertainty=1000)
+
+        class VariedSlot(FakeOwner):
+            def instrument(self, index, kind, binding):
+                data = super().instrument(index, kind, binding)
+                if kind == "capture":
+                    ns = 75003
+                    if binding["confirmed"] and mode == "copy":
+                        ns = 76997
+                        Campaign.move_power(data, -1200000)
+                    if index == 1 and binding["command"] == "read" and mode == "step":
+                        ns = 76200
+                    for row in data["samples"]["slot"]:
+                        row[2:] = [ns, ns]
+                return data
+
+        for mode in ("copy", "step"):
+            owner = VariedSlot(case, frozen, template.scripts)
+            result = case.attend(frozen, owner, mode)
+            with self.subTest(mode=mode):
+                self.assertEqual(result[0]["outcome"], "complete", result)
+                self.assertEqual(result[1].get("reason"), "measured traffic", result[1])
+
+    def test_capture_limits(self):
+        sheet = worksheet(fixture(), image_digest(EXE))
+        duration = 100000000
+        # Independently calculated mixed standard-speed windows in ns and mV.
+        for key, lower, upper in (
+                ("reset_low", 519000, 521000), ("reset_high", 480000, 482000),
+                ("presence_delay", 15000, 60000), ("presence_width", 60000, 270000 - 3),
+                ("presence_sample", 69000, 71000), ("write_zero", 61000, 63000),
+                ("write_one", 6000, 8000), ("read_low", 5000, 7000),
+                ("read_sample", 11000, 13000), ("slot", 74000, 76000), ("rise", 1, 1000),
+                ("fall", 1, 100), ("recovery", 5000, None), ("high", 2800, 3300), ("low", 0, 200)):
+            for boundary, direction in ((lower, -1), (upper, 1)):
+                if boundary is None:
+                    continue
+                with self.subTest(channel=key, boundary=boundary):
+                    payload = synthetic_samples(sheet, duration, False)
+                    error = 2 if key in ("high", "low") else 3
+                    value = boundary - direction * error
+                    row = payload["samples"][key][0]
+                    row[2:] = [value, value]
+                    evaluate(sheet, payload, duration, False)
+                    row[2:] = [value + direction] * 2
+                    with self.assertRaises(Stop):
+                        evaluate(sheet, payload, duration, False)
+
+    def test_capture_power_envelope(self):
+        sheet = worksheet(programming(), image_digest(EXE))
+        duration = 341083000
+        for key, lower, upper in (("loaded", 2874, 3350), ("current", 0, 2500)):
+            for boundary, direction in ((lower, -1), (upper, 1)):
+                payload = synthetic_samples(sheet, duration, True)
+                row = payload["samples"][key][0]
+                value = boundary - 2 * direction
+                row[2:] = [value, value]
+                evaluate(sheet, payload, duration, True)
+                row[2:] = [value + direction] * 2
+                with self.assertRaisesRegex(Stop, "channel limit"):
+                    evaluate(sheet, payload, duration, True)
+        for marker, bound in (("low_release", 0), ("next_slot", duration)):
+            payload = synthetic_samples(sheet, duration, True)
+            shift = bound - payload["markers_ns"][marker]
+            payload["markers_ns"] = {k: v + shift for k, v in payload["markers_ns"].items()}
+            with self.assertRaisesRegex(Stop, "outside operation|incomplete final"):
+                evaluate(sheet, payload, duration, True)
+
+
+    def test_program_capture(self):
+        p = programming(crossing=True)
+        s = worksheet(p, image_digest(EXE))
+        self.assertEqual(s["spans"][0]["request"], [7, 2])
+        self.assertEqual(s["spans"][0]["exposure"], [0, 16])
+        self.assertEqual(s["wear"]["8"], dict(attempts=1, restoration=1, recovery=0, budget=2))
+        d = self.root / "program"
+        r = execute(p, d, Instrumented(), worksheet=s)
+        self.assertEqual(r["outcome"], "complete", r["reason"])
+        self.assertEqual(execute(p, d, replay=True, worksheet=s), dict(r, mode="replay"))
+        copies = [f for f in (d / "captures").glob("*.json") if decode(f.read_bytes())["confirmed"]]
+        self.assertEqual(len(copies), 4)
+        meta = copies[0]
+        raw = meta.with_suffix(".raw")
+        original = raw.read_bytes()
+        for fault in ("gap", "floor", "hold", "release", "contention"):
+            data = decode(original)
+            if fault == "floor":
+                data["samples"]["loaded"][0][2] = 2800
+            elif fault == "gap":
+                data["samples"]["loaded"][1][0] += 1
+            else:
+                key = {"hold": "loss", "release": "next_slot", "contention": "assist"}[fault]
+                data["markers_ns"][key] = data["markers_ns"]["low_release"]
+            raw.write_bytes(encode(data))
+            meta.write_bytes(encode(dict(decode(meta.read_bytes()), payload_sha256=digest(encode(data)))))
+            r = execute(p, d, replay=True, worksheet=s)
+            self.assertEqual(r["outcome"], "inconclusive" if fault == "gap" else "failed")
+        (d / "load.json").unlink()
+        self.assertEqual(execute(p, d, replay=True, worksheet=s)["outcome"], "inconclusive")
+
+
+    def test_power_limits(self):
+        # Constant paths from test_copy_limits.cpp. Stage 57 threshold arithmetic
+        # only. An overdrive row cannot be selected in a campaign.
+        switched = worksheet(programming(), image_digest(EXE))["power"]["circuit"]
+        for profile, load, hold, source, resistor in ((1, 800, 12500000, 3300, 625000),
+                                                     (2, 800, 10000000, 3300, 625000),
+                                                     (4, 2000, 5000000, 3400, 300000)):
+            for speed in (0, 1):
+                with self.subTest(profile=profile, speed=speed):
+                    offset = 5000 if profile != 4 and not speed else 0
+                    idle = 2000 if speed else 5000
+                    c = dict(switched, switched=False, source_min_mv=source, source_max_mv=5250,
+                             available_ua=load, peer_ua=0, board_ua=0, charging_ua=0, source_mohm=0,
+                             switch_mohm=0, loop_mohm=0, fixed_mv=0, droop_mv=0, overshoot_mv=0,
+                             pullup_min_mohm=300000, pullup_max_mohm=resistor, recovery_ns=idle,
+                             release_ns=1000 + offset + hold + idle)
+                    limits = power_limits(profile, speed, c)
+                    self.assertEqual(limits, dict(load_ua=load, offset_ns=offset, hold_ns=hold,
+                                                  margins=dict(current_ua=0, low_mv=0, high_mv=0, release_ns=0)))
+                    for key, delta in (("source_min_mv", -1), ("overshoot_mv", 1), ("peer_ua", 1),
+                                       ("pullup_min_mohm", -1), ("pullup_max_mohm", 1),
+                                       ("available_ua", -1), ("release_ns", -1), ("loop_mohm", 1)):
+                        with self.assertRaises(Stop):
+                            power_limits(profile, speed, dict(c, **{key: c[key] + delta}))
+                    if not offset:
+                        with self.assertRaisesRegex(Stop, "Q023"):
+                            power_limits(profile, speed, dict(c, switched=True))
+                    # Each timestamp carries +/-3 ns. Opposing errors consume six.
+                    end = 10000 + 994 + offset + hold + 6
+                    c["release_ns"] += 6
+                    times = dict(low_release=10000, assist=10000, floor=10994, edge=10994,
+                                 loss=end, released=end, next_slot=end + idle + 6)
+                    check_power(limits, c, times, 3, 2800, 5250, load)
+                    if offset:
+                        for delay in (50, 4994):
+                            check_power(limits, c, dict(times, floor=10994 + delay), 3, 2800, 5250, load)
+                        with self.assertRaises(Stop):
+                            check_power(limits, c, dict(times, floor=10994 + 4995), 3, 2800, 5250, load)
+                    for key, delta in (("edge", 1), ("loss", -1), ("released", 1), ("next_slot", -1)):
+                        with self.assertRaises(Stop):
+                            check_power(limits, c, dict(times, **{key: times[key] + delta}),
+                                        3, 2800, 5250, load)
+                    for values in ((2799, 5250, load), (2800, 5251, load), (2800, 5250, load - 1)):
+                        with self.assertRaises(Stop):
+                            check_power(limits, c, times, 3, *values)
+        c = dict(switched, loop_mohm=30000, source_max_mv=5200)
+        limits = power_limits(2, 0, c)
+        for key in ("switch_mohm", "source_mohm", "fixed_mv", "droop_mv", "overshoot_mv"):
+            with self.assertRaises(Stop):
+                power_limits(2, 0, dict(c, **{key: c[key] + 1}))
+        for invalid in (dict(c, autonomous=False), dict(c, pullup_max_mohm=2200001)):
+            with self.assertRaises(Stop):
+                power_limits(2, 0, invalid)
+        power_limits(2, 0, dict(c, pullup_max_mohm=2200000))
+        times = dict(low_release=0, edge=900, assist=6, floor=5894, loss=10005906,
+                     released=10006000, next_slot=10011006)
+        check_power(limits, c, times, 3, 2800, 5250, 2500)
+        for key, delta in (("floor", 1), ("assist", -1)):
+            with self.assertRaises(Stop):
+                check_power(limits, c, dict(times, **{key: times[key] + delta}), 3, 2800, 5250, 2500)
+
+    def test_flash_and_grants(self):
+        image = b"synthetic-image"
+        plan = dict(campaign="OneWireEEPROM", fixture="synthetic", fixture_revision=1, board="synthetic",
+                    board_revision=1, port="synthetic-port", target="esp32s3",
+                    image_sha256=digest(image), reset="no-reset", sdk="pioarduino-55.03.311", tool="esptool-5.3.0")
+        clock = FakeClock()
+        grant = encode(dict(action="flash", scope=plan, expires_us=10))
+        state = [grant, False, plan]
+        permits = GrantCheck({"flash": digest(grant)}, lambda _: state, clock)
+        calls = []
+
+        def fake(request, data):
+            calls.append((request, data))
+            return 0
+
+        with patch("subprocess.Popen", side_effect=AssertionError):
+            for key, value in (("port", ""), ("target", "esp32s2"), ("reset", "hard-reset"),
+                               ("image_sha256", ""), ("sdk", "latest"), ("tool", "other"),
+                               ("campaign", "SensorCore"), ("fixture_revision", 2)):
+                with self.assertRaises(Stop):
+                    rehearse_flash(dict(plan, **{key: value}), image, permits, fake)
+            with self.assertRaises(Stop):
+                rehearse_flash(plan, image + b"!", permits, fake)
+            for record in ((None, False, plan), (grant + b" ", False, plan), (grant, True, plan),
+                           (grant, False, dict(plan, fixture_revision=2))):
+                state[:] = record
+                with self.assertRaises(Stop):
+                    rehearse_flash(plan, image, permits, fake)
+            state[:] = [grant, False, plan]
+            for action in ("observe", "scratch", "restore", "discover", "permanent"):
+                with self.assertRaises(Stop):
+                    permits.require(action, plan)
+            self.assertFalse(calls)
+            clock.wait(9)
+            self.assertFalse(rehearse_flash(plan, image, permits, fake)["live_pass"])
+            self.assertEqual(calls, [(plan, image)])
+            with self.assertRaisesRegex(Stop, "tool failure"):
+                rehearse_flash(plan, image, permits, lambda *_: 1)
+            clock.wait(10)
+            with self.assertRaises(Stop):
+                rehearse_flash(plan, image, permits, fake)
+            self.assertEqual(len(calls), 1)
+
+    def test_stage55_grant_rechecks(self):
+        p = programming()
+        sheet = worksheet(p, image_digest(EXE))
+        scope = digest(encode(sheet))
+        for fault in ("missing", "observe-only", "revoked", "replaced", "expired", "restore-revoked",
+                      "observation-revoked"):
+            with self.subTest(fault=fault):
+                io = Instrumented()
+                actions = ["observe", "discover", "scratch", "restore"]
+                grants = {k: encode(dict(action=k, scope=scope, expires_us=p["total_us"])) for k in actions}
+                if fault == "observe-only":
+                    grants["scratch"] = grants["observe"]
+
+                def current(action):
+                    later = action == "scratch" and any(f.startswith("scratch ") for f in io.frames)
+                    if io.frames and io.frames[-1] == "job auto 0" and (
+                            (fault == "restore-revoked" and action == "restore") or
+                            (fault == "observation-revoked" and action == "observe")):
+                        return grants[action], True, scope
+                    if later and fault == "expired":
+                        io.clock.wait(p["total_us"])
+                    return (None if fault == "missing" else grants[action], later and fault == "revoked",
+                            "replaced" if later and fault == "replaced" else scope)
+
+                owner = GrantCheck({k: digest(v) for k, v in grants.items()}, current, io.clock)
+                with patch("hil_campaign.synthetic_grants", return_value=owner):
+                    result = execute(p, self.root / fault, io, worksheet=sheet)
+                if fault in ("missing", "observe-only"):
+                    self.assertEqual(result["outcome"], "rejected")
+                    self.assertIsNone(io.process)
+                elif fault.endswith("-revoked"):
+                    self.assertFalse(any(f.startswith("scratch ") for f in io.frames))
+                    self.assertEqual(result["debits"], {})
+                else:
+                    self.assertEqual(result["outcome"], "inconclusive")
+                    self.assertEqual(result["debits"], {"0": 1})
+                    self.assertTrue(io.frames[-1].startswith("scratch "))
+                self.assertFalse(any(any(t[4:7]) for t in io.traces))
+
+    def test_stage55_schedule_and_heap(self):
+        plan = fixture("page")
+        original = self.recording(plan)
+        for extra in (0, 1):
+            io = Synthetic(original)
+            io.clock.wait = lambda t: setattr(io.clock, "us", t + plan["lateness_us"] + extra)
+            self.run_plan(plan, io, "failed" if extra else "complete")
+        # Script heap values directly at the frozen threshold without changing
+        # the length of any frame used in the independent byte-accounting tests.
+        for value in (900, 899):
+            sample = ["fixture", value, value, 512]
+            runner = SimpleNamespace(p=plan, heap=1024, minimum=900, native=True,
+                                     command=lambda _: {"heap": sample})
+            if value == 900:
+                Runner.check_heap(runner)
+            else:
+                with self.assertRaisesRegex(Stop, "heap limits"):
+                    Runner.check_heap(runner)
+        for key, minimum in (("byte_cap", 35 * 512), ("storage_cap", 131072 + 35 * 36864),
+                             ("total_us", 95010000)):
+            self.assertEqual(execute(dict(plan, **{key: minimum}))["outcome"], "complete")
+            self.assertEqual(execute(dict(plan, **{key: minimum - 1}))["outcome"], "rejected")
 
 
 class Parser(unittest.TestCase):
@@ -1973,4 +2487,12 @@ if __name__ == "__main__":
     if args.gx2505:
         PROFILES.append([28, 0, 7, 2048, 32])
     EXE = args.executable.resolve()
-    unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])
+    from test_hil_cases import CaseTests
+    from test_hil_reviews import ReviewTests
+    from test_hil_worksheet import OwnerWorksheet
+    CaseTests.exe = EXE
+    CaseTests.endpoint = Automatic
+    CaseTests.script = Script
+    CaseTests.fault = Instrumented
+    suites = ["Parser"] if args.fuzz else ["Campaign", "OwnerWorksheet", "ReviewTests", "CaseTests"]
+    unittest.main(argv=[sys.argv[0], *suites])

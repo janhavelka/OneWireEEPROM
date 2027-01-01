@@ -18,6 +18,13 @@ Hardware qualification remains open.
   needs an explicit line population. Programming, application locking,
   protected refresh and overdrive stay unavailable for all GXCAS parts.
   GX28E07 and GX28EC20 still need complete datasheets.
+- Add a synthetic electrical worksheet and capture validation to the
+  offline bench runner. Replay checks identity, coverage, slot and rise
+  timing, recovery, supply margins and instrument uncertainty.
+  Regenerate journals after runner changes.
+- Require an admitted campaign and a current grant set for attended bench
+  access. Bind captures to the run, preserve conditional wear and check the
+  complete stored export. A rehearsal covers the campaign without hardware.
 - Allow separate DS28E54 user-byte edits at 0086h and 0087h with
   paired control checks and full-row verification. DS2431 and DS28E54
   `EditUser` grants must cover exactly one register row and one copy.

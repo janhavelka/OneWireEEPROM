@@ -4,6 +4,8 @@ import hashlib
 import os
 from pathlib import Path
 import queue
+import shutil
+from tempfile import TemporaryDirectory
 import subprocess
 import threading
 import time
@@ -11,16 +13,86 @@ import time
 from hil_protocol import FRAME, Stop, check, decode, encode, uint
 
 RECORD = 131072
+MAX_MATRIX = 4 << 20
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def image_digest(path):
+    image = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            image.update(chunk)
+    return image.hexdigest()
+
+
+def read_json(path, limit=MAX_MATRIX):
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    check(0 < len(raw) <= limit, "document size", "rejected")
+    return decode(raw)
+
+
+def save(path, obj):
+    data = encode(obj)
+    check(len(data) <= MAX_MATRIX, "matrix size", "rejected")
+    with path.open("xb") as stream:
+        sync(stream, data)
+
+
+class Evidence:
+    """One inventory, populated from original bytes on write or consumption."""
+
+    def __init__(self, path, receipt):
+        self.path, self.receipt = path, receipt
+        self.simulated = receipt["simulated"]
+        self.hashes = {}
+
+    def scope(self, i):
+        return digest(encode([self.receipt, i]))
+
+    def keep(self, path, sha):
+        key = path.relative_to(self.path).as_posix()
+        check(self.hashes.setdefault(key, sha) == sha, "replaced original")
+
+    def document(self, name, value=None):
+        path = self.path / name
+        if value is None:
+            value = read_json(path)
+        else:
+            save(path, value)
+        self.keep(path, digest(encode(value)))
+        return value
+
+    def verify(self, exact=False, journal=None):
+        expected = self.hashes
+        if journal:
+            # The append stream is still open. Include its synced pending debit.
+            name = (journal.path / "private.jsonl").relative_to(self.path).as_posix()
+            expected = expected | {name: journal.hash.hexdigest()}
+        for name, sha in expected.items():
+            check(image_digest(self.path / name) == sha, "changed evidence")
+        if exact:
+            paths = {p.relative_to(self.path).as_posix() for p in self.path.rglob("*") if not p.is_dir()}
+            check(paths == self.hashes.keys(), "unexpected evidence")
+
+
 def revision():
     root = Path(__file__).parent
     return digest(b"".join((root / f).read_bytes() for f in
-                           ("hil.py", "hil_campaign.py", "hil_plan.py", "hil_protocol.py", "hil_io.py")))
+                           ("hil.py", "hil_campaign.py", "hil_plan.py", "hil_protocol.py", "hil_io.py",
+                            "hil_bench.py", "hil_capture.py", "hil_worksheet.py", "hil_reviews.py",
+                            "hil_acquisition.py", "hil_matrix.py", "hil_cases.py", "check_promptset.py")))
+
+
+def call_owner(function, *args):
+    """Adapter exceptions are never runner control flow or public text."""
+    try:
+        return function(*args)
+    except Exception:
+        raise Stop("adapter failure") from None
 
 
 def frozen_call(callback, *args):
@@ -41,7 +113,8 @@ def sync(stream, data):
 class Journal:
     """Append-only. Replay consumes the original events and recomputes all decisions."""
 
-    def __init__(self, path, plan, replay=False):
+    def __init__(self, path, plan, replay=False, files=None):
+        self.files = files
         self.path = Path(path)
         self.replay = replay
         self.limit = plan["storage_cap"]
@@ -92,6 +165,8 @@ class Journal:
                         os.fsync(fd)
                     finally:
                         os.close(fd)
+            if self.files:
+                self.files.keep(path, digest(image))
         with path.open("rb") as stream:
             check(stream.read(len(image) + 1) == image, "unverified backup", "rejected")
 
@@ -107,6 +182,9 @@ class Journal:
         else:
             with path.open("xb") as stream:
                 sync(stream, summary)
+        if self.files:
+            self.files.keep(self.path / "private.jsonl", self.hash.hexdigest())
+            self.files.keep(path, digest(summary))
 
 
 class FakeClock:
@@ -135,10 +213,23 @@ class Native:
         self.executable = executable
         self.clock = FakeClock()
         self.process = None
+        self.expected_image = None
+        self.hold = False
+        self.state = {}
         self.responses = queue.Queue(maxsize=4)
 
     def open(self, plan):
-        self.process = subprocess.Popen([str(Path(self.executable).resolve()), "--campaign"],
+        if self.process:
+            return
+        source = Path(self.executable).resolve()
+        if self.expected_image:
+            self.private = TemporaryDirectory(dir=self.workdir)
+            binary = Path(self.private.name) / source.name
+            shutil.copyfile(source, binary)
+            binary.chmod(0o700)
+            check(image_digest(binary) == self.expected_image, "console digest", "rejected")
+            source = binary
+        self.process = subprocess.Popen([str(source), "--campaign"],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
@@ -154,6 +245,15 @@ class Native:
                 return
 
     def close(self):
+        if self.hold:
+            return
+        try:
+            self._shutdown()
+        finally:
+            if hasattr(self, "private"):
+                self.private.cleanup()
+
+    def _shutdown(self):
         if not self.process:
             return
         try:
@@ -217,44 +317,50 @@ class Live:
     def __init__(self, endpoint, owner, clock):
         self.endpoint, self.owner, self.clock = endpoint, owner, clock
         self.opened = False
+        self.guard = None
 
     def current(self, plan, command, step):
-        return self.owner.current(plan, command, step)
+        return call_owner(self.owner.current, plan, command, step)
 
     def open(self, plan):
+        check(self.guard is not None, "admitted campaign required", "rejected")
         check(plan["framework"] != "native" and plan["endpoint"] != "fake" and
-              frozen_call(self.owner.verify_image, plan) is True and
+              call_owner(frozen_call, self.owner.verify_image, plan) is True and
               frozen_call(self.current, plan, "version", None) is True,
               "physical identity or authority", "rejected")
-        policy = frozen_call(self.owner.modem_policy, plan)
+        policy = call_owner(frozen_call, self.owner.modem_policy, plan)
         check(len(policy) == 2 and all(type(x) is bool for x in policy), "modem policy", "rejected")
-        self.endpoint.configure(plan["endpoint"], *policy)
+        call_owner(self.endpoint.configure, plan["endpoint"], *policy)
         check(frozen_call(self.current, plan, "version", None) is True, "authority withdrawn", "rejected")
-        self.endpoint.open()
-        self.opened = True
+        self.guard()
+        self.opened = True  # close even when open only partially succeeds
+        call_owner(self.endpoint.open)
 
     def close(self):
         if self.opened:
-            self.endpoint.close()
+            call_owner(self.endpoint.close)
             self.opened = False
+        self.guard = None
 
     def setup(self, plan, sequence, step):
+        check(self.opened, "closed endpoint")
         if step is not None:
-            check(self.owner.reserve(plan, sequence, step) is True, "owner reservation", "rejected")
+            check(call_owner(self.owner.reserve, plan, sequence, step) is True, "owner reservation", "rejected")
         return b""
 
     def prepare(self):
-        check(self.endpoint.clean() is True, "unsolicited input or loss")
+        check(call_owner(self.endpoint.clean) is True, "unsolicited input or loss")
 
     def exchange(self, frame, submitted, deadline):
+        check(self.opened, "closed endpoint")
         left = deadline - submitted
         check(left > 0, "pre-write timeout")
-        check(self.endpoint.write(frame, left) == len(frame), "short outbound write")
+        check(call_owner(self.endpoint.write, frame, left) == len(frame), "short outbound write")
         read_start = self.clock.now()
         check(submitted <= read_start < deadline, "write timeout")
         # Hand off the bytes before any trailing check can discard them.
-        return [self.endpoint.readline(FRAME + 1, deadline - read_start)], read_start
+        return [call_owner(self.endpoint.readline, FRAME + 1, deadline - read_start)], read_start
 
     def check_receipt(self, read_start, received, deadline):
         check(read_start <= received <= deadline, "read timeout")
-        check(self.endpoint.clean() is True, "extra bytes or loss")
+        check(call_owner(self.endpoint.clean) is True, "extra bytes or loss")

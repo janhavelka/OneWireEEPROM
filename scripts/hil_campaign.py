@@ -1,20 +1,36 @@
 """Protocol 1 campaign execution. No arbitrary command input or chip dispatcher."""
 
 from collections import Counter
-import subprocess
+from contextvars import ContextVar
+from functools import partial
+from secrets import token_hex
 
-from hil_io import Journal, Live, Native, NativeReplyError, digest, frozen_call, revision
+from hil_bench import actions, synthetic_grants
+from hil_capture import capture_one, captures, check_sheet, load_test
+from hil_io import Evidence, Journal, Live, Native, NativeReplyError, digest, frozen_call, read_json, revision
 from hil_plan import SWEEP_US, admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
-                          encode, exact, extent, minimum_wire_us, negotiate, read_result, uint, wire_counts)
+                          encode, exact, extent, failure, minimum_wire_us, negotiate, read_result, uint, wire_counts,
+                          wire_intervals)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
 TX_CAPACITY = 12288  # examples/common/Console.h, Console::tx_
 CLOCK_RESOLUTION_US = 2  # Combined host and device interval quantization.
 CLOCK_DRIFT_PPM = 200  # Maximum relative rate difference admitted by this runner.
-ERRORS = (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError,
-          RuntimeError, EOFError, StopIteration, KeyboardInterrupt)
+ERRORS = (Exception, KeyboardInterrupt)
+_attended = ContextVar("attended", default=None)
+
+
+def claim(session, transport, plan, worksheet, bench):
+    admit(session is not None and _attended.get() is session and
+          session.take(transport, plan, worksheet, bench), "admitted campaign required")
+
+
+# Only carry independently checked console state, never authority or job state.
+CONTINUATION = ("seq", "selected", "progress", "health", "heap", "minimum", "console_rx",
+                "console_tx", "queue_peak", "last_rx", "last_tx", "counters", "console",
+                "counter_epoch", "rejected")
 
 
 def allowance(duration):
@@ -40,6 +56,16 @@ class Runner:
         self.timeout = SWEEP_US[-1]
         self.selected = False
         self.sample_due = self.slot_end = None
+        self.operations = None
+        self.capture_operation = None
+        self.guard = None
+
+    def authorize(self, command, active, trigger=False):
+        check(frozen_call(self.io.current, self.p, command, active) is True,
+              "authority withdrawn", "rejected")
+        if self.guard:
+            return self.guard(trigger and active) - self.start
+        return self.now()
 
     def now(self):
         return self.io.clock.now() - self.start
@@ -68,8 +94,8 @@ class Runner:
         check(target <= self.time <= target + self.p["lateness_us"], "schedule slip", "failed")
 
     def capture(self, frame, command, active, step, start, deadline, resume):
-        def dispatch_time():
-            instant = self.now()
+        def dispatch_time(trigger=False):
+            instant = self.authorize(command, active, trigger)
             try:
                 self.check_dispatch(instant, deadline)
             except Stop:
@@ -77,20 +103,14 @@ class Runner:
                 raise
             return instant
 
-        def authorize():
-            check(frozen_call(self.io.current, self.p, command, active) is True,
-                  "authority withdrawn", "rejected")
-            return dispatch_time()
-
-        dispatch_time()  # Do not reserve after permission or journaling used up the budget.
-        setup = frozen_call(self.io.setup, self.p, self.seq, step)
-        if active:
+        if active and not self.log.files:
             self.log.backup(self.backup)
+        dispatch_time()  # after journaling, immediately before installing the step
+        setup = frozen_call(self.io.setup, self.p, self.seq, step)
         payload = frame.encode("ascii")
-        submitted = authorize()
         if not self.native:
             self.io.prepare()
-            submitted = authorize()
+        submitted = dispatch_time(trigger=True)
         replies, received, trace = [], None, None
         try:
             if self.native:
@@ -103,16 +123,14 @@ class Runner:
                 self.io.check_receipt(read_start - self.start, received, deadline)
             check(len(replies) <= 2 and all(len(raw) <= FRAME for raw in replies), "extra response")
             raw = [line.decode("ascii") for line in replies]
-            check(frozen_call(self.io.current, self.p, command, active) is True,
-                  "authority expired", "rejected")
-            end = self.now()
+            end = self.authorize(command, active)
             check(received <= end <= deadline, "paused command timeout" if resume else
                   "stalled clock or command timeout")
         except ERRORS as error:
             if isinstance(error, NativeReplyError):
                 replies = error.replies
                 received = self.now() if error.timed else None
-            reason = str(error)[:128] if isinstance(error, Stop) else type(error).__name__
+            _, reason = failure(error)
             data = b"".join(line[:FRAME] for line in replies)
             return self.log.record(dict(failed_exchange=reason, start=start, submitted=submitted,
                                         received=received if data else None, end=self.now(),
@@ -132,11 +150,9 @@ class Runner:
         active = step if resume is None else self.pending["step"]
         timeout = self.p["timeout_us"]
         if not self.log.replay:
-            check(frozen_call(self.io.current, self.p, command, active) is True,
-                  "cancelled or revoked", "rejected")
+            self.authorize(command, active)
         pending = self.pending
         if step:
-            self.log.backup(self.backup)
             key = str(step["risk"][0])
             debits = self.debits.copy()
             debits[key] += 1
@@ -230,6 +246,15 @@ class Runner:
         else:
             check(r["elapsed_us"] <= elapsed + allowance(elapsed), "inconsistent device duration")
         self.timing.append([r["sequence"], command, elapsed, r["elapsed_us"]])
+        if self.operations is not None and (r["tx"] or r["rx"]):
+            self.operations.append(dict(sequence=r["sequence"], command=command,
+                                        submitted_us=event["received"] - elapsed, received_us=event["received"],
+                                        caller=r["requested"], risk=r["exposed"], confirmed=r["confirmed"],
+                                        terminal_sha256=digest(encode(r))))
+            if hasattr(self, "recording"):
+                self.operations[-1]["scope"] = self.recording
+            if self.capture_operation and r["status"] != "Ok":
+                self.capture_operation(self.operations[-1])
         return r, trace, elapsed
 
     def command(self, line, *, span=None, step=None, refusal=None):
@@ -278,7 +303,13 @@ class Runner:
         total_bytes = self.bytes + r["bytes"] + r["verified"]
         check(total_bytes <= self.p["byte_cap"], "byte cap", "failed")
         if pairs or scans:
-            active_us = self.check_timing(r, elapsed, len(pairs), scans, changed)
+            traffic = []
+            active_us = self.check_timing(r, elapsed, len(pairs), scans, changed, traffic=traffic)
+            if self.operations is not None:
+                op = self.operations[-1]
+                op["traffic"], op["steps"] = traffic[0][:3], traffic[1:]
+                if self.capture_operation:
+                    self.capture_operation(op)
             if step:
                 self.resolve(r, step)
                 self.health += 1
@@ -358,7 +389,7 @@ class Runner:
                   and r["bytes"] == r["raw_bytes"] + r["corroborated_bytes"], "invalid read coverage")
         self.check_timing(r, elapsed, pairs, scans, changed, completed=rows[:pairs + scans])
 
-    def check_timing(self, r, elapsed, pairs, scans=0, changed=0, *, completed=None):
+    def check_timing(self, r, elapsed, pairs, scans=0, changed=0, *, completed=None, traffic=None):
         rows = r["step_evidence"]
         # console_host advances 1 ms per dispatch, including each
         # paused poll before a manual step. This is outside the bus time.
@@ -369,17 +400,22 @@ class Runner:
         else:
             tx = sum(row[2] for row in completed)
             rx = sum(row[3] for row in completed)
-        minimum = minimum_wire_us(self.p, tx, rx, pairs, scans, changed)
-        check(min(elapsed, active) >= minimum - allowance(minimum), "impossible wire duration")
+
+        def budget(duration, tx, rx, pairs, searches, copies):
+            if traffic is not None:
+                counts = wire_intervals(tx + rx, pairs, searches, copies)
+                traffic.append([*counts, (duration + allowance(duration)) * 1000, copies])
+            minimum = minimum_wire_us(self.p, tx, rx, pairs, searches, copies)
+            return minimum - allowance(minimum)
+
+        check(min(elapsed, active) >= budget(active, tx, rx, pairs, scans, changed),
+              "impossible wire duration")
         check(all(uint(row[1]) for row in rows) and sum(row[1] for row in rows) <= active,
               "operation timing")
         editing = r["command"] in CHANGES
         for action, duration, tx, rx, _, _ in completed:
-            if action == 5:
-                minimum = minimum_wire_us(self.p, tx, rx, 0, scans=1)
-            else:
-                minimum = minimum_wire_us(self.p, tx, rx, pairs if editing else 1, changed=changed)
-            check(duration >= minimum - allowance(minimum), "impossible step duration")
+            shape = (0, 1, 0) if action == 5 else (pairs if editing else 1, 0, changed)
+            check(duration >= budget(duration, tx, rx, *shape), "impossible step duration")
         return active
 
     def read(self, command="read", offset=0, length=None):
@@ -439,7 +475,7 @@ class Runner:
             exact(r, counter_epoch=self.counter_epoch, rejected_lines=self.rejected)
             expected = [n + delta for n, delta in zip(self.counters, self.delta)]
             elapsed = counters[7] - self.counters[7]
-            floor = max(1, self.transfer_min - allowance(self.transfer_min))
+            floor = max(1, self.transfer_min - allowance(self.transfer_min)) if self.transfer_us else 0
             check(counters[:7] == expected and floor <= elapsed <= self.transfer_us and
                   (not self.native or elapsed == self.transfer_us), "transfer delta", "failed")
             check(console[1] - self.console[1] == self.console_rx - self.last_rx and
@@ -501,7 +537,17 @@ class Runner:
 
     def program(self):
         self.log.backup(self.backup, create=True)
+        scheduled = self.p["mode"] == "program-soak"
+        start = self.time
         for step in self.jobs:
+            if scheduled and step["command"] == "restore":
+                self.wait(start + self.p["duration_us"])
+                scheduled = False
+            if scheduled:
+                due = start + self.samples * self.p["cadence_us"]
+                self.wait(due)
+                self.sample_due = due
+                self.slot_end = min(start + self.p["duration_us"], due + self.p["cadence_us"])
             sweep = self.p["mode"] == "program-timeouts"
             if sweep:
                 self.setting(step["deadline_us"])
@@ -519,6 +565,11 @@ class Runner:
             self.image[base:base + self.width] = bytes.fromhex(step["after"])
             self.read("verify" if sweep else "read", base, self.width)
             self.diagnostics()
+            if scheduled:
+                self.samples += 1
+                self.slot_end = None
+        if scheduled:
+            self.wait(start + self.p["duration_us"])
         self.log.backup(self.backup)
 
     def bench(self):
@@ -557,7 +608,7 @@ class Runner:
 
     def run(self):
         negotiate(self.command("version"), self.p)
-        self.diagnostics(startup=True)
+        self.diagnostics(startup=not self.selected)
         self.command(f"discover {self.p['port']}")
         self.select()
         self.read()
@@ -596,27 +647,70 @@ def markdown(result, plan, origin, run_digest):
     return ("\n".join(lines) + "\n").encode()
 
 
-def execute(plan, directory=None, transport=None, *, replay=False, require_live=False):
+def execute(plan, directory=None, transport=None, *, replay=False, require_live=False, worksheet=None,
+            bench=None, session=None, state=None):
     """No transport means dry run. Replay never opens, resets or closes a caller's endpoint."""
     mode = "replay" if replay else "dry" if transport is None else "live" if isinstance(transport, Live) else "native"
     log = runner = None
     opened = False
+    checking_captures = False
     try:
         admit(not require_live or mode == "live", "live execution required")
         p = decode(encode(plan))
         baseline, jobs = validate_plan(p)
+        if mode == "live":
+            claim(session, transport, p, worksheet, bench)
+        if worksheet is not None:
+            admit(mode != "native" or isinstance(transport, Native), "native console required")
+            worksheet = decode(encode(worksheet))
+            check_sheet(p, worksheet, transport, replay)
         if mode == "dry":
             return dict(mode=mode, outcome="complete", jobs=jobs, live_pass=False,
+                        evidence=worksheet["evidence"] if worksheet else "plan",
                         workload=p["mode"], planned_steps=len(jobs),
                         planned_samples=p["samples"] if p["mode"] == "soak" else 0)
-        admit(p["mode"] != "program-soak", "programming soak is admission-only")
+        if p["mode"] == "program-soak":
+            admit(bench is not None and worksheet is not None, "separate soak campaign required")
         admit(directory is not None, "private directory required")
         if not replay:
             admit(isinstance(transport, (Native, Live)), "transport")
-        log = Journal(directory, p, replay)
+        files = bench.files if bench else None
+        log = Journal(directory, p, replay, files)
+        if worksheet and not bench:
+            receipt = (read_json(log.path / "run.json") if replay else
+                       dict(run_id=token_hex(16), simulated=True))
+            files = log.files = Evidence(log.path, receipt)
+            if not replay:
+                files.document("run.json", receipt)
+        if mode == "native":
+            transport.workdir = log.path
+            if state is None:
+                state = transport.state
         header = dict(plan=p, runner=revision(), baseline=digest(baseline))
+        instrument = None
+        if worksheet is not None:
+            header["worksheet_sha256"] = digest(encode(worksheet))
+            recording = bench.scope if bench else files.scope(0)
+            header["case_sha256"] = recording
+            if not replay:
+                if session:
+                    decide = session.decide
+                else:
+                    required = actions(p, jobs)
+                    scope = bench.scope if bench else header["worksheet_sha256"]
+                    grant = synthetic_grants(worksheet, transport.clock, scope, required)
+                    decide = partial(grant.decide, required, scope)
+                decide()
+                if bench:
+                    instrument = bench.instrument
+                    bench.begin()
+            if jobs:
+                header["load_sha256"] = load_test(log.path, worksheet, replay, instrument, p, files,
+                                                  recording)
         if replay:
             saved = log.record()
+            check(isinstance(saved, dict) and saved.keys() == header.keys() | {"origin"},
+                  "unexpected campaign header")
             exact(saved, **header)
             origin = saved["origin"]
         else:
@@ -626,29 +720,64 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
               "wrong evidence origin")
         admit(origin == "native" or p["mode"] not in ("procedures", "program-timeouts"), "simulation only")
         runner = Runner(p, baseline, jobs, log, transport, origin)
+        if state:
+            for field in CONTINUATION:
+                setattr(runner, field, state[field])
+        if worksheet is not None:
+            runner.operations = []
+            runner.recording = recording
+            if not replay or bench:
+                def measure(op):
+                    capture_one(log.path, p, worksheet, op, replay, instrument, files)
+                    if bench:
+                        bench.measure(op, replay)
+                runner.capture_operation = measure
         if not replay:
+            if worksheet is not None:
+                def guard(active=None):
+                    return decide(partial(files.verify, journal=log) if active else None)
+                runner.guard = guard
+                if bench:
+                    bench.checkpoint("dispatch")
+            if mode == "live":
+                transport.guard = runner.guard or runner.now
             opened = True
             frozen_call(transport.open, p)
         runner.run()
         if opened:
             opened = False
-            transport.close()
+            try:
+                transport.close()
+            except ERRORS:
+                if bench:
+                    bench.cleanup_failed = True
+                raise
         closure = log.record() if replay else log.record({"closed": runner.now()})
         runner.advance(closure["closed"])
         result = runner.result("complete")
-        log.finish(result, markdown(result, p, origin, log.hash.hexdigest()))
-        return dict(result, mode=mode, live_pass=mode == "live")
+        if worksheet is not None:
+            checking_captures = True
+            if not bench and not replay:
+                files.verify()
+            result.update(evidence="synthetic" if files.simulated else "owner",
+                          **captures(log.path, p, worksheet, runner.operations, True))
+            if bench:
+                result.update(acquisition_sha256=bench.finish(runner.operations))
+            checking_captures = False
+        label = "synthetic" if files and files.simulated else origin
+        log.finish(result, markdown(result, p, label, log.hash.hexdigest()))
+        if state is not None:
+            state.update({key: getattr(runner, key) for key in CONTINUATION})
+        return dict(result, mode=mode, live_pass=False)
     except ERRORS as error:
-        outcome = error.outcome if isinstance(error, Stop) else "inconclusive"
-        if runner is None:
-            outcome = "inconclusive" if replay and not require_live else "rejected"
-        reason = str(error) if isinstance(error, Stop) else type(error).__name__
+        default = None if runner else "inconclusive" if replay and not require_live else "rejected"
+        outcome, reason = failure(error, default)
         if runner is not None and runner.pending:
             outcome = "inconclusive"
         result = runner.result(outcome, reason) if runner else dict(outcome=outcome, reason=reason)
         if hasattr(error, "ranges"):
             result.update(error.ranges)
-        if log and replay and runner and outcome != "inconclusive":
+        if log and replay and runner and not checking_captures and outcome != "inconclusive":
             # A terminal failure (including a resolved stale preimage) is
             # conclusive only if the recorded stop agrees with replay.
             try:
@@ -666,7 +795,8 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
         if opened:
             try:
                 transport.close()
-            except (OSError, Stop, RuntimeError, EOFError, subprocess.SubprocessError):
-                pass
+            except ERRORS:
+                if bench:
+                    bench.cleanup_failed = True
         if log:
             log.file.close()

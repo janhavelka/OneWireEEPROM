@@ -22,7 +22,15 @@ COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000}
 class Stop(ValueError):
     def __init__(self, reason, outcome="inconclusive"):
         super().__init__(reason)
-        self.outcome = outcome
+        self.outcome = outcome if outcome in ("rejected", "failed", "inconclusive") else "inconclusive"
+
+
+def failure(error, default=None):
+    """Only internal, failure-only dispositions can reach a result."""
+    if isinstance(error, Stop):
+        return default or error.outcome, str(error)[:128]
+    return ("inconclusive" if isinstance(error, KeyboardInterrupt) else default or "inconclusive",
+            "adapter or storage failure")
 
 
 def check(condition, reason, outcome="inconclusive"):
@@ -257,15 +265,17 @@ def wire_counts(pairs, scans, changed):
     return scans + 4 * pairs + changed, 2 * pairs + 3 * changed
 
 
+def wire_intervals(octets, pairs, scans, changed):
+    # tx includes Search ROM opcodes, but not the 64 read/read/write triplets.
+    searches, matches = wire_counts(pairs, scans, changed)
+    return searches + matches, 8 * octets + 64 * 3 * searches
+
+
 def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False):
     """Standard speed, DS2431 Rev 16 pp. 2, 16 and DS24B33 Rev 6 pp. 2-3, 18."""
-    searches, matches = wire_counts(pairs, scans, changed)
+    resets, slots = wire_intervals(tx + rx, pairs, scans, changed)
     mixed = len({rom[:2] for rom in plan["inventory"]}) > 1
     reset = 480 + (480 if mixed else 60 + 240 + 5)
-    # tx includes Search ROM opcodes, but not the 64 read/read/write triplets.
-    # Both admitted full-range profiles exclude accelerated slots (Q022).
-    slots = 8 * (tx + rx) + 64 * 3 * searches
-    resets = searches + matches
     if callbacks:
         # TransportCall::command covers each reset and ordinary slot. The
         # powered callback can return before the rising edge, and complete
