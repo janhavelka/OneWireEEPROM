@@ -16,15 +16,13 @@ Status validate(const Transport& port, const Config& config) noexcept {
     return checkWindow(port, *profile, config.window);
 }
 
-#if (defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433) || \
-    (defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A)
-// A single owner record for the same ROM cannot name two different
-// family-23 parts. A corrected declaration needs fresh provenance.
-bool conflictingPart(const Config& bound, RomId rom, Identity proposed) noexcept {
-    return bound.rom == rom && familyCode(rom) == 0x23 &&
-           bound.identity.provenance == proposed.provenance && bound.identity.profile != proposed.profile;
+// The original two parts have distinct families. In an extended registry
+// a ROM and its owner record must still identify one exact declaration.
+bool conflictingPart(const Config& bound, const RomId& rom, Identity proposed) noexcept {
+    if constexpr (clientSelection.optional == 0) return false;
+    return bound.rom == rom && bound.identity.provenance == proposed.provenance &&
+           bound.identity.profile != proposed.profile;
 }
-#endif
 
 void increment(std::uint32_t& count) noexcept {
     if (count != UINT32_MAX) ++count;
@@ -97,11 +95,8 @@ Status Driver::bind(Bus& bus, Config config) noexcept {
 
     auto next = isBound() ? claim_ : Claim{};
     const bool sameTarget = next.bus == &bus && config.rom == settings_.config.rom;
-#if (defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433) || \
-    (defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A)
-    if (sameTarget && conflictingPart(settings_.config, config.rom, config.identity))
+    if (next.bus && conflictingPart(settings_.config, config.rom, config.identity))
         return Status::Error(Err::UnsupportedProfile, "Conflicting part provenance");
-#endif
     status = Session::claim(bus, this, config.rom, next);
     if (!status.ok()) return status;
     claim_ = next;
@@ -229,11 +224,8 @@ Status Driver::checkBinding(const MemorySource& source) const noexcept {
     if (busy_) return busy;
     if (!isBound()) return stale;
     if (settings_.state == DriverState::Offline) return offline;
-#if (defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433) || \
-    (defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A)
     if (conflictingPart(settings_.config, source.rom, source.identity))
         return Status::Error(Err::UnsupportedProfile, "Conflicting part provenance");
-#endif
     if (!settings_.initialized || !isCurrent(source, settings_.generation)) return stale;
     if (!settings_.config.unique) return Status::Error(Err::Protected, "Target isolation required");
     return Status::Ok();

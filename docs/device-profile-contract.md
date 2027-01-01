@@ -67,6 +67,12 @@ reference. Keep its immutable record by reference. `knownProfile`
 rejects caller-built tables. The [stage 3 tables](first-profile-evidence.md)
 give the per-field source for the [records](../src/Profile.cpp).
 
+One owner record for a ROM identifies one exact part. To correct a
+declaration, supply fresh provenance and repeat `Driver::begin`. With
+optional profiles enabled, a bound driver rejects a different profile
+for the same ROM and record with `UnsupportedProfile` before bus traffic.
+The owner keeps this history across `end` and driver replacement.
+
 | Fields | DS2431 Rev 16 | Original DS24B33 Rev 6 |
 | --- | --- | --- |
 | Identity, family, data and registers | pp. 1, 6–9, notes 19–21. Distinguish package A1, A2+ and original with unknown marking. Exclude automotive DS2431-A1 | pp. 1, 7–10, 24. Exclude A and unresolved variants |

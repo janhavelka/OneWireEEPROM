@@ -114,6 +114,14 @@ constexpr bool selectionAgrees() noexcept {
         if (part.mode != selection.mode) return false;
         for (std::size_t i = 0; i < part.count; ++i, ++n) {
             const auto id = part.variants[i].id;
+            // Keep the shared read paths in Memory.cpp available to any new
+            // profile that requires them, even when it is selected alone.
+#ifndef OWE_DS2430A
+            if (part.variants[i].commands.addressOrder == AddressOrder::Single) return false;
+#endif
+#if !defined(OWE_TMF) && !OWE_DS28EC20
+            if (part.variants[i].commands.memoryCrc == FrameCrc::Inverted16) return false;
+#endif
             if (n < selection.ids.size()) {
                 if (id != selection.ids[n]) return false;
             } else {
@@ -125,7 +133,7 @@ constexpr bool selectionAgrees() noexcept {
     }
     return n >= selection.ids.size() && mask == selection.optional;
 }
-static_assert(selectionAgrees(), "Profile selection differs from registry");
+static_assert(selectionAgrees(), "Profile selection or read framing differs from registry");
 static_assert(uniqueIds(parts), "Missing or duplicate exact profile ID");
 // Even repeating a reference to the same static array must fail.
 static_assert(!uniqueIds<2>({parts[0], parts[0]}));

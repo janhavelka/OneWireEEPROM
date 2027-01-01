@@ -255,6 +255,7 @@ def check_host_runner(base):
     memory_bounds = f'add_test(memory_bounds "{command}" -E true)\n'
     memory_access = f'add_test(memory_access "{command}" -E true)\n'
     driver_health = f'add_test(driver_health "{command}" -E true)\n'
+    provenance = f'add_test(provenance "{command}" -E true)\n'
     driver_claims = f'add_test(driver_claims "{command}" -E true)\n'
     driver_recovery = f'add_test(driver_recovery "{command}" -E true)\n'
     ds2431_read = f'add_test(ds2431_read "{command}" -E true)\n'
@@ -289,14 +290,14 @@ def check_host_runner(base):
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
-                + driver_health + driver_claims + driver_recovery
+                + driver_health + driver_claims + provenance + driver_recovery
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
                 + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + tmf)
     for tests, expected in (
-        (complete, "PASS: 54 host tests executed"),
+        (complete, "PASS: 55 host tests executed"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),
         (complete.replace(tmf, ""), "[HOST_REQUIRED] tmf"),
@@ -328,6 +329,7 @@ def check_host_runner(base):
         (complete.replace(memory_bounds, ""), "[HOST_REQUIRED] memory_bounds"),
         (complete.replace(memory_access, ""), "[HOST_REQUIRED] memory_access"),
         (complete.replace(driver_health, ""), "[HOST_REQUIRED] driver_health"),
+        (complete.replace(provenance, ""), "[HOST_REQUIRED] provenance"),
         (complete.replace(driver_claims, ""), "[HOST_REQUIRED] driver_claims"),
         (complete.replace(driver_recovery, ""), "[HOST_REQUIRED] driver_recovery"),
         (complete.replace(ds2431_read, ""), "[HOST_REQUIRED] ds2431_read"),

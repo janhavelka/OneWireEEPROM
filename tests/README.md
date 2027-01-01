@@ -410,6 +410,9 @@ The power and bus fixtures provide synthetic conditions only.
 
 [driver_claims](test_driver_claims.cpp) checks both profiles, failed
 claim moves, reset scope and passive copies across replacement and end.
+[provenance](test_provenance.cpp) pairs compiled parts sharing a ROM family.
+It checks both directions for refusal without traffic or wear and repeats
+each correction with a fresh owner record on the same simulated model.
 [driver_health](test_driver_health.cpp) checks admission without traffic,
 targeted probe neutrality, threshold edges and counter saturation. It
 feeds semantic mismatches to the internal accounting function directly.

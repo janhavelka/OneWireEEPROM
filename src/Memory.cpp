@@ -368,6 +368,16 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     return Status::Ok();
 }
 
+// F0 and A5 carry TA1/TA2 unless the selected protocol uses one address byte.
+constexpr std::size_t readHeaderBytes(const Profile& profile) noexcept {
+#ifdef OWE_DS2430A
+    if (profile.commands.addressOrder == AddressOrder::Single) return 2;
+#else
+    (void)profile;
+#endif
+    return 3;
+}
+
 // Match Session::transferBlock for an unsplit TX or RX.
 std::uint32_t callbacks(std::size_t length, std::size_t maximum) noexcept {
     return length <= maximum ? 1u : static_cast<std::uint32_t>(8 * length);
@@ -380,10 +390,7 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
     const auto tx = [&](std::size_t bytes) { return callbacks(bytes, port.maxTxBytes); };
     const auto rx = [&](std::size_t bytes) { return callbacks(bytes, port.maxRxBytes); };
     const auto match = 1u + tx(9);
-    std::size_t headerBytes = 3;
-#ifdef OWE_DS2430A
-    if (plan.profile->id == ProfileId::Ds2430a) headerBytes = 2;
-#endif
+    const auto headerBytes = readHeaderBytes(*plan.profile);
     const auto read = [&](std::size_t bytes) {
         // A nonempty F0 stream can span multiple RX blocks under one
         // Match. Other commands still use the unsplit fallback above.
@@ -676,7 +683,7 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
     const std::uint8_t opcode = pageCrc ? 0xa5 : 0xf0;
     const std::uint8_t header[]{opcode, static_cast<std::uint8_t>(extent.offset),
                                static_cast<std::uint8_t>(extent.offset >> 8)};
-    const auto length = profile.commands.addressOrder == AddressOrder::Single ? 2u : sizeof header;
+    const auto length = readHeaderBytes(profile);
     auto status = readPayload(selection, header, length, extent, bytes);
 #if defined(OWE_TMF) || OWE_DS28EC20
     // TI first pass and ADI Rev 10 p. 25. Never credit a data-only
