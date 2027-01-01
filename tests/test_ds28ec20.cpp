@@ -331,6 +331,18 @@ void reads(ProfileId id) {
     }
 }
 
+// Rev 10 pp. 3-6, 10 ms plus 5 us from the last rise. Here it takes up to
+// 1 us. The chip model commits at once, so check the timer itself.
+void watchHolds(Trace& trace, unsigned& holds) {
+    trace.observer = &holds;
+    trace.observe = [](void* context, const Event& e) {
+        if (e.op == Op::Arm) CHECK(e.duration >= 10006);
+        if (e.op != Op::Complete) return;
+        CHECK(e.reply.heldUs >= 10006);
+        ++*static_cast<unsigned*>(context);
+    };
+}
+
 void writes(ProfileId id) {
     {
         Fixture f(id);
@@ -344,7 +356,10 @@ void writes(ProfileId id) {
     }
     for (bool slots : {false, true}) {
         Fixture f(id, !slots, true, slots);
+        unsigned holds{};
+        watchHolds(f.bridge.trace, holds);
         const auto w = f.write();
+        CHECK(holds == 2);
         CHECK(w.status().ok() && w.verified == 2 && w.confirmedCopies == 2 && w.wear() == 2);
         CHECK(f.chip.bytes[255] == 99 && f.chip.bytes[256] == 88);
         CHECK(f.chip.bytes[254] == 30 && f.chip.bytes[257] == 1);

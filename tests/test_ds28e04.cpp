@@ -437,6 +437,18 @@ void memory() {
     CHECK(!f.chip.stages && !f.chip.registers && !f.chip.pulses && !f.chip.outputs);
 }
 
+// 10 ms plus 5 us from the last rise. Here it takes up to 1 us. The chip
+// model commits at once, so check the timer itself.
+void watchHolds(Trace& trace, unsigned& holds) {
+    trace.observer = &holds;
+    trace.observe = [](void* context, const Event& e) {
+        if (e.op == Op::Arm) CHECK(e.duration >= 10006);
+        if (e.op != Op::Complete) return;
+        CHECK(e.reply.heldUs >= 10006);
+        ++*static_cast<unsigned*>(context);
+    };
+}
+
 void edits() {
 #if ONEWIRE_EEPROM_PROFILE_DS28EC20A
     {
@@ -481,7 +493,10 @@ void edits() {
         f.grant.protectionScope.blocks.length = 64;
         f.buffer[0] = 77;
         f.buffer[1] = 88;
+        unsigned holds{};
+        watchHolds(f.bridge.trace, holds);
         const auto edit = f.driver.write(f.job(), f.q, f.grant, f.storage);
+        CHECK(holds == 2);
         CHECK(edit.status().ok() && edit.wear() == 2 && edit.verified == 2);
         CHECK(f.chip.copies == 2 && f.chip.rawReads == 10 && !f.chip.pulses);
         CHECK(f.chip.bytes[255] == 77 && f.chip.bytes[256] == 88 && f.chip.bytes[257] == 1);
