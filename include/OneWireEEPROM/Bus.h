@@ -38,6 +38,16 @@ private:
     std::uint64_t serial_{};
 };
 
+/// Immutable owner declaration for a device whose ROM includes address pins.
+/// Rebind and advance connection on wiring, supply or identity changes.
+struct ExternalRom {
+    RomId rom{}; ///< Expected complete raw ROM, including the factory CRC.
+    Identity identity{}; ///< Exact part and independent provenance.
+    std::optional<std::uint8_t> pins{}; ///< A0 through A6 from wiring evidence independent of ROM reads.
+    std::uint32_t minimumMv{2800}; ///< Guaranteed VPUP minimum for reset and presence timing.
+    std::optional<bool> vcc{}; ///< False for parasite. True guarantees VCC = VPUP under load. Unknown forbids programming.
+};
+
 /// One physical line. Contexts and storage are borrowed through shutdown.
 struct BusConfig {
     Transport transport{}; ///< Copied descriptor. Without an envelope only passive binding and claims are possible.
@@ -75,7 +85,7 @@ struct BusRequest {
 /// One full Search ROM path. No profile, uniqueness or access authority.
 struct RomObservation {
     RomId rom{};   ///< Raw wire bytes retained even on an integrity error.
-    Status status{Status::Error(Err::NoDevice, "No observation")}; ///< Sample and ordinary ROM integrity.
+    Status status{Status::Error(Err::NoDevice, "No observation")}; ///< Sample and declared or ordinary ROM integrity.
 };
 
 /// Caller-owned depth-first traversal. Start with {}. Between calls keep
@@ -100,7 +110,7 @@ struct SearchCursor {
 struct SearchResult {
     Transfer transfer{};  ///< Wire and cleanup evidence, independent of each ROM's CRC.
     std::size_t stored{}; ///< Number of initialized observations in this page.
-    std::size_t valid{};  ///< Paths with a high sample, nonzero family and valid ordinary ROM CRC.
+    std::size_t valid{};  ///< Paths with a high sample, nonzero family and valid ROM CRC under the declared rule.
     bool complete{};      ///< All paths exhausted with no rejection or transfer failure.
     bool canResume{};     ///< Only a full, successfully closed page with a pending branch.
 };
@@ -136,7 +146,7 @@ struct Bus {
     SearchResult search(BusRequest request, SearchCursor& cursor, RomObservation* observations,
                         std::size_t capacity) noexcept;
     /// @param request Owner admission for one pass, sized by estimateSearch(1, borrowed, bounds).
-    /// @param rom Full target in wire order, including its ordinary CRC.
+    /// @param rom Full target in wire order, including its factory CRC.
     /// @return Success records participation during this pass only. NoDevice
     /// means absence or a missing branch. No selection, uniqueness, profile
     /// or memory permission follows from a successful probe.

@@ -478,6 +478,12 @@ bool Wire::slot(bool released) {
                 mode = Mode::Selected;
                 break;
 #endif
+            case 0xec:
+                for (auto& device : devices)
+                    if (device.participating)
+                        device.participating = device.conditional && device.conditional(device.context);
+                mode = Mode::Search;
+                break;
             case 0xf0: mode = Mode::Search; break;
             default: mode = Mode::Idle; break;
             }

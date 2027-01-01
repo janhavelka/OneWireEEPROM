@@ -9,15 +9,21 @@ have host simulation coverage only.
 
 | Part and datasheet pages | Pull-up rail (mV) | Temperature (C) | Startup after minimum rail | Idle input max (uA) | Programming |
 | --- | --- | --- | --- | --- | --- |
+| [DS24B33A pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 30 | Continuous, 2 mA for 6 ms |
 | [DS28E07 pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf#page=2) | 3000-5250 | -40 to 85 | 2 ms | 6.7 | 1.2 mA, 12 ms. Disabled pending maximum standard hold-off |
 | [DS2433 pp. 1, 6, 20-21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20) | 2800-6000 | -40 to 85 | 5 us policy minimum, note 6 uses 5 kOhm | 5 | 5 ms. Disabled, 500 uA typical only |
-| [DS24B33A pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 30 | Continuous, 2 mA for 6 ms |
 | [DS2430A pp. 1, 16-17](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=16) | 2800-5250 | -40 to 85 | Reviewed settling time | 5 | 500 uA for 10 ms after 5 us offset |
 | [DS28EC20 pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=3) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 3.5 | 900 uA for 10 ms after 5 us offset |
 | [DS28EC20A pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=5) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 30 | 900 uA for 10 ms after 5 us offset |
+| [DS28E04-100 pp. 2-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms policy | Owner bound for wired pins | 1 mA for 10 ms after 5 us offset |
 | [TMF0008 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0008.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
 | [TMF0020 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0020.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
 | [TMF0064 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0064.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
+| [DS2502 pp. 13, 21-22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf#page=13) | 2800-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
+| [DS2505 pp. 15, 23-24](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf#page=15) | 3000-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
+| [DS2506 pp. 14, 24-25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf#page=14) | 2800-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
+| [DS28E54 pp. 3-5, 11](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=3) | 2800-5250 | -40 to 85 | 2 ms | 20 | Continuous, 1.2 mA for 10 ms |
+| [DS2432 pp. 7, 14-15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=7) | 2800-5250 | -40 to 85 | 2 ms policy | 5 | ROM only, no memory commands |
 
 Before inventory, point `LineEnvelope::population` at a `LinePopulation`
 with one `LinePart{ProfileId, count}` per distinct exact profile. Include
@@ -25,13 +31,18 @@ the target and every silent peer. Keep both records and the array alive
 and immutable until unbound. Requalify and change configuration on any
 change. An unknown, uncompiled, repeated or zero-count entry fails.
 A null declaration retains the earlier owner-reviewed contract for
-original parts. EC and TI targets require an explicit population.
+original parts. EC, TI, DS28E04-100, DS2502/5/6, DS28E54 and DS2432
+targets require an explicit population.
 
 Declare a single rail including excursions, temperature range, available
 current and pull-up with tolerance. The whole line must fit each part's
 table and the selected `OperatingWindow`. For example, an EC and TI pair
 at low voltage needs 3135-3460 mV and 0 to 70 C. The standard line check
-uses 300-2200 ohms including tolerance. The copy circuit must give the
+uses 300-2200 ohms including tolerance. An exclusively add-only line
+allows up to 5 kOhm under the short-line policy. For DS2502/5/6 and
+DS2432, at the highest rail and smallest resistance, the current at
+400 mV low must stay within the 4 mA test point. A 500 ohm TI line
+cannot meet this condition in either TI band. The copy circuit must give the
 same maximum resistance rounded up to milliohms. Include overshoot and
 droop within the declared rail. Budget `peerUa` for all other positions,
 rounding the total up once. Include charging and board loads separately.
@@ -220,3 +231,198 @@ that byte and the manufacturer ID. The API returns raw status bytes.
 Keep every status request within a single defined interval.
 TI gives no maximum programming current. Writes, protection changes,
 overdrive and hard reset are unavailable.
+
+## Optional DS28E04-100
+
+Enable `ONEWIRE_EEPROM_PROFILE_DS28E04` for standard speed, ID 13.
+Rebuild all clients and pass `clientSelection` to both binds. See
+[Maxim 19-6134 Rev 12/11](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf)
+pp. 2–4, 6–13, 20–24 and 30. Host simulation only.
+
+Give the DS28E04 `LinePart` an immutable array of `count` address
+records before inventory. Keep it alive through teardown. Supply
+the raw ROM, exact identity with provenance, independent wiring evidence
+for A0–A6, minimum VPUP in mV and supply mode for each device. For example,
+with a synthetic owner record and A0 high, A1–A6 low, on parasite power,
+
+~~~cpp
+const ExternalRom device{{0x1c, 1, 2, 3, 4, 5, 6, 0xf5},
+                         {ProfileId::Ds28e04, 42}, 1, 2800, false};
+const LinePart members[]{{ProfileId::Ds28e04, 1, 20, &device}};
+// Assign members and size 1 to the reviewed LinePopulation.
+// Attach that population to the port's envelope before binding.
+BusConfig setup{port, slots, 1, false, clientSelection};
+~~~
+
+The factory CRC assumes 7Fh in byte one. Search and Match use the
+unmodified bytes. Undeclared ROMs retain ordinary CRC checking. A missing
+target during directed Search ROM or a changed address seen in inventory
+retires its claim. Withdraw live authority, advance the connection and
+rebind after any wiring change. Keep the pins stable through each call.
+Use a reviewed 2.8–5.25 V line with at least 504 µs reset low and
+67–75 µs presence sample. Only above 4.5 V can these minima drop to
+480 µs and 64 µs. Allow the owner's settling time and the library's
+conservative 2 ms startup wait. Extend recovery beyond 5 us for multiple
+devices or provide active pull-up. Set `LinePart::idleUa` to a positive upper
+bound per position for the worst actual pin wiring (20 uA is synthetic).
+The data sheet specifies input current only for open pins, 11 uA on
+parasite power or 8.25 uA with VCC. Include each other position in
+`CopyCircuit::peerUa`.
+
+Use ordinary region `{0, 512}`. A raw read uses F0. Corroboration takes
+64 workspace bytes and two fresh F0 acquisitions per touched page.
+Inspect the separate register page with `readPageControls`, `ReadControls`,
+control region `{512, 32}`, span `{0, 32}` and 32 comparison bytes.
+Check `read.status()` before using the 16 permissions and copy lock.
+Ordinary edits refuse 55h and AAh pages. Permanent protection changes,
+refresh and EPROM emulation have no request here.
+
+For `Edit`, grant every whole 32-byte page in both `allowed` and
+`protectionScope.blocks`, the register page in `additional`, and one
+possible copy and result per page. Use `planMemory` for bounds and storage
+(32 bytes per page plus 101 workspace bytes). Both scratchpad CRCs,
+AAh completion and paired readback are required. Retain every uncertain
+page and wear debit. Unknown supply precludes copies. Prove 1 mA and
+the loaded voltage floor on IO for 10 ms starting 5 µs after the final
+E/S rising edge. This conservative policy also applies with external
+power, where `vcc = true` independently guarantees VCC equal to VPUP
+under load. Revoke authorization on loss of either guarantee.
+
+Use `estimatePio` then `pio` with a separate matching `PioGrant`. Inspect
+`transfer.status()` and `effect`. Never replay an uncertain effect.
+
+- `Conditional` checks one declared ROM with ECh. `NoDevice` gives no
+  positive match. A responding device stays `unfiltered` until paired
+  status reads establish PORL clear. Bit 3 starts set and forces a
+  response regardless of settings. Use ordinary search for inventory.
+- `Settings` pairs reads of 0223h–0225h. `WriteMask`, `WritePolarity`
+  and `WriteControl` accept two-bit values. `WriteControl` and
+  `ClearPorl` require `clearPorl`. The latter preserves CT and PLS.
+  Each register write verifies all three fields by paired readback.
+- `Samples` takes caller-owned `PioFrame` storage. Only the first block
+  includes F5h in its CRC. Discard failed snapshots. `Activity` reads
+  the live latches once. `ResetActivity` needs activity mask 3.
+- `WriteOutputs` replaces both open-drain latch bits and needs both
+  masks set to 3. A one releases a pin. Its live sample can differ
+  from the verified latch. `Pulse` takes a nonzero two-bit mask and
+  needs permission for all selected outputs and activity latches.
+  Only this operation sends memory-level A5h. Supply `continuousVcc`
+  through the entire pulse (up to 1 s even after return). Paired VCCP
+  checks bracket the command. Confirmation cannot prove the waveform.
+
+## Optional DS28E54
+
+Declare `ProfileId::Ds28e54` from owner provenance. Family 2Dh is
+ambiguous. Discovery and initialization use ROM traffic only. There is
+no flavor probe at 008Eh. See [ADI Rev 2, Tables 1 and 3](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=8).
+Rebuild both sides for the appended profile fields. Pass `clientSelection`
+to both binds. Review the population before inventory.
+
+- Use standard speed, 2.8–5.25 V, −40 to +85 °C. Wait at least 2 ms
+  from minimum supply. Apply the 11.7 kbit/s maximum on p. 11 as well
+  as the pp. 3–5 timing table. This requires at least 85,471 ns
+  per slot including uncertainty. The supplied 85 µs GPIO waveform
+  cannot serve this profile.
+- Use `Driver::read` with `{RegionKind::Ordinary, {0, 128}}`.
+  Both `Read` and `Corroborate` need 16 workspace bytes for a
+  nonempty request. Grant all of `plan.extent`. Each aligned
+  eight-byte row gets two independently addressed F0 reads.
+  Only the requested slice is returned. Discard old staging.
+  For control inspection grant `{RegionKind::Control, {128, 8}}`
+  separately and call `readControls` with an eight-byte workspace.
+  `userWritable` describes silicon permissions only.
+- For `Edit` use the `write` overload taking `ControlCheck`. Supply
+  the expected control row, current generations and content revision.
+  Grant whole rows, the separate control read and one possible copy
+  per row. A two-byte edit at 31 needs bytes 24–39, two unit records
+  and 45 workspace bytes. Follow [copy and interruption rules](irreversible-operations.md#ds28e54).
+
+## Optional DS2432
+
+Use `ProfileId::Ds2432` and `clientSelection` on both binds for
+standard-speed ROM checks only. The [manufacturer family table](https://www.analog.com/en/resources/design-notes/1wirereg-extended-network-standard.html)
+supplies 33h. Require separate owner provenance and a reviewed line
+including the [regular-speed limits and startup](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=14).
+Allow more than 5 us recovery with multiple positions. The 5 us
+minimum in note 10 applies to a single device. Capacity and
+scratchpad size describe the part. No address map is
+enabled. All memory requests return `Err::UnsupportedProfile` before
+traffic. See [missing evidence](irreversible-operations.md#ds2432).
+
+## Optional add-only memory
+
+Select DS2502 (ID 19), DS2505 (20) or DS2506 (21) by documented provenance.
+Use `clientSelection` in both binds. Family 0Bh also occurs on GX2505.
+Without an exact declaration use ROM inventory only. Rebuild all clients
+for the appended profile and request fields.
+
+| Part and read specification | Data pages of 32 bytes | Device-end supply | Implemented AA status addresses (hex) |
+| --- | --- | --- | --- |
+| [DS2502 Rev 3/15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf) pp. 5-11, 21-22 | 4 | 2.8-6.0 V | 00-07, links at 01-04 |
+| [DS2505 071107](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf) pp. 5-12, 21-24 | 64 | 3.0-6.0 V | 000-007, 020-027, 040-047, 100-13F |
+| [DS2506 062100](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf) pp. 4-12, 22-25 | 256 | 2.8-6.0 V | 000-01F, 020-03F, 040-05F, 100-1FF |
+
+Declare both voltage extrema under load and temperature (-40 to +85 C)
+in the exact participant's `OperatingWindow`. Use a reviewed standard-speed
+line with at least 480 us reset high. DS2502 can communicate from 2.5 V
+but cannot guarantee EPROM data there. DS2505 p. 24 note 2 warns of
+incorrect first bytes below 3.0 V. This route excludes that range pending
+independent validation of the TA2 workaround and CRC coverage. DS2506
+overdrive timing is limited to -40 to +70 C and is outside this interface.
+No EPROM write, protection change or programming pulse is available.
+
+Use `planMemory` for authority, worst-case job limits and scratch space.
+Keep request, grant, output, workspace and any trace disjoint through cleanup.
+Each acquisition checks the target before and after a fresh Match and sends
+the opcode, low address and high address. No continuation frame is reused.
+
+- `Driver::read` with `Read` reads physical F0 bytes. A partial stream
+  needs one scratch byte per requested byte for a second matching
+  acquisition. A stream through memory end verifies the final CRC instead.
+  DS2502 checks the header CRC-8 first and a separate data CRC-8 at end.
+  The other parts check the combined inverted CRC-16 at end.
+- `Corroborate` reads whole physical pages with 32 bytes of scratch.
+  DS2502 C3 checks header and data CRC-8 separately. A5 on DS2505/6
+  checks command, address and redirect together, then the data alone.
+  Neither operation follows a redirect.
+- `ReadControls` with `RegionKind::Control` reads one aligned eight-byte
+  AA page without scratch. DS2502 checks both CRC-8 fields and the final
+  factory zero. The other parts check one inverted CRC-16 over header
+  and status. All CRC-16 fields arrive low byte first. Inspect
+  `Profile::eprom` for the data locks, link locks, usage flags and links.
+
+### Explicit TMEX view
+
+Use `Driver::readTmex` only with `MemoryOp::ReadTmex`. Give the operation
+a page-aligned data partition, a relative logical span and a total
+`hopLimit` from 1 to 256, including terminal pages. Grant the entire
+partition and inspect the planned `additional` status region and
+`protectionScope.lock` before authorizing both. Supply 40 scratch bytes.
+For example, to read the first logical page of a DS2505, given an initialized
+driver, its source, an admitted job and owner approval for these ranges:
+
+~~~cpp
+MemoryRequest q{source, MemoryOp::ReadTmex, {RegionKind::Ordinary, {0, 2048}}, {0, 32}};
+q.hopLimit = 8;
+MemoryGrant grant{source, q.operation, q.region, Region{RegionKind::Control, {0x100, 64}}};
+grant.protectionScope.lock = {0x20, 8};
+TmexTrace trace{};
+std::uint8_t data[32]{}, work[40]{};
+auto read = driver.readTmex(job, q, grant, {data, 32, work, 40}, trace);
+~~~
+
+Each visit checks the AA link, its lock where present and the physical
+payload. A5 must agree with AA. FFh ends a chain. Otherwise the destination
+is the one's complement of the full byte. A cleared lock bit protects a
+link. Treat all other links, including DS2502 links, as mutable.
+Usage flags and file-system decisions belong to the caller.
+
+Inspect `read.status()` before publication. The requested coordinates
+are logical, `extent` covers possible destinations and `trace.hops`
+records checked physical visits. On traversal failure inspect
+`read.result.validPrefix`, `failed`, `trace.page`, `statusSpace` and
+`address`. For a bad link, the address identifies its status byte and
+status detail gives the attempted destination. A cycle returns Protocol,
+a destination outside the partition OutOfRange and exhaustion of the
+visit limit BufferTooSmall. Keep the trace with the same result, source
+and generation. Discard failed snapshots. Host simulation only.

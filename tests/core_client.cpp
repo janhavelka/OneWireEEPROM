@@ -36,14 +36,24 @@ constexpr ProfileSelection fast{baseline.ids, WireSpeed::Overdrive};
 constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                           ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, ProfileId::Ds2431Automotive,
                           ProfileId::Ds24b33A, ProfileId::Ds24b33Unresolved, ProfileId::Ds28e07,
-                          ProfileId::Ds2433, ProfileId::Ds2430a, ProfileId::Ds28ec20, ProfileId::Ds28ec20A};
+                          ProfileId::Ds2433, ProfileId::Ds2430a, ProfileId::Ds28ec20, ProfileId::Ds28ec20A,
+                          ProfileId::Ds28e04};
+
+constexpr ProfileId laterIds[]{ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064,
+                               ProfileId::Ds2502, ProfileId::Ds2505, ProfileId::Ds2506,
+                               ProfileId::Ds28e54, ProfileId::Ds2432};
 
 void registry() {
+    for (std::size_t i = 0; i < std::size(laterIds); ++i) CHECK(static_cast<unsigned>(laterIds[i]) == 16 + i);
     constexpr auto count = 2 + ONEWIRE_EEPROM_PROFILE_DS28E07 + ONEWIRE_EEPROM_PROFILE_DS2433 +
                            ONEWIRE_EEPROM_PROFILE_DS24B33A + ONEWIRE_EEPROM_PROFILE_DS2430A +
                            ONEWIRE_EEPROM_PROFILE_DS28EC20 + ONEWIRE_EEPROM_PROFILE_DS28EC20A +
+                           ONEWIRE_EEPROM_PROFILE_DS28E04 +
                            ONEWIRE_EEPROM_PROFILE_TMF0008 + ONEWIRE_EEPROM_PROFILE_TMF0020 +
-                           ONEWIRE_EEPROM_PROFILE_TMF0064;
+                           ONEWIRE_EEPROM_PROFILE_TMF0064 + ONEWIRE_EEPROM_PROFILE_DS2502 +
+                           ONEWIRE_EEPROM_PROFILE_DS2505 + ONEWIRE_EEPROM_PROFILE_DS2506 +
+                           ONEWIRE_EEPROM_PROFILE_DS28E54 +
+                           ONEWIRE_EEPROM_PROFILE_DS2432;
     CHECK(baseline.matches() && compiledPart(count - 1) && !compiledPart(count) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {

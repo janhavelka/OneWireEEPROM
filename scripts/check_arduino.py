@@ -25,7 +25,7 @@ from check_package import (CONSUMER_FILES, REVISION, check_extracted_candidate, 
 
 ROOT = Path(__file__).resolve().parents[1]
 # PlatformIO compiles guarded optional sources too.
-CORE = [*DEFAULT_CORE, 'Ds28e07', 'Ds2433', 'Ds24b33A', 'Ds2430a', 'Ds28ec20', 'Tmf', 'Tmf0008', 'Tmf0020', 'Tmf0064']
+CORE = [*DEFAULT_CORE, 'Ds28e07', 'Ds2433', 'Ds24b33A', 'Ds2430a', 'Ds28ec20', 'Ds28e04', 'Tmf', 'Tmf0008', 'Tmf0020', 'Tmf0064', 'Ds2502', 'Ds2505', 'Ds2506', 'Ds28e54', 'Ds2432']
 BOARDS = {"s3": "esp32-s3-devkitc-1", "s2": "esp32-s2-saola-1"}
 MODES = ("core", "optin", "basic", "multi")
 PLATFORM = ("https://github.com/pioarduino/platform-espressif32/releases/download/"

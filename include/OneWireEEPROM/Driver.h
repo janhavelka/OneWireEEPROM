@@ -7,6 +7,7 @@
 #include "OneWireEEPROM/Config.h"
 #include "OneWireEEPROM/MemoryHelpers.h"
 #include "OneWireEEPROM/Ds2430a.h"
+#include "OneWireEEPROM/Ds28e04.h"
 
 namespace onewireeeprom {
 
@@ -86,7 +87,8 @@ struct Driver {
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
     /// @param request Ordinary span on a compiled readable profile. Read by default.
-    /// Corroborate uses a fresh A5 CRC per DS28EC20/A or TI page and paired reads elsewhere.
+    /// Corroborate uses addressed CRC pages on DS28EC20/A, TI and EPROM, paired reads elsewhere.
+    /// EPROM Read checks F0 twice or through memory end. ReadControls takes one aligned AA page.
     /// TI Read and Corroborate require full-page authority and CRC workspace.
     /// TI ReadControls uses this entry for a contiguous defined status span.
     /// DS2433 reads replace TA. DS24B33/A can also overwrite the scratchpad, even on interruption.
@@ -96,6 +98,14 @@ struct Driver {
     /// inspect the valid prefix separately and discard any proposed snapshot.
     MemoryRead read(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                     ReadBuffer buffer) noexcept;
+    /// @param job One reservation and deadline for every hop and cleanup.
+    /// @param request ReadTmex with a nonzero total hop limit and page-aligned data partition.
+    /// @param grant Cover the partition, redirect storage and any redirect locks.
+    /// @param buffer Disjoint output and planned scratch, live through cleanup.
+    /// @param trace Exclusive caller storage, disjoint from request, grant and buffers.
+    /// @return Logical prefix and source evidence. Physical addresses are in trace.
+    MemoryRead readTmex(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                        ReadBuffer buffer, TmexTrace& trace) noexcept;
     /// @copydoc read
     /// The nonempty request must fit one programming unit.
     MemoryRead readOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
@@ -162,8 +172,8 @@ struct Driver {
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
-    /// @param request Standard Edit on DS24B33/A, DS2430A or DS28EC20/A.
-    /// @param grant Cover every page and copy. DS28EC20/A also requires protectionScope and the register page.
+    /// @param request Standard Edit on DS24B33/A, DS2430A, DS28E04-100 or DS28EC20/A.
+    /// @param grant Cover every page and copy. DS28EC20/A and DS28E04-100 also require protectionScope and the register page.
     /// @param storage Disjoint immutable payload, scratch and records sized by planMemory.
     /// Optional expected bytes cover every whole page in address order.
     /// @return Caller progress and whole-page effects. An equal page costs no copy.
@@ -336,6 +346,23 @@ struct Driver {
     /// @return Register page risk and affected block. Never replay after uncertainty.
     ProtectionResult permanentlyProtectBlock(BusRequest job, const BlockProtection& change,
                                               ProtectionPermit& permit, MemoryStorage storage) noexcept;
+    /// @param job Original deadline and limits for both F0 reads.
+    /// @param request ReadControls covering DS28E04-100 registers 0200h through 021Fh.
+    /// @param grant Current read permission for the entire register page.
+    /// @param workspace Disjoint comparison storage through return.
+    /// @return Paired controls and lock state. No permission to change protection.
+    PageControls readPageControls(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                  std::array<std::uint8_t, 32>& workspace) noexcept;
+    /// @param request Exact DS28E04-100 operation with any sample storage.
+    /// @param borrowed True if the caller already holds the reservation.
+    /// @param bounds Replaced on success with limits for one entire call.
+    /// @return Passive cost status for this binding. No grant or traffic.
+    Status estimatePio(PioRequest request, bool borrowed, TransportBounds& bounds) const noexcept;
+    /// @param job One reservation and deadline covering the estimate.
+    /// @param request Explicit command, parameters and any exclusive storage.
+    /// @param grant Current permission for this command and all affected channels.
+    /// @return Inspect transfer.status() and effect separately. Conditional NoDevice is no hit.
+    PioResult pio(BusRequest job, PioRequest request, PioGrant grant) noexcept;
     /// @return Drop this claim and cache. Retry after an active session ends.
     Status end() noexcept;
 
@@ -379,5 +406,27 @@ private:
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };
+
+// Keep disabled calls linkable without pulling optional entry points into the core.
+#if !ONEWIRE_EEPROM_PROFILE_DS28E04
+inline PageControls Driver::readPageControls(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                       std::array<std::uint8_t, 32>&) noexcept {
+    PageControls view{};
+    view.read.source = request.source;
+    view.read.result.requested = request.span.length;
+    view.read.result.transfer.primary = Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation");
+    return view;
+}
+
+inline Status Driver::estimatePio(PioRequest, bool, TransportBounds&) const noexcept { return Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation"); }
+inline PioResult Driver::pio(BusRequest, PioRequest, PioGrant) noexcept { return {{Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation")}}; }
+#endif
+#if !ONEWIRE_EEPROM_EPROM_READ
+inline MemoryRead Driver::readTmex(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                   ReadBuffer, TmexTrace&) noexcept {
+    constexpr auto unsupported = Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation");
+    return {{request.span.length, 0, {unsupported}}, request.source};
+}
+#endif
 
 } // namespace onewireeeprom

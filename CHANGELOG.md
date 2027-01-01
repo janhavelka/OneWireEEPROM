@@ -12,6 +12,19 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add the default-off DS28E04-100 profile for standard-speed addressed discovery, corroborated EEPROM and control reads and verified page edits.
+- Add explicitly granted conditional checks, PIO sampling, latch writes, pulses, activity resets and volatile register changes. Require independent address and supply evidence. Rebuild clients for the appended LinePart and Profile fields.
+- Add default-off DS2502, DS2505 and DS2506 standard-speed physical data
+  and status reads with device-end voltage checks and explicit, bounded
+  TMEX resolution. EPROM programming remains unavailable.
+- Rebuild consumers for the new profile map and read request fields.
+- Add default-off DS28E54 legacy reads, control inspection and verified
+  eight-byte edits with continuous copy power. Even ordinary reads
+  require paired rows and authority over their full extent.
+- Add an optional DS2432 ROM-only profile. All DS2432 memory access
+  and both parts’ security and provisioning operations remain disabled.
+- Rebuild clients for the appended Profile fields and pass clientSelection
+  to both binds.
 - Add separate default-off DS28EC20 and DS28EC20A Rev 10 standard-speed
   profiles with fresh addressed A5 page CRCs, register inspection and
   verified full-page edits across protection blocks.

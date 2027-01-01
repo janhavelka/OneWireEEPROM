@@ -70,11 +70,11 @@ under D052.
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
 | [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | COMPLETE [report](../reports/prompt_45.md) |
 | [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |
-| [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | NOT_STARTED |
+| [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | PARTIAL [report](../reports/prompt_47.md) |
 | [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | PARTIAL [report](../reports/prompt_48.md) |
-| [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | NOT_STARTED |
+| [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | PARTIAL [report](../reports/prompt_49.md) |
 | [50](50_eprom-program.md) | Isolate add-only EPROM programming and test its failure states | NOT_STARTED |
-| [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | NOT_STARTED |
+| [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | PARTIAL [report](../reports/prompt_51.md) |
 | [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | NOT_STARTED |
 | [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | NOT_STARTED |
 | [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | NOT_STARTED |

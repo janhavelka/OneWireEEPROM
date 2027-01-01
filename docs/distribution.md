@@ -128,15 +128,21 @@ its ID to `onewireeeprom_selection` in table order. Shared sources compile once.
 
 | Option | Source | ID |
 | --- | --- | --- |
+| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `Ds24b33A.cpp` | 6 |
 | `ONEWIRE_EEPROM_PROFILE_DS28E07` | `Ds28e07.cpp` | 8 |
 | `ONEWIRE_EEPROM_PROFILE_DS2433` | `Ds2433.cpp` | 9 |
-| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `Ds24b33A.cpp` | 6 |
 | `ONEWIRE_EEPROM_PROFILE_DS2430A` | `Ds2430a.cpp` | 10 |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20` | `Ds28ec20.cpp` | 11 |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20A` | `Ds28ec20.cpp` | 12 |
+| `ONEWIRE_EEPROM_PROFILE_DS28E04` | `Ds28e04.cpp` | 13 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0008` | `Tmf.cpp`, `Tmf0008.cpp` | 16 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0020` | `Tmf.cpp`, `Tmf0020.cpp` | 17 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0064` | `Tmf.cpp`, `Tmf0064.cpp` | 18 |
+| `ONEWIRE_EEPROM_PROFILE_DS2502` | `Ds2502.cpp` | 19 |
+| `ONEWIRE_EEPROM_PROFILE_DS2505` | `Ds2505.cpp` | 20 |
+| `ONEWIRE_EEPROM_PROFILE_DS2506` | `Ds2506.cpp` | 21 |
+| `ONEWIRE_EEPROM_PROFILE_DS28E54` | `Ds28e54.cpp` | 22 |
+| `ONEWIRE_EEPROM_PROFILE_DS2432` | `Ds2432.cpp` | 23 |
 
 An application-owned component must register `${onewireeeprom_sources}`,
 expose the public headers and apply `${onewireeeprom_definitions}` **PUBLIC**

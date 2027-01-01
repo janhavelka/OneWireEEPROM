@@ -87,6 +87,7 @@ struct Responder {
     // Count slots from zero on each selection. True releases the line.
     void* context{};
     bool (*selectedSlot)(void*, unsigned, bool){};
+    bool (*conditional)(void*){}; // Explicit device participation on ECh only.
 };
 
 struct Wire {

@@ -6,25 +6,32 @@ bool rejectsOppositeDS28E07(onewireeeprom::Bus& bus, onewireeeprom::Driver& driv
 
 namespace {
 constexpr auto part = ProfileId::Ds28e07;
+constexpr std::size_t rowIndex = 2 + ONEWIRE_EEPROM_PROFILE_DS24B33A;
 constexpr bool selected = ONEWIRE_EEPROM_PROFILE_DS28E07;
 
 void selection() {
-    ProfileId ids[13]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    ProfileId ids[19]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     std::size_t n = 4;
+    if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
     if (selected) ids[n++] = part;
     if (ONEWIRE_EEPROM_PROFILE_DS2433) ids[n++] = ProfileId::Ds2433;
-    if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
     if (ONEWIRE_EEPROM_PROFILE_DS2430A) ids[n++] = ProfileId::Ds2430a;
     if (ONEWIRE_EEPROM_PROFILE_DS28EC20) ids[n++] = ProfileId::Ds28ec20;
     if (ONEWIRE_EEPROM_PROFILE_DS28EC20A) ids[n++] = ProfileId::Ds28ec20A;
+    if (ONEWIRE_EEPROM_PROFILE_DS28E04) ids[n++] = ProfileId::Ds28e04;
     if (ONEWIRE_EEPROM_PROFILE_TMF0008) ids[n++] = ProfileId::Tmf0008;
     if (ONEWIRE_EEPROM_PROFILE_TMF0020) ids[n++] = ProfileId::Tmf0020;
     if (ONEWIRE_EEPROM_PROFILE_TMF0064) ids[n++] = ProfileId::Tmf0064;
+    if (ONEWIRE_EEPROM_PROFILE_DS2502) ids[n++] = ProfileId::Ds2502;
+    if (ONEWIRE_EEPROM_PROFILE_DS2505) ids[n++] = ProfileId::Ds2505;
+    if (ONEWIRE_EEPROM_PROFILE_DS2506) ids[n++] = ProfileId::Ds2506;
+    if (ONEWIRE_EEPROM_PROFILE_DS28E54) ids[n++] = ProfileId::Ds28e54;
+    if (ONEWIRE_EEPROM_PROFILE_DS2432) ids[n++] = ProfileId::Ds2432;
     CHECK(matchesSelection(ids, 4, WireSpeed::Standard) == (n == 4));
     CHECK(matchesSelection(ids, n, WireSpeed::Standard));
     CHECK(!matchesSelection(ids, n, WireSpeed::Overdrive));
     CHECK(bool(compiledPart(2)) == (n > 4) && !compiledPart(n - 2));
-    CHECK((compiledPart(2) && compiledPart(2)->variants->id == part) == selected);
+    CHECK((compiledPart(rowIndex) && compiledPart(rowIndex)->variants->id == part) == selected);
     if (!selected) {
         ids[4] = part;
         CHECK(!matchesSelection(ids, 5, WireSpeed::Standard));
@@ -76,7 +83,7 @@ struct Device : Fixture {
 void facts() {
     Device f;
     const auto* p = resolveProfile({part, 19}, target);
-    CHECK(p && compiledPart(2) && p == compiledPart(2)->variants);
+    CHECK(p && compiledPart(rowIndex) && p == compiledPart(rowIndex)->variants);
     if (!p) return;
     CHECK(p->manufacturer == Manufacturer::AnalogDevices && p->documentRevision == 7 && p->family == 0x2d);
     CHECK(p->minimumMv == 3000 && p->maximumMv == 5250 && p->minimumC == -40 && p->maximumC == 85);

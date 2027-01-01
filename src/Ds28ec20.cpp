@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Ds28ec20.h"
+#include "Session.h"
 #include "OneWireEEPROM/Driver.h"
 
 #if defined(ONEWIRE_EEPROM_SELECTED_SOURCE) && !ONEWIRE_EEPROM_CONFIG_DS28EC20 && !ONEWIRE_EEPROM_CONFIG_DS28EC20A
@@ -40,12 +41,6 @@ bool fitsEcPower(const CopyCircuit& c) noexcept {
     return losses <= limit && path <= (limit - losses) / load;
 }
 
-namespace {
-Protection permission(std::uint8_t byte) noexcept {
-    return byte == 0x55 ? Protection::Protected : byte == 0xaa ? Protection::Emulated : Protection::Open;
-}
-} // namespace
-
 Status checkEcControls(const MemoryPlan& plan, const std::uint8_t* bytes) noexcept {
     if (plan.regionKind == RegionKind::Control) {
         // An existing 55h can only be an equal skip. Never touch either lock.
@@ -54,11 +49,7 @@ Status checkEcControls(const MemoryPlan& plan, const std::uint8_t* bytes) noexce
                              permission(bytes[30]) != Protection::Open))
             return Status::Error(Err::Protected, "Block or copy lock already set");
     } else {
-        const auto blocks = plan.protectionScope.blocks;
-        const auto end = (blocks.offset + blocks.length) / ecBlockBytes;
-        for (auto i = blocks.offset / ecBlockBytes; i < end; ++i)
-            if (permission(bytes[i]) != Protection::Open)
-                return Status::Error(Err::Protected, "Block closed to ordinary edits", static_cast<int>(i));
+        return checkOpenBlocks(plan, bytes, "Block closed to ordinary edits");
     }
     return Status::Ok();
 }

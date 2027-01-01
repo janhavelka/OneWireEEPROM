@@ -287,7 +287,10 @@ def check_host_runner(base):
     cross_profile = f'add_test(cross_profile "{command}" -E true)\n'
     ds24b33_scratchpad = f'add_test(ds24b33_scratchpad "{command}" -E true)\n'
     ds28ec20 = f'add_test(ds28ec20 "{command}" -E true)\n'
+    ds28e04 = f'add_test(ds28e04 "{command}" -E true)\n'
+    eprom = f'add_test(eprom "{command}" -E true)\n'
     tmf = f'add_test(tmf "{command}" -E true)\n'
+    authenticated = f'add_test(authenticated_memory "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
@@ -296,11 +299,14 @@ def check_host_runner(base):
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
-                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + tmf)
+                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated)
     for tests, expected in (
-        (complete, "PASS: 56 host tests executed"),
+        (complete, "PASS: 59 host tests executed"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),
+        (complete.replace(authenticated, ""), "[HOST_REQUIRED] authenticated_memory"),
+        (complete.replace(eprom, ""), "[HOST_REQUIRED] eprom"),
+        (complete.replace(ds28e04, ""), "[HOST_REQUIRED] ds28e04"),
         (complete.replace(tmf, ""), "[HOST_REQUIRED] tmf"),
         (complete.replace(ds28e07, ""), "[HOST_REQUIRED] ds28e07"),
         (complete.replace(ds2430a, ""), "[HOST_REQUIRED] ds2430a"),

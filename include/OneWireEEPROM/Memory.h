@@ -60,9 +60,9 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 
 /// Intent determines acquisition counts, collateral effects and copy limits.
 enum class MemoryOp : std::uint8_t {
-    Read,          ///< Raw read on original parts. TI requires a CRC per whole page.
-    Corroborate,   ///< Two reads per unit or a fresh addressed page CRC on TI and DS28EC20/A.
-    ReadControls,  ///< Two independent acquisitions of defined controls.
+    Read,          ///< Raw on original parts. DS28E54 pairs full rows. TI uses A5. EPROM checks F0 twice or through memory end.
+    Corroborate,   ///< Two reads per unit or a fresh addressed page CRC.
+    ReadControls,  ///< Paired controls or one addressed EPROM status frame.
     Edit,          ///< Ordinary data, with whole-unit preservation and verification.
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
     Activate,      ///< DS2431 change one page permission via its control byte.
@@ -75,7 +75,8 @@ enum class MemoryOp : std::uint8_t {
     ReadApplication, ///< DS2430A complete register with lock evidence.
     Capture,       ///< DS2430A register and lock plus separately granted corroborated EEPROM.
     CopyAndLock,   ///< DS2430A irreversible application register and lock only.
-    ProtectBlock   ///< Permanently set one DS28EC20 block control to 55h.
+    ProtectBlock,  ///< Permanently set one DS28EC20 block control to 55h.
+    ReadTmex       ///< Resolve complemented EPROM links under explicit data and status authority.
 };
 
 /// @param profile Immutable exact record from the compiled registry.
@@ -132,7 +133,7 @@ enum class ReadOrigin : std::uint8_t {
 enum class ReadIntegrity : std::uint8_t {
     None,        ///< Raw bytes or no validated prefix.
     Corroborated, ///< Two independently addressed, matching reads.
-    PageCrc       ///< Fresh first-frame CRC over command, address and the entire page.
+    PageCrc       ///< Fresh CRC coverage of command, address and the complete acquired extent.
 };
 
 /// Result for one data or control read. Never publish a failed call as a snapshot.
@@ -183,7 +184,7 @@ struct BlockControls {
     Status status() const noexcept;
 };
 
-/// Meaning of DS2431 or DS28E07 bytes 0086h and 0087h, independent of the copy lock.
+/// Meaning of control bytes 0086h and 0087h, independent of the copy lock.
 enum class UserField : std::uint8_t {
     Unknown,        ///< Factory byte outside the documented patterns.
     UserBytes,      ///< Factory 55h. Both bytes are subject to the copy lock.
@@ -206,7 +207,7 @@ struct ControlRead {
     MemoryRead read{}; ///< Paired acquisition, exact source and terminal cleanup.
     std::array<std::uint8_t, 8> raw{}; ///< 0080h through 0087h, including factory and both user or ID bytes.
     std::array<Protection, 4> pages{}; ///< In address order. Protected and Emulated freeze their own controls.
-    bool copyLocked{}; ///< 0084h prevents register copies and protected-page refresh.
+    bool copyLocked{}; ///< 0084h prevents register copies and any supported protected-page refresh.
     UserField field{}; ///< Meaning of the last two bytes from read-only 0085h.
     bool userWritable{}; ///< Both user bytes permit changes at the silicon level.
     Range ordinary{}; ///< Proposed ordinary range if a check was supplied.
@@ -236,12 +237,15 @@ struct MemoryRequest {
     Range span{};          ///< Caller byte request relative to that partition.
     bool borrowed{};       ///< Hold the owner's reserved wire and master across calls.
     std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
+#if ONEWIRE_EEPROM_EPROM_READ
+    std::uint16_t hopLimit{}; ///< ReadTmex only. Maximum total physical visits including terminal pages.
+#endif
 };
 
 /// Physical block scope, independent of the page and control grants.
 struct BlockScope {
     Range blocks{}; ///< Whole touched ordinary blocks, including the final short block.
-    Range lock{};   ///< TI block lock byte. Empty when the register page covers the locks.
+    Range lock{};   ///< TI block lock or EPROM redirect lock map. Empty when absent.
 };
 
 /// Passive worst case. A successful calculation does not enable I/O.

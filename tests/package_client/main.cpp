@@ -56,6 +56,9 @@ int main(int argc, char** argv) {
 #ifndef ONEWIRE_TEST_EXPECT_DS28EC20A
 #define ONEWIRE_TEST_EXPECT_DS28EC20A 0
 #endif
+#ifndef ONEWIRE_TEST_EXPECT_DS28E04
+#define ONEWIRE_TEST_EXPECT_DS28E04 0
+#endif
 #ifndef ONEWIRE_TEST_EXPECT_TMF0008
 #define ONEWIRE_TEST_EXPECT_TMF0008 0
 #endif
@@ -65,21 +68,43 @@ int main(int argc, char** argv) {
 #ifndef ONEWIRE_TEST_EXPECT_TMF0064
 #define ONEWIRE_TEST_EXPECT_TMF0064 0
 #endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2502
+#define ONEWIRE_TEST_EXPECT_DS2502 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2505
+#define ONEWIRE_TEST_EXPECT_DS2505 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2506
+#define ONEWIRE_TEST_EXPECT_DS2506 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS28E54
+#define ONEWIRE_TEST_EXPECT_DS28E54 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2432
+#define ONEWIRE_TEST_EXPECT_DS2432 0
+#endif
     constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
     constexpr RomId smallRom{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
     constexpr RomId blockRom{0x43, 1, 2, 3, 4, 5, 6, 0x00};
+    constexpr RomId addressedRom{0x1c, 1, 2, 3, 4, 5, 6, 0xf5}; // Factory CRC assumes address 7Fh.
     constexpr RomId tmf0064Rom{0xc3, 1, 2, 3, 4, 5, 6, 0x97};
-    constexpr struct { ProfileId id; bool enabled; RomId rom; std::size_t capacity; bool edit; } parts[]{
+    constexpr struct { ProfileId id; bool enabled; RomId rom; std::size_t capacity; bool edit; bool read{true}; } parts[]{
+        {ProfileId::Ds24b33A, ONEWIRE_TEST_EXPECT_DS24B33A, pageRom, 512, true},
         {ProfileId::Ds28e07, ONEWIRE_TEST_EXPECT_DS28E07, rowRom, 128, false},
         {ProfileId::Ds2433, ONEWIRE_TEST_EXPECT_DS2433, pageRom, 512, false},
-        {ProfileId::Ds24b33A, ONEWIRE_TEST_EXPECT_DS24B33A, pageRom, 512, true},
         {ProfileId::Ds2430a, ONEWIRE_TEST_EXPECT_DS2430A, smallRom, 32, true},
         {ProfileId::Ds28ec20, ONEWIRE_TEST_EXPECT_DS28EC20, blockRom, 2560, true},
         {ProfileId::Ds28ec20A, ONEWIRE_TEST_EXPECT_DS28EC20A, blockRom, 2560, true},
+        {ProfileId::Ds28e04, ONEWIRE_TEST_EXPECT_DS28E04, addressedRom, 512, true},
         {ProfileId::Tmf0008, ONEWIRE_TEST_EXPECT_TMF0008, pageRom, 960, false},
         {ProfileId::Tmf0020, ONEWIRE_TEST_EXPECT_TMF0020, blockRom, 2560, false},
-        {ProfileId::Tmf0064, ONEWIRE_TEST_EXPECT_TMF0064, tmf0064Rom, 8096, false}};
+        {ProfileId::Tmf0064, ONEWIRE_TEST_EXPECT_TMF0064, tmf0064Rom, 8096, false},
+        {ProfileId::Ds2502, ONEWIRE_TEST_EXPECT_DS2502, {0x09,1,2,3,4,5,6,0x4c}, 128, false},
+        {ProfileId::Ds2505, ONEWIRE_TEST_EXPECT_DS2505, {0x0b,1,2,3,4,5,6,0x36}, 2048, false},
+        {ProfileId::Ds2506, ONEWIRE_TEST_EXPECT_DS2506, {0x0f,1,2,3,4,5,6,0xc2}, 8192, false},
+        {ProfileId::Ds28e54, ONEWIRE_TEST_EXPECT_DS28E54, rowRom, 128, true},
+        {ProfileId::Ds2432, ONEWIRE_TEST_EXPECT_DS2432, {0x33, 1, 2, 3, 4, 5, 6, 0xd3}, 128, false, false}};
     ProfileId selected[4 + sizeof(parts) / sizeof(*parts)]{defaults[0], defaults[1], defaults[2], defaults[3]};
     std::size_t count = 4;
     std::uint32_t mask{};
@@ -124,7 +149,7 @@ int main(int argc, char** argv) {
         if (!p) continue;
         const auto* entry = compiledPart(next++);
         if (!entry || entry->count != 1 || entry->variants != p || p->capacity != item.capacity ||
-            !supportsOperation(*p, MemoryOp::Read) || !supportsOperation(*p, MemoryOp::Corroborate) ||
+            supportsOperation(*p, MemoryOp::Read) != item.read || supportsOperation(*p, MemoryOp::Corroborate) != item.read ||
             supportsOperation(*p, MemoryOp::Recover) || supportsOperation(*p, MemoryOp::Edit) != item.edit) return 1;
         const bool ec = item.id == ProfileId::Ds28ec20 || item.id == ProfileId::Ds28ec20A;
         if (supportsOperation(*p, MemoryOp::ProtectBlock) != ec ||

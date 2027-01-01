@@ -21,9 +21,11 @@ constexpr Range ecRegisters{0x0a00, 32};
 bool fitsEcTiming(const LineEnvelope& e) noexcept;
 bool fitsEcWindow(const OperatingWindow& w) noexcept;
 bool fitsEcPower(const CopyCircuit& circuit) noexcept;
+constexpr std::size_t ecBlockBytes = 256; // Rev 10 Fig. 5, eight pages per control.
 
 // ADI 19-6067 Rev 10 pp. 3-6, 9-17, 25-27. No numeric programming
 // floor is specified. Zero requires the separate table proof in planMemory.
+Status checkEcControls(const MemoryPlan& plan, const std::uint8_t* bytes) noexcept;
 constexpr Profile ecFacts(ProfileId id) noexcept {
     Profile p{id, Manufacturer::AnalogDevices, 10, 0x43, 2560, 32, 32, 1, 32, true,
               {ReadEffect::BadSequence, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x1f, 0x40},
@@ -34,11 +36,11 @@ constexpr Profile ecFacts(ProfileId id) noexcept {
     p.supplyTable = fitsEcWindow;
     p.residual = fitsEcPower;
     p.minimumMv = 3135;
+    p.checkRegisters = checkEcControls;
+    p.protectionBlockBytes = ecBlockBytes;
     p.readImplemented = p.writeImplemented = true;
     return p;
 }
 
-constexpr std::size_t ecBlockBytes = 256; // Rev 10 Fig. 5, eight pages per control.
-Status checkEcControls(const MemoryPlan& plan, const std::uint8_t* bytes) noexcept;
 #endif
 } // namespace onewireeeprom

@@ -207,3 +207,43 @@ bytes and the lock uncertain**. Keep the debit and refuse further provisioning
 even after restart or recovery. A newly constructed permit cannot establish
 safe history. Only known-unsent dispatch rules out exposure.
 See [simulated traces and faults](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_ds2430a.cpp).
+
+## DS28E54
+
+[Rev 2 pp. 8–10, 19–28](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=8)
+separates [legacy access](optional-profiles.md#optional-ds28e54)
+from security operations. On pages 0–3 reject edits to write-protected
+or emulated pages. Inspect only 0080h–0087h of page 4. Never program
+configuration, user fields, protection or locks. No protected read,
+counter, secret, authentication, disable or provisioning route exists.
+Legacy commands can work even on a disabled device. Their success
+establishes no security state.
+
+Require current authority and matching controls before staging.
+Verify both scratchpad CRCs, address, E/S and all eight bytes.
+Budget 1.2 mA for Copy alone and hold continuous power for 10 ms
+after authorization, with rise and timer margins. The 1.71 V VSPU
+floor on pp. 4–5 is below the driver's stricter operating-window
+floor of at least 2.8 V. No switched handoff limit is documented.
+The general 3.5 mA SPU figure grants no security capability.
+Require AAh completion and two matching full-row readbacks. After
+possible dispatch, retain wear and the whole uncertain row on lost
+evidence. Preserve cleanup failure separately and keep the lease on
+unsafe release. Never replay a copy.
+
+## DS2432
+
+The [September 2012 abridged sheet pp. 2, 4–6, 13–15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=2)
+omits the full map, memory command flow and CRC details. Even an
+ordinary read is unavailable. Never stage, copy, provision secrets,
+authenticate, set protection or lock. ROM participation confers
+no memory authority.
+
+For either part keep any sensitive material with the caller, outside
+requests, traces and diagnostics. Future protected operations require
+separate authorization bound to current identity and generations,
+per-operation power evidence, independent known-answer vectors and
+permitted documentation (full DS2432 sheet or DS28E54 Security
+User’s Guide). Treat an interrupted external provisioning operation
+as unresolved until independently reconciled. The [synthetic tests](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_authenticated_memory.cpp)
+exercise refusal without traffic and interrupted legacy copies only.

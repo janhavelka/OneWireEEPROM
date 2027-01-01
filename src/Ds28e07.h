@@ -12,6 +12,7 @@ constexpr Profile ds28e07Facts() noexcept {
               {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 7, 0x58}};
     p.minimumMv = 3000;
     p.readImplemented = true;
+    p.protectedRefresh = true;
     // Q021: no standard tREHMAX for note 20. Leave copy empty. The
     // overdrive zero offset gives no standard-speed or switched authority.
     p.idleNa = 6700;

@@ -24,6 +24,10 @@ config ONEWIRE_EEPROM_PROFILE_DS28EC20A
     bool "ADI DS28EC20A standard speed"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_DS28E04
+    bool "ADI DS28E04-100 standard-speed EEPROM and PIO"
+    default n
+
 config ONEWIRE_EEPROM_PROFILE_TMF0008
     bool "TI TMF0008 standard-speed reads"
     default n
@@ -34,6 +38,26 @@ config ONEWIRE_EEPROM_PROFILE_TMF0020
 
 config ONEWIRE_EEPROM_PROFILE_TMF0064
     bool "TI TMF0064 standard-speed reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS2502
+    bool "DS2502 standard-speed EPROM reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS2505
+    bool "DS2505 standard-speed EPROM reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS2506
+    bool "DS2506 standard-speed EPROM reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS28E54
+    bool "ADI DS28E54 standard-speed legacy memory"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS2432
+    bool "Maxim DS2432 ROM identification only"
     default n
 
 endmenu

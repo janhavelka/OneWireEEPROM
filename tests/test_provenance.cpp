@@ -48,6 +48,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     circuit.releaseUs = 12514;
     auto line = copyLine(circuit, true);
     line.startupUs = 15000;
+    line.slot = {86000, 86000};
     const bool ti = proposed.manufacturer == Manufacturer::TexasInstruments;
     const LinePart parts[]{{prior.id, 1}, {proposed.id, 1}};
     const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, 4800, 5250, 0, 70,

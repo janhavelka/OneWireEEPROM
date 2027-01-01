@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
+#include "Ds28e04.h"
 
 namespace onewireeeprom {
 namespace {
@@ -41,6 +42,10 @@ BusBinding Bus::binding() const noexcept {
 Status Bus::bind(BusConfig config) noexcept {
     if (active_) return busy;
     if (!config.selection.matches()) return Status::Error(Err::UnsupportedProfile, "Registry mismatch");
+#if OWE_DS28E04
+    const auto checked = checkExternalList(config.transport.envelope);
+    if (!checked.ok()) return checked;
+#endif
     TransportBounds bounds{};
     const auto valid = estimate(config.transport, {}, bounds);
     if (!valid.ok()) return valid;
@@ -103,7 +108,11 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
     if (!owner) return invalid;
     if (!bus.binding().bus || (token.bus && !owns(token, owner))) return stale;
     if (bus.active_ || (token.bus && token.bus->active_)) return busy;
-    if (!romCrcValid(rom)) return Status::Error(Err::Crc, "Invalid claim ROM");
+    if (!romCrcValid(rom)
+#if OWE_DS28E04
+        && !externalRom(bus.binding(), rom)
+#endif
+    ) return Status::Error(Err::Crc, "Invalid claim ROM");
     if (bus.serial_ == UINT64_MAX) return stale;
 
     const auto& config = bus.config_;

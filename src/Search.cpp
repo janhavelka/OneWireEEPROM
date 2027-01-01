@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
+#include "Ds28e04.h"
 
 #include <algorithm>
 
@@ -49,9 +50,13 @@ Status checkSamples(const SearchCursor& path) noexcept {
     return Status::Ok();
 }
 
-// Keep ordinary inventory separate from any later profile-specific check
-// of the raw bytes (in particular the DS28E04-100 address inputs).
-Status romIntegrity(const RomId& rom) noexcept {
+// Only an exact, prevalidated owner declaration changes CRC treatment.
+Status romIntegrity(BusBinding binding, const RomId& rom) noexcept {
+#if OWE_DS28E04
+    if (Session::externalRom(binding, rom)) return Status::Ok();
+#else
+    (void)binding;
+#endif
     if (!romCrcValid(rom)) return Status::Error(Err::Crc, "ROM CRC");
     if (!familyCode(rom)) return Status::Error(Err::LineFault, "Zero ROM family");
     return Status::Ok();
@@ -59,7 +64,7 @@ Status romIntegrity(const RomId& rom) noexcept {
 
 Status inventoryIntegrity(const SearchCursor& path) noexcept {
     const auto samples = checkSamples(path);
-    return samples.ok() ? romIntegrity(path.rom) : samples;
+    return samples.ok() ? romIntegrity(path.binding, path.rom) : samples;
 }
 
 Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept {
@@ -102,6 +107,9 @@ Status Session::searchPass(SearchCursor& path, bool& present, const RomId* targe
 #ifdef OWE_OVERDRIVE_TRACE
     next.speed = call.speed_;
 #endif
+#if OWE_DS28E04
+    if (target) next.command = path.command;
+#endif
     next.binding = live.binding;
     next.connection = live.connection;
     next.generation = live.generation;
@@ -143,17 +151,35 @@ Status Session::searchPass(SearchCursor& path, bool& present, const RomId* targe
     return Status::Ok();
 }
 
+#if OWE_DS28E04
+Status Session::checkTarget(RomId rom, bool conditional) noexcept {
+#else
 Status Session::checkTarget(RomId rom) noexcept {
+    constexpr bool conditional = false;
+#endif
     if (!bus_ || call.busy_) return busy;
     call.request_.phase = ProtocolPhase::Select;
-    auto status = romIntegrity(rom);
+    auto status = romIntegrity(binding_, rom);
     if (!status.ok()) return call.fail(status);
     SearchCursor observed{};
+#if OWE_DS28E04
+    if (conditional) observed.command = 0xec;
+#else
+    (void)conditional;
+#endif
     bool present{};
     status = searchPass(observed, present, &rom);
+#if OWE_DS28E04
+    if ((!conditional || !present) && status.is(Err::NoDevice) && externalRom(binding_, rom))
+        retireExternal(rom);
+#endif
     if (status.ok()) status = checkSamples(observed);
+#if OWE_DS28E04
+    if (status.ok()) status = observeExternal(observed.rom);
+#endif
     if (!status.ok()) return call.fail(status);
-    participant_ = observed.rom;
+    if (conditional) participant_.reset();
+    else participant_ = observed.rom;
     return status;
 }
 
@@ -163,7 +189,7 @@ Status Session::selectRom(RomId rom, Selection& selection, RomCommand command) n
     call.request_.phase = ProtocolPhase::Select;
     if (command != RomCommand::Match)
         return call.fail(Status::Error(Err::UnsupportedProfile, "Full Match ROM required"));
-    const auto integrity = romIntegrity(rom);
+    const auto integrity = romIntegrity(binding_, rom);
     if (!integrity.ok()) return call.fail(integrity);
 
     // The reset consumes the preceding targeted observation. Nothing
@@ -227,7 +253,11 @@ Status Session::confirmTarget(Selection selection) noexcept {
 }
 
 Transfer Bus::checkTarget(BusRequest request, RomId rom) noexcept {
-    auto status = romIntegrity(rom);
+#if OWE_DS28E04
+    auto status = romIntegrity(binding(), rom);
+#else
+    auto status = romIntegrity({}, rom);
+#endif
     if (!status.ok()) return {status};
     TransportPlan plan{};
     status = searchPlan(config_.transport, 1, request.lease.has_value(), plan);
@@ -263,7 +293,15 @@ SearchResult Bus::search(BusRequest request, SearchCursor& cursor, RomObservatio
         bool present{};
         status = session.searchPass(path, present);
         if (!status.ok() || !present) break;
+#if OWE_DS28E04
+        auto integrity = inventoryIntegrity(path);
+        if (!integrity.is(Err::LineFault)) {
+            const auto address = session.observeExternal(path.rom);
+            if (!address.ok()) integrity = address;
+        }
+#else
         const auto integrity = inventoryIntegrity(path);
+#endif
         observations[result.stored++] = {path.rom, integrity};
         if (integrity.ok()) ++result.valid;
         else path.rejected = true;

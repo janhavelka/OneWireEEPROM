@@ -232,15 +232,21 @@ part and provenance. A shared family byte cannot select a profile.
 
 | Option | ProfileId | Standard-speed operations |
 | --- | --- | --- |
+| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | [`Ds24b33A`](docs/optional-profiles.md#optional-512-byte-eeproms) (6) | Data reads and verified page edits with continuous power |
 | `ONEWIRE_EEPROM_PROFILE_DS28E07` | [`Ds28e07`](docs/optional-profiles.md#optional-ds28e07) (8) | Data reads and control inspection |
 | `ONEWIRE_EEPROM_PROFILE_DS2433` | [`Ds2433`](docs/optional-profiles.md#optional-512-byte-eeproms) (9) | Data reads |
-| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | [`Ds24b33A`](docs/optional-profiles.md#optional-512-byte-eeproms) (6) | Data reads and verified page edits with continuous power |
 | `ONEWIRE_EEPROM_PROFILE_DS2430A` | [`Ds2430a`](docs/optional-profiles.md#optional-ds2430a) (10) | EEPROM reads and edits, application register inspection, capture and permanent copy-and-lock |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20` | [`Ds28ec20`](docs/optional-profiles.md#optional-ds28ec20-and-ds28ec20a) (11) | Raw and CRC reads, verified edits, block inspection and permanent protection |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20A` | [`Ds28ec20A`](docs/optional-profiles.md#optional-ds28ec20-and-ds28ec20a) (12) | Raw and CRC reads, verified edits, block inspection and permanent protection |
+| `ONEWIRE_EEPROM_PROFILE_DS28E04` | [`Ds28e04`](docs/optional-profiles.md#optional-ds28e04-100) (13) | DS28E04-100 EEPROM reads, verified edits, control inspection, conditional search and explicit PIO operations |
 | `ONEWIRE_EEPROM_PROFILE_TMF0008` | [`Tmf0008`](docs/optional-profiles.md#optional-ti-sdq-fram) (16) | CRC data reads and paired status reads |
 | `ONEWIRE_EEPROM_PROFILE_TMF0020` | [`Tmf0020`](docs/optional-profiles.md#optional-ti-sdq-fram) (17) | CRC data reads and paired status reads |
 | `ONEWIRE_EEPROM_PROFILE_TMF0064` | [`Tmf0064`](docs/optional-profiles.md#optional-ti-sdq-fram) (18) | CRC data reads and paired status reads |
+| `ONEWIRE_EEPROM_PROFILE_DS2502` | [`Ds2502`](docs/optional-profiles.md#optional-add-only-memory) (19) | Physical data, status and TMEX reads |
+| `ONEWIRE_EEPROM_PROFILE_DS2505` | [`Ds2505`](docs/optional-profiles.md#optional-add-only-memory) (20) | Physical data, status and TMEX reads |
+| `ONEWIRE_EEPROM_PROFILE_DS2506` | [`Ds2506`](docs/optional-profiles.md#optional-add-only-memory) (21) | Physical data, status and TMEX reads |
+| `ONEWIRE_EEPROM_PROFILE_DS28E54` | [`Ds28e54`](docs/optional-profiles.md#optional-ds28e54) (22) | Paired legacy reads, control inspection and verified ordinary edits with continuous power |
+| `ONEWIRE_EEPROM_PROFILE_DS2432` | [`Ds2432`](docs/optional-profiles.md#optional-ds2432) (23) | ROM identification only |
 
 See [optional profiles](docs/optional-profiles.md) for supply and startup
 limits, storage sizes, grants and unsupported operations. Use `planMemory`

@@ -3,7 +3,13 @@
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>
 #include "Session.h"
+#include "Ds2502.h"
+#include "Ds2505.h"
+#include "Ds2506.h"
 #include "Tmf.h"
+#include "Ds28e04.h"
+#include "Ds28e54.h"
+#include "Ds2432.h"
 #include "Ds28ec20.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
@@ -30,6 +36,10 @@ constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noex
     profile.readImplemented = true;
     profile.idleNa = 6700;
     profile.writeImplemented = copy.has_value();
+#if ONEWIRE_EEPROM_ROW_POLICY
+    profile.pageProvisioning = profile.writeImplemented;
+    profile.protectedRefresh = true;
+#endif
     return profile;
 }
 
@@ -61,14 +71,14 @@ constexpr Profile ec20A = ecFacts(ProfileId::Ds28ec20A);
 constexpr CompiledPart parts[]{
     {rows, std::size(rows), WireSpeed::Standard},
     {pages, std::size(pages), WireSpeed::Standard},
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+    {&ds24b33a, 1, WireSpeed::Standard},
+#endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     {&ds28e07, 1, WireSpeed::Standard},
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
     {&ds2433, 1, WireSpeed::Standard},
-#endif
-#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
-    {&ds24b33a, 1, WireSpeed::Standard},
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
     {&ds2430a, 1, WireSpeed::Standard},
@@ -79,6 +89,9 @@ constexpr CompiledPart parts[]{
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20A) && ONEWIRE_EEPROM_PROFILE_DS28EC20A
     {&ec20A, 1, WireSpeed::Standard},
 #endif
+#if OWE_DS28E04
+    {&e04, 1, WireSpeed::Standard},
+#endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     {&tmf0008, 1, WireSpeed::Standard},
 #endif
@@ -87,6 +100,21 @@ constexpr CompiledPart parts[]{
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0064) && ONEWIRE_EEPROM_PROFILE_TMF0064
     {&tmf0064, 1, WireSpeed::Standard},
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS2502
+    {&ds2502, 1, WireSpeed::Standard},
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS2505
+    {&ds2505, 1, WireSpeed::Standard},
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS2506
+    {&ds2506, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E54) && ONEWIRE_EEPROM_PROFILE_DS28E54
+    {&ds28e54, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2432) && ONEWIRE_EEPROM_PROFILE_DS2432
+    {&ds2432, 1, WireSpeed::Standard},
 #endif
 };
 
@@ -161,9 +189,15 @@ bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) n
 }
 
 const Profile* resolveProfile(Identity identity, const RomId& rom) noexcept {
+#if OWE_DS28E04
+    const auto* p = lookup(identity.profile);
+    if (!identity.provenance || !p || p->family != familyCode(rom)) return nullptr;
+    return (p->externalAddress ? validExternalRom(*p, rom) : romCrcValid(rom)) ? p : nullptr;
+#else
     if (!identity.provenance || !romCrcValid(rom)) return nullptr;
     const auto* p = lookup(identity.profile);
     return p && p->family == familyCode(rom) ? p : nullptr;
+#endif
 }
 
 bool knownProfile(const Profile& profile) noexcept {
@@ -176,7 +210,7 @@ bool fitsTiming(const Profile& profile, const LineEnvelope& e) noexcept {
     // DS24B33 pp. 2-4, 14, 18-19. No legacy timing shortcuts (Q022).
     // valid() already checks rise, sample, recovery and reset-high ordering.
     if (e.startupUs < profile.startupUs || e.recoveryNs < 5000 ||
-        e.slot.minNs < 65000 || e.readLow.minNs < 5000 || e.readSample.maxNs > 15000 ||
+        e.slot.minNs < profile.minimumSlotNs || e.readLow.minNs < 5000 || e.readSample.maxNs > 15000 ||
         e.writeZero.maxNs > 120000 || e.writeOne.maxNs > 15000) return false;
 
     // The aggregate presence windows must include a response from this
@@ -218,6 +252,16 @@ bool fitsWindow(const Profile& p, const OperatingWindow& w) noexcept {
            (!p.supplyTable || p.supplyTable(w));
 }
 
+std::uint32_t inputNa(const Profile& p, const LinePart& part) noexcept {
+#if OWE_DS28E04
+    if (p.externalAddress) return std::uint32_t{1000} * part.idleUa;
+    if (part.external || part.idleUa) return 0;
+#else
+    (void)part;
+#endif
+    return p.idleNa;
+}
+
 std::uint64_t maximumPullup(const LinePopulation& line) noexcept {
     return (std::uint64_t{line.pullupOhm} * (1000000u + line.tolerancePpm) + 999) / 1000;
 }
@@ -232,7 +276,11 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
     if (!line.parts || !line.size || line.size > 255 || !line.startupVerified ||
         e.speed != WireSpeed::Standard || line.tolerancePpm >= 1000000 ||
         std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm) < 300000000 ||
+#if ONEWIRE_EEPROM_LINE_LIMITS
+        maximumPullup(line) > UINT32_MAX) return false;
+#else
         maximumPullup(line) > 2200000) return false;
+#endif
     // SILICON: mixed standard reset high. On a wired AND, separate
     // positions can assert at 15 us and release at 60 + 240 us.
     if (line.size > 1 && e.resetHighNs < 480000) return false;
@@ -242,18 +290,28 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
     for (std::size_t i = 0; i < line.size; ++i) {
         const auto part = line.parts[i];
         const auto* p = lookup(part.id);
-        if (!p || !part.count || !p->idleNa || !fitsTiming(*p, e) ||
+        if (!p || !part.count || !inputNa(*p, part) || !fitsTiming(*p, e) ||
             !fitsWindow(*p, {e.id, part.id, line.minimumMv, line.maximumMv, line.minimumC, line.maximumC}))
             return false;
+#if ONEWIRE_EEPROM_LINE_LIMITS
+        // At the highest rail and smallest resistor, stay within the
+        // guaranteed sink current at VOL. Do not extrapolate the DC curve.
+        const auto low = std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm);
+        if (maximumPullup(line) > 1000ULL * p->maximumPullupOhm ||
+            (p->sinkMa && (line.maximumMv - 400) * 1000000ULL > low * p->sinkMa)) return false;
+#endif
         for (std::size_t j = 0; j < i; ++j)
             if (line.parts[j].id == part.id) return false;
-        idleNa += std::uint64_t{p->idleNa} * part.count;
+        idleNa += std::uint64_t{inputNa(*p, part)} * part.count;
     }
     return idleNa <= 1000ULL * line.availableUa;
 }
 
 bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow& w) noexcept {
     if (w.participant != p.id || !fitsProfile(p, e) || !fitsWindow(p, w)) return false;
+#if ONEWIRE_EEPROM_LINE_LIMITS
+    if (!e.population && p.requiresPopulation) return false;
+#endif
     if (!e.population) return !p.supplyTable;
     const auto& line = *e.population;
     if (line.minimumMv < w.minimumMv || line.maximumMv > w.maximumMv ||
@@ -282,15 +340,26 @@ bool linePower(const Transport& port, const Profile* copying, const CopyRequirem
     // the worst peer set. Round up once, after subtracting one input.
     std::uint64_t idleNa{};
     std::uint32_t largest{}, smallest{UINT32_MAX};
+#if OWE_DS28E04
+    std::uint32_t selected{};
+#endif
     for (std::size_t i = 0; i < line.size; ++i) {
         const auto part = line.parts[i];
         const auto& p = *lookup(part.id);
-        idleNa += std::uint64_t{p.idleNa} * part.count;
+        const auto current = inputNa(p, part);
+        idleNa += std::uint64_t{current} * part.count;
+#if OWE_DS28E04
+        if (&p == copying) selected = current;
+#endif
         if (!p.copy) continue;
-        if (p.idleNa > largest) largest = p.idleNa;
-        if (p.idleNa < smallest) smallest = p.idleNa;
+        if (current > largest) largest = current;
+        if (current < smallest) smallest = current;
     }
+#if OWE_DS28E04
+    const auto target = copying ? selected : (raw ? smallest : largest);
+#else
     const auto target = copying ? copying->idleNa : (raw ? smallest : largest);
+#endif
     if (largest && c.peerUa < (idleNa - target + 999) / 1000) return false;
     const auto* need = copying ? &*copying->copy : raw;
     if (need && (!line.insertionControlled || !largest)) return false;

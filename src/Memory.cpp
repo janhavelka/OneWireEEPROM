@@ -5,7 +5,9 @@
 #include "Session.h"
 #include "Ds2430a.h"
 #include "Tmf.h"
+#include "EpromRead.h"
 #include "Ds28ec20.h"
+#include "Ds28e04.h"
 #include <algorithm>
 
 namespace onewireeeprom {
@@ -47,8 +49,12 @@ constexpr auto power = Status::Error(Err::PowerUnavailable, "Unproved programmin
 constexpr auto timeout = Status::Error(Err::Timeout, "Insufficient staging budget");
 constexpr Range registers{0x80, 8};
 
+constexpr bool registerPage(const Profile& profile) noexcept {
+    return clientSelection.optional && profile.protectionBlockBytes;
+}
+
 constexpr Range controlUnit(const Profile& profile) noexcept {
-    return blockControls(profile) ? ecRegisters : registers;
+    return registerPage(profile) ? Range{profile.capacity, profile.pageBytes} : registers;
 }
 
 bool contains(Range outer, Range inner) noexcept {
@@ -63,6 +69,7 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     switch (operation) {
     case MemoryOp::Read:
     case MemoryOp::Corroborate: return profile.readImplemented;
+    case MemoryOp::ReadTmex: return profile.readImplemented && isEprom(profile);
     case MemoryOp::ReadControls: return profile.readImplemented && profile.controls;
     case MemoryOp::Edit: return profile.writeImplemented;
     case MemoryOp::ReadLock:
@@ -76,7 +83,12 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     case MemoryOp::ProtectPage:
     case MemoryOp::LockCopies:
     case MemoryOp::EditUser:
-    case MemoryOp::EditEmulated: return profile.writeImplemented && profile.controls && !isTmf(profile) && !blockControls(profile);
+    case MemoryOp::EditEmulated:
+#if ONEWIRE_EEPROM_ROW_POLICY
+        return profile.writeImplemented && profile.pageProvisioning;
+#else
+        return profile.writeImplemented && profile.controls && !isTmf(profile) && !registerPage(profile);
+#endif
     }
     return false;
 }
@@ -84,9 +96,13 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
 Status checkRange(const Profile& profile, Region region, std::size_t offset,
                   std::size_t length, Range& physical) noexcept {
     if (!knownProfile(profile)) return unsupported;
+    if (clientSelection.optional && !profile.readImplemented && !profile.writeImplemented) return unsupported;
     Range space{0, profile.capacity};
     if (region.kind == RegionKind::Control && profile.controls) {
         space = controlUnit(profile);
+#if OWE_EPROM
+        if (profile.eprom) space = epromStatusSpace(*profile.eprom, region.physical.offset);
+#endif
 #ifdef OWE_TMF
         if (isTmf(profile)) space = tmfStatusSpace(profile.id, region.physical.offset);
 #endif
@@ -123,15 +139,16 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
         return Status::Ok();
     }
 #endif
+#if OWE_EPROM
+    if (profile.eprom && region.kind == RegionKind::Control && boundary != Boundary::Page) return unsupported;
+#endif
     std::size_t width{};
     switch (boundary) {
     case Boundary::Page: width = region.kind == RegionKind::Control ? controlUnit(profile).length : profile.pageBytes; break;
     case Boundary::Scratchpad: width = profile.scratchpadBytes; break;
     case Boundary::Programming: width = profile.unitBytes; break;
     case Boundary::Protection:
-#if OWE_DS28EC20
-        if (blockControls(profile) && region.kind == RegionKind::Ordinary) width = ecBlockBytes;
-#endif
+        if (registerPage(profile) && region.kind == RegionKind::Ordinary) width = profile.protectionBlockBytes;
 #ifdef OWE_TMF
         if (isTmf(profile)) width = tmfMap(profile.id).blockBytes;
 #endif
@@ -192,7 +209,7 @@ constexpr bool pageProtocol(ProfileId id) noexcept {
 }
 
 constexpr bool hasBlockControls(const Profile& profile) noexcept {
-    return isTmf(profile) || blockControls(profile);
+    return isTmf(profile) || registerPage(profile);
 }
 
 // DS28EC20/A allow a raw F0 slice. TI always requires addressed A5
@@ -215,6 +232,9 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto op = request.operation;
     const auto checked = checkRange(profile, part, span.offset, span.length, plan.physical);
     if (!checked.ok()) return checked;
+#if OWE_EPROM
+    if (profile.eprom) return epromFootprint(request, plan);
+#endif
 
 #ifdef OWE_DS2430A
     if (part.kind == RegionKind::Otp || part.kind == RegionKind::Lock)
@@ -268,7 +288,7 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     if (!first.ok()) return first;
     plan.risk = Range{};
     if (!span.length) return Status::Ok();
-    if (op == MemoryOp::ReadControls || (op == MemoryOp::Read && !usesPageCrc(profile, op))) {
+    if (op == MemoryOp::ReadControls || (op == MemoryOp::Read && !profile.pairedReads && !usesPageCrc(profile, op))) {
         plan.acquisitions = op == MemoryOp::Read ? 1u : 2u;
         if (plan.acquisitions == 2) plan.workspaceBytes = span.length;
         return Status::Ok();
@@ -298,7 +318,6 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
         plan.recoveryBytes = sizeof(InterruptedPage) + sizeof(PageRecovery) + sizeof(RecoveryPermit) +
                              sizeof(std::uint64_t); // Live owner continuity counter.
     plan.copy = profile.copy;
-#if defined(OWE_TMF) || OWE_DS28EC20
     if (hasBlockControls(profile) && !control) {
         // Count full blocks in chip coordinates, including a short final TI block.
         Unit firstBlock{}, lastBlock{};
@@ -324,7 +343,6 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
 #endif
         plan.additional = Region{RegionKind::Control, admin};
     } else
-#endif
 #if OWE_DS28EC20
     if (blockControls(profile) && pageControl) {
         const auto block = start - admin.offset;
@@ -363,10 +381,6 @@ constexpr std::size_t readHeaderBytes(const Profile& profile) noexcept {
     return 3;
 }
 
-// Match Session::transferBlock for an unsplit TX or RX.
-std::uint32_t callbacks(std::size_t length, std::size_t maximum) noexcept {
-    return length <= maximum ? 1u : static_cast<std::uint32_t>(8 * length);
-}
 
 Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryPlan& plan) noexcept {
     TransportPlan pass{};
@@ -386,7 +400,7 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
 
     const bool pageCrc = plan.regionKind == RegionKind::Ordinary &&
                          usesPageCrc(*plan.profile, request.operation);
-    // The largest current profile has 253 pages.
+    // The largest current profile has 256 pages.
     // Count wire callbacks before applying the backend time multiplier.
     TransportPlan call{};
     call.borrowed = request.borrowed;
@@ -405,8 +419,13 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
         }
     } else
 #endif
+#if OWE_EPROM
+    if (plan.profile->eprom) {
+        call.commands = epromCommands(request, plan, read, rx);
+    } else
+#endif
     if (!plan.copies) {
-        const auto bytes = pageCrc || request.operation == MemoryOp::Corroborate
+        const auto bytes = pageCrc || plan.profile->pairedReads || request.operation == MemoryOp::Corroborate
                                ? plan.profile->unitBytes : plan.extent.length;
         call.commands = static_cast<std::uint32_t>(plan.acquisitions) * (read(bytes) + (pageCrc ? rx(2) : 0u));
     } else {
@@ -456,6 +475,12 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (!port || !source.connection || !matches(source.route, port->line)) return stale;
     const auto window = checkWindow(*port, profile, w);
     if (!window.ok()) return window;
+#if OWE_DS28E04
+    if (profile.externalAddress) {
+        const auto declared = checkExternal(source.binding, source.identity, source.rom, w, plan.copies != 0);
+        if (!declared.ok()) return declared;
+    }
+#endif
     if (!request.span.length) return Status::Ok();
     if (profile.controls && !isTmf(profile) && observation && source.content && sameSource(source, observation->source) &&
         observation->state >= Protection::Open && observation->state <= Protection::Locked &&
@@ -489,15 +514,20 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
     if (plan.additional && (!grant.additional ||
         !covers(*plan.profile, *grant.additional, *plan.additional))) return denied;
 
-#if defined(OWE_TMF) || OWE_DS28EC20
     const auto& need = plan.protectionScope;
-    if (need.blocks.length) {
+    if (hasBlockControls(*plan.profile) && need.blocks.length) {
         const auto& have = grant.protectionScope;
         if (!contains({0, plan.profile->capacity}, have.blocks) || !contains(have.blocks, need.blocks) ||
             need.lock.offset != have.lock.offset || need.lock.length != have.lock.length) return denied;
         if (request.operation == MemoryOp::ProtectBlock &&
             (have.blocks.length != need.blocks.length || grant.allowed.physical.length != plan.extent.length ||
              grant.additional->physical.length != plan.additional->physical.length)) return denied;
+    }
+#if OWE_EPROM
+    if (request.operation == MemoryOp::ReadTmex) {
+        const auto needed = plan.protectionScope.lock;
+        const auto allowed = grant.protectionScope.lock;
+        if (needed.offset != allowed.offset || needed.length != allowed.length) return denied;
     }
 #endif
     if (trigger) {
@@ -660,6 +690,9 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
         invalidateSelection();
         selection.wire_ = stamp();
     }
+#if OWE_EPROM
+    if (profile.eprom) return readEpromFrame(profile, selection, extent, bytes);
+#endif
 #if defined(OWE_TMF) || OWE_DS28EC20
     const std::uint8_t opcode = pageCrc ? 0xa5 : 0xf0;
 #else
@@ -683,12 +716,26 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
 
 Status Session::readPayload(Selection selection, const std::uint8_t* header, std::size_t length,
                             Range extent, std::uint8_t* bytes) noexcept {
+#if OWE_EPROM
+    const auto sent = readHeader(selection, header, length);
+    return sent.ok() ? readBytes(selection, extent, bytes) : sent;
+}
+
+Status Session::readHeader(Selection selection, const std::uint8_t* header, std::size_t length) noexcept {
+#endif
     auto status = transferSelected(selection, header, nullptr, length);
     if (!status.ok()) {
         // A failed read header belongs to the acquisition.
         if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Read;
         return status;
     }
+#if OWE_EPROM
+    return status;
+}
+
+Status Session::readBytes(Selection selection, Range extent, std::uint8_t* bytes) noexcept {
+    auto status = Status::Ok();
+#endif
     const auto maximum = call.port_->maxRxBytes;
     for (std::size_t done = 0; done < extent.length;) {
         const auto left = extent.length - done;
@@ -723,6 +770,17 @@ Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range exte
         if (!contains(tmfStatusSpace(profile.id, extent.offset), extent)) return call.fail(outside);
     } else
 #endif
+#if OWE_DS28E04
+    if (profile.externalAddress && pioFields(extent)) {
+        // Dedicated PIO calls only. Never expose these through checkRange.
+    } else
+#endif
+#if OWE_EPROM
+    if (profile.eprom) {
+        const auto valid = checkEpromFrame(profile, epromOp, extent);
+        if (!valid.ok()) return call.fail(valid);
+    } else
+#endif
     if (!(profile.controls && extent.offset == admin.offset && extent.length == admin.length) &&
         !contains({0, profile.capacity}, extent)) return call.fail(outside);
     Selection selection{};
@@ -743,13 +801,25 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     // D034 requires independently addressed whole units. A DS2431
     // activation may additionally require its complete 32-byte page.
     if (!knownProfile(profile)) return call.fail(unsupported);
-    const bool pageCrc = usesPageCrc(profile) && extent.offset < profile.capacity;
-    const bool statusFields = isTmf(profile) && !pageCrc;
-    if (!extent.length || (!statusFields && ((extent.length != profile.unitBytes &&
-        extent.length != profile.pageBytes) || extent.offset % extent.length))) return call.fail(invalid);
-#ifdef OWE_TMF
-    if (statusFields && !contains(tmfStatusSpace(profile.id, extent.offset), extent)) return call.fail(outside);
+    bool pageCrc = usesPageCrc(profile) && extent.offset < profile.capacity;
+#if OWE_EPROM
+    if (profile.eprom) {
+        const auto valid = checkEpromFrame(profile, epromOp, extent);
+        if (!valid.ok()) return call.fail(valid);
+        pageCrc = epromOp != MemoryOp::Read || endsEprom(profile, extent);
+    } else
 #endif
+    {
+        bool statusFields = isTmf(profile) && !pageCrc;
+#if OWE_DS28E04
+        statusFields |= profile.externalAddress && pioFields(extent);
+#endif
+        if (!extent.length || (!statusFields && ((extent.length != profile.unitBytes &&
+            extent.length != profile.pageBytes) || extent.offset % extent.length))) return call.fail(invalid);
+#ifdef OWE_TMF
+        if (isTmf(profile) && statusFields && !contains(tmfStatusSpace(profile.id, extent.offset), extent)) return call.fail(outside);
+#endif
+    }
     // These are slices of preflighted storage. Neither acquisition may
     // overwrite the other image or the preimage/verification reference.
     const Buffer images[]{{first, extent.length}, {second, pageCrc ? 0 : extent.length},
@@ -763,6 +833,9 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     else std::fill_n(first, extent.length, std::uint8_t{0xa5});
     status = acquireRead(profile, read, extent, first, true);
     if (!status.ok() || pageCrc) return status;
+#if OWE_EPROM
+    if (!second) return call.fail(invalid);
+#endif
     // A reused comparison buffer cannot stand in for another response.
     primeComparison(second, first, extent.length);
     status = acquireRead(profile, read, extent, second);
@@ -781,6 +854,9 @@ struct ReadSink {
     Buffer external{};
     std::optional<Mismatch>* mismatch{};
     std::uint32_t* checksum{};
+#if OWE_EPROM
+    TmexTrace* trace{};
+#endif
 };
 
 namespace {
@@ -789,7 +865,7 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
     auto& result = read.result;
     const bool controls = plan.regionKind == RegionKind::Control;
     const bool pageCrc = !controls && usesPageCrc(*plan.profile, operation);
-    const bool checked = operation != MemoryOp::Read || pageCrc;
+    const bool checked = operation != MemoryOp::Read || plan.profile->pairedReads || pageCrc;
     auto unit = plan.first;
     while (result.validPrefix < result.requested) {
         const auto done = result.validPrefix;
@@ -798,10 +874,17 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         // The entire control span is the result. Ordinary reads must
         // instead hide corroborated neighbors outside the caller slice.
         auto* first = controls ? buffer.data : buffer.workspace;
-        auto status = checked
-            ? session.readEvidence(*plan.profile, read, extent, first,
-                                   controls ? buffer.workspace : first + extent.length)
-            : session.acquireRead(*plan.profile, read, extent, buffer.data);
+#if OWE_EPROM
+        std::size_t expectedRx{};
+#endif
+        auto status =
+#if OWE_EPROM
+            plan.profile->eprom ? readEpromSlice(session, plan, read, operation, extent, buffer,
+                                                 sink ? sink->trace : nullptr, expectedRx) :
+#endif
+            checked ? session.readEvidence(*plan.profile, read, extent, first,
+                                           controls ? buffer.workspace : first + extent.length)
+                    : session.acquireRead(*plan.profile, read, extent, buffer.data);
 
         const auto* sliceBytes = checked ? first + (slice.offset - extent.offset) : buffer.data;
         if (status.ok() && sink && sink->mismatch) {
@@ -819,15 +902,28 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
         observed.txBytes -= result.transfer.txBytes;
         observed.rxBytes -= result.transfer.rxBytes;
         if (!status.ok()) observed.primary = status;
-        const auto expected = pageCrc ? extent.length + 2 : extent.length * (checked ? 2u : 1u);
+        const auto expected =
+#if OWE_EPROM
+            plan.profile->eprom ? expectedRx :
+#endif
+            pageCrc ? extent.length + 2 : extent.length * (checked ? 2u : 1u);
         const auto credited = result.recordChunk({done, slice.length}, expected, observed);
         if (!credited.ok()) return credited;
+#if OWE_EPROM
+        if (plan.profile->eprom)
+            read.integrity = operation == MemoryOp::Read && plan.acquisitions == 2
+                ? ReadIntegrity::Corroborated : ReadIntegrity::PageCrc;
+#endif
         if (!checked) break;
         if (sink && sink->checksum)
             *sink->checksum = crc32Update(*sink->checksum, sliceBytes, slice.length);
         else if (!controls && !(sink && sink->mismatch))
             std::copy_n(sliceBytes, slice.length, buffer.data + done);
-        read.integrity = pageCrc ? ReadIntegrity::PageCrc : ReadIntegrity::Corroborated;
+
+#if OWE_EPROM
+        if (!plan.profile->eprom)
+#endif
+            read.integrity = pageCrc ? ReadIntegrity::PageCrc : ReadIntegrity::Corroborated;
         if (result.validPrefix == result.requested) break;
         const auto next = nextUnit(*plan.profile, {RegionKind::Ordinary, plan.extent},
                                    plan.physical.offset - plan.extent.offset + result.validPrefix,
@@ -1038,25 +1134,23 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
         if (!status.ok()) return call.fail(status);
     } else
 #endif
-#if OWE_DS28EC20
-    if (blockControls(*plan.profile)) {
+    if (registerPage(*plan.profile)) {
+        const auto admin = controlUnit(*plan.profile);
         const bool control = plan.regionKind == RegionKind::Control;
         auto* raw = control ? storage.workspace : comparison;
-        comparison = raw + ecRegisters.length;
+        comparison = raw + admin.length;
         // Check the entire pair before any data staging, even for an
         // equal skip or when only the last block is closed.
-        status = readPreimage(*plan.profile, source, ecRegisters, raw, comparison,
+        status = readPreimage(*plan.profile, source, admin, raw, comparison,
                               control ? storage.expected : nullptr);
         if (status.ok()) {
             call.request_.phase = ProtocolPhase::Compare;
-            status = checkEcControls(plan, raw);
+            status = plan.profile->checkRegisters ? plan.profile->checkRegisters(plan, raw) : unsupported;
         }
         if (control) storage.records[0].compare = status;
         if (!status.ok()) return call.fail(status);
         if (control) return status;
-    } else
-#endif
-    if (plan.profile->controls) {
+    } else if (plan.profile->controls) {
         ControlRead controls{};
         controls.read.source = source;
         controls.read.generation = entry.generation;
@@ -1128,7 +1222,11 @@ Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow
     const std::uint8_t* intended{};
     const auto status = preparedImage(prepared, row, intended);
     std::size_t accepted{};
+#if ONEWIRE_EEPROM_ROW_POLICY
+    return status.ok() ? stageUnit(*prepared.profile_, prepared.rom_, row, intended, staged, accepted) : status;
+#else
     return status.ok() ? stageUnit(prepared.rom_, row, intended, staged, accepted) : status;
+#endif
 }
 
 Status Session::stagePage(const PreparedPages& prepared, Range page, StagedPage& staged) noexcept {
@@ -1227,10 +1325,18 @@ Status Session::verifyScratchpad(Selection selection, const std::array<std::uint
     return Status::Ok();
 }
 
+#if ONEWIRE_EEPROM_ROW_POLICY
+Status Session::stageUnit(const Profile& profile, RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
+                          std::size_t& accepted) noexcept {
+    const auto limit = profile.pageProvisioning ? registers.offset + registers.length : profile.capacity;
+    if (profile.commands.scratchpadCrc != FrameCrc::Inverted16 || profile.commands.endingMask != 7 ||
+        row.length != Row{}.size() || row.offset % row.length || !contains({0, limit}, row)) return call.fail(invalid);
+#else
 Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                           std::size_t& accepted) noexcept {
     if (row.length != Row{}.size() || row.offset % row.length ||
         !contains({0, registers.offset + registers.length}, row)) return call.fail(invalid);
+#endif
 
     // DS28E07 Rev 7 Fig. 7a and DS2431 Rev 16 pp. 19–21. E[2:0]=7, PF=AA=0,
     // fixed bits zero. ROM framing stays outside both CRC domains.
@@ -1321,7 +1427,11 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         if (status.ok()) status = takeStagedPage(staged, unit, selection, fields);
     } else if (plan.profile->controls) {
         StagedRow staged{};
+#if ONEWIRE_EEPROM_ROW_POLICY
+        status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
+#else
         status = stageUnit(request.source.rom, unit, intended, staged, record.stagedBytes);
+#endif
         if (status.ok()) status = takeStagedRow(staged, unit, selection, fields);
     }
     if (status.ok()) status = reselectRom(selection);
@@ -1831,7 +1941,10 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     result.additional = plan.additional;
     if (provision && provision->operation == MemoryOp::LockCopies) {
         result.copyLock = Range{0x80, 16};
-        result.refreshPages = protectedPages(controls.expected);
+#if ONEWIRE_EEPROM_ROW_POLICY
+        if (plan.profile && plan.profile->protectedRefresh)
+#endif
+            result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
     const bool needsHistory = plan.profile && plan.profile->controls &&
@@ -1952,6 +2065,10 @@ Status ControlRead::status() const noexcept {
 }
 
 bool ControlRead::refreshPossible(std::size_t page) const noexcept {
+#if ONEWIRE_EEPROM_ROW_POLICY
+    const auto* profile = resolveProfile(read.source.identity, read.source.rom);
+    if (!profile || !profile->protectedRefresh) return false;
+#endif
     return status().ok() && field != UserField::Unknown && !copyLocked &&
            page < pages.size() && pages[page] == Protection::Protected;
 }
@@ -1985,6 +2102,14 @@ MemoryRead Driver::read(BusRequest job, const MemoryRequest& request, const Memo
                         ReadBuffer buffer) noexcept {
     return runRead(job, request, grant, buffer, false);
 }
+
+#if OWE_EPROM
+MemoryRead Driver::readTmex(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                            ReadBuffer buffer, TmexTrace& trace) noexcept {
+    ReadSink sink{{&trace, sizeof trace}, nullptr, nullptr, &trace};
+    return runRead(job, request, grant, buffer, false, false, &sink);
+}
+#endif
 
 MemoryRead Driver::readOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                             ReadBuffer buffer) noexcept {
@@ -2047,8 +2172,12 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     read.physical = plan.physical;
     read.extent = plan.extent;
     if (plan.profile) read.erasedByte = plan.profile->erasedByte;
-    const bool ti = plan.profile && isTmf(*plan.profile);
-    const bool appropriate = request.operation == MemoryOp::ReadControls ? controls != ti && !sink && !once :
+    const bool rawControls = plan.profile && (isTmf(*plan.profile) || isEprom(*plan.profile));
+    const bool appropriate =
+#if OWE_EPROM
+        sink && sink->trace ? request.operation == MemoryOp::ReadTmex :
+#endif
+        request.operation == MemoryOp::ReadControls ? controls != rawControls && !sink && !once :
         !controls && (request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate);
     if (status.ok() && (!appropriate || (controls && buffer.capacity != controlUnit(*plan.profile).length)))
         status = unsupported;
@@ -2067,6 +2196,9 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
                                                buffer.workspace, buffer.workspaceBytes}, &grant, nullptr, nullptr,
                               checksum, sink && !compare ? sink->external : Buffer{});
     }
+#if OWE_EPROM
+    if (status.ok() && sink && sink->trace) sink->trace->count = 0;
+#endif
     if (!status.ok() || !result.requested) {
         result.transfer.primary = status;
         return read;

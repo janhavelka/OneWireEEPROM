@@ -140,6 +140,11 @@ void inventoryPairs() {
     port.callbackUs = 50000;
     auto line = searchLine(port);
     line.startupUs = 15000;
+    line.slot = {86000, 86000};
+    line.beforeResetNs = line.recoveryNs = 6000;
+#if ONEWIRE_EEPROM_PROFILE_DS28E04
+    const ExternalRom addressed{{0x1c, 1, 2, 3, 4, 5, 6, 0xf5}, {Id::Ds28e04, 42}, 1, 2800, false};
+#endif
     LinePart parts[2]{};
     LinePopulation population{parts, 2, 5000, 5000, 0, 70, 2000, 500, 10000, 1700, true, true, true};
     line.population = &population;
@@ -149,7 +154,20 @@ void inventoryPairs() {
         for (std::size_t j = i + 1; const auto* b = compiledPart(j); ++j) {
             parts[0] = {a->variants->id, 1};
             parts[1] = {b->variants->id, 1};
-            CHECK(estimate(port, {}, bounds).ok());
+#if ONEWIRE_EEPROM_PROFILE_DS28E04
+            for (auto& part : parts)
+                if (part.id == addressed.identity.profile) part = {part.id, 1, 20, &addressed};
+#endif
+            const auto limitedSink = [](Id id) {
+                return id == Id::Ds2502 || id == Id::Ds2505 || id == Id::Ds2506 || id == Id::Ds2432;
+            };
+            const bool sink = limitedSink(parts[0].id) || limitedSink(parts[1].id);
+            const bool ti = a->variants->manufacturer == Manufacturer::TexasInstruments ||
+                            b->variants->manufacturer == Manufacturer::TexasInstruments;
+            population.pullupOhm = 500;
+            CHECK(estimate(port, {}, bounds).ok() == !sink);
+            if (sink) population.pullupOhm = 1500;
+            CHECK(estimate(port, {}, bounds).ok() == !(sink && ti));
             population.maximumC = 86;
             CHECK(!estimate(port, {}, bounds).ok());
             population.maximumC = 70;

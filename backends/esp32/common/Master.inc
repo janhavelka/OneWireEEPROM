@@ -37,6 +37,9 @@ Status Master::begin(const Board& board, Platform platform) {
             // This GPIO board contract cannot declare an SDQ population.
             // A TI target still fails fitsProfile at driver admission.
             if (part->variants[j].manufacturer == Manufacturer::TexasInstruments) continue;
+            // A compiled profile requiring slower slots cannot join this
+            // fixed-rate board. Driver admission checks the same floor.
+            if (part->variants[j].minimumSlotNs > envelope_.slot.minNs) continue;
             if (!fitsProfile(part->variants[j], envelope_)) return fault;
         }
     }

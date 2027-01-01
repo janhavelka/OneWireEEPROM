@@ -5,6 +5,7 @@
 /// Passive silicon facts. No query probes a ROM or permits a command.
 
 #include "OneWireEEPROM/Transport.h"
+#include "OneWireEEPROM/Eprom.h"
 #include <array>
 
 #ifdef ONEWIRE_EEPROM_CONFIG_DS28E07
@@ -79,6 +80,18 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS28EC20A == 0 || ONEWIRE_EEPROM_PROFILE_DS
               "Select DS28EC20A with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28E04
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28E04
+#define ONEWIRE_EEPROM_PROFILE_DS28E04 ONEWIRE_EEPROM_CONFIG_DS28E04
+#elif ONEWIRE_EEPROM_PROFILE_DS28E04 != ONEWIRE_EEPROM_CONFIG_DS28E04
+#error "Conflicting DS28E04 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28E04
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28E04 == 0 || ONEWIRE_EEPROM_PROFILE_DS28E04 == 1,
+              "Select DS28E04 with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_CONFIG_TMF0008
 #ifndef ONEWIRE_EEPROM_PROFILE_TMF0008
 #define ONEWIRE_EEPROM_PROFILE_TMF0008 ONEWIRE_EEPROM_CONFIG_TMF0008
@@ -115,6 +128,80 @@ static_assert(ONEWIRE_EEPROM_PROFILE_TMF0064 == 0 || ONEWIRE_EEPROM_PROFILE_TMF0
               "Select TMF0064 with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS2502
+#ifndef ONEWIRE_EEPROM_PROFILE_DS2502
+#define ONEWIRE_EEPROM_PROFILE_DS2502 ONEWIRE_EEPROM_CONFIG_DS2502
+#elif ONEWIRE_EEPROM_PROFILE_DS2502 != ONEWIRE_EEPROM_CONFIG_DS2502
+#error "Conflicting DS2502 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS2502
+static_assert(ONEWIRE_EEPROM_PROFILE_DS2502 == 0 || ONEWIRE_EEPROM_PROFILE_DS2502 == 1,
+              "Select DS2502 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS2505
+#ifndef ONEWIRE_EEPROM_PROFILE_DS2505
+#define ONEWIRE_EEPROM_PROFILE_DS2505 ONEWIRE_EEPROM_CONFIG_DS2505
+#elif ONEWIRE_EEPROM_PROFILE_DS2505 != ONEWIRE_EEPROM_CONFIG_DS2505
+#error "Conflicting DS2505 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS2505
+static_assert(ONEWIRE_EEPROM_PROFILE_DS2505 == 0 || ONEWIRE_EEPROM_PROFILE_DS2505 == 1,
+              "Select DS2505 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS2506
+#ifndef ONEWIRE_EEPROM_PROFILE_DS2506
+#define ONEWIRE_EEPROM_PROFILE_DS2506 ONEWIRE_EEPROM_CONFIG_DS2506
+#elif ONEWIRE_EEPROM_PROFILE_DS2506 != ONEWIRE_EEPROM_CONFIG_DS2506
+#error "Conflicting DS2506 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS2506
+static_assert(ONEWIRE_EEPROM_PROFILE_DS2506 == 0 || ONEWIRE_EEPROM_PROFILE_DS2506 == 1,
+              "Select DS2506 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28E54
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28E54
+#define ONEWIRE_EEPROM_PROFILE_DS28E54 ONEWIRE_EEPROM_CONFIG_DS28E54
+#elif ONEWIRE_EEPROM_PROFILE_DS28E54 != ONEWIRE_EEPROM_CONFIG_DS28E54
+#error "Conflicting DS28E54 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28E54
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28E54 == 0 || ONEWIRE_EEPROM_PROFILE_DS28E54 == 1,
+              "Select DS28E54 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS2432
+#ifndef ONEWIRE_EEPROM_PROFILE_DS2432
+#define ONEWIRE_EEPROM_PROFILE_DS2432 ONEWIRE_EEPROM_CONFIG_DS2432
+#elif ONEWIRE_EEPROM_PROFILE_DS2432 != ONEWIRE_EEPROM_CONFIG_DS2432
+#error "Conflicting DS2432 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS2432
+static_assert(ONEWIRE_EEPROM_PROFILE_DS2432 == 0 || ONEWIRE_EEPROM_PROFILE_DS2432 == 1,
+              "Select DS2432 with 0 or 1");
+#endif
+
+// Compile shared paths by capability. Disabled paths keep the original layout.
+#if ONEWIRE_EEPROM_PROFILE_DS2502 || ONEWIRE_EEPROM_PROFILE_DS2505 || ONEWIRE_EEPROM_PROFILE_DS2506
+#define ONEWIRE_EEPROM_EPROM_READ 1
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E04 || ONEWIRE_EEPROM_PROFILE_DS28EC20 || ONEWIRE_EEPROM_PROFILE_DS28EC20A
+#define ONEWIRE_EEPROM_REGISTER_PAGE 1
+#endif
+#if ONEWIRE_EEPROM_EPROM_READ || ONEWIRE_EEPROM_PROFILE_DS2432 || ONEWIRE_EEPROM_PROFILE_DS28E54 || ONEWIRE_EEPROM_PROFILE_DS28E04
+#define ONEWIRE_EEPROM_LINE_LIMITS 1
+#endif
+#if ONEWIRE_EEPROM_LINE_LIMITS || ONEWIRE_EEPROM_PROFILE_DS28E07
+#define ONEWIRE_EEPROM_ROW_POLICY 1
+#endif
+
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
@@ -136,9 +223,15 @@ enum class ProfileId : std::uint8_t {
     Ds2430a = 10,          ///< Optional ADI DS2430A, March 2026. Standard only.
     Ds28ec20 = 11,         ///< ADI DS28EC20 Rev 10, original.
     Ds28ec20A = 12,        ///< ADI DS28EC20A Rev 10, separate startup load.
+    Ds28e04 = 13,          ///< Maxim DS28E04-100, December 2011.
     Tmf0008 = 16,          ///< Optional TI TMF0008, SLVSIV3.
     Tmf0020 = 17,          ///< Optional TI TMF0020, SLVSJQ4.
-    Tmf0064 = 18           ///< Optional TI TMF0064, SLVSJQ6A.
+    Tmf0064 = 18,          ///< Optional TI TMF0064, SLVSJQ6A.
+    Ds2502 = 19,           ///< Optional DS2502 Rev 3/15, reads only.
+    Ds2505 = 20,           ///< Optional DS2505 071107, reads only.
+    Ds2506 = 21,           ///< Optional DS2506 062100, reads only.
+    Ds28e54 = 22,          ///< Optional ADI DS28E54 Rev 2, legacy area only.
+    Ds2432 = 23            ///< Optional Maxim DS2432, September 2012, ROM only.
 };
 
 /// Owner evidence for one ROM. Retire the binding when the record changes.
@@ -163,7 +256,9 @@ enum class AddressOrder : std::uint8_t {
 /// Integrity field at the end of one memory command.
 enum class FrameCrc : std::uint8_t {
     None,      ///< No payload CRC.
-    Inverted16 ///< Inverted CRC-16, low byte first, including opcode and excluding ROM selection.
+    Inverted16, ///< Inverted CRC-16, low byte first, including opcode and excluding ROM selection.
+    Split8,     ///< C3 header and data CRC-8, independently seeded.
+    Split16     ///< A5 header with redirection and separate data CRC-16, both inverted.
 };
 
 /// Read Memory effects on an existing scratchpad.
@@ -172,7 +267,7 @@ enum class ReadEffect : std::uint8_t {
     OverwriteTargetAndScratchpad, ///< Masks address to nine bits, replaces TA and loads pages while reading.
     OverwriteTarget,             ///< DS2433 replaces TA, leaves E/S unchanged. Retire staging.
     ReloadScratchpad,            ///< DS2430A reloads all ordinary bytes on F0.
-    InvalidateCopy,              ///< TI forbids Copy after either memory read until restaged.
+    InvalidateCopy,              ///< Retire staging on read. TI also forbids Copy until restaged.
     BadSequence                  ///< F0 and A5 set internal BS until a new Write Scratchpad address.
 };
 
@@ -182,7 +277,8 @@ enum class CopyOrigin : std::uint8_t {
     LastEsRisePlusReh, ///< Same edge plus the speed-specific maximum tREH.
     LastLowZero,       ///< DS2433 assist deadline is measured from the end of the final zero low.
     LastKeyRisePlusReh, ///< Final validation key slot rise plus maximum tREH.
-    AuthorizationEnd   ///< TI idle interval following the authorization byte.
+    AuthorizationEnd,  ///< TI idle interval following the authorization byte.
+    None               ///< No EEPROM copy command.
 };
 
 /// Command evidence independent of the selected edit policy.
@@ -193,7 +289,7 @@ struct MemoryCommands {
     std::uint8_t endingMask{}; ///< E/S bits holding the last complete byte offset.
     std::uint8_t fixedZeroMask{}; ///< E/S reserved bits required clear.
     AddressOrder addressOrder{AddressOrder::Ta1Ta2}; ///< Both original parts transmit TA1 first.
-    FrameCrc memoryCrc{};     ///< Page evidence CRC. TI also requires it for Read. F0 has none.
+    FrameCrc memoryCrc{};     ///< Page evidence CRC. EPROM F0 has a payload CRC only at memory end.
     FrameCrc copyCrc{};       ///< Copy Scratchpad integrity field.
     std::uint8_t completion{0xaa}; ///< First alternating byte, or zero when no completion is sent.
 };
@@ -204,7 +300,7 @@ struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
     Manufacturer manufacturer{}; ///< Source manufacturer.
     /// Data sheet revision. Zero for DS2433 and initial TI sheets, 1 for TI A,
-    /// year suffix 26 for DS2430A.
+    /// year suffix for DS2430A, DS28E04-100, DS2432 and add-only parts.
     std::uint8_t documentRevision{};
     std::uint8_t family{};       ///< Necessary ROM consistency check only.
     std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
@@ -213,7 +309,7 @@ struct Profile {
     std::size_t minimumCopyBytes{}; ///< Smallest silicon copy within one scratchpad.
     std::size_t unitBytes{};     ///< Driver edit size and alignment, including D026.
     bool controls{};             ///< Separate protection registers govern page permissions.
-    MemoryCommands commands{};   ///< Command evidence for this exact revision.
+    MemoryCommands commands{};   ///< Command evidence. Ignore for ROM-only profiles.
     std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved power, timing or load.
     std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only. Overdrive unavailable.
     std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
@@ -228,6 +324,33 @@ struct Profile {
     bool (*timing)(const LineEnvelope&) noexcept{}; ///< Additional board and waveform conditions.
     bool (*supplyTable)(const struct OperatingWindow&) noexcept{}; ///< Disjoint tables require a declared line.
     bool (*residual)(const CopyCircuit&) noexcept{}; ///< Proof for a table-defined programming floor.
+#if ONEWIRE_EEPROM_REGISTER_PAGE
+    Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept{}; ///< Paired register preflight.
+    bool externalAddress{};      ///< Requires independently declared ROM address pins.
+    std::uint16_t protectionBlockBytes{}; ///< Bytes per control in a separate EEPROM register page.
+#else
+    static constexpr Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept = nullptr;
+    static constexpr std::uint16_t protectionBlockBytes{};
+#endif
+#if ONEWIRE_EEPROM_ROW_POLICY
+    bool pairedReads{};          ///< Require two complete unit acquisitions even for Read.
+    bool pageProvisioning{};     ///< Dedicated page, lock and user-field mutations implemented.
+    bool protectedRefresh{};     ///< Silicon allows identical refresh of a protected page before copy lock.
+    std::uint32_t minimumSlotNs{65000}; ///< Standard slot floor including any stricter rate cap.
+#else
+    static constexpr bool pairedReads = false;
+    static constexpr std::uint32_t minimumSlotNs = 65000;
+#endif
+#if ONEWIRE_EEPROM_EPROM_READ
+    const EpromMap* eprom{};     ///< Separate physical status map for add-only reads only.
+#else
+    static constexpr const EpromMap* eprom = nullptr;
+#endif
+#if ONEWIRE_EEPROM_LINE_LIMITS
+    bool requiresPopulation{};  ///< Owner must declare every position before target access.
+    std::uint16_t maximumPullupOhm{2200}; ///< Largest supported resistor including tolerance.
+    std::uint16_t sinkMa{}; ///< If nonzero, current guaranteed at 400 mV low.
+#endif
 };
 
 /// One compiled part. The marking classes reference the same records
@@ -285,6 +408,9 @@ static constexpr ProfileSelection clientSelection = [] {
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20A) && ONEWIRE_EEPROM_PROFILE_DS28EC20A
     value.optional |= std::uint32_t{1} << 4;
 #endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E04) && ONEWIRE_EEPROM_PROFILE_DS28E04
+    value.optional |= std::uint32_t{1} << 5;
+#endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     value.optional |= std::uint32_t{1} << 8;
 #endif
@@ -293,6 +419,21 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0064) && ONEWIRE_EEPROM_PROFILE_TMF0064
     value.optional |= std::uint32_t{1} << 10;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2502) && ONEWIRE_EEPROM_PROFILE_DS2502
+    value.optional |= std::uint32_t{1} << 11;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2505) && ONEWIRE_EEPROM_PROFILE_DS2505
+    value.optional |= std::uint32_t{1} << 12;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2506) && ONEWIRE_EEPROM_PROFILE_DS2506
+    value.optional |= std::uint32_t{1} << 13;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28E54) && ONEWIRE_EEPROM_PROFILE_DS28E54
+    value.optional |= std::uint32_t{1} << 14;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2432) && ONEWIRE_EEPROM_PROFILE_DS2432
+    value.optional |= std::uint32_t{1} << 15;
 #endif
     return value;
 }();

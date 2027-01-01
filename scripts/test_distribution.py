@@ -27,10 +27,13 @@ from hil_protocol import decode, exact, terminal
 PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
 # Independent inventory of optional parts in registry order.
-PARTS = {"DS28E07": (8, "Ds28e07.cpp"), "DS2433": (9, "Ds2433.cpp"),
-         "DS24B33A": (6, "Ds24b33A.cpp"), "DS2430A": (10, "Ds2430a.cpp"),
+PARTS = {"DS24B33A": (6, "Ds24b33A.cpp"), "DS28E07": (8, "Ds28e07.cpp"),
+         "DS2433": (9, "Ds2433.cpp"), "DS2430A": (10, "Ds2430a.cpp"),
          "DS28EC20": (11, "Ds28ec20.cpp"), "DS28EC20A": (12, "Ds28ec20.cpp"),
-         "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp")}
+         "DS28E04": (13, "Ds28e04.cpp"),
+         "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp"),
+         "DS2502": (19, "Ds2502.cpp"), "DS2505": (20, "Ds2505.cpp"), "DS2506": (21, "Ds2506.cpp"),
+         "DS28E54": (22, "Ds28e54.cpp"), "DS2432": (23, "Ds2432.cpp")}
 TMF = {"TMF0008", "TMF0020", "TMF0064"}  # Share one more source.
 SOURCES = PIO_SOURCES - {"Tmf.cpp", *(name for _, name in PARTS.values())}
 # Baseline, each part alone and every part together.
@@ -250,6 +253,8 @@ def verify_source_guards(repo):
                     original.replace(b"src/Ds28e07.cpp", b"src/Bus.cpp"),
                     original.replace(b"DS28EC20 11", b"DS28EC20 12"),
                     original.replace(b"DS28EC20A 12 src/Ds28ec20.cpp", b"DS28EC20A 12 src/Ds28e07.cpp"),
+                    original.replace(b"DS28E04 13", b"DS28E04 12"),
+                    original.replace(b"src/Ds28e04.cpp", b"src/Ds28e07.cpp"),
                     original.replace(b"DS2430A 10", b"DS2430A 8"),
                     original.replace(b"src/Ds2430a.cpp", b"src/Bus.cpp"),
                     original.replace(b'string(APPEND onewireeeprom_selection ",${id}")', b""),

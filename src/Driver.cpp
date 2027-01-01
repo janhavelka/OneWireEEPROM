@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "OneWireEEPROM/Driver.h"
 #include "Session.h"
+#include "Ds28e04.h"
 
 namespace onewireeeprom {
 namespace {
@@ -10,8 +11,13 @@ constexpr auto offline = Status::Error(Err::Protected, "Explicit recovery requir
 
 Status validate(const Transport& port, const Config& config) noexcept {
     if (!config.offlineThreshold) return Status::Error(Err::InvalidArgument, "Zero failure threshold");
+#if OWE_DS28E04
+    const auto* profile = resolveProfile(config.identity, config.rom);
+    if (!profile && !romCrcValid(config.rom)) return Status::Error(Err::Crc, "Invalid driver ROM");
+#else
     if (!romCrcValid(config.rom)) return Status::Error(Err::Crc, "Invalid driver ROM");
     const auto* profile = resolveProfile(config.identity, config.rom);
+#endif
     if (!profile) return Status::Error(Err::UnsupportedProfile, "Unsupported exact profile");
     return checkWindow(port, *profile, config.window);
 }
@@ -93,6 +99,10 @@ Status Driver::bind(Bus& bus, Config config) noexcept {
     auto status = validate(*port, config);
     if (!status.ok()) return status;
 
+#if OWE_DS28E04
+    status = checkExternal(bus.binding(), config.identity, config.rom, config.window);
+    if (!status.ok()) return status;
+#endif
     auto next = isBound() ? claim_ : Claim{};
     const bool sameTarget = next.bus == &bus && config.rom == settings_.config.rom;
     if (next.bus && conflictingPart(settings_.config, config.rom, config.identity))

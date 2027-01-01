@@ -2,9 +2,14 @@
 #pragma once
 
 #include "OneWireEEPROM/Bus.h"
+#include "OneWireEEPROM/Memory.h"
+#include "Eprom.h"
 
 namespace onewireeeprom {
 
+struct PioRequest;
+struct PioResult;
+enum class MemoryOp : std::uint8_t;
 struct Identity;
 struct MemorySource;
 struct Ds2430aRead;
@@ -30,10 +35,33 @@ struct OverdriveRequest;
 bool validFastEnvelope(const LineEnvelope& e) noexcept;
 #endif
 
+#if ONEWIRE_EEPROM_REGISTER_PAGE
+// Shared by the EEPROM register pages. Lock bytes use either marker.
+constexpr Protection permission(std::uint8_t byte) noexcept {
+    return byte == 0x55 ? Protection::Protected : byte == 0xaa ? Protection::Emulated : Protection::Open;
+}
+
+inline Status checkOpenBlocks(const MemoryPlan& plan, const std::uint8_t* bytes,
+                              const char* message) noexcept {
+    const auto blocks = plan.protectionScope.blocks;
+    const auto width = plan.profile->protectionBlockBytes;
+    const auto end = (blocks.offset + blocks.length) / width;
+    for (auto i = blocks.offset / width; i < end; ++i)
+        if (permission(bytes[i]) != Protection::Open)
+            return Status::Error(Err::Protected, message, static_cast<int>(i));
+    return Status::Ok();
+}
+
+#endif
+
 bool fitsPopulation(const LineEnvelope& envelope) noexcept;
 bool linePower(const Transport& port, const Profile* copying = nullptr,
                const CopyRequirement* raw = nullptr) noexcept;
 bool admitsTarget(const Profile& profile, const LineEnvelope& envelope, const OperatingWindow& window) noexcept;
+// Match Session::transferBlock for an unsplit TX or RX.
+inline std::uint32_t callbacks(std::size_t length, std::size_t maximum) noexcept {
+    return length <= maximum ? 1u : static_cast<std::uint32_t>(8 * length);
+}
 
 // Shared passive calculations and identity checks. No transport callbacks.
 bool same(BusBinding a, BusBinding b) noexcept;
@@ -135,6 +163,11 @@ struct PoweredSlot {
 // reference to inner helpers. Finish even on open failure.
 struct Session {
     static const Transport* transport(BusBinding binding) noexcept;
+    static const ExternalRom* externalRom(BusBinding binding, const RomId& rom) noexcept;
+    Status observeExternal(const RomId& rom) noexcept;
+    void retireExternal(const RomId& rom) noexcept;
+    Status runPio(const Profile& profile, const MemorySource& source, const PioRequest& request,
+                  PioResult& result) noexcept;
     static Status claim(Bus& bus, const void* owner, const RomId& rom, Claim& token) noexcept;
     static bool owns(const Claim& token, const void* owner) noexcept;
     static Status release(const Claim& token, const void* owner) noexcept;
@@ -146,6 +179,11 @@ struct Session {
     WireStamp stamp() const noexcept;
     Transfer progress() const noexcept { return call.result_; }
     bool sourceLost() const noexcept { return call.sourceLost_; }
+#if OWE_EPROM
+    // AA addresses overlap ordinary data. Never infer the space from TA.
+    MemoryOp epromOp{};
+    std::uint8_t epromRedirect{};
+#endif
     Status acquireRead(const Profile& profile, MemoryRead& read, Range extent, std::uint8_t* bytes,
                        bool evidence = false) noexcept;
     // Paired reads require two disjoint images. A5 uses only the first.
@@ -188,7 +226,11 @@ struct Session {
     Status resetLine(bool& present, WireSpeed speed = WireSpeed::Standard) noexcept;
 #endif
     std::optional<WireSpeed> speed() const noexcept;
+#if ONEWIRE_EEPROM_PROFILE_DS28E04
+    Status checkTarget(RomId rom, bool conditional = false) noexcept;
+#else
     Status checkTarget(RomId rom) noexcept;
+#endif
     // Success means the frame was sent. Check selected() for prior participation.
     Status selectRom(RomId rom, Selection& selection, RomCommand command = RomCommand::Match) noexcept;
     bool selected(const Selection& selection) noexcept;
@@ -232,6 +274,11 @@ private:
     Status requireSelection(const Selection& selection) noexcept;
     Status readPayload(Selection selection, const std::uint8_t* header, std::size_t length,
                        Range extent, std::uint8_t* bytes) noexcept;
+#if OWE_EPROM
+    Status readHeader(Selection selection, const std::uint8_t* header, std::size_t length) noexcept;
+    Status readBytes(Selection selection, Range extent, std::uint8_t* bytes) noexcept;
+    Status readEpromFrame(const Profile& profile, Selection selection, Range extent, std::uint8_t* bytes) noexcept;
+#endif
     Status readFrame(const Profile& profile, Selection& selection, Range extent, std::uint8_t* bytes,
                      bool pageCrc = false) noexcept;
     Status readPreimage(const Profile& profile, const MemorySource& source, Range unit,
@@ -260,8 +307,13 @@ private:
     template <std::size_t Width>
     Status takeStaged(StagedScratchpad<Width>& staged, Range unit, Selection& selection,
                       std::array<std::uint8_t, 3>& fields) noexcept;
+#if ONEWIRE_EEPROM_ROW_POLICY
+    Status stageUnit(const Profile& profile, RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
+                     std::size_t& accepted) noexcept;
+#else
     Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                      std::size_t& accepted) noexcept;
+#endif
     Status stageUnit(const Profile& profile, RomId rom, Range page, const std::uint8_t* intended,
                      StagedPage& staged, std::size_t& accepted) noexcept;
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
