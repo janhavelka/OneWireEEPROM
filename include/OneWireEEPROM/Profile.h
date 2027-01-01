@@ -92,6 +92,18 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS28E04 == 0 || ONEWIRE_EEPROM_PROFILE_DS28
               "Select DS28E04 with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28E05
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28E05
+#define ONEWIRE_EEPROM_PROFILE_DS28E05 ONEWIRE_EEPROM_CONFIG_DS28E05
+#elif ONEWIRE_EEPROM_PROFILE_DS28E05 != ONEWIRE_EEPROM_CONFIG_DS28E05
+#error "Conflicting DS28E05 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28E05
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28E05 == 0 || ONEWIRE_EEPROM_PROFILE_DS28E05 == 1,
+              "Select DS28E05 with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_CONFIG_TMF0008
 #ifndef ONEWIRE_EEPROM_PROFILE_TMF0008
 #define ONEWIRE_EEPROM_PROFILE_TMF0008 ONEWIRE_EEPROM_CONFIG_TMF0008
@@ -221,7 +233,11 @@ static_assert(ONEWIRE_EEPROM_PROFILE_GX2505 == 0 || ONEWIRE_EEPROM_PROFILE_GX250
               "Select GX2505 with 0 or 1");
 #endif
 
-#ifdef ONEWIRE_EEPROM_OVERDRIVE
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+#if !ONEWIRE_EEPROM_CONFIG_DS28E05 || ONEWIRE_EEPROM_OVERDRIVE != 1
+#error "DS28E05 requires checkout CMake tests with ONEWIRE_EEPROM_OVERDRIVE=ON"
+#endif
+#elif defined(ONEWIRE_EEPROM_OVERDRIVE)
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
 
@@ -243,6 +259,7 @@ enum class ProfileId : std::uint8_t {
     Ds28ec20 = 11,         ///< ADI DS28EC20 Rev 10, original.
     Ds28ec20A = 12,        ///< ADI DS28EC20A Rev 10, separate startup load.
     Ds28e04 = 13,          ///< Maxim DS28E04-100, December 2011.
+    Ds28e05 = 14,          ///< Maxim DS28E05 Rev 3, dedicated overdrive only.
     Tmf0008 = 16,          ///< Optional TI TMF0008, SLVSIV3.
     Tmf0020 = 17,          ///< Optional TI TMF0020, SLVSJQ4.
     Tmf0064 = 18,          ///< Optional TI TMF0064, SLVSJQ6A.
@@ -301,7 +318,8 @@ enum class CopyOrigin : std::uint8_t {
     LastLowZero,       ///< DS2433 assist deadline is measured from the end of the final zero low.
     LastKeyRisePlusReh, ///< Final validation key slot rise plus maximum tREH.
     AuthorizationEnd,  ///< TI idle interval following the authorization byte.
-    None               ///< No usable programming clock reference.
+    None,              ///< No usable programming clock reference.
+    ReleaseRise        ///< Trailing rise of the final Release slot.
 };
 
 /// Command evidence independent of the selected edit policy.
@@ -341,8 +359,8 @@ struct Profile {
     std::size_t unitBytes{};     ///< Driver edit size and alignment, including D026.
     bool controls{};             ///< Separate protection registers govern page permissions.
     MemoryCommands commands{};   ///< Command evidence. Ignore for ROM-only profiles.
-    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved power, timing or load.
-    std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only. Overdrive unavailable.
+    std::optional<CopyRequirement> copy{}; ///< At the compiled speed. Absent for unresolved power, timing or load.
+    std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only.
     std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
     std::int16_t minimumC{-40};  ///< Lower operating temperature in degrees Celsius.
     std::int16_t maximumC{85};   ///< Upper operating temperature in degrees Celsius.
@@ -388,7 +406,7 @@ const CompiledPart* compiledPart(std::size_t index) noexcept;
 /// Compare the complete selection before binding any hardware.
 /// @param ids Expected exact IDs in part and then variant order.
 /// @param count Number of entries in ids.
-/// @param mode Expected wire mode.
+/// @param mode Expected baseline wire mode. Optional IDs imply their own modes.
 /// @return False for a missing, extra, reordered or incompatible selection.
 bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept;
 
@@ -398,7 +416,7 @@ struct ProfileSelection {
     /// Standard build, including the read-only DS2431 declaration.
     std::array<ProfileId, 4> ids{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                  ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
-    WireSpeed mode{WireSpeed::Standard}; ///< Expected mode of every listed part.
+    WireSpeed mode{WireSpeed::Standard}; ///< Expected mode of the four baseline declarations.
     /// Optional exact IDs. Bits 0-30 denote IDs 8-38. Bit 31 is the preassigned ID 6.
     std::uint32_t optional{};
 
@@ -430,6 +448,9 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E04) && ONEWIRE_EEPROM_PROFILE_DS28E04
     value.optional |= std::uint32_t{1} << 5;
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    value.optional |= std::uint32_t{1} << 6;
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     value.optional |= std::uint32_t{1} << 8;
@@ -480,7 +501,7 @@ bool knownProfile(const Profile& profile) noexcept;
 
 /// @param profile Record from resolveProfile.
 /// @param envelope Reviewed receiver timings including uncertainty and all peers.
-/// @return Whether this part's standard timing limits fit. Population, supply,
+/// @return Whether this part's compiled timing limits fit. Population, supply,
 /// temperature, backend, provenance and owner checks remain separate.
 bool fitsProfile(const Profile& profile, const LineEnvelope& envelope) noexcept;
 

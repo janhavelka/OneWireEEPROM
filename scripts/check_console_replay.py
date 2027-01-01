@@ -57,7 +57,7 @@ def check(executable, optional=()):
         raise ValueError("wrong injected build identity")
     if (rows[1]["ports"] != [[0, 1, 0, 15], [1, 1, 0, 15]] or
             [tuple(profile[:2]) for profile in rows[1]["profiles"]] !=
-            [(number, 0) for number in (1, 2, 3, 4, *optional)]):
+            [(number, 1 if number == 14 else 0) for number in (1, 2, 3, 4, *optional)]):
         raise ValueError("unexpected compiled profile or route capabilities")
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")

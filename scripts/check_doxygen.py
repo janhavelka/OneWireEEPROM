@@ -94,19 +94,19 @@ BUS = {
 }
 PROFILE = {
     "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
-                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Ds28ec20 Ds28ec20A Ds28e04 Tmf0008 Tmf0020 Tmf0064 Ds2502 Ds2505 Ds2506 Ds28e54 Ds2432 Gx2431 Gxe00 Gx2505"),
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Ds28ec20 Ds28ec20A Ds28e04 Ds28e05 Tmf0008 Tmf0020 Tmf0064 Ds2502 Ds2505 Ds2506 Ds28e54 Ds2432 Gx2431 Gxe00 Gx2505"),
     "Identity": "profile provenance",
     "Manufacturer": "MaximIntegrated AnalogDevices TexasInstruments Gxcas",
     "AddressOrder": "Ta1Ta2 Single",
     "FrameCrc": "None Inverted16 Split8 Split16",
     "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad InvalidateCopy BadSequence",
-    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh AuthorizationEnd None",
+    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh AuthorizationEnd None ReleaseRise",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
     "MultidropRecovery": "Standard ExtendPassive ExtendAlways",
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
-                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning userByteEdit protectedRefresh minimumSlotNs eprom requiresPopulation multidropRecovery maximumPullupOhm sinkMa ratedSinkMa copyLockBytes"),
+                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning userByteEdit lastUserByteLocks protectedRefresh minimumSlotNs eprom requiresPopulation multidropRecovery maximumPullupOhm sinkMa ratedSinkMa copyLockBytes"),
     "CompiledPart": "variants count mode",
     "ProfileSelection": "ids mode optional matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
@@ -132,7 +132,7 @@ MEMORY = {
     "BlockProtection": "request permanent",
     "ControlRead": "read raw pages copyLocked field userWritable ordinary editStatus status refreshPossible",
     "ControlObservation": "source region state",
-    "MemoryRequest": "source operation region span borrowed gapUs hopLimit",
+    "MemoryRequest": "source operation region span borrowed gapUs hopLimit protectionPage",
     "BlockScope": "blocks lock",
     "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
                    "records recordAlignment commandsPerCall copy bounds regionKind recoveryBytes protectionScope"),
@@ -163,6 +163,7 @@ DS2430A = {
                           "intended authorized"),
     "ApplicationResult": "write unit lock statusByte",
 }
+DS28E05 = {"Ds28e05Admin": "read raw pages copyLocked field rom"}
 DS28E04 = {
     "PageControls": "read raw pages copyLocked",
     "PioOp": ("None Conditional Settings Activity Samples WriteOutputs Pulse ResetActivity "
@@ -180,7 +181,7 @@ DRIVER = {
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
-    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read readTmex write write recoverPage readControls readBlockControls permanentlyProtectBlock readPageControls estimatePio pio end "
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read readTmex write write recoverPage readControls readBlockControls permanentlyProtectBlock readPageControls readDs28e05Admin estimatePio pio end "
                "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
                "readOnce readByte readValue verify verifyOnce crc32 update writeVerify writeOnce writeByte updateByte "
                "fill fillVerify writeValue readLock readApplication captureDs2430a copyAndLock "
@@ -203,7 +204,7 @@ PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ gen
 
 def expected_declarations():
     headers = {
-        "Bus.h": [], "Config.h": [], "Driver.h": [], "Ds2430a.h": [], "Ds28e04.h": [], "Eprom.h": [],
+        "Bus.h": [], "Config.h": [], "Driver.h": [], "Ds2430a.h": [], "Ds28e04.h": [], "Ds28e05.h": [], "Eprom.h": [],
         "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame",
                       "compiledPart", "matchesSelection", "clientSelection"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
@@ -228,7 +229,7 @@ def expected_declarations():
             symbols.append(f"toString({name})")
     for header, declarations in (("Bus.h", BUS), ("Transport.h", TRANSPORT | TRANSPORT_ENUMS),
                                  ("Profile.h", PROFILE), ("Memory.h", MEMORY),
-                                 ("Ds2430a.h", DS2430A), ("Ds28e04.h", DS28E04), ("Eprom.h", EPROM), ("Config.h", CONFIG), ("Driver.h", DRIVER)):
+                                 ("Ds2430a.h", DS2430A), ("Ds28e04.h", DS28E04), ("Ds28e05.h", DS28E05), ("Eprom.h", EPROM), ("Config.h", CONFIG), ("Driver.h", DRIVER)):
         for name, fields in declarations.items():
             headers[header].append(name)
             headers[header].extend(f"{name}::{field}" for field in fields.split())
@@ -250,7 +251,7 @@ def check_public_pages(output):
     members = []
     private = []
     linked = set()
-    structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | DS2430A | DS28E04 | EPROM | CONFIG | DRIVER
+    structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | DS2430A | DS28E04 | DS28E05 | EPROM | CONFIG | DRIVER
     expected_types = {"onewireeeprom::" + s for s in structs} | {"onewireeeprom::idf::" + s for s in IDF_STRUCTS}
     for entry in ET.parse(xml / "index.xml").findall("compound"):
         kind = entry.get("kind")

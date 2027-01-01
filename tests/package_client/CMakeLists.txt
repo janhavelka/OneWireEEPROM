@@ -53,7 +53,7 @@ endif()
 add_executable(packed_client main.cpp)
 # Derive expectations from the requested metadata, independently of target flags.
 foreach(pair IN ITEMS "6:DS24B33A" "8:DS28E07" "9:DS2433" "10:DS2430A"
-                      "11:DS28EC20" "12:DS28EC20A" "13:DS28E04" "16:TMF0008" "17:TMF0020" "18:TMF0064"
+                      "11:DS28EC20" "12:DS28EC20A" "13:DS28E04" "14:DS28E05" "16:TMF0008" "17:TMF0020" "18:TMF0064"
                       "19:DS2502" "20:DS2505" "21:DS2506" "22:DS28E54" "23:DS2432" "24:GX2431" "25:GXE00" "28:GX2505")
     string(REPLACE ":" ";" fields "${pair}")
     list(GET fields 0 id)

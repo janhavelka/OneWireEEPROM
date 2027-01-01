@@ -8,6 +8,7 @@
 #include "EpromRead.h"
 #include "Ds28ec20.h"
 #include "Ds28e04.h"
+#include "Ds28e05.h"
 #include <algorithm>
 
 namespace onewireeeprom {
@@ -79,10 +80,12 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     case MemoryOp::ProtectBlock: return blockControls(profile) && profile.writeImplemented;
     case MemoryOp::Recover: return profile.writeImplemented && profile.id == ProfileId::Ds24b33;
     case MemoryOp::EditUser: return profile.writeImplemented && profile.userByteEdit;
-    case MemoryOp::Prepare:
-    case MemoryOp::Activate:
     case MemoryOp::ProtectPage:
     case MemoryOp::LockCopies:
+        if (segmentRelease(profile)) return profile.writeImplemented;
+        [[fallthrough]];
+    case MemoryOp::Prepare:
+    case MemoryOp::Activate:
     case MemoryOp::EditEmulated:
         return profile.writeImplemented && profile.pageProvisioning;
     }
@@ -251,6 +254,10 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
             return unsupported;
     }
 #endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(profile) && part.kind == RegionKind::Control)
+        return planSegmentControl(request, plan);
+#endif
     const bool blockChange = op == MemoryOp::ProtectBlock;
     if (blockChange && !blockControls(profile)) return unsupported;
     const bool pageControl = op == MemoryOp::Activate || op == MemoryOp::ProtectPage || blockChange;
@@ -357,6 +364,12 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
 #ifdef OWE_DS2430A
     if (profile.id == ProfileId::Ds2430a) plan.workspaceBytes = 3 * profile.unitBytes;
 #endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // A segment cannot hold a spent 64-bit arm ticket. Keep all tickets
+    // beyond the paired control buffers and the live data preimages.
+    if (segmentRelease(profile))
+        plan.workspaceBytes = extent.length + 2 * extra + units * sizeof(std::uint64_t);
+#endif
     if (!contains(part.physical, extent)) return denied;
     if (!plan.copy) return unsupported;
     return Status::Ok();
@@ -408,6 +421,15 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
 #if OWE_EPROM
     if (plan.profile->eprom) {
         call.commands = epromCommands(request, plan, read, rx);
+    } else
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (plan.copies && segmentRelease(*plan.profile)) {
+        const auto stage = pass.commands + match + tx(3) + tx(2) + rx(2);
+        const auto pairs = plan.regionKind == RegionKind::Control ? 1u : 2u;
+        call.copy = plan.copy;
+        call.commands = 2 * read(plan.profile->pageBytes) + static_cast<std::uint32_t>(plan.copies) *
+                        (pairs * 2 * read(2) + stage + 7 + rx(1));
     } else
 #endif
     if (!plan.copies) {
@@ -477,6 +499,13 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (plan.copy) {
         if (!port->circuit || (port->switched && !plan.copy->offsetUs)) return power;
         if (!linePower(*port, &profile)) return power;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        if (segmentRelease(profile)) {
+            // Rev 3 p. 3 note 18 defines a distinct loaded floor.
+            if (port->circuit->floorMv < plan.copy->floorMv) return power;
+            plan.copy->residualProof = true;
+        } else
+#endif
         if (clientSelection.optional && profile.residual) {
             if (!profile.residual(*port->circuit)) return power;
             plan.copy->floorMv = port->circuit->floorMv;
@@ -508,7 +537,8 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
         const auto& have = grant.protectionScope;
         if (!contains({0, plan.profile->capacity}, have.blocks) || !contains(have.blocks, need.blocks) ||
             need.lock.offset != have.lock.offset || need.lock.length != have.lock.length) return denied;
-        if (request.operation == MemoryOp::ProtectBlock &&
+        if ((request.operation == MemoryOp::ProtectBlock ||
+             (segmentRelease(*plan.profile) && plan.regionKind == RegionKind::Control)) &&
             (have.blocks.length != need.blocks.length || grant.allowed.physical.length != plan.extent.length ||
              grant.additional->physical.length != plan.additional->physical.length)) return denied;
     }
@@ -669,6 +699,11 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
 // One addressed frame, TA1 first. Never mask a caller address.
 Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
                           std::uint8_t* bytes, bool pageCrc) noexcept {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // Rev 3 p. 10 Table 4. TA2 and bit 7 must both be zero.
+    if (segmentRelease(profile) && (!extent.length || !contains({0, profile.capacity + profile.pageBytes}, extent)))
+        return call.fail(outside);
+#endif
     if (profile.commands.readEffect != ReadEffect::Preserve) {
         // DS2433 changes TA, DS24B33/A also load pages, DS2430A reloads
         // the entire scratchpad. TI invalidates Copy and DS28EC20/A sets
@@ -770,6 +805,12 @@ Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range exte
         if (!valid.ok()) return call.fail(valid);
     } else
 #endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(profile) && extent.length == profile.unitBytes &&
+        contains({admin.offset, profile.copyLockBytes}, extent)) {
+        // Verification of one protection segment after Release.
+    } else
+#endif
     if (!(profile.controls && extent.offset == admin.offset && extent.length == admin.length) &&
         !contains({0, profile.capacity}, extent)) return call.fail(outside);
     Selection selection{};
@@ -836,6 +877,11 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
             return call.fail(Status::Error(Err::ConflictingReads, "Independent reads differ"));
         }
     }
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(profile) && extent.offset == profile.capacity && extent.length == profile.pageBytes &&
+        !std::equal(read.source.rom.begin(), read.source.rom.end(), first + 8))
+        return call.fail(Status::Error(Err::ConflictingReads, "Alternate ROM differs from selected target"));
+#endif
     return status;
 }
 
@@ -1138,6 +1184,14 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
             call.request_.phase = ProtocolPhase::Compare;
             status = plan.profile->checkRegisters ? plan.profile->checkRegisters(plan, raw) : unsupported;
         }
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        if (segmentRelease(*plan.profile)) {
+            if (status.ok() && control)
+                status = provision ? mergeProtection(plan, history, raw, provision->code) : unsupported;
+            if (control) storage.records[0].compare = status;
+            if (control || !status.ok()) return status;
+        }
+#endif
         if (control) storage.records[0].compare = status;
         if (!status.ok()) return call.fail(status);
         if (control) return status;
@@ -1263,15 +1317,7 @@ Status Session::writeScratchpad(RomId rom, Range span, const std::uint8_t* inten
     // Callers supply a frame that reaches the part's CRC position.
     const std::uint8_t write[]{0x0f, static_cast<std::uint8_t>(span.offset),
                                static_cast<std::uint8_t>(span.offset >> 8)};
-    auto status = checkTarget(rom);
-    if (status.ok()) status = selectRom(rom, selection);
-    if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
-    if (status.ok()) {
-        const auto before = call.result_.txBytes;
-        status = transferSelected(selection, intended, nullptr, span.length);
-        const auto count = call.result_.txBytes - before;
-        if (!call.result_.txOverflow && count <= span.length) accepted = count;
-    }
+    auto status = stageData(rom, write, intended, span.length, selection, accepted);
     if (!status.ok()) return status;
     const auto sent = crc16(intended, span.length, crc16(write, sizeof write));
     return receiveCrc(selection, sent, "Write Scratchpad CRC");
@@ -1402,6 +1448,12 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         status = stageDs2430a(request.source.rom, lock, intended, selection, record.stagedBytes);
     } else
 #endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(*plan.profile)) {
+        status = stageSegment(request.source.rom, unit, intended, selection, record.stagedBytes);
+        fields[2] = 0xff; // Release on the current selection, with no intermediate command.
+    } else
+#endif
     if (pageProtocol(plan.profile->id) || hasBlockControls(*plan.profile)) {
         StagedPage staged{};
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
@@ -1411,21 +1463,23 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
         if (status.ok()) status = takeStagedRow(staged, unit, selection, fields);
     }
-    if (status.ok()) status = reselectRom(selection);
     if (!status.ok()) return status;
-    const std::uint8_t header[]{0x55, fields[0], fields[1]};
+    if (!segmentRelease(*plan.profile)) {
+        status = reselectRom(selection);
+        if (!status.ok()) return status;
+        const std::uint8_t header[]{0x55, fields[0], fields[1]};
 #ifdef OWE_DS2430A
-    if (keyed) {
-        const auto opcode = request.operation == MemoryOp::CopyAndLock ? ds2430aCopyAndLock : ds2430aCopy;
-        status = transferSelected(selection, &opcode, nullptr, 1);
-    } else
+        if (keyed) {
+            const auto opcode = request.operation == MemoryOp::CopyAndLock ? ds2430aCopyAndLock : ds2430aCopy;
+            status = transferSelected(selection, &opcode, nullptr, 1);
+        } else
 #endif
-    status = transferSelected(selection, header, nullptr, sizeof header);
-    if (!status.ok()) {
-        if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Copy;
-        return status;
+        status = transferSelected(selection, header, nullptr, sizeof header);
+        if (!status.ok()) {
+            if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Copy;
+            return status;
+        }
     }
-
     call.request_.phase = ProtocolPhase::Copy;
     status = checkGrant(request, grant, trigger);
     if (!status.ok()) return call.fail(status);
@@ -1460,6 +1514,11 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         call.result_.phase = ProtocolPhase::Copy;
         return status;
     }
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(*plan.profile) && completion != plan.profile->commands.completion)
+        return completion == 0x33 ? Status::Error(Err::Protected, "Segment programming denied") :
+                                    Status::Error(Err::Protocol, "Missing segment completion");
+#endif
     if (completion != plan.profile->commands.completion)
         return call.fail(Status::Error(Err::Protocol, "Missing Copy Scratchpad completion"));
 #ifdef OWE_TMF
@@ -1542,7 +1601,7 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                            MemoryStorage storage, Provision* provision, std::optional<std::uint8_t> fillByte) noexcept {
     if (!plan.profile || !plan.profile->writeImplemented) return call.fail(unsupported);
     if (!call.plan_.copy || !plan.copies || call.copiesLeft_ != plan.copies ||
-        plan.profile->unitBytes < sizeof(std::uint64_t)) return call.fail(invalid);
+        (!segmentRelease(*plan.profile) && plan.profile->unitBytes < sizeof(std::uint64_t))) return call.fail(invalid);
     if (provision) {
         // Keep the admitted counter and permit live through E/S, the
         // powered slot, verification and unlock under this one lease.
@@ -1556,11 +1615,16 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
     if (!status.ok()) return status;
     // All remaining rows have identical wire costs. Retire a skipped
     // row's reservation without spending an attempt or touching the wire.
-    const auto perRow = static_cast<std::uint32_t>(call.plan_.commands / plan.copies);
+    const auto park = segmentRelease(*plan.profile) ? 1u : 0u;
+    const auto perRow = static_cast<std::uint32_t>((call.plan_.commands - park) / plan.copies);
     // Each arm follows a complete row merge into separate scratch.
     // Store one ID per arm in the spent prefix. Skips need no ID, so
     // this never reaches a preimage that writeUnit still needs.
     call.armIds_ = storage.workspace;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(*plan.profile))
+        call.armIds_ += plan.workspaceBytes - plan.copies * sizeof(std::uint64_t);
+#endif
     const auto extra = !plan.profile->controls || isTmf(*plan.profile) ? 0 :
                        plan.regionKind == RegionKind::Ordinary ? controlUnit(*plan.profile).length :
                        request.operation == MemoryOp::Activate ? plan.additional->physical.length : 0;
@@ -1580,7 +1644,7 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
                             storage.payload + done;
         status = writeUnit(request, plan, grant, unit, trigger, preimage, input, scratch, record, provision, fillByte);
         call.completing_ = false;
-        if (!status.ok()) return call.fail(status);
+        if (!status.ok()) return segmentRelease(*plan.profile) ? status : call.fail(status);
         if (call.cancelled_) return call.fail(Status::Error(Err::Cancelled, "Cancelled during copy"));
         if (record.skipped) {
             ++trigger.skipped;
@@ -1888,6 +1952,13 @@ Status checkProvision(const MemoryRequest& request, const MemoryPlan& plan,
     // checkScope established containment. A destructive operation needs
     // one exact exposure, even when the owner's partition is larger.
     if (permit.grant.allowed.physical.length != plan.extent.length) return denied;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(*plan.profile)) {
+        if (permit.grant.copies != 1 || (change.operation == MemoryOp::LockCopies &&
+            (change.code != 1 || change.refreshPages))) return denied;
+        return Status::Ok();
+    }
+#endif
     if (change.operation == MemoryOp::LockCopies &&
         ((change.code != 0x55 && change.code != 0xaa) ||
          change.refreshPages != protectedPages(permit.expected))) return denied;
@@ -1916,6 +1987,10 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     auto status = planMemory(request, plan);
     ProtectionResult result{};
     result.additional = plan.additional;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (provision && plan.profile && segmentRelease(*plan.profile) && plan.protectionScope.blocks.length)
+        result.additional = Region{RegionKind::Ordinary, plan.protectionScope.blocks};
+#endif
     if (provision && provision->operation == MemoryOp::LockCopies && plan.profile && plan.profile->copyLockBytes) {
         result.copyLock = Range{controlUnit(*plan.profile).offset, plan.profile->copyLockBytes};
         if (plan.profile->protectedRefresh)
@@ -1923,7 +1998,8 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
     const bool needsHistory = plan.profile && plan.profile->controls &&
-                              (!hasBlockControls(*plan.profile) || operation == MemoryOp::ProtectBlock);
+                              (!hasBlockControls(*plan.profile) || operation == MemoryOp::ProtectBlock ||
+                               (provision && segmentRelease(*plan.profile)));
     if (status.ok() && (request.operation != operation || needsHistory != (history != nullptr)))
         status = unsupported;
     if (status.ok() && once) status = checkSingleUnit(*plan.profile, request.region, request.span);
@@ -2189,6 +2265,9 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     result.transfer = session.finishSession(status);
     session.track(settings_, entry);
 
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(*plan.profile) && result.transfer.status().ok()) read.generation = settings_.generation;
+#endif
     // The comparison happened even if source loss now suppresses its details.
     if (compare && *sink->mismatch) result.transfer.phase = ProtocolPhase::Compare;
     // Cleanup alone can fail after a checked prefix. Lost authority or
@@ -2205,6 +2284,16 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
 }
 
 // Keep disabled calls linkable without compiling the optional protocols.
+#if !ONEWIRE_EEPROM_PROFILE_DS28E05
+Ds28e05Admin Driver::readDs28e05Admin(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                       std::array<std::uint8_t, 16>&) noexcept {
+    Ds28e05Admin view{};
+    view.read.source = request.source;
+    view.read.result.requested = request.span.length;
+    view.read.result.transfer.primary = unsupported;
+    return view;
+}
+#endif
 #if !OWE_DS28E04
 PageControls Driver::readPageControls(BusRequest, const MemoryRequest& request, const MemoryGrant&,
                                        std::array<std::uint8_t, 32>&) noexcept {

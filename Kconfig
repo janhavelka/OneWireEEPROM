@@ -28,6 +28,12 @@ config ONEWIRE_EEPROM_PROFILE_DS28E04
     bool "ADI DS28E04-100 standard-speed EEPROM and PIO"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_DS28E05
+    bool "ADI DS28E05 (requires checkout-only native overdrive)"
+    default n
+    help
+        Reserved for overdrive integration. Selecting this on ESP-IDF fails configuration.
+
 config ONEWIRE_EEPROM_PROFILE_TMF0008
     bool "TI TMF0008 standard-speed reads"
     default n

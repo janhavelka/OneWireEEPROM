@@ -42,6 +42,10 @@ void Session::track(SettingsSnapshot& settings, WireStamp entry) const noexcept 
                         (call.dispatched_ && call.unsafe_);
     if (call.dispatched_ || unsafe)
         recordHealth(settings, result_.status(), call.lastUs_, entry, unsafe, sourceLost(), contentError);
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (directGeneration_ && !unsafe && call.generation_ == directGeneration_ + 2)
+        settings.generation = call.generation_;
+#endif
 }
 
 // A semantic mismatch counts as good transport only while the source

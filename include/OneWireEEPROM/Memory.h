@@ -67,8 +67,8 @@ enum class MemoryOp : std::uint8_t {
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
     Activate,      ///< DS2431 change one page permission via its control byte.
     Recover,       ///< Original DS24B33 interrupted page, at most two further copies.
-    ProtectPage,   ///< Permanently set one DS2431 page control to 55h.
-    LockCopies,    ///< Final DS2431 register and protected-page refresh lock.
+    ProtectPage,   ///< Permanent page protection, with the exact profile encoding.
+    LockCopies,    ///< Final lock of the protection controls.
     EditUser,      ///< DS2431 or DS28E54 user bytes only, subject to factory and copy protection.
     EditEmulated,  ///< One emulated DS2431 page, clearing bits only.
     ReadLock,      ///< DS2430A lock status pair.
@@ -238,6 +238,7 @@ struct MemoryRequest {
     bool borrowed{};       ///< Hold the owner's reserved wire and master across calls.
     std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
     std::uint16_t hopLimit{}; ///< ReadTmex only. Maximum total physical visits including terminal pages.
+    std::uint8_t protectionPage{0xff}; ///< DS28E05 ProtectPage only, page 0 through 6. Otherwise leave unset.
 };
 
 /// Physical block scope, independent of the page and control grants.
@@ -410,7 +411,7 @@ struct ProtectionPermit {
 
     MemoryGrant grant{}; ///< Exact operation and source. Limit allowed to plan.extent and budget all copies.
     std::uint64_t generation{}; ///< Master generation for the owner's control history.
-    std::array<std::uint8_t, 8> expected{}; ///< DS2431 or DS28E54 controls. ProtectBlock uses MemoryStorage::expected.
+    std::array<std::uint8_t, 8> expected{}; ///< Eight controls including DS28E05 bytes 70h-77h. ProtectBlock uses MemoryStorage::expected.
     bool authorized{}; ///< Owner explicitly approves this exact effect and input.
     const std::uint64_t* pageRevision{}; ///< D027 live owner counter shared across all writers.
 
@@ -427,7 +428,7 @@ struct BlockProtection {
 
 /// Permanently protect one page. No protected-page refresh API.
 struct PageProtection {
-    MemoryRequest request{}; ///< ProtectPage on the single control at 0080h through 0083h.
+    MemoryRequest request{}; ///< ProtectPage on the byte containing the selected page control.
     bool permanent{}; ///< Explicitly accept loss of ordinary writes to this page.
 };
 
@@ -440,8 +441,8 @@ struct EmulationActivation {
 
 /// Final permanent copy lock. No page or user setting can be changed with it.
 struct CopyLock {
-    MemoryRequest request{}; ///< LockCopies on 0084h only.
-    std::uint8_t code{}; ///< Explicit final code, 55h or AAh.
+    MemoryRequest request{}; ///< LockCopies on the byte containing the copy lock.
+    std::uint8_t code{}; ///< DS2431 code 55h or AAh. DS28E05 lock nibble 1.
     std::uint8_t refreshPages{}; ///< Approve loss of refresh for exactly these protected pages, bit 0 for page 0.
     bool finalized{}; ///< Approve the complete final controls, user fields and protected data.
 };

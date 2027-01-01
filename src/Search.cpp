@@ -68,7 +68,14 @@ Status inventoryIntegrity(const SearchCursor& path) noexcept {
 }
 
 Status checkCursor(const SearchCursor& path, const BusRequest& request) noexcept {
-    if (path.command != 0xf0 || path.filter || path.speed != WireSpeed::Standard || path.lastDevice)
+    auto expected = WireSpeed::Standard;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (path.binding.bus) {
+        const auto* port = Session::transport(request.binding);
+        if (port && port->envelope) expected = port->envelope->speed;
+    }
+#endif
+    if (path.command != 0xf0 || path.filter || path.speed != expected || path.lastDevice)
         return invalid;
     if (!path.binding.bus) {
         if (path.binding.epoch || path.connection || path.generation || path.lastDiscrepancy ||
@@ -98,13 +105,13 @@ Status Session::sendRomFrame(const std::uint8_t* bytes, std::size_t length) noex
 Status Session::searchPass(SearchCursor& path, bool& present, const RomId* target) noexcept {
     const auto live = stamp();
     if (path.binding.bus && path.generation != live.generation) return stale;
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     if (path.binding.bus && path.speed != call.speed_) return stale;
 #endif
     const auto reset = resetLine(present);
     if (!reset.ok()) return reset;
     SearchCursor next{};
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     next.speed = call.speed_;
 #endif
 #if OWE_DS28E04
@@ -315,6 +322,10 @@ SearchResult Bus::search(BusRequest request, SearchCursor& cursor, RomObservatio
     // A failed closing check leaves the last observation diagnostic only.
     result.transfer = session.finishSession(status);
     if (result.transfer.status().ok()) {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        // Resume only from a successfully parked reservation.
+        if (session.directGeneration_) path.generation = session.directGeneration_ + 2;
+#endif
         cursor = path;
         result.canResume = !path.lastDevice;
         result.complete = path.lastDevice && !path.rejected;

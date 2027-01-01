@@ -230,7 +230,7 @@ in both `BusConfig::selection` and `Config::selection`. Omitting either
 means the four original IDs. Use owner records to declare the exact
 part and provenance. A shared family byte cannot select a profile.
 
-| Option | ProfileId | Standard-speed operations |
+| Option | ProfileId | Operations at standard speed unless specified |
 | --- | --- | --- |
 | `ONEWIRE_EEPROM_PROFILE_DS24B33A` | [`Ds24b33A`](docs/optional-profiles.md#optional-512-byte-eeproms) (6) | Data reads and verified page edits with continuous power |
 | `ONEWIRE_EEPROM_PROFILE_DS28E07` | [`Ds28e07`](docs/optional-profiles.md#optional-ds28e07) (8) | Data reads and control inspection |
@@ -239,6 +239,7 @@ part and provenance. A shared family byte cannot select a profile.
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20` | [`Ds28ec20`](docs/optional-profiles.md#optional-ds28ec20-and-ds28ec20a) (11) | Raw and CRC reads, verified edits, block inspection and permanent protection |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20A` | [`Ds28ec20A`](docs/optional-profiles.md#optional-ds28ec20-and-ds28ec20a) (12) | Raw and CRC reads, verified edits, block inspection and permanent protection |
 | `ONEWIRE_EEPROM_PROFILE_DS28E04` | [`Ds28e04`](docs/optional-profiles.md#optional-ds28e04-100) (13) | DS28E04-100 EEPROM reads, verified edits, control inspection, conditional search and explicit PIO operations |
+| `ONEWIRE_EEPROM_PROFILE_DS28E05` | [`Ds28e05`](docs/optional-profiles.md#optional-ds28e05) (14) | Overdrive only, checkout CMake tests with `ONEWIRE_EEPROM_OVERDRIVE=ON`. Data reads, verified segment writes, administrative inspection and permanent protection |
 | `ONEWIRE_EEPROM_PROFILE_TMF0008` | [`Tmf0008`](docs/optional-profiles.md#optional-ti-sdq-fram) (16) | CRC data reads and paired status reads |
 | `ONEWIRE_EEPROM_PROFILE_TMF0020` | [`Tmf0020`](docs/optional-profiles.md#optional-ti-sdq-fram) (17) | CRC data reads and paired status reads |
 | `ONEWIRE_EEPROM_PROFILE_TMF0064` | [`Tmf0064`](docs/optional-profiles.md#optional-ti-sdq-fram) (18) | CRC data reads and paired status reads |
@@ -381,7 +382,8 @@ on any relevant change, withdraw approval and recompute before reuse.
 Reset callbacks must wait through the whole reset-high interval, even
 after detecting presence. Confirm release and sufficient idle above
 threshold after interrupted slots too. Missing evidence retains the
-reservation for explicit recovery. Only standard timing is admitted.
+reservation for explicit recovery. Firmware uses standard timing. The
+native checkout also tests [dedicated DS28E05 overdrive](docs/optional-profiles.md#optional-ds28e05).
 The [wire contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/architecture.md#qualified-wire-operations)
 describes the callback evidence and short-read rules.
 

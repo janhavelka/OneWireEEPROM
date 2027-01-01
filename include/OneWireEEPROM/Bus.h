@@ -95,7 +95,7 @@ struct SearchCursor {
     BusBinding binding{};       ///< Bus and route epoch of the first pass.
     std::uint64_t connection{}; ///< Owner generation.
     std::uint64_t generation{}; ///< Shared master generation.
-    WireSpeed speed{};          ///< Only standard speed is supported.
+    WireSpeed speed{};          ///< Inventory speed, including simulated direct overdrive.
     std::uint8_t command{0xf0}; ///< Normal Search ROM. Conditional search is separate.
     std::optional<std::uint8_t> filter{}; ///< Only unfiltered inventory is supported.
     RomId rom{};                ///< Last completed path, including a rejected ROM.

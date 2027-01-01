@@ -2457,6 +2457,7 @@ if __name__ == "__main__":
     parser.add_argument("--ds28ec20", action="store_true")
     parser.add_argument("--ds28ec20a", action="store_true")
     parser.add_argument("--ds28e04", action="store_true")
+    parser.add_argument("--ds28e05", action="store_true")
     parser.add_argument("--tmf0008", action="store_true")
     parser.add_argument("--tmf0020", action="store_true")
     parser.add_argument("--tmf0064", action="store_true")
@@ -2486,6 +2487,8 @@ if __name__ == "__main__":
         PROFILES.append([12, 0, 15, 2560, 32])
     if args.ds28e04:
         PROFILES.append([13, 0, 15, 512, 32])
+    if args.ds28e05:
+        PROFILES.append([14, 1, 15, 112, 2])
     if args.tmf0008:
         PROFILES.append([16, 0, 7, 960, 32])
     if args.tmf0020:

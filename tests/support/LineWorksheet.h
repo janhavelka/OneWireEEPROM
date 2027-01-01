@@ -112,7 +112,7 @@ inline bool sameRoute(Line a, Line b) {
 // handing the small result to the participant and waveform intersection.
 inline std::optional<ReviewedLine> validateWorksheet(const LineWorksheet& w,
                                                      WireSpeed required = WireSpeed::Standard) {
-#ifndef OWE_OVERDRIVE_TRACE
+#if !defined(OWE_OVERDRIVE_TRACE) && !ONEWIRE_EEPROM_CONFIG_DS28E05
     if (required != WireSpeed::Standard) return {};
 #endif
     if (!sameRoute(w.line, w.approved) || !w.id || !w.source || !w.qualification ||

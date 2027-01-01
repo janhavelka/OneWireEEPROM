@@ -68,7 +68,7 @@ REQUIRED = (
     "tests/test_family23.cpp", "tests/test_ds2433_synthetic.cpp", "tests/synthetic23/Ds2433.h",
     "tests/support/Family23Cases.h",
     "tests/test_ds28ec20.cpp", "docs/optional-profiles.md",
-    "tests/test_ds28e04.cpp",
+    "tests/test_ds28e04.cpp", "tests/test_ds28e05.cpp",
     "tests/test_eprom.cpp", "tests/support/EpromFixture.h",
     "tests/test_eprom_program.cpp", "tests/support/EpromPulse.h", "tests/support/EpromProgram.h",
     "tests/test_tmf.cpp", "tests/test_tmf_synthetic.cpp", "tests/synthetic/Tmf.h", "tests/support/TmfFixture.h",

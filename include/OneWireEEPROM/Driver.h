@@ -8,6 +8,7 @@
 #include "OneWireEEPROM/MemoryHelpers.h"
 #include "OneWireEEPROM/Ds2430a.h"
 #include "OneWireEEPROM/Ds28e04.h"
+#include "OneWireEEPROM/Ds28e05.h"
 
 namespace onewireeeprom {
 
@@ -45,6 +46,14 @@ struct SettingsSnapshot {
 /// all use. Supply a nonzero connection generation for each BusRequest.
 /// No callback may re-enter. End before destroying the Bus.
 struct Driver {
+    /// @param job One reservation and deadline.
+    /// @param request ReadControls for all 16 bytes at 0070h.
+    /// @param grant Read authority for the full administrative page.
+    /// @param workspace Disjoint second acquisition through return.
+    /// @return DS28E05 fields only after paired reads and ROM agreement.
+    Ds28e05Admin readDs28e05Admin(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                  std::array<std::uint8_t, 16>& workspace) noexcept;
+
     /// Start unbound.
     Driver() = default;
     /// Claims cannot be duplicated.

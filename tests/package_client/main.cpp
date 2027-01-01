@@ -59,6 +59,9 @@ int main(int argc, char** argv) {
 #ifndef ONEWIRE_TEST_EXPECT_DS28E04
 #define ONEWIRE_TEST_EXPECT_DS28E04 0
 #endif
+#ifndef ONEWIRE_TEST_EXPECT_DS28E05
+#define ONEWIRE_TEST_EXPECT_DS28E05 0
+#endif
 #ifndef ONEWIRE_TEST_EXPECT_TMF0008
 #define ONEWIRE_TEST_EXPECT_TMF0008 0
 #endif
@@ -106,6 +109,7 @@ int main(int argc, char** argv) {
         {ProfileId::Ds28ec20, ONEWIRE_TEST_EXPECT_DS28EC20, blockRom, 2560, true},
         {ProfileId::Ds28ec20A, ONEWIRE_TEST_EXPECT_DS28EC20A, blockRom, 2560, true},
         {ProfileId::Ds28e04, ONEWIRE_TEST_EXPECT_DS28E04, addressedRom, 512, true},
+        {ProfileId::Ds28e05, ONEWIRE_TEST_EXPECT_DS28E05, {0x0d,1,2,3,4,5,6,0xb8}, 112, true},
         {ProfileId::Tmf0008, ONEWIRE_TEST_EXPECT_TMF0008, pageRom, 960, false},
         {ProfileId::Tmf0020, ONEWIRE_TEST_EXPECT_TMF0020, blockRom, 2560, false},
         {ProfileId::Tmf0064, ONEWIRE_TEST_EXPECT_TMF0064, tmf0064Rom, 8096, false},
@@ -161,6 +165,7 @@ int main(int argc, char** argv) {
         if (!p) continue;
         const auto* entry = compiledPart(next++);
         if (!entry || entry->count != 1 || entry->variants != p || p->capacity != item.capacity ||
+            entry->mode != (item.id == ProfileId::Ds28e05 ? WireSpeed::Overdrive : WireSpeed::Standard) ||
             supportsOperation(*p, MemoryOp::Read) != item.read || supportsOperation(*p, MemoryOp::Corroborate) != item.read ||
             supportsOperation(*p, MemoryOp::Recover) || supportsOperation(*p, MemoryOp::Edit) != item.edit) return 1;
         const bool ec = item.id == ProfileId::Ds28ec20 || item.id == ProfileId::Ds28ec20A;

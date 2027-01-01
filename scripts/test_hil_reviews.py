@@ -148,6 +148,8 @@ class ReviewTests(unittest.TestCase):
                 (8, 0, {"31:synthetic-extension/ds28e07.rev7/standard/read", "64:ds28e07.rev7/read"}),
                 (8, 1, {"31:synthetic-extension/ds28e07.rev7/overdrive/read", "64:ds28e07.rev7/read",
                         "65:synthetic-extension/ds28e07.rev7/overdrive/read"}),
+                (14, 1, {"31:synthetic-extension/ds28e05.rev3/overdrive/read", "64:ds28e05.rev3/read",
+                         "65:synthetic-extension/ds28e05.rev3/overdrive/read"}),
                 (2, 1, {"31:synthetic-extension/ds2431.a2plus/overdrive/read",
                         "65:synthetic-extension/ds2431.a2plus/overdrive/read"})):
             plan = dict(extension_fixture(fixture(), profile), speed=speed)

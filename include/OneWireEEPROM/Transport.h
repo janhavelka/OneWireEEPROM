@@ -83,7 +83,7 @@ struct LinePopulation {
 struct LineEnvelope {
     Line line{};                  ///< Configuration epoch covers all electrical and timing inputs.
     std::uint64_t id{};           ///< Nonzero owner reference to the qualification record.
-    WireSpeed speed{};            ///< Only standard is currently admitted.
+    WireSpeed speed{};            ///< Overdrive requires a dedicated reviewed line.
     bool apu{};                   ///< Active pull-up setting used in qualification.
     std::uint32_t tickUs{};       ///< Reviewed backend clock quantum.
     std::uint32_t startupUs{};    ///< Supply settling and spontaneous presence exclusion.
@@ -92,7 +92,7 @@ struct LineEnvelope {
     std::uint32_t beforeResetNs{}; ///< Guaranteed idle above threshold before reset low.
     std::uint32_t resetHighNs{};  ///< Reset-high minimum after rise. Also budget rise after the presence pulse.
     bool singleTiming{};          ///< Entire population proven eligible for the shorter high interval.
-    TimingWindow resetLow{};      ///< Standard reset low.
+    TimingWindow resetLow{};      ///< Reset low at this speed.
     TimingWindow presenceDelay{}; ///< Allowed delay from threshold crossing.
     TimingWindow presenceWidth{}; ///< Allowed observed pulse width.
     TimingWindow presenceSample{}; ///< Master sample after release.

@@ -33,6 +33,10 @@ Status Master::begin(const Board& board, Platform platform) {
                  {15000,60000}, {60000,285000}, window(70000), window(65000), window(7000),
                  window(7000), window(12000), window(85000), 300000};
     for (std::size_t i = 0; const auto* part = compiledPart(i); ++i) {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        // A dedicated fast line cannot participate on this standard GPIO bus.
+        if (part->mode != envelope_.speed) continue;
+#endif
         for (std::size_t j = 0; j < part->count; ++j) {
             // This GPIO board contract cannot declare an SDQ population.
             // A TI target still fails fitsProfile at driver admission.

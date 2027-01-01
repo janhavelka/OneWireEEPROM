@@ -10,7 +10,7 @@ constexpr std::size_t rowIndex = 2 + ONEWIRE_EEPROM_PROFILE_DS24B33A;
 constexpr bool selected = ONEWIRE_EEPROM_PROFILE_DS28E07;
 
 void selection() {
-    ProfileId ids[22]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    ProfileId ids[23]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     std::size_t n = 4;
     if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
     if (selected) ids[n++] = part;
@@ -19,6 +19,7 @@ void selection() {
     if (ONEWIRE_EEPROM_PROFILE_DS28EC20) ids[n++] = ProfileId::Ds28ec20;
     if (ONEWIRE_EEPROM_PROFILE_DS28EC20A) ids[n++] = ProfileId::Ds28ec20A;
     if (ONEWIRE_EEPROM_PROFILE_DS28E04) ids[n++] = ProfileId::Ds28e04;
+    if (ONEWIRE_EEPROM_PROFILE_DS28E05) ids[n++] = ProfileId::Ds28e05;
     if (ONEWIRE_EEPROM_PROFILE_TMF0008) ids[n++] = ProfileId::Tmf0008;
     if (ONEWIRE_EEPROM_PROFILE_TMF0020) ids[n++] = ProfileId::Tmf0020;
     if (ONEWIRE_EEPROM_PROFILE_TMF0064) ids[n++] = ProfileId::Tmf0064;

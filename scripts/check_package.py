@@ -65,6 +65,7 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Ds2430a.h", "src/Ds2430a.h", "src/Ds2430a.cpp",
     "src/Ds28ec20.h", "src/Ds28ec20.cpp",
     "include/OneWireEEPROM/Ds28e04.h", "src/Ds28e04.h", "src/Ds28e04.cpp",
+    "include/OneWireEEPROM/Ds28e05.h", "src/Ds28e05.h", "src/Ds28e05.cpp",
     "src/Ds2502.h", "src/Ds2502.cpp",
     "src/Ds2505.h", "src/Ds2505.cpp",
     "src/Ds2506.h", "src/Ds2506.cpp",
@@ -149,6 +150,7 @@ def check_source_layout(root, package):
                 ("DS2433", 9, "src/Ds2433.cpp"), ("DS2430A", 10, "src/Ds2430a.cpp"),
                 ("DS28EC20", 11, "src/Ds28ec20.cpp"), ("DS28EC20A", 12, "src/Ds28ec20.cpp"),
                 ("DS28E04", 13, "src/Ds28e04.cpp"),
+                ("DS28E05", 14, "src/Ds28e05.cpp"),
                 ("TMF0008", 16, "src/Tmf0008.cpp"), ("TMF0020", 17, "src/Tmf0020.cpp"),
                 ("TMF0064", 18, "src/Tmf0064.cpp"),
                 ("DS2502", 19, "src/Ds2502.cpp"),
@@ -159,7 +161,8 @@ def check_source_layout(root, package):
                 ("GXE00", 25, "src/Gxe00.cpp"), ("GX2505", 28, "src/Gx2505.cpp")]
     additions = sorted({path for _, _, path in optional} | {"src/Tmf.cpp"})
     baseline = [name for name in source_files if name not in additions]
-    registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]
+    registrations = [f"_onewireeeprom_profile({part} {number} {path}{' OVERDRIVE' if part == 'DS28E05' else ''})"
+                     for part, number, path in optional]
     expected_cmake = '''
 set(onewireeeprom_sources @BASELINE@)
 set(onewireeeprom_selection "standard:1,2,3,4")
@@ -181,6 +184,16 @@ macro(_onewireeeprom_profile name id source)
         message(FATAL_ERROR "Invalid ${name} profile selection")
     endif()
     if(ONEWIRE_EEPROM_PROFILE_${name})
+        if("${ARGV3}" STREQUAL "OVERDRIVE")
+            if(NOT "${ONEWIRE_EEPROM_OVERDRIVE}" MATCHES "^(ON|1|TRUE)$")
+                message(FATAL_ERROR "${name} requires ONEWIRE_EEPROM_OVERDRIVE=ON")
+            endif()
+            if(COMMAND idf_component_register OR CMAKE_CROSSCOMPILING OR NOT ONEWIRE_EEPROM_BUILD_TESTS
+               OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/../tests/overdrive/Transition.cpp")
+                message(FATAL_ERROR "${name} overdrive is unavailable outside native checkout tests")
+            endif()
+            list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_OVERDRIVE=1)
+        endif()
         if(NOT "${source}" IN_LIST onewireeeprom_sources)
             list(APPEND onewireeeprom_sources ${source})
         endif()

@@ -162,6 +162,14 @@ void admission() {
     bad.line.capability = Capability::Dual;
     ++bad.wire.owner.envelopeId;
     CHECK(bad.run().status().is(Err::StaleBinding) && !bad.trace.total);
+    // Both speeds share the same physical devices.
+    LinePart member{ProfileId::Ds2431A2Plus, 1};
+    LinePopulation population{&member, 1, 5000, 5000, 0, 70, 2000, 500, 10000, 1700, true, true, true};
+    Fixture counted;
+    counted.line.standard->population = &population;
+    CHECK(estimate(counted.port, {}, bounds).ok());
+    const OverdriveRequest partial{counted.line, Entry::Match, target};
+    CHECK(planTransition(counted.port, partial, false, work, bounds).is(Err::StaleBinding));
     Fixture only(true);
     CHECK(only.run().status().is(Err::UnsupportedProfile));
     CHECK(only.run(Entry::Skip, true).status().is(Err::UnsupportedProfile) && !only.trace.total);
@@ -519,7 +527,7 @@ void copyAdmission() {
 int main(int argc, char** argv) {
     // CTest supplies the requested option independently of the compiled registry.
     constexpr ProfileId parts[]{ProfileId::Ds24b33A, ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds2430a,
-                                ProfileId::Ds28ec20, ProfileId::Ds28ec20A, ProfileId::Ds28e04,
+                                ProfileId::Ds28ec20, ProfileId::Ds28ec20A, ProfileId::Ds28e04, ProfileId::Ds28e05,
                                 ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064,
                                 ProfileId::Ds2502, ProfileId::Ds2505, ProfileId::Ds2506,
                                 ProfileId::Ds28e54, ProfileId::Ds2432, ProfileId::Gx2431, ProfileId::Gxe00, ProfileId::Gx2505};

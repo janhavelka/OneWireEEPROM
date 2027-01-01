@@ -13,7 +13,7 @@ from hil_protocol import Stop, decode, uint
 PROFILE_NAMES = {
     1: "ds2431.a1", 2: "ds2431.a2plus", 4: "ds24b33",
     6: "ds24b33a.rev6", 8: "ds28e07.rev7", 9: "ds2433.1010", 10: "ds2430a.rev326",
-    11: "ds28ec20.rev10", 12: "ds28ec20a.rev10", 13: "ds28e04-100.rev1211",
+    11: "ds28ec20.rev10", 12: "ds28ec20a.rev10", 13: "ds28e04-100.rev1211", 14: "ds28e05.rev3",
     16: "tmf0008.slvsiv3", 17: "tmf0020.slvsjq4", 18: "tmf0064.slvsjq6a",
     19: "ds2502.rev315", 20: "ds2505.071107", 21: "ds2506.062100", 22: "ds28e54.rev2",
     24: "gx2431d.v73", 25: "gxe00.v20", 28: "gx2505.v20",
@@ -257,7 +257,9 @@ def synthetic_reviews(plan, image_sha256, case, operation):
     part = profile.split(".")[0]
     backend = BACKENDS[plan["backend"]][0]
     speed = ("standard", "overdrive")[plan["speed"]]
-    transition = accept(45, "dual-speed") if case == 58 and plan["speed"] else {}
+    transition = {}
+    if case == 58 and plan["speed"]:
+        transition = accept(45, reports.TRANSITIONS.get(part, "45:dual-speed").split(":")[1])
     for action in (("read", "program") if operation == "program" else ("read",)):
         name = f"{plan['setup']}/{profile}/{speed}/{action}"
         sources = accept(backend, name)

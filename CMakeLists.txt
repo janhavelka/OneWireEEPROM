@@ -49,6 +49,9 @@ else()
     set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/OneWireEEPROM")
     configure_package_config_file(cmake/OneWireEEPROMConfig.cmake.in
         "${CMAKE_CURRENT_BINARY_DIR}/OneWireEEPROMConfig.cmake" INSTALL_DESTINATION "${package_dir}")
+    if(ONEWIRE_EEPROM_PROFILE_DS28E05)
+        install(CODE [[message(FATAL_ERROR "DS28E05 is limited to native checkout tests")]])
+    endif()
     install(TARGETS OneWireEEPROM EXPORT OneWireEEPROMTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     install(DIRECTORY include/OneWireEEPROM DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
     install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/OneWireEEPROM")
@@ -128,13 +131,14 @@ else()
         set_tests_properties(console console_fuzz PROPERTIES TIMEOUT 30)
         find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
         # Registry order, as in OneWireEEPROMSources.cmake.
-        set(optional_parts DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 TMF0008 TMF0020 TMF0064 DS2502 DS2505 DS2506 DS28E54 DS2432 GX2431 GXE00 GX2505)
+        set(optional_parts DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 DS28E05 TMF0008 TMF0020 TMF0064 DS2502 DS2505 DS2506 DS28E54 DS2432 GX2431 GXE00 GX2505)
         # Compare separate consumers without linking incompatible type definitions.
         foreach(mode IN ITEMS default all)
             add_executable(layout_${mode} tests/profile_layout.cpp)
             target_compile_features(layout_${mode} PRIVATE cxx_std_17)
             target_include_directories(layout_${mode} PRIVATE include)
         endforeach()
+        target_compile_definitions(layout_all PRIVATE ONEWIRE_EEPROM_CONFIG_DS28E05=1 ONEWIRE_EEPROM_OVERDRIVE=1)
         add_test(NAME profile_layout COMMAND ${Python3_EXECUTABLE} -c
             "import subprocess as sp, sys; a,b = map(sp.check_output, sys.argv[1:]); sys.exit(0 if a == b else (a+b).decode())"
             $<TARGET_FILE:layout_default> $<TARGET_FILE:layout_all>)
@@ -150,6 +154,8 @@ else()
             target_compile_features(opposite_${part} PRIVATE cxx_std_17)
             target_include_directories(opposite_${part} PRIVATE include)
             target_compile_definitions(opposite_${part} PRIVATE rejectsOpposite=rejectsOpposite${part}
+                ONEWIRE_EEPROM_CONFIG_DS28E05=ONEWIRE_EEPROM_PROFILE_DS28E05
+                ONEWIRE_EEPROM_OVERDRIVE=ONEWIRE_EEPROM_PROFILE_DS28E05
                 ONEWIRE_EEPROM_PROFILE_${part}=$<NOT:$<BOOL:${ONEWIRE_EEPROM_PROFILE_${part}}>>)
             foreach(other IN LISTS optional_parts)
                 if(NOT other STREQUAL part)
@@ -224,7 +230,7 @@ else()
         add_bus_test(target test_target)
         add_bus_test(selection test_selection)
         if(ONEWIRE_EEPROM_OVERDRIVE)
-            # Keep even the enabled install and all firmware providers standard-only.
+            # Test the private transitions separately from the native profile.
             add_executable(overdrive tests/overdrive/test_overdrive.cpp tests/overdrive/Transition.cpp
                 tests/support/FakeBus.cpp ${onewireeeprom_sources})
             target_compile_features(overdrive PRIVATE cxx_std_17)
@@ -248,6 +254,8 @@ else()
         target_link_libraries(ds28ec20 PRIVATE opposite_DS28EC20 opposite_DS28EC20A)
         add_bus_test(ds28e04 test_ds28e04)
         target_link_libraries(ds28e04 PRIVATE opposite_DS28E04)
+        add_bus_test(ds28e05 test_ds28e05)
+        target_link_libraries(ds28e05 PRIVATE opposite_DS28E05)
         add_bus_test(ds2430a test_ds2430a)
         target_compile_definitions(ds2430a PRIVATE ONEWIRE_TEST_EXPECT_DS2430A=$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS2430A}>)
         target_link_libraries(ds2430a PRIVATE opposite_DS2430A)

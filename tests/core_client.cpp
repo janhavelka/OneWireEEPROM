@@ -37,7 +37,7 @@ constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds
                           ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, ProfileId::Ds2431Automotive,
                           ProfileId::Ds24b33A, ProfileId::Ds24b33Unresolved, ProfileId::Ds28e07,
                           ProfileId::Ds2433, ProfileId::Ds2430a, ProfileId::Ds28ec20, ProfileId::Ds28ec20A,
-                          ProfileId::Ds28e04};
+                          ProfileId::Ds28e04, ProfileId::Ds28e05};
 
 constexpr ProfileId laterIds[]{ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064,
                                ProfileId::Ds2502, ProfileId::Ds2505, ProfileId::Ds2506,
@@ -48,7 +48,7 @@ void registry() {
     constexpr auto count = 2 + ONEWIRE_EEPROM_PROFILE_DS28E07 + ONEWIRE_EEPROM_PROFILE_DS2433 +
                            ONEWIRE_EEPROM_PROFILE_DS24B33A + ONEWIRE_EEPROM_PROFILE_DS2430A +
                            ONEWIRE_EEPROM_PROFILE_DS28EC20 + ONEWIRE_EEPROM_PROFILE_DS28EC20A +
-                           ONEWIRE_EEPROM_PROFILE_DS28E04 +
+                           ONEWIRE_EEPROM_PROFILE_DS28E04 + ONEWIRE_EEPROM_PROFILE_DS28E05 +
                            ONEWIRE_EEPROM_PROFILE_TMF0008 + ONEWIRE_EEPROM_PROFILE_TMF0020 +
                            ONEWIRE_EEPROM_PROFILE_TMF0064 + ONEWIRE_EEPROM_PROFILE_DS2502 +
                            ONEWIRE_EEPROM_PROFILE_DS2505 + ONEWIRE_EEPROM_PROFILE_DS2506 +

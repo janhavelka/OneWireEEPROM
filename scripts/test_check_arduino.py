@@ -199,7 +199,7 @@ class ArduinoChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
                 check([bad, *rows[1:]])
         # A profile option on either side alone breaks the shared selection.
-        for row, profile in itertools.product((0, -1), ("DS28E07", "DS2433", "DS24B33A", "DS2430A", "DS28E04", "TMF0064",
+        for row, profile in itertools.product((0, -1), ("DS28E07", "DS2433", "DS24B33A", "DS2430A", "DS28E04", "DS28E05", "TMF0064",
                                                         "DS2502", "DS2505", "DS2506", "DS28E54", "DS2432", "GX2431", "GXE00", "GX2505")):
             bad = [*rows]
             bad[row] = {**rows[row], "command": rows[row]["command"].replace(

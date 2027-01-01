@@ -181,6 +181,10 @@ void recoveryLimits(LineEnvelope line) {
         member = {p.id, 1};
         if (!p.idleNa) member.idleUa = 8;
         line.recoveryNs = 5000;
+        if (p.id == Id::Ds28e05) {
+            CHECK(!line.valid()); // Standard timing. Direct recovery is exercised in test_ds28e05.
+            continue;
+        }
         CHECK(line.valid());
         if (p.id == Id::Ds2432) {
             line.slot.minNs = 65359;
@@ -251,17 +255,18 @@ void inventoryPairs() {
             const bool sink = limitedSink(parts[0].id) || limitedSink(parts[1].id);
             const bool ti = a->variants->manufacturer == Manufacturer::TexasInstruments ||
                             b->variants->manufacturer == Manufacturer::TexasInstruments;
+            const bool standard = parts[0].id != Id::Ds28e05 && parts[1].id != Id::Ds28e05;
             // DS28E07 may not sink more than 10 mA, even with the output at 0 V.
             const bool rated = parts[0].id == Id::Ds28e07 || parts[1].id == Id::Ds28e07;
             population.pullupOhm = 500;
-            CHECK(estimate(port, {}, bounds).ok() == !(sink || rated));
-            if (rated && !sink) {
+            CHECK(estimate(port, {}, bounds).ok() == (standard && !(sink || rated)));
+            if (standard && rated && !sink) {
                 population.tolerancePpm = 0;
                 CHECK(estimate(port, {}, bounds).ok());
                 population.tolerancePpm = 10000;
             }
             if (sink || rated) population.pullupOhm = 1500;
-            CHECK(estimate(port, {}, bounds).ok() == !((sink || rated) && ti));
+            CHECK(estimate(port, {}, bounds).ok() == (standard && !((sink || rated) && ti)));
             if (parts[1].id == Id::Ds28e54) {
                 line.recoveryNs = 5000;
                 CHECK(!estimate(port, {}, bounds).ok());
@@ -392,6 +397,7 @@ void claimedPositions() {
     for (std::size_t i = 0; const auto* compiled = compiledPart(i); ++i) {
         const auto& p = *compiled->variants;
         if (p.externalAddress) continue; // Its address records already limit the claims.
+        if (p.id == Id::Ds28e05) continue; // test_ds28e05 uses its overdrive line.
         const auto device = [&](std::uint8_t serial) {
             RomId result{p.family, serial, 2, 3, 4, 5, 6, 0};
             result.back() = crc8(result.data(), 7);

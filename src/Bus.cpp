@@ -193,7 +193,8 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
     if (!bus.config_.transport.envelope) return result_.primary = invalid;
 #ifdef OWE_OVERDRIVE_TRACE
     // No ordinary inventory or standard recovery on a fast-only binding.
-    if (!transitionOnly && bus.config_.transport.envelope->speed == WireSpeed::Overdrive)
+    if (!transitionOnly && bus.config_.transport.envelope->speed == WireSpeed::Overdrive &&
+        !bus.config_.transport.envelope->population)
         return result_.primary = Status::Error(Err::UnsupportedProfile, "Dedicated fast line");
 #endif
     const void* key = &bus.key_;
@@ -223,13 +224,50 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
     if (call.apu_ != bus.config_.apu ||
         (request.lease && !plan.recovery && call.generation_ != request.lease->generation))
         return call.fail(stale);
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    const auto* line = bus.config_.transport.envelope;
+    if (line->population && line->speed == WireSpeed::Overdrive) {
+        if (call.generation_ > UINT64_MAX - 2) return call.fail(stale);
+        directGeneration_ = call.generation_;
+        call.plan_.commands += 2; // Included in estimateJob, including on recovery.
+        const auto entered = changeSpeed(line->speed, line);
+        if (!entered.ok()) call.unsafe_ = true;
+        return entered;
+    }
+#endif
     return status;
 }
+
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
+Status Session::changeSpeed(WireSpeed mode, const LineEnvelope* line) noexcept {
+    invalidateSelection();
+    speed_.reset();
+    present_ = false;
+    call.request_.envelope = line;
+    return call.setSpeed(mode);
+}
+#endif
 
 Transfer Session::finishSession(Status primary) noexcept {
     if (finished_) return result_;
     if (!started_ || call.busy_) return {busy};
     if (bus_) {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        if (directGeneration_ && !call.unsafe_ && call.result_.status().ok()) {
+            // No standard reset. A failed switch retains the reservation.
+            const auto phase = call.request_.phase;
+            call.plan_.copy.reset();
+            if (!changeSpeed(WireSpeed::Standard, call.request_.envelope).ok()) {
+                call.unsafe_ = true;
+                if (!primary.ok()) {
+                    call.result_.cleanup = call.result_.primary;
+                    call.result_.primary = primary;
+                    call.result_.phase = phase;
+                }
+            }
+            call.request_.phase = phase;
+        }
+#endif
         call.fail(primary);
         result_ = call.finish();
         bus_->active_ = false;
@@ -246,6 +284,11 @@ void Session::invalidateSelection() noexcept {
 
 WireStamp Session::stamp() const noexcept {
     if (!bus_ || !call.opened_ || !call.result_.status().ok()) return {};
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // Keep the admitted generation stable within the reservation. Every
+    // checkpoint checks the actual generation including the speed change.
+    if (directGeneration_) return {binding_, call.connection_, directGeneration_, bus_->selection_};
+#endif
     return {binding_, call.connection_, call.generation_, bus_->selection_};
 }
 
@@ -271,7 +314,7 @@ Status Session::resetLine(bool& present, WireSpeed requested) noexcept {
     present_ = false;
     call.request_.phase = ProtocolPhase::Reset;
     // A bridge timing switch alone cannot move the participants to overdrive.
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     if (requested != call.speed_ || requested != call.request_.envelope->speed)
 #else
     if (requested != WireSpeed::Standard)

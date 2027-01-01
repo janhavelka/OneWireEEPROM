@@ -31,14 +31,17 @@ PARTS = {"DS24B33A": (6, "Ds24b33A.cpp"), "DS28E07": (8, "Ds28e07.cpp"),
          "DS2433": (9, "Ds2433.cpp"), "DS2430A": (10, "Ds2430a.cpp"),
          "DS28EC20": (11, "Ds28ec20.cpp"), "DS28EC20A": (12, "Ds28ec20.cpp"),
          "DS28E04": (13, "Ds28e04.cpp"),
+         "DS28E05": (14, "Ds28e05.cpp"),
          "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp"),
          "DS2502": (19, "Ds2502.cpp"), "DS2505": (20, "Ds2505.cpp"), "DS2506": (21, "Ds2506.cpp"),
          "DS28E54": (22, "Ds28e54.cpp"), "DS2432": (23, "Ds2432.cpp"), "GX2431": (24, "Gx2431.cpp"),
          "GXE00": (25, "Gxe00.cpp"), "GX2505": (28, "Gx2505.cpp")}
 TMF = {"TMF0008", "TMF0020", "TMF0064"}  # Share one more source.
 SOURCES = PIO_SOURCES - {"Tmf.cpp", *(name for _, name in PARTS.values())}
-# Baseline, each part alone and every part together.
-SELECTIONS = {"default": (), **{part.lower(): (part,) for part in PARTS}, "combined": tuple(PARTS)}
+# Only the native checkout can supply the overdrive dependency.
+PACKAGED = tuple(part for part in PARTS if part != "DS28E05")
+SELECTIONS = {"default": (), **{part.lower(): (part,) for part in PACKAGED}, "combined": PACKAGED}
+FAST = ("-DONEWIRE_EEPROM_OVERDRIVE=ON", "-DONEWIRE_EEPROM_BUILD_TESTS=ON")
 
 
 def profile_flags(parts, prefix="-D"):
@@ -256,6 +259,8 @@ def verify_source_guards(repo):
                     original.replace(b"DS28EC20A 12 src/Ds28ec20.cpp", b"DS28EC20A 12 src/Ds28e07.cpp"),
                     original.replace(b"DS28E04 13", b"DS28E04 12"),
                     original.replace(b"src/Ds28e04.cpp", b"src/Ds28e07.cpp"),
+                    original.replace(b"DS28E05 14", b"DS28E05 13"),
+                    original.replace(b"src/Ds28e05.cpp OVERDRIVE", b"src/Ds28e05.cpp"),
                     original.replace(b"DS2430A 10", b"DS2430A 8"),
                     original.replace(b"src/Ds2430a.cpp", b"src/Bus.cpp"),
                     original.replace(b'string(APPEND onewireeeprom_selection ",${id}")', b""),
@@ -498,6 +503,10 @@ def verify_clients(base, first, second, version):
               expected_error="already has a provider")
     configure(b, base / "unsupported", identity, "-DONEWIRE_EEPROM_OVERDRIVE=ON",
               expected_error="overdrive is unavailable")
+    configure(b, base / "missing-speed", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON",
+              expected_error="DS28E05 requires ONEWIRE_EEPROM_OVERDRIVE=ON")
+    configure(b, base / "unpacked-fast", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON", *FAST,
+              expected_error="DS28E05 overdrive is unavailable")
     for flag in ("1", "ON"):
         command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_OVERDRIVE={flag}",
                 "-I", str(b / "OneWireEEPROM/include"), str(b / "main.cpp"),
@@ -530,10 +539,10 @@ def verify_clients(base, first, second, version):
     combined = base / "installed-combined"
     command("cmake", "--install", str(base / "copied-combined"), "--prefix", str(combined))
     lookup = ("-DONEWIRE_TEST_PROVIDER=installed", f"-DCMAKE_PREFIX_PATH={combined}",
-              f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(PARTS)}")
+              f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(PACKAGED)}")
     configure(installed, base / "combined-pass", *lookup)
     build_and_test(base / "combined-pass", ("packed_client",))
-    for part in PARTS:
+    for part in PACKAGED:
         configure(installed, base / f"combined-conflict-{part}", *lookup, f"-DONEWIRE_EEPROM_PROFILE_{part}=OFF",
                   expected_error=f"Conflicting {part}")
     configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
@@ -636,6 +645,8 @@ def verify_source_list(base):
     source = base / "source-list"
     core = source / "OneWireEEPROM"
     copy_members(ROOT, core, CONSUMER_FILES)
+    copy_members(ROOT, core, ("tests/overdrive/Transition.cpp", "tests/overdrive/Transition.h",
+                              "tests/overdrive/Timing.h", "tests/overdrive/test_overdrive.cpp"))
     copy_members(ROOT / "tests/package_client", source, ["main.cpp"])
     (source / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 3.16)
 project(SourceList LANGUAGES CXX)
@@ -653,9 +664,13 @@ target_link_libraries(probe PRIVATE custom)
 enable_testing()
 add_test(NAME source_list COMMAND probe)
 ''', encoding="utf-8")
-    for mode, parts in SELECTIONS.items():
+    configure(source, base / "source-invalid-speed", "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON",
+              "-DONEWIRE_EEPROM_OVERDRIVE=2", "-DONEWIRE_EEPROM_BUILD_TESTS=ON",
+              expected_error="DS28E05 requires ONEWIRE_EEPROM_OVERDRIVE=ON")
+    for mode, parts in {**SELECTIONS, "ds28e05": ("DS28E05",), "all": tuple(PARTS)}.items():
         build = base / ("source-" + mode)
-        configure(source, build, *profile_flags(parts), f"-DEXPECT_PROFILES={';'.join(expect_flags(parts))}")
+        flags = FAST if "DS28E05" in parts else ()
+        configure(source, build, *profile_flags(parts), *flags, f"-DEXPECT_PROFILES={';'.join(expect_flags(parts))}")
         compile_inventory(build, core, selected_sources(parts), [source / "main.cpp"])
         command("cmake", "--build", str(build), "--parallel", "1")
         command("ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error")
@@ -666,7 +681,8 @@ add_test(NAME source_list COMMAND probe)
         option = f"-DONEWIRE_EEPROM_PROFILE_{part}="
         configure(source, base / ("source-invalid-" + part), option + "2", expected_error=f"Invalid {part}")
         omitted = base / ("source-omitted-" + part)
-        configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", f"-DEXPECT_PROFILES={expect_flags([part])[0]}")
+        flags = FAST if part == "DS28E05" else ()
+        configure(source, omitted, option + "ON", *flags, "-DOMIT_DEFINITIONS=ON", f"-DEXPECT_PROFILES={expect_flags([part])[0]}")
         command("cmake", "--build", str(omitted), "--target", "custom", "--parallel", "1",
                 expected_error="onewireeeprom_definitions")
 
@@ -711,6 +727,8 @@ discover()
         command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", f"-DEXPECTED={selected_ids(parts)}",
                 *profile_flags(parts, "-DCONFIG_"), "-P", "discover.cmake", cwd=outside)
     print("PASS: component discovery outside the library directory (host stub)", flush=True)
+    configure(source, base / "idf-fast", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E05=1", *FAST,
+              expected_error="DS28E05 overdrive is unavailable")
     for part in PARTS:
         for value, error in (("2", "Invalid"), ("OFF", "Conflicting")):
             configure(source, base / f"idf-{error.lower()}-{part}", f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_{part}=1",
@@ -762,12 +780,16 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
     # Losing a requested option has to fail, including a partial selection.
     cases = [(mode, profile_flags(parts), parts) for mode, parts in SELECTIONS.items()]
     cases += [("disabled", ["-DONEWIRE_EEPROM_OVERDRIVE=0"], ()),
-              *((f"lost {part}", profile_flags(other for other in PARTS if other != part), tuple(PARTS))
-                for part in PARTS)]
+              *((f"lost {part}", profile_flags(other for other in PACKAGED if other != part), PACKAGED)
+                for part in PACKAGED),
+              ("ds28e05", profile_flags(["DS28E05"]), ("DS28E05",))]
     for mode, flags, parts in cases:
         (project / "platformio.ini").write_text(
             f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
             f"build_flags = -std=c++17 {' '.join([*flags, *expect_flags(parts, '-D')])}\n", encoding="utf-8")
+        if mode == "ds28e05":
+            command(*pio, cwd=project, env=env, expected_error="DS28E05 requires checkout CMake tests")
+            continue
         command(*pio, cwd=project, env=env)
         command(*pio, "-t", "compiledb", cwd=project, env=env)
         records = json.loads((project / "compile_commands.json").read_text(encoding="utf-8"))

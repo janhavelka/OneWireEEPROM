@@ -12,32 +12,6 @@ constexpr auto fast = WireSpeed::Overdrive;
 constexpr auto normal = WireSpeed::Standard;
 } // namespace
 
-// The owner supplies the exact per-part intersection. These structural
-// checks also apply before the transport budgets any callback.
-bool validFastEnvelope(const LineEnvelope& e) noexcept {
-    if (!e.line.master || !e.line.configuration || !e.id || !e.tickUs || !e.startupUs || !e.riseNs ||
-        !e.recoveryNs || e.beforeResetNs < e.recoveryNs || e.resetLow.minNs < 48000 ||
-        e.resetLow.maxNs > 80000 || e.resetHighNs < 48000) return false;
-    for (const auto w : {e.resetLow, e.presenceSample, e.writeZero, e.writeOne,
-                         e.readLow, e.readSample, e.slot})
-        if (!w.minNs || w.minNs > w.maxNs) return false;
-    const std::uint64_t rise = e.riseNs;
-    if (e.writeOne.maxNs >= e.writeZero.minNs || e.readSample.minNs < e.readLow.maxNs + rise ||
-        e.slot.minNs < std::max(e.writeZero.maxNs, e.readSample.maxNs) + rise + e.recoveryNs) return false;
-    // DS28E05 specifies tMSP and tRSTH without separate pulse edges.
-    if (!e.presenceDelay.minNs && !e.presenceDelay.maxNs && !e.presenceWidth.minNs &&
-        !e.presenceWidth.maxNs && !e.presenceEndNs)
-        return e.presenceSample.minNs >= rise + 8000 && e.presenceSample.maxNs <= 10000 &&
-               e.resetHighNs >= std::uint64_t{e.presenceSample.maxNs} + e.recoveryNs;
-    return e.presenceDelay.minNs && e.presenceDelay.minNs <= e.presenceDelay.maxNs &&
-           e.presenceWidth.minNs && e.presenceWidth.minNs <= e.presenceWidth.maxNs &&
-           e.presenceSample.minNs >= rise + e.presenceDelay.maxNs &&
-           e.presenceSample.maxNs <= std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.minNs &&
-           e.presenceEndNs >= std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.maxNs &&
-           e.presenceEndNs >= std::uint64_t{e.presenceDelay.maxNs} + e.presenceWidth.minNs &&
-           e.resetHighNs >= std::uint64_t{e.presenceEndNs} + e.recoveryNs;
-}
-
 Status planTransition(const Transport& port, const OverdriveRequest& request, bool borrowed,
                       TransportPlan& plan, TransportBounds& bounds) noexcept {
     const auto& line = request.line;
@@ -47,7 +21,8 @@ Status planTransition(const Transport& port, const OverdriveRequest& request, bo
         dual != bool(line.standard) || !port.overdrive || !port.speed ||
         line.fast.speed != fast || (dual && line.standard->speed != normal)) return unsupported;
     if (port.envelope != line.initial() || line.fast.id != port.envelope->id ||
-        line.fast.apu != port.envelope->apu) return stale;
+        line.fast.apu != port.envelope->apu ||
+        line.fast.population != port.envelope->population) return stale;
     if (!recovery) {
         if (dual ? request.entry != Entry::Match && request.entry != Entry::Skip
                  : request.entry != Entry::Direct) return unsupported;
@@ -103,11 +78,7 @@ Transfer Session::transition(Bus& bus, BusRequest job, const OverdriveRequest& r
     const auto& line = request.line;
     const bool dual = line.standard.has_value();
     const auto change = [&](WireSpeed mode) {
-        invalidateSelection();
-        speed_.reset();
-        present_ = false;
-        call.request_.envelope = mode == fast ? &line.fast : line.initial();
-        return call.setSpeed(mode);
+        return changeSpeed(mode, mode == fast ? &line.fast : line.initial());
     };
     bool present{};
     if (dual) {

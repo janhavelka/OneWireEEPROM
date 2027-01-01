@@ -8,6 +8,7 @@
 #include "Ds2506.h"
 #include "Tmf.h"
 #include "Ds28e04.h"
+#include "Ds28e05.h"
 #include "Ds28e54.h"
 #include "Ds2432.h"
 #include "Gx2431.h"
@@ -96,6 +97,9 @@ constexpr CompiledPart parts[]{
 #if OWE_DS28E04
     {&e04, 1, WireSpeed::Standard},
 #endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    {&ds28e05, 1, WireSpeed::Overdrive},
+#endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     {&tmf0008, 1, WireSpeed::Standard},
 #endif
@@ -155,7 +159,7 @@ constexpr bool selectionAgrees() noexcept {
     std::uint32_t mask{};
     std::size_t n{};
     for (const auto& part : parts) {
-        if (part.mode != selection.mode) return false;
+        if (part.mode != (segmentRelease(*part.variants) ? WireSpeed::Overdrive : selection.mode)) return false;
         for (std::size_t i = 0; i < part.count; ++i, ++n) {
             const auto id = part.variants[i].id;
             // Keep the shared read paths in Memory.cpp available to any new
@@ -191,7 +195,12 @@ bool ProfileSelection::matches() const noexcept {
 bool matchesSelection(const ProfileId* ids, std::size_t count, WireSpeed mode) noexcept {
     std::size_t pos{};
     for (const auto& part : parts) {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        // The baseline mode and the optional IDs together determine all modes.
+        if (!ids || mode != clientSelection.mode || part.count > count - pos) return false;
+#else
         if (!ids || mode != part.mode || part.count > count - pos) return false;
+#endif
         for (std::size_t i = 0; i < part.count; ++i)
             if (ids[pos++] != part.variants[i].id) return false;
     }
@@ -216,6 +225,12 @@ bool knownProfile(const Profile& profile) noexcept {
 
 namespace {
 bool fitsTiming(const Profile& profile, const LineEnvelope& e) noexcept {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    if (segmentRelease(profile))
+        return e.speed == WireSpeed::Overdrive && e.population && e.startupUs >= profile.startupUs &&
+               fitsRecovery(profile, e) && e.slot.minNs >= profile.minimumSlotNs && profile.timing(e);
+    if (e.speed != WireSpeed::Standard) return false;
+#endif
     // Standard full-range limits, DS2431 pp. 2-4, 16-18 and original
     // DS24B33 pp. 2-4, 14, 18-19. No legacy timing shortcuts (Q022).
     // valid() already checks rise, sample, recovery and reset-high ordering.
@@ -280,10 +295,16 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
 bool fitsPopulation(const LineEnvelope& e) noexcept {
     const auto& line = *e.population;
     if (!line.parts || !line.size || line.size > 255 || !line.startupVerified ||
-        e.speed != WireSpeed::Standard || line.tolerancePpm >= 1000000 ||
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+        (e.speed != WireSpeed::Standard && e.speed != WireSpeed::Overdrive) ||
+#else
+        e.speed != WireSpeed::Standard ||
+#endif
+        line.tolerancePpm >= 1000000 ||
         std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm) < 300000000 ||
         maximumPullup(line) > UINT32_MAX) return false;
-    if ((line.size > 1 || line.parts[0].count > 1) && !fitsSharedReset(e, line.size > 1)) return false;
+    if (e.speed == WireSpeed::Standard && (line.size > 1 || line.parts[0].count > 1) &&
+        !fitsSharedReset(e, line.size > 1)) return false;
 
     std::uint64_t idleNa{};
     for (std::size_t i = 0; i < line.size; ++i) {

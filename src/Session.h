@@ -32,6 +32,8 @@ struct SettingsSnapshot;
 struct Session;
 #ifdef OWE_OVERDRIVE_TRACE
 struct OverdriveRequest;
+#endif
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
 bool validFastEnvelope(const LineEnvelope& e) noexcept;
 #endif
 
@@ -253,6 +255,9 @@ struct Session {
     // On success false means clean absence. No slots without a present reset.
 #ifdef OWE_OVERDRIVE_TRACE
     Transfer transition(Bus& bus, BusRequest job, const OverdriveRequest& request) noexcept;
+#endif
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
+    Status changeSpeed(WireSpeed mode, const LineEnvelope* line) noexcept;
     Status resetLine(bool& present) noexcept { return resetLine(present, call.speed_); }
     Status resetLine(bool& present, WireSpeed speed) noexcept;
 #else
@@ -286,6 +291,11 @@ private:
     friend struct BusTest;
 #ifdef OWE_OVERDRIVE_TRACE
     bool transitionOnly{};
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    std::uint64_t directGeneration_{}; // Validated before the controller switch.
+    Status stageSegment(RomId rom, Range unit, const std::uint8_t* intended,
+                        Selection& selection, std::size_t& accepted) noexcept;
 #endif
     TransportCall call{};
     Bus* bus_{};
@@ -329,6 +339,20 @@ private:
                          const std::uint8_t*& intended) noexcept;
     Status receiveScratchpad(Selection selection, std::uint8_t* bytes, std::size_t count) noexcept;
     Status receiveCrc(Selection selection, std::uint16_t raw, const char* error, bool staging = true) noexcept;
+    Status stageData(RomId rom, const std::uint8_t (&write)[3], const std::uint8_t* intended,
+                     std::size_t length, Selection& selection, std::size_t& accepted) noexcept {
+        auto status = checkTarget(rom);
+        if (status.ok()) status = selectRom(rom, selection);
+        if (status.ok()) status = transferSelected(selection, write, nullptr, sizeof write);
+        if (status.ok()) {
+            const auto before = call.result_.txBytes;
+            status = transferSelected(selection, intended, nullptr, length);
+            const auto count = call.result_.txBytes - before;
+            if (!call.result_.txOverflow && count <= length) accepted = count;
+        }
+        return status;
+    }
+
     Status writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
                            Selection& selection, std::size_t& accepted) noexcept;
     Status readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,

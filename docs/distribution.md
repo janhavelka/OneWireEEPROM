@@ -135,6 +135,7 @@ its ID to `onewireeeprom_selection` in table order. Shared sources compile once.
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20` | `Ds28ec20.cpp` | 11 |
 | `ONEWIRE_EEPROM_PROFILE_DS28EC20A` | `Ds28ec20.cpp` | 12 |
 | `ONEWIRE_EEPROM_PROFILE_DS28E04` | `Ds28e04.cpp` | 13 |
+| `ONEWIRE_EEPROM_PROFILE_DS28E05` | [`Ds28e05.cpp`](optional-profiles.md#optional-ds28e05), native checkout tests with `ONEWIRE_EEPROM_OVERDRIVE=ON` only | 14 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0008` | `Tmf.cpp`, `Tmf0008.cpp` | 16 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0020` | `Tmf.cpp`, `Tmf0020.cpp` | 17 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0064` | `Tmf.cpp`, `Tmf0064.cpp` | 18 |

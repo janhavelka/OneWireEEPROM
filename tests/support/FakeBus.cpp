@@ -876,7 +876,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
             result = failed;
         }
         if (op == Op::Reset && wire.measurePulses && e.reply.sample.value_or(false)) {
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_CONFIG_DS28E05
             if (state_.speed == WireSpeed::Overdrive) {
                 if (d.envelope && d.envelope->presenceEndNs) {
                     e.reply.presenceDelay = TimingWindow{5000, 5000};
@@ -886,7 +886,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
 #endif
             e.reply.presenceDelay = wire.delay;
             e.reply.presenceWidth = wire.width;
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_CONFIG_DS28E05
             }
 #endif
         }
@@ -983,6 +983,8 @@ Status FakeBus::transfer(Event& e, const Dispatch& d, const std::uint8_t* tx, st
     case Op::Speed:
 #ifdef OWE_OVERDRIVE_TRACE
         if (d.envelope) ++state_.generation;
+#elif ONEWIRE_EEPROM_CONFIG_DS28E05
+        if (d.envelope && d.envelope->speed == WireSpeed::Overdrive) ++state_.generation;
 #endif
         state_.speed = e.argument ? WireSpeed::Overdrive : WireSpeed::Standard;
         return Status::Ok();

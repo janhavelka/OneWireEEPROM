@@ -599,3 +599,68 @@ copies of the GXCAS sheets. Host tests establish simulated behavior only.
   Never apply DS2505 programming voltage. The GXCAS sheet reports
   +8.0 V as the absolute maximum on any pin. Neither part has a
   programming route.
+
+## Optional DS28E05
+
+Use a native checkout with `ONEWIRE_EEPROM_BUILD_TESTS=ON`,
+`ONEWIRE_EEPROM_OVERDRIVE=ON` and `ONEWIRE_EEPROM_PROFILE_DS28E05=ON`.
+Configuration rejects a missing speed dependency. The installed library,
+PlatformIO and ESP-IDF have no fast backend integration yet. Pass
+`clientSelection` to both binds. The selection string lists ID 14 after
+the standard baseline in registry order. Its `compiledPart` mode is Overdrive.
+
+[Maxim DS28E05 Rev 3, February 2017, pp. 2-3, 11, 15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E05.pdf#page=2)
+requires a dedicated overdrive-only line. Declare the entire population,
+including silent loads. This implementation accepts the stage 45 simulated
+3.3 V setup, with at least 2 ms startup, 300-1500 ohms including tolerance,
+4 mA sink at 400 mV, 20 uA maximum idle per chip, 13 us minimum slot and
+5 us minimum recovery. Extend recovery on multidrop and justify the loaded
+resistor. Account for all peers during programming. Require continuous
+power at 400 uA for the target and at least 1.69 V at the chip from the
+last Release rise through 16 ms. Switched assist lacks a published handoff
+bound (OWE-Q023). Neither the low-voltage table nor hardware is qualified.
+
+Use `ProfileId::Ds28e05` with exact provenance. Each reservation enters
+overdrive before the first reset and parks the controller without emitting
+a standard reset. Both changes advance the master generation. Use fresh
+settings for the next operation. Reinitialize after a separate bus search
+or passive probe, which also changes the master generation. A failed
+transition requires recovery. Never replay an uncertain segment.
+
+- **Data** (Rev 3 pp. 6-10). Use ordinary region `{0,112}`. Read Memory
+  sends F0h, a seven-bit address and zero. Corroboration uses two fresh
+  reads per aligned pair. For an edit, grant every touched pair, one
+  possible attempt per pair, control access to `{112,16}` in `additional`
+  and the complete affected 16-byte pages in `protectionScope.blocks`.
+  Use `planMemory` for storage and bounds. Editing bytes 15 and 16 risks
+  bytes 14-17, needs two records and 52 workspace bytes. Closed pages,
+  including EPROM emulation, stop the entire edit after inspection.
+- **Programming** (Rev 3 pp. 8-9). Each changed pair uses a fresh selection,
+  55h, the page/segment parameter, fixed FFh, two data bytes and their echo.
+  Only then send the distinct FFh Release. The chip checks the parameter
+  internally. There is no separate acknowledgement and an all-ones echo
+  can also come from an idle line. Require AAh completion and two fresh
+  matching reads of both bytes. Treat 33h as protection denial and keep
+  the attempt charged. Keep earlier verified progress on any failure.
+- **Inspection** (Rev 3 pp. 6-7). Request `ReadControls` over the entire
+  administrative page with `readDs28e05Admin` and a separate 16-byte
+  workspace. Check `read.status()`. The alternate ROM must match.
+  Factory word C3A9h identifies user bytes and 3C56h identifies a
+  manufacturer ID. Other values remain unknown. Both fields are read-only
+  here. Page nibbles are open at zero, emulated at Ah and protected
+  otherwise. Every nonzero setting is permanent.
+- **Permanent operations** (Rev 3 pp. 7-9). Set a nonzero owner content
+  revision. Use the same control region but request one byte at relative
+  offset `page / 2` with `ProtectPage`, `protectionPage = page` and
+  `permanentlyProtectPage`. Only an open nibble can become 1. Preserve
+  the other three nibbles. As a separate final step, use `LockCopies`
+  at offset 3 with `permanentlyLockCopies`, code 1, no refresh mask and
+  explicit finalization. This freezes all four protection bytes, leaving
+  the permissions of open pages unchanged. For either operation supply a
+  fresh `ProtectionPermit` with the current master generation, expected
+  first eight administrative bytes, explicit authorization and one copy.
+  Grant exactly the aligned control pair, the full administrative read
+  and the planned `protectionScope` (affected page, or all pages and
+  the four frozen bytes for lock). Supply no payload. Setting emulation,
+  writing through emulation and editing factory-selected bytes are outside
+  this API.

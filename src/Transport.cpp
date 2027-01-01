@@ -27,6 +27,13 @@ constexpr auto lineFault = Status::Error(Err::LineFault, "Line timing or idle re
 Status routeTiming(const Transport& port) noexcept {
     const auto* e = port.envelope;
     if (!e) return linePower(port) ? Status::Ok() : power;
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+#ifndef OWE_OVERDRIVE_TRACE
+    if (e->speed == WireSpeed::Overdrive && !e->population) return invalid;
+#endif
+    if (e->speed == WireSpeed::Overdrive && !port.overdrive)
+        return Status::Error(Err::UnsupportedProfile, "Overdrive master required");
+#endif
     if (!matches(e->line, port.line) || e->tickUs != port.tickUs) return stale;
     if (!e->valid() || (e->apu && !port.activePullup)) return invalid;
     if (!linePower(port)) return power;
@@ -66,7 +73,13 @@ std::uint32_t minimumWireUs(const LineEnvelope& e, ProtocolPhase phase,
     return static_cast<std::uint32_t>((ns + 999) / 1000);
 }
 
-std::uint32_t exitTime(std::uint32_t bound, WireSpeed speed) noexcept {
+std::uint32_t exitTime(std::uint32_t bound, WireSpeed speed, bool parkBudgeted = false) noexcept {
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // A direct edit already includes parking in its remaining command count.
+    if (parkBudgeted) return bound;
+#else
+    (void)parkBudgeted;
+#endif
     return speed == WireSpeed::Overdrive ? 2 * bound : bound;
 }
 
@@ -218,9 +231,38 @@ Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept {
     return checked(reply, phase);
 }
 
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
+// The owner supplies the exact per-part intersection. These structural
+// checks also apply before the transport budgets any callback.
+bool validFastEnvelope(const LineEnvelope& e) noexcept {
+    if (!e.line.master || !e.line.configuration || !e.id || !e.tickUs || !e.startupUs || !e.riseNs ||
+        !e.recoveryNs || e.beforeResetNs < e.recoveryNs || e.resetLow.minNs < 48000 ||
+        e.resetLow.maxNs > 80000 || e.resetHighNs < 48000) return false;
+    for (const auto w : {e.resetLow, e.presenceSample, e.writeZero, e.writeOne,
+                         e.readLow, e.readSample, e.slot})
+        if (!w.minNs || w.minNs > w.maxNs) return false;
+    const std::uint64_t rise = e.riseNs;
+    if (e.writeOne.maxNs >= e.writeZero.minNs || e.readSample.minNs < e.readLow.maxNs + rise ||
+        e.slot.minNs < std::max(e.writeZero.maxNs, e.readSample.maxNs) + rise + e.recoveryNs) return false;
+    // DS28E05 specifies tMSP and tRSTH without separate pulse edges.
+    if (!e.presenceDelay.minNs && !e.presenceDelay.maxNs && !e.presenceWidth.minNs &&
+        !e.presenceWidth.maxNs && !e.presenceEndNs)
+        return e.presenceSample.minNs >= rise + 8000 && e.presenceSample.maxNs <= 10000 &&
+               e.resetHighNs >= std::uint64_t{e.presenceSample.maxNs} + e.recoveryNs;
+    return e.presenceDelay.minNs && e.presenceDelay.minNs <= e.presenceDelay.maxNs &&
+           e.presenceWidth.minNs && e.presenceWidth.minNs <= e.presenceWidth.maxNs &&
+           e.presenceSample.minNs >= rise + e.presenceDelay.maxNs &&
+           e.presenceSample.maxNs <= std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.minNs &&
+           e.presenceEndNs >= std::uint64_t{e.presenceDelay.minNs} + e.presenceWidth.maxNs &&
+           e.presenceEndNs >= std::uint64_t{e.presenceDelay.maxNs} + e.presenceWidth.minNs &&
+           e.resetHighNs >= std::uint64_t{e.presenceEndNs} + e.recoveryNs;
+}
+
+#endif
+
 bool LineEnvelope::valid() const noexcept {
     if (population && !fitsPopulation(*this)) return false;
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
 #endif
     if (!line.master || !line.configuration || !id || !tickUs || !startupUs || !riseNs ||
@@ -285,6 +327,13 @@ Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPer
     // reservation where neither uses the upstream bus.
     const std::uint64_t setup = 2u + (plan.recovery ? 1u : 0u) +
         (t.shared && (!plan.borrowed || plan.recovery) ? 1u : 0u);
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // Dedicated fast sessions switch and park exactly once per reservation.
+    if (t.envelope && t.envelope->population && t.envelope->speed == WireSpeed::Overdrive) {
+        if (plan.commands > UINT32_MAX - 2) return timeout;
+        plan.commands += 2;
+    }
+#endif
     const auto ordinary = setup + plan.commands + (plan.waitUs ? 1u : 0u);
     const auto base = ordinary * t.callbackUs + rounded(plan.waitUs, t.tickUs);
     const auto intervalUs = plan.copy ? std::uint64_t{powerCallbacks} * t.callbackUs + hold : 0;
@@ -519,7 +568,7 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
     const bool restore = speed == WireSpeed::Overdrive;
     if (!opened_ || finished_ || plan_.commands < followingSlots + (restore ? 2u : 1u))
         return fail(invalid).ok();
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     // Only the explicit speed callback can switch or park without wire traffic.
     if (!nextSpeed && request_.envelope && speed_ != request_.envelope->speed)
         return fail(Status::Error(Err::UnsupportedProfile, "Controller speed outside line envelope")).ok();
@@ -538,9 +587,9 @@ bool TransportCall::prepare(ProtocolPhase phase, std::optional<WireSpeed> nextSp
 #ifdef OWE_OVERDRIVE_TRACE
     // Include the complete exit reset and unlock even after a caller stall.
     const auto reserve = request_.envelope && !plan_.copy ? plan_.commands * bound :
-                         commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
+                         commands * bound + exitTime(bound, speed, editing) + static_cast<std::uint32_t>(pending);
 #else
-    const auto reserve = commands * bound + exitTime(bound, speed) + static_cast<std::uint32_t>(pending);
+    const auto reserve = commands * bound + exitTime(bound, speed, editing) + static_cast<std::uint32_t>(pending);
 #endif
     if (!fail(budget(bound, reserve, start)).ok()) return false;
     --plan_.commands;
@@ -712,7 +761,7 @@ Status TransportCall::setSpeed(WireSpeed speed) noexcept {
     Guard guard(busy_);
     request_.phase = ProtocolPhase::Select;
     if (!opened_ || finished_ || !port_->overdrive || speed > WireSpeed::Overdrive) return fail(invalid);
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     // Parking the controller on a dedicated fast line emits no wire slots.
     const bool park = speed_ == WireSpeed::Overdrive && speed == WireSpeed::Standard &&
                       port_->envelope && port_->envelope->speed == WireSpeed::Overdrive;
@@ -722,10 +771,13 @@ Status TransportCall::setSpeed(WireSpeed speed) noexcept {
     if (request_.envelope && speed != request_.envelope->speed) return fail(invalid);
 #endif
     if (!prepare(ProtocolPhase::Select, speed)) return result_.status();
-#ifdef OWE_OVERDRIVE_TRACE
+#if defined(OWE_OVERDRIVE_TRACE) || ONEWIRE_EEPROM_PROFILE_DS28E05
     // The simulated backend advances exactly once per verified change.
     // Cursors from either mode must expire, even on a round trip.
-    if (request_.envelope) ++generation_;
+    if (request_.envelope && request_.envelope->speed == WireSpeed::Overdrive) ++generation_;
+#ifdef OWE_OVERDRIVE_TRACE
+    else if (request_.envelope) ++generation_;
+#endif
 #endif
     speed_ = speed;
     return command(port_->speed(port_->context, request_, speed), 0);
@@ -824,7 +876,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     const auto window = powerUs_;
     const auto remainingWork = armIds_ ? plan_.commands * bound +
         static_cast<std::uint32_t>(copiesLeft_ - 1) * window : 0u;
-    const auto tail = window - 2 * bound + exitTime(bound, speed_) + remainingWork;
+    const auto tail = window - 2 * bound + exitTime(bound, speed_, armIds_ != nullptr) + remainingWork;
     const auto start = port_->nowUs(port_->context);
     if (!checkpoint(Assist::Off).ok() || !fail(budget(bound, bound + tail, start)).ok())
         return result_.status();

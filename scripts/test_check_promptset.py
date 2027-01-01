@@ -289,6 +289,7 @@ def check_host_runner(base):
     ds24b33_scratchpad = f'add_test(ds24b33_scratchpad "{command}" -E true)\n'
     ds28ec20 = f'add_test(ds28ec20 "{command}" -E true)\n'
     ds28e04 = f'add_test(ds28e04 "{command}" -E true)\n'
+    ds28e05 = f'add_test(ds28e05 "{command}" -E true)\n'
     eprom = f'add_test(eprom "{command}" -E true)\n'
     tmf = f'add_test(tmf "{command}" -E true)\n'
     authenticated = f'add_test(authenticated_memory "{command}" -E true)\n'
@@ -302,9 +303,9 @@ def check_host_runner(base):
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
-                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated + gx2431 + gxcas)
+                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + ds28e05 + tmf + eprom + authenticated + gx2431 + gxcas)
     for tests, expected in (
-        (complete, "PASS: 62 host tests executed"),
+        (complete, "PASS: 63 host tests executed"),
         (complete.replace(gxcas, ""), "[HOST_REQUIRED] gxcas"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),
@@ -312,6 +313,7 @@ def check_host_runner(base):
         (complete.replace(gx2431, ""), "[HOST_REQUIRED] gx2431"),
         (complete.replace(eprom, ""), "[HOST_REQUIRED] eprom"),
         (complete.replace(ds28e04, ""), "[HOST_REQUIRED] ds28e04"),
+        (complete.replace(ds28e05, ""), "[HOST_REQUIRED] ds28e05"),
         (complete.replace(tmf, ""), "[HOST_REQUIRED] tmf"),
         (complete.replace(ds28e07, ""), "[HOST_REQUIRED] ds28e07"),
         (complete.replace(ds2430a, ""), "[HOST_REQUIRED] ds2430a"),
