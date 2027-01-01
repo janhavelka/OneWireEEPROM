@@ -19,6 +19,30 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS28E07 == 0 || ONEWIRE_EEPROM_PROFILE_DS28
               "Select DS28E07 with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS2433
+#ifndef ONEWIRE_EEPROM_PROFILE_DS2433
+#define ONEWIRE_EEPROM_PROFILE_DS2433 ONEWIRE_EEPROM_CONFIG_DS2433
+#elif ONEWIRE_EEPROM_PROFILE_DS2433 != ONEWIRE_EEPROM_CONFIG_DS2433
+#error "Conflicting DS2433 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS2433
+static_assert(ONEWIRE_EEPROM_PROFILE_DS2433 == 0 || ONEWIRE_EEPROM_PROFILE_DS2433 == 1,
+              "Select DS2433 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS24B33A
+#ifndef ONEWIRE_EEPROM_PROFILE_DS24B33A
+#define ONEWIRE_EEPROM_PROFILE_DS24B33A ONEWIRE_EEPROM_CONFIG_DS24B33A
+#elif ONEWIRE_EEPROM_PROFILE_DS24B33A != ONEWIRE_EEPROM_CONFIG_DS24B33A
+#error "Conflicting DS24B33A profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS24B33A
+static_assert(ONEWIRE_EEPROM_PROFILE_DS24B33A == 0 || ONEWIRE_EEPROM_PROFILE_DS24B33A == 1,
+              "Select DS24B33A with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
@@ -33,10 +57,10 @@ enum class ProfileId : std::uint8_t {
     Ds2431Unmarked = 3,    ///< Proven original DS2431, marking unresolved. No programming.
     Ds24b33 = 4,           ///< Proven original DS24B33.
     Ds2431Automotive = 5,  ///< Excluded DS2431-A1 automotive ordering part.
-    Ds24b33A = 6,          ///< Separate variant outside the original profile.
+    Ds24b33A = 6,          ///< Optional ADI DS24B33A, Rev 6.
     Ds24b33Unresolved = 7, ///< Original versus A unknown. Inventory only.
     Ds28e07 = 8,           ///< Optional ADI DS28E07, Rev 7. Standard reads only.
-    Ds2433 = 9             ///< Other 23h part, unsupported.
+    Ds2433 = 9             ///< Optional Maxim DS2433, October 2010. Reads only.
 };
 
 /// Owner evidence for one ROM. Retire the binding when the record changes.
@@ -47,8 +71,8 @@ struct Identity {
 
 /// Manufacturer as listed on the applicable data sheet.
 enum class Manufacturer : std::uint8_t {
-    MaximIntegrated, ///< DS2431 Rev 16.
-    AnalogDevices    ///< Original DS24B33 Rev 6 or DS28E07 Rev 7.
+    MaximIntegrated, ///< DS2431 Rev 16 or DS2433 10/10.
+    AnalogDevices    ///< DS24B33 and A Rev 6 or DS28E07 Rev 7.
 };
 
 /// Wire address layout.
@@ -65,13 +89,15 @@ enum class FrameCrc : std::uint8_t {
 /// Read Memory effects on an existing scratchpad.
 enum class ReadEffect : std::uint8_t {
     Preserve,                    ///< Leaves target address, flags and scratchpad intact.
-    OverwriteTargetAndScratchpad ///< Masks address to nine bits, replaces TA and loads pages while reading.
+    OverwriteTargetAndScratchpad, ///< Masks address to nine bits, replaces TA and loads pages while reading.
+    OverwriteTarget              ///< DS2433 replaces TA, leaves E/S unchanged. Retire staging.
 };
 
 /// Programming clock reference at the device.
 enum class CopyOrigin : std::uint8_t {
     LastEsRise,       ///< Trailing rising edge of the final E/S slot.
-    LastEsRisePlusReh ///< Same edge plus the speed-specific maximum tREH.
+    LastEsRisePlusReh, ///< Same edge plus the speed-specific maximum tREH.
+    LastLowZero        ///< DS2433 assist deadline is measured from the end of the final zero low.
 };
 
 /// Command evidence independent of the selected edit policy.
@@ -92,7 +118,7 @@ struct MemoryCommands {
 struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
     Manufacturer manufacturer{}; ///< Source manufacturer.
-    std::uint8_t documentRevision{}; ///< Data sheet revision.
+    std::uint8_t documentRevision{}; ///< Data sheet revision, zero for date-only editions.
     std::uint8_t family{};       ///< Necessary ROM consistency check only.
     std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
     std::size_t pageBytes{};     ///< Logical page size.
@@ -101,7 +127,7 @@ struct Profile {
     std::size_t unitBytes{};     ///< Driver edit size and alignment, including D026.
     bool controls{};             ///< Separate protection registers govern page permissions.
     MemoryCommands commands{};   ///< Command evidence for this exact revision.
-    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved timing.
+    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved power or timing.
     std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only. Overdrive unavailable.
     std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
     std::int16_t minimumC{-40};  ///< Lower operating temperature in degrees Celsius.
@@ -139,7 +165,7 @@ struct ProfileSelection {
     std::array<ProfileId, 4> ids{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                  ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     WireSpeed mode{WireSpeed::Standard}; ///< Expected mode of every listed part.
-    /// Optional exact IDs. Bit zero denotes ID 8, distinct from the original four.
+    /// Optional exact IDs. Bits 0-30 denote IDs 8-38. Bit 31 is the preassigned ID 6.
     std::uint32_t optional{};
 
     /// @return True only for an exact match to the linked registry.
@@ -152,6 +178,12 @@ static constexpr ProfileSelection clientSelection = [] {
     ProfileSelection value{};
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     value.optional |= 1u << 0;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+    value.optional |= std::uint32_t{1} << 1;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+    value.optional |= std::uint32_t{1} << 31;
 #endif
     return value;
 }();

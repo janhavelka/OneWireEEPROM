@@ -26,7 +26,9 @@ from hil_protocol import decode, exact, terminal
 
 PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
-SOURCES = PIO_SOURCES - {"Ds28e07.cpp"}
+SOURCES = PIO_SOURCES - {"Ds28e07.cpp", "Ds2433.cpp", "Ds24b33A.cpp"}
+DS28E07_SOURCES = SOURCES | {"Ds28e07.cpp"}
+FAMILY23 = ("DS2433", "DS24B33A")
 
 
 def command(*args, expected_error=None, **options):
@@ -221,6 +223,8 @@ def verify_source_guards(repo):
     sources = repo / "cmake/OneWireEEPROMSources.cmake"
     original = sources.read_bytes()
     for invalid in (original.replace(b"DS28E07 8", b"DS28E07 9"),
+                    original.replace(b"DS2433 9", b"DS2433 6"),
+                    original.replace(b"DS24B33A 6", b"DS24B33A 9"),
                     original.replace(b"src/Ds28e07.cpp", b"src/Bus.cpp"),
                     original.replace(b"src/Bus.cpp", b"src/Bus.cpp src/Bus.cpp"),
                     original.replace(b"CONFIG_${name}=1", b"CONFIG_${name}=0"),
@@ -481,8 +485,14 @@ def verify_clients(base, first, second, version):
     selected = base / "copied-ds28e07"
     configure(copied, selected, "-DONEWIRE_EEPROM_PROFILE_DS28E07=ON",
               "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,8")
-    compile_inventory(selected, copied / "OneWireEEPROM", PIO_SOURCES, (copied / "main.cpp",))
+    compile_inventory(selected, copied / "OneWireEEPROM", DS28E07_SOURCES, (copied / "main.cpp",))
     build_and_test(selected)
+    combined = base / "copied-family23"
+    configure(copied, combined, *(f"-DONEWIRE_EEPROM_PROFILE_{part}=ON" for part in FAMILY23),
+              "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,9,6")
+    compile_inventory(combined, copied / "OneWireEEPROM", SOURCES | {"Ds2433.cpp", "Ds24b33A.cpp"},
+                      (copied / "main.cpp",))
+    build_and_test(combined)
     verify_install(base, base / "b-composed", second, version)
     installed = base / "installed-client"
     configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
@@ -594,25 +604,32 @@ if(NOT OMIT_DEFINITIONS)
 endif()
 file(WRITE "${CMAKE_BINARY_DIR}/selection.txt" "${onewireeeprom_selection}")
 add_executable(probe main.cpp)
-target_compile_definitions(probe PRIVATE ONEWIRE_TEST_EXPECT_DS28E07=${EXPECT_DS28E07})
+target_compile_definitions(probe PRIVATE ${EXPECT_PROFILES})
 target_link_libraries(probe PRIVATE custom)
 enable_testing()
 add_test(NAME source_list COMMAND probe)
 ''', encoding="utf-8")
     option = "-DONEWIRE_EEPROM_PROFILE_DS28E07="
-    for mode, flags, expected in (("selected", (option + "ON",), 1), ("default", (), 0)):
+    for mode, parts, files, suffix in (
+            ("default", (), SOURCES, ""),
+            ("selected", ("DS28E07",), DS28E07_SOURCES, ",8"),
+            ("ds2433", ("DS2433",), SOURCES | {"Ds2433.cpp"}, ",9"),
+            ("ds24b33a", ("DS24B33A",), SOURCES | {"Ds24b33A.cpp"}, ",6"),
+            ("all", ("DS28E07", *FAMILY23), PIO_SOURCES, ",8,9,6")):
         build = base / ("source-" + mode)
-        configure(source, build, *flags, f"-DEXPECT_DS28E07={expected}")
-        compile_inventory(build, core, PIO_SOURCES if expected else SOURCES, [source / "main.cpp"])
+        flags = [f"-DONEWIRE_EEPROM_PROFILE_{part}=ON" for part in parts]
+        expected = ";".join(f"ONEWIRE_TEST_EXPECT_{part}=1" for part in parts)
+        configure(source, build, *flags, f"-DEXPECT_PROFILES={expected}")
+        compile_inventory(build, core, files, [source / "main.cpp"])
         command("cmake", "--build", str(build), "--parallel", "1")
         command("ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error")
-        selection = "standard:1,2,3,4,8" if expected else "standard:1,2,3,4"
+        selection = "standard:1,2,3,4" + suffix
         if (build / "selection.txt").read_text(encoding="utf-8") != selection:
             raise RuntimeError(f"wrong source list metadata: {mode}")
         print(f"PASS: source list {mode} inventory and registry", flush=True)
     configure(source, base / "source-invalid", option + "2", expected_error="Invalid DS28E07")
     omitted = base / "source-omitted"
-    configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", "-DEXPECT_DS28E07=1")
+    configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", "-DEXPECT_PROFILES=ONEWIRE_TEST_EXPECT_DS28E07=1")
     command("cmake", "--build", str(omitted), "--target", "custom", "--parallel", "1",
             expected_error="onewireeeprom_definitions")
 
@@ -651,17 +668,21 @@ discover()
     for option, selection in (("0", "standard:1,2,3,4"), ("1", "standard:1,2,3,4,8")):
         command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", f"-DEXPECTED={selection}",
                 f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07={option}", "-P", "discover.cmake", cwd=outside)
+    family_flags = [f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_{part}=1" for part in FAMILY23]
+    command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", "-DEXPECTED=standard:1,2,3,4,9,6",
+            *family_flags, "-P", "discover.cmake", cwd=outside)
     print("PASS: component discovery outside the library directory (host stub)", flush=True)
     configure(source, base / "idf-invalid", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
               "-DONEWIRE_EEPROM_PROFILE_DS28E07=2", expected_error="Invalid DS28E07")
     configure(source, base / "idf-conflict", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
               "-DONEWIRE_EEPROM_PROFILE_DS28E07=OFF", expected_error="Conflicting DS28E07")
     for mode, flags in (("idf-ds28e07", ("-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",)),
-                        ("idf-baseline", ()), ("idf-disabled", (
+                        ("idf-family23", family_flags), ("idf-baseline", ()), ("idf-disabled", (
             "-DONEWIRE_EEPROM_OVERDRIVE=OFF", "-DCMAKE_CXX_FLAGS=-DONEWIRE_EEPROM_OVERDRIVE=0"))):
         build = base / mode
         configure(source, build, *flags)
-        compile_inventory(build, source / "OneWireEEPROM", PIO_SOURCES if mode == "idf-ds28e07" else SOURCES)
+        files = {"idf-ds28e07": DS28E07_SOURCES, "idf-family23": SOURCES | {"Ds2433.cpp", "Ds24b33A.cpp"}}
+        compile_inventory(build, source / "OneWireEEPROM", files.get(mode, SOURCES))
         command("cmake", "--build", str(build), "--parallel", "2")
         print(f"PASS: {mode} component source inventory (host stub)", flush=True)
 
@@ -701,7 +722,11 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
     # The client gets the expected selection separately from the library option.
     # The last build loses the option and has to fail.
     for mode, flags, expected in (("baseline", "", 0), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0", 0),
-                                  ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1", 1), ("lost option", "", 1)):
+                                  ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1", 1),
+                                  ("family23", " -DONEWIRE_EEPROM_PROFILE_DS2433=1 -DONEWIRE_EEPROM_PROFILE_DS24B33A=1", 0),
+                                  ("lost family23", "", 0), ("lost option", "", 1)):
+        if mode.endswith("family23"):
+            flags += " -DONEWIRE_TEST_EXPECT_DS2433=1 -DONEWIRE_TEST_EXPECT_DS24B33A=1"
         (project / "platformio.ini").write_text(
             f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
             f"build_flags = -std=c++17{flags} -DONEWIRE_TEST_EXPECT_DS28E07={expected}\n", encoding="utf-8")
@@ -719,7 +744,7 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
         programs = project / ".pio/build/native"
         # PlatformIO native names the executable program or program.exe.
         program = next(path for path in (programs / "program.exe", programs / "program") if path.is_file())
-        if mode == "lost option":
+        if mode in ("lost option", "lost family23"):
             command(str(program), "unverified", version, expected_error=f"{version} unverified")
             continue
         if command(str(program), "unverified", version).strip() != f"{version} unverified":

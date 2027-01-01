@@ -270,6 +270,19 @@ jobs:
           cmake --build build-ds28e07 --parallel 2
           python3 scripts/run_host_tests.py build-ds28e07
           python3 scripts/check_console_replay.py ./build-ds28e07/console_host --profile 8
+      - name: Test optional family 23 EEPROMs
+        run: |
+          for flags in "ON OFF 9" "OFF ON 6" "ON ON 9 6"; do
+            set -- $flags
+            out=build-family23-$1-$2
+            cmake -S . -B "$out" -DCMAKE_BUILD_TYPE=Release -DONEWIRE_EEPROM_BUILD_TESTS=ON \
+              -DONEWIRE_EEPROM_PROFILE_DS2433="$1" -DONEWIRE_EEPROM_PROFILE_DS24B33A="$2" \
+              -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
+            cmake --build "$out" --parallel 2
+            python3 scripts/run_host_tests.py "$out"
+            shift 2
+            python3 scripts/check_console_replay.py "$out/console_host" "${@/#/--profile=}"
+          done
       - name: Run offline example
         run: ./build/rom_crc_example
       - name: Exercise checkout-only overdrive transitions

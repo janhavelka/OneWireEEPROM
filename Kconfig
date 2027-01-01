@@ -4,4 +4,12 @@ config ONEWIRE_EEPROM_PROFILE_DS28E07
     bool "ADI DS28E07 standard-speed reads"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_DS2433
+    bool "DS2433 standard-speed reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_DS24B33A
+    bool "DS24B33A standard-speed reads and verified page edits"
+    default n
+
 endmenu

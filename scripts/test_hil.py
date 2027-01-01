@@ -1915,10 +1915,16 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("--fuzz", action="store_true")
     parser.add_argument("--ds28e07", action="store_true")
+    parser.add_argument("--ds2433", action="store_true")
+    parser.add_argument("--ds24b33a", action="store_true")
     args = parser.parse_args()
+    from hil_plan import PROFILES
     if args.ds28e07:
         # Match the exact additional read-only entry in the host fixture.
-        from hil_plan import PROFILES
         PROFILES.append([8, 0, 7, 128, 8])
+    if args.ds2433:
+        PROFILES.append([9, 0, 3, 512, 32])
+    if args.ds24b33a:
+        PROFILES.append([6, 0, 11, 512, 32])
     EXE = args.executable.resolve()
     unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])

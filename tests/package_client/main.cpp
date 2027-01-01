@@ -35,26 +35,29 @@ int main(int argc, char** argv) {
                                    ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     constexpr ProfileId wrong[]{defaults[0], defaults[1], defaults[2], ProfileId::Ds24b33A};
     constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
-    constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds2433};
+    constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], defaults[3]};
     constexpr auto expected = clientSelection;
-#ifdef ONEWIRE_TEST_EXPECT_DS28E07
-    // Independent of the selection published by a source-list provider.
-    constexpr bool enabled = ONEWIRE_TEST_EXPECT_DS28E07;
-#elif defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
-    constexpr bool enabled = true;
-#else
-    constexpr bool enabled = false;
+    // Independent expectations from the client build, never from library flags.
+    ProfileId selected[7]{defaults[0], defaults[1], defaults[2], defaults[3]};
+    std::size_t count = 4;
+#if defined(ONEWIRE_TEST_EXPECT_DS28E07) && ONEWIRE_TEST_EXPECT_DS28E07
+    selected[count++] = ProfileId::Ds28e07;
 #endif
-    constexpr ProfileId selected[]{defaults[0], defaults[1], defaults[2], defaults[3], ProfileId::Ds28e07};
-    if (!expected.matches() || matchesSelection(defaults, 4, WireSpeed::Standard) == enabled ||
-        matchesSelection(selected, 5, WireSpeed::Standard) != enabled ||
+#if defined(ONEWIRE_TEST_EXPECT_DS2433) && ONEWIRE_TEST_EXPECT_DS2433
+    selected[count++] = ProfileId::Ds2433;
+#endif
+#if defined(ONEWIRE_TEST_EXPECT_DS24B33A) && ONEWIRE_TEST_EXPECT_DS24B33A
+    selected[count++] = ProfileId::Ds24b33A;
+#endif
+    if (!expected.matches() || matchesSelection(defaults, 4, WireSpeed::Standard) != (count == 4) ||
+        !matchesSelection(selected, count, WireSpeed::Standard) ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
         matchesSelection(wrong, 4, WireSpeed::Standard) ||
         matchesSelection(reordered, 4, WireSpeed::Standard) ||
         matchesSelection(extra, 5, WireSpeed::Standard) ||
         matchesSelection(defaults, 4, WireSpeed::Overdrive) ||
-        matchesSelection(nullptr, 4, WireSpeed::Standard) || bool(compiledPart(2)) != enabled ||
-        compiledPart(3) || compiledPart(SIZE_MAX))
+        matchesSelection(nullptr, 4, WireSpeed::Standard) || bool(compiledPart(2)) != (count > 4) ||
+        compiledPart(count - 2) || compiledPart(SIZE_MAX))
         return 1;
     const RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     const RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
@@ -76,8 +79,14 @@ int main(int argc, char** argv) {
         const auto copy = *p;
         if (supportsOperation(copy, MemoryOp::Read)) return 1;
     }
-    if (resolveProfile({ProfileId::Ds24b33A, 1}, pageRom) ||
-        bool(resolveProfile({ProfileId::Ds28e07, 1}, rowRom)) != enabled) return 1;
+    for (auto id : {ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds24b33A}) {
+        bool enabled = false;
+        for (std::size_t i = 4; i < count; ++i) enabled |= selected[i] == id;
+        const auto* part = resolveProfile({id, 1}, id == ProfileId::Ds28e07 ? rowRom : pageRom);
+        if (bool(part) != enabled || (part && (!supportsOperation(*part, MemoryOp::Read) ||
+            supportsOperation(*part, MemoryOp::Recover) ||
+            supportsOperation(*part, MemoryOp::Edit) != (id == ProfileId::Ds24b33A)))) return 1;
+    }
     static_assert(std::is_same_v<decltype(&Status::Ok), Status (*)()>);
     static_assert(std::is_same_v<decltype(&Status::Error),
                                  Status (*)(Err, const char*, std::int32_t)>);

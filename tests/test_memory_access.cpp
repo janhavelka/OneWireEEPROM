@@ -86,8 +86,11 @@ void inventory() {
     for (const auto& device : found) {
         for (auto id : {ProfileId::Unknown, ProfileId::Ds2431Automotive, ProfileId::Ds28e07,
                         ProfileId::Ds24b33A, ProfileId::Ds24b33Unresolved, ProfileId::Ds2433}) {
+            const bool page = device.rom == b && ((id == ProfileId::Ds2433 && ONEWIRE_EEPROM_PROFILE_DS2433) ||
+                (id == ProfileId::Ds24b33A && ONEWIRE_EEPROM_PROFILE_DS24B33A));
+            // An enabled page profile still needs the matching participant declaration.
             const MemorySource ambiguous{bus.binding(), port.line, 1, device.rom, {id, 1},
-                                         {line.id, id, 2800, 5250, -40, 85}};
+                                         {line.id, page ? ProfileId::Ds24b33 : id, 2800, 5250, -40, 85}};
             for (auto op : {MemoryOp::Read, MemoryOp::Edit, MemoryOp::ReadControls}) {
                 const auto area = op == MemoryOp::ReadControls ? control : ordinary(0, 128);
                 MemoryRequest request{ambiguous, op, area, {0, op == MemoryOp::ReadControls ? 8u : 1u}};
@@ -95,7 +98,8 @@ void inventory() {
                 CHECK(planMemory(request, plan).is(Err::UnsupportedProfile));
                 // Even with a refused 2.8 V window, known geometry reports exposure.
                 const bool known = ONEWIRE_EEPROM_PROFILE_DS28E07 && id == ProfileId::Ds28e07 && device.rom == d;
-                CHECK(plan.risk.has_value() == known);
+                CHECK(plan.risk.has_value() == (known || (page && op != MemoryOp::ReadControls)));
+                if (page && plan.risk) CHECK(plan.risk->length == (op == MemoryOp::Edit ? 32u : 0u));
                 if (known && plan.risk) CHECK(plan.risk->length == (op == MemoryOp::Edit ? 8u : 0u));
                 CHECK(checkGrant(request, {ambiguous, op, area, {}, 1}).is(Err::UnsupportedProfile));
                 request.region = {RegionKind::Reserved, {0x88, 8}};

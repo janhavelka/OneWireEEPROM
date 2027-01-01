@@ -70,14 +70,15 @@ struct PageLine {
     std::array<std::uint8_t, 512> input{};
 
     explicit PageLine(Range span = {0x27, 1}, bool receiveSlots = false,
-                      std::uint32_t capacity = 5001) {
+                      std::uint32_t capacity = 5001, ProfileId part = id) {
         circuit.switched = false;
         circuit.sourceUa = 2500;
         circuit.peerUa = 400;
         circuit.sourceMinMv = 3600;
         circuit.sourceMaxMv = 5250;
         circuit.edge = {500, 1000};
-        circuit.releaseUs = 5006;
+        circuit.releaseUs = part == ProfileId::Ds24b33A ? 6006u : 5006u;
+        image.ds2433 = part == ProfileId::Ds2433;
         line = copyLine(circuit, true);
         port.envelope = &line;
         port.circuit = &circuit;
@@ -96,8 +97,8 @@ struct PageLine {
         wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
         wire.owner.exclusiveRom = target;
         CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
-        const MemorySource source{bus.binding(), port.line, 1, target, {id, 19},
-                                  {7, id, 2800, 5250, -40, 85}, 27};
+        const MemorySource source{bus.binding(), port.line, 1, target, {part, 19},
+                                  {7, part, 2800, 5250, -40, 85}, 27};
         request = {source, MemoryOp::Edit, memory, span};
         grant = {source, MemoryOp::Edit, memory, {}, 16};
     }
@@ -123,7 +124,7 @@ struct Writer : PageLine {
     char key{};
 
     explicit Writer(Range span = {39, 1}, bool loan = false, bool slots = false,
-                    std::uint32_t capacity = 5001) : PageLine(span, slots, capacity) {
+                    std::uint32_t capacity = 5001, ProfileId part = id) : PageLine(span, slots, capacity, part) {
         const auto& s = request.source;
         const Config config{target, s.identity, s.window, true, 3, clientSelection};
         TransportBounds init{};

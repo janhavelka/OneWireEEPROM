@@ -55,6 +55,8 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Types.h", "src/Crc.cpp", "src/RomId.cpp", "src/Types.cpp",
     "include/OneWireEEPROM/Bus.h", "src/Bus.cpp", "src/Search.cpp", "src/Session.h",
     "include/OneWireEEPROM/Transport.h", "src/Transport.cpp",
+    "src/Ds2433.cpp", "src/Ds2433.h",
+    "src/Ds24b33A.cpp", "src/Ds24b33A.h",
     "include/OneWireEEPROM/Profile.h", "src/Profile.cpp", "Kconfig", "src/Ds28e07.h", "src/Ds28e07.cpp",
     "include/OneWireEEPROM/Memory.h", "include/OneWireEEPROM/MemoryHelpers.h", "src/Memory.cpp",
     "include/OneWireEEPROM/Config.h", "include/OneWireEEPROM/Driver.h", "src/Driver.cpp",
@@ -130,7 +132,8 @@ def check_source_layout(root, package):
     cmake = re.sub(r"#[^\n]*", "", cmake).strip()
     # Keep one independent inventory of the baseline and optional additions.
     # Pin the complete mapping too, including validation and the omission guard.
-    optional = [("DS28E07", 8, "src/Ds28e07.cpp")]
+    optional = [("DS28E07", 8, "src/Ds28e07.cpp"),
+                ("DS2433", 9, "src/Ds2433.cpp"), ("DS24B33A", 6, "src/Ds24b33A.cpp")]
     additions = [path for _, _, path in optional]
     baseline = [name for name in source_files if name not in additions]
     registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]

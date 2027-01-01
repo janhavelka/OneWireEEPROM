@@ -5,6 +5,12 @@
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
 #endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+#include "Ds2433.h"
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+#include "Ds24b33A.h"
+#endif
 
 namespace onewireeeprom {
 namespace {
@@ -44,6 +50,12 @@ constexpr CompiledPart parts[]{
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     {&ds28e07, 1, WireSpeed::Standard},
 #endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+    {&ds2433, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+    {&ds24b33a, 1, WireSpeed::Standard},
+#endif
 };
 
 constexpr const Profile* lookup(ProfileId id) noexcept {
@@ -76,8 +88,8 @@ constexpr bool selectionAgrees() noexcept {
             if (n < selection.ids.size()) {
                 if (id != selection.ids[n]) return false;
             } else {
-                const auto bit = static_cast<unsigned>(id) - 8u;
-                if (bit >= 32) return false;
+                const auto bit = id == ProfileId::Ds24b33A ? 31u : static_cast<unsigned>(id) - 8u;
+                if (id != ProfileId::Ds24b33A && bit >= 31) return false;
                 mask |= std::uint32_t{1} << bit;
             }
         }
@@ -135,6 +147,12 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
     switch (profile.id) {
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     case ProfileId::Ds28e07: return fitsDs28e07(e);
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+    case ProfileId::Ds2433: return fitsDs2433(e);
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+    case ProfileId::Ds24b33A: return fitsDs24b33A(e);
 #endif
     case ProfileId::Ds2431A1:
     case ProfileId::Ds2431A2Plus:

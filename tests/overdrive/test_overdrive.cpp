@@ -518,10 +518,17 @@ void copyAdmission() {
 
 int main(int argc, char** argv) {
     // CTest supplies the requested option independently of the compiled registry.
-    CHECK(argc == 2 && (argv[1][0] == '0' || argv[1][0] == '1') && !argv[1][1]);
-    constexpr ProfileId ids[]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
-                              ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, ProfileId::Ds28e07};
-    CHECK(matchesSelection(ids, argv[1][0] == '1' ? 5 : 4, normal));
+    CHECK(argc == 4);
+    ProfileId ids[7]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
+                     ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    std::size_t count = 4;
+    int index = 1;
+    for (auto part : {ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds24b33A}) {
+        const auto* arg = argv[index++];
+        CHECK((arg[0] == '0' || arg[0] == '1') && !arg[1]);
+        if (arg[0] == '1') ids[count++] = part;
+    }
+    CHECK(matchesSelection(ids, count, normal));
     traceEntry(Entry::Match);
     traceEntry(Entry::Skip);
     traceEntry(Entry::Direct);

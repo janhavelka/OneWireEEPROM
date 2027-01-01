@@ -84,7 +84,7 @@ struct Driver {
     /// @param job Original deadline, reservation and limits sized by planMemory.
     /// @param request Ordinary span on a compiled readable profile. Read by default.
     /// Corroborate acquires each full row (8 bytes) or page (32 bytes) twice.
-    /// A DS24B33 read can replace target address and scratchpad even on interruption.
+    /// DS2433 reads replace TA. DS24B33/A can also overwrite the scratchpad, even on interruption.
     /// @param grant Current permission covering the complete physical extent.
     /// @param buffer Exclusive caller storage until synchronous return.
     /// @return One tracked result. Empty spans require no traffic. On failure
@@ -157,7 +157,7 @@ struct Driver {
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
-    /// @param request Ordinary Edit on an original DS24B33 at standard speed.
+    /// @param request Ordinary Edit on DS24B33 or enabled DS24B33A at standard speed.
     /// @param grant Current permission for every exposed page and possible copy.
     /// @param storage Disjoint immutable payload, scratch and records sized by planMemory.
     /// Optional expected bytes cover every whole page in address order.
@@ -169,7 +169,7 @@ struct Driver {
     /// @param request Ordinary Edit covering the complete range.
     /// @param grant Authority for all exposed units and any control read.
     /// @param storage Scratch, optional expected image and records from planMemory. Supply the immutable payload as well.
-    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @param history DS2431 control history. Pass null for DS24B33/A.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult update(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                        MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -186,7 +186,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @param history DS2431 control history. Pass null for DS24B33/A.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult writeByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -198,7 +198,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Leave the payload empty.
-    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @param history DS2431 control history. Pass null for DS24B33/A.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult fill(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                      std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -212,7 +212,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired scalar.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for original DS24B33.
+    /// @param history DS2431 control history. Pass null for DS24B33/A.
     /// @return Verified edit or passive refusal for an unsupported representation or width.
     template<ByteOrder Order, class T>
     WriteResult writeValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,

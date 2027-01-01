@@ -41,13 +41,14 @@ def run_suites(build, config, suite="host"):
                      "console", "console_fuzz", "runner", "runner_fuzz",
                      "idf_transport", "arduino_basic", "arduino_multi")
         if suite == "host":
-            required += ("ds28e07",)
+            required += ("ds28e07", "family23")
             # Each enabled option registers one more suite.
             path = build / "CMakeCache.txt"
             cache = path.read_text(encoding="utf-8") if path.is_file() else ""
             enabled = {name for name, value in re.findall(r"^ONEWIRE_EEPROM_(\w+):\w+=(\w*)$", cache, re.M)
                        if value.upper() in {"ON", "YES", "TRUE", "1", "Y"}}
             required += tuple(test for option, test in (("OVERDRIVE", "overdrive"),
+                                                        ("PROFILE_DS2433", "ds2433_synthetic"),
                                                         ("PROFILE_DS28E07", "ds28e07_synthetic"))
                               if option in enabled)
         if suite != "host":

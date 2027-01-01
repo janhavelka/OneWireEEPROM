@@ -238,6 +238,38 @@ pp. 8 and 13 conflict with Fig. 7b. A reserved read at 00FFh returns
 The standard-speed maximum hold-off required by note 20 is missing.
 No copies, protection changes or overdrive traffic are enabled.
 
+### Optional 512-byte EEPROMs
+
+Choose an exact part from owner records. Set either or both CMake options
+to `ON`, select the corresponding ESP-IDF menu entries or define the same
+names as `1` in PlatformIO build flags. Both default off. Rebuild all
+clients and pass `clientSelection` to both binds. Changing the part for
+a bound ROM requires fresh provenance.
+
+| Option | Profile | Standard-speed operations |
+| --- | --- | --- |
+| `ONEWIRE_EEPROM_PROFILE_DS2433` | `ProfileId::Ds2433` (9) | Raw and corroborated reads |
+| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `ProfileId::Ds24b33A` (6) | Raw and corroborated reads, verified ordinary edits with continuous power |
+
+Use `Driver::read` on ordinary bytes 0-511. Allow 64 workspace bytes
+for paired reads and grant every touched 32-byte page. A read changes
+the target address and can also replace scratchpad contents on DS24B33A.
+Discard prior staging. DS2433 has no guaranteed maximum programming
+current in the [October 2010 table](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20).
+The driver refuses every DS2433 edit.
+
+For [DS24B33A Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4)
+wait at least 2 ms after the new part reaches 2.8 V. Review charging
+separately. Prevent insertion during programming or demonstrate isolation.
+On disturbance advance the line configuration, withdraw existing approval
+and restart `poweredUs` for the whole bus. Finish any active hold and safe
+release. Keep the exposed page uncertain.
+
+Use the four-argument `Driver::write` for DS24B33A. Grant whole pages and
+budget a 6 ms interval at up to 2 mA per changed page. Switched assist
+is unavailable. Neither optional part supports `recoverPage`. Preserve
+any uncertain result and never replay a copy automatically.
+
 ## Using the transport
 
 Supply a `Transport` for one configured line. Keep the descriptor,
@@ -444,7 +476,7 @@ a write or preserving neighbors.
 Use `Driver::read` as shown above with a proven
 `ProfileId::Ds24b33`, an ordinary region of `{0, 512}` and the matching
 grant. Family 23h alone cannot distinguish the original from DS24B33A
-or DS2433. Both alternatives are excluded. Allow at least 2 ms after
+or DS2433. Use separate declarations for the optional parts. Allow at least 2 ms after
 power-up and any longer startup required by the approved line envelope.
 
 A raw read of `{255, 2}` crosses into the upper half in one frame.

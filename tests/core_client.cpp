@@ -39,7 +39,8 @@ constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds
                           ProfileId::Ds2433};
 
 void registry() {
-    CHECK(baseline.matches() && !compiledPart(2 + ONEWIRE_EEPROM_PROFILE_DS28E07) && !compiledPart(SIZE_MAX));
+    CHECK(baseline.matches() && !compiledPart(2 + ONEWIRE_EEPROM_PROFILE_DS28E07 +
+          ONEWIRE_EEPROM_PROFILE_DS2433 + ONEWIRE_EEPROM_PROFILE_DS24B33A) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {
         const auto* part = compiledPart(i == 3 ? 1 : 0);

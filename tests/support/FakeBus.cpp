@@ -290,7 +290,7 @@ bool Wire::slot(bool released) {
                     auto& image = *device.ds24b33;
                     ++image.frames;
                     image.target = (command >> 8) & 0x1ffu;
-                    loadPage(image, image.target / 32);
+                    if (!image.ds2433) loadPage(image, image.target / 32);
                 } else if (device.image) ++device.image->frames;
             }
             slots = 0;
@@ -439,8 +439,9 @@ bool Wire::slot(bool released) {
                 auto& image = *device.ds24b33;
                 const auto address = image.target + slots / 8;
                 if (address >= 512) continue;
-                high &= (image.scratchpad[address % 32] & (1u << bit)) != 0;
-                if (bit == 7 && address % 32 == 31) loadPage(image, address / 32 + 1);
+                const auto value = image.ds2433 ? image.bytes[address] : image.scratchpad[address % 32];
+                high &= (value & (1u << bit)) != 0;
+                if (!image.ds2433 && bit == 7 && address % 32 == 31) loadPage(image, address / 32 + 1);
                 more |= address < 511;
             } else if (device.image) {
                 const auto address = (command >> 8) + slots / 8;

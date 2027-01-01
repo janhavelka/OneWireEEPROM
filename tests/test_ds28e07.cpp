@@ -9,11 +9,16 @@ constexpr auto part = ProfileId::Ds28e07;
 constexpr bool selected = ONEWIRE_EEPROM_PROFILE_DS28E07;
 
 void selection() {
-    constexpr ProfileId ids[]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, part};
-    CHECK(matchesSelection(ids, 4, WireSpeed::Standard) == !selected);
-    CHECK(matchesSelection(ids, 5, WireSpeed::Standard) == selected);
-    CHECK(!matchesSelection(ids, 5, WireSpeed::Overdrive));
-    CHECK(bool(compiledPart(2)) == selected && !compiledPart(3));
+    ProfileId ids[7]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    std::size_t n = 4;
+    if (selected) ids[n++] = part;
+    if (ONEWIRE_EEPROM_PROFILE_DS2433) ids[n++] = ProfileId::Ds2433;
+    if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
+    CHECK(matchesSelection(ids, 4, WireSpeed::Standard) == (n == 4));
+    CHECK(matchesSelection(ids, n, WireSpeed::Standard));
+    CHECK(!matchesSelection(ids, n, WireSpeed::Overdrive));
+    CHECK(bool(compiledPart(2)) == (n > 4) && !compiledPart(n - 2));
+    CHECK((compiledPart(2) && compiledPart(2)->variants->id == part) == selected);
     CHECK(bool(resolveProfile({part, 1}, target)) == selected);
     CHECK(!resolveProfile({part, 0}, target) && !resolveProfile({ProfileId::Unknown, 1}, target));
     Fixture f;

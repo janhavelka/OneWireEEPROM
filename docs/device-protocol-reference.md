@@ -47,6 +47,33 @@ and a 7–8 V programming window with a +8.0 V absolute maximum on any pin (pp. 
 its manufacturer provenance still needs authentication. This inventory does not
 imply these devices implement ADI parts' commands unchanged.
 
+## Family 23 EEPROM comparison
+
+[DS2433 19-5581 preliminary 10/10](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf)
+[source:DS2433] pp. 6-10, 12-13, 17-21 and
+[DS24B33 / A 19-5759 Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf)
+[source:DS24B33] pp. 2-4, 9-13, 16-22 specify standard and overdrive.
+Only standard speed is enabled here. The
+[ADI migration note](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html)
+[source:ADI-B33-MIGRATION] describes the original replacement. Use Rev 6
+for present limits. No Resume on DS2433, no identification by silence.
+An unresolved ROM could even be TMF0008. Permit inventory alone.
+
+| Exact part | Supply and startup | Read Memory F0h | Copy supply at the chip |
+| --- | --- | --- | --- |
+| DS2433 | 2.8-6 V. Note 6 gives 5 us for charging at 5 kohm. Require separate line settling and presence exclusion. | Replaces TA, leaves E/S alone | 2.8 V floor for 5 ms. Fig. 7 requires assist within 3 us of the end of the last zero low, or idle high at VPUP >= 4 V and RPUP <= 2.2 kohm. Neither route supplies a maximum ILPROG. 500 uA is typical only. |
+| Original DS24B33 | 2.8-5.25 V. Power-up presence ends within 2 ms, note 15. | Replaces TA and loads pages into scratchpad | 2 mA maximum, 2.8 V from last E/S rise for 5 ms |
+| DS24B33A | 2.8-5.25 V. Note 25 requires 2 ms from reaching 2.8 V. Initial 220 nF is typical only, input load up to 30 uA. | Same page loading as original | 2 mA maximum, 2.8 V from last E/S rise for 6 ms |
+
+All three copy 1-32 bytes from T through E inclusive. For each optional
+part the full-page policy follows the migration note's programming
+guidance and D034. Preserve neighbors with paired reads and obtain
+the inverted CRC-16 at E=31. DS2433 AA is undefined at power-up.
+Check the entire scratchpad response after fresh staging. Require
+AAh completion and paired readback. The [stage report](reports/prompt_41.md)
+details the synthetic DS2433 copy limit and the DS24B33A hold tests.
+No D036 recovery for either part. Keep interrupted copies uncertain.
+
 ## Memory regions
 
 All addresses below are hexadecimal. Capacity excludes the ROM ID, scratchpad,

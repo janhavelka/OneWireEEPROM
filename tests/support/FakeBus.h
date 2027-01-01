@@ -30,7 +30,7 @@ struct ReadImage {
     std::size_t frames{}; // Complete F0, TA1 and TA2 requests received.
 };
 
-// Original DS24B33 only. TA is the supplied address after masking,
+// DS24B33/A and DS2433. TA is the supplied address after masking,
 // distinct from the stream counter. No assumed page after 01FFh.
 struct Ds24b33Image {
     std::array<std::uint8_t, 512> bytes{};
@@ -43,6 +43,7 @@ struct Ds24b33Image {
     // Independent fault inputs. By default store the authorized scratchpad.
     std::optional<std::array<std::uint8_t, 32>> nextStored{};
     std::uint8_t completion{0xaa};
+    bool ds2433{}; // F0 changes TA without loading the scratchpad.
 };
 
 // Literal scratchpad responses for one staging case. Independent of bytes

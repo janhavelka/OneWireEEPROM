@@ -131,6 +131,18 @@ bool covers(const Profile& profile, Region allowed, Region needed) noexcept {
            && contains(checked, needed.physical);
 }
 
+// Only these exact parts share aligned 0F/AA/55 framing. DS2433 has
+// no production copy requirement. Its staging is tested with a private registry.
+constexpr bool pageProtocol(ProfileId id) noexcept {
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+    if (id == ProfileId::Ds2433) return true;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
+    if (id == ProfileId::Ds24b33A) return true;
+#endif
+    return id == ProfileId::Ds24b33;
+}
+
 Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto& profile = *plan.profile;
     const auto part = request.region;
@@ -144,7 +156,13 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
                          op == MemoryOp::LockCopies || op == MemoryOp::EditUser;
     if (control != (part.kind == RegionKind::Control) || op > MemoryOp::EditEmulated ||
         ((op == MemoryOp::Prepare || op == MemoryOp::EditEmulated) && !profile.controls) ||
-        (op == MemoryOp::Recover && profile.id != ProfileId::Ds24b33)) return unsupported;
+        (op == MemoryOp::Recover && profile.id != ProfileId::Ds24b33)) {
+        // Report a known whole page even though D036 is original-only.
+        if (op == MemoryOp::Recover && part.kind == RegionKind::Ordinary && pageProtocol(profile.id) &&
+            plan.physical.length == profile.pageBytes && plan.physical.offset % profile.pageBytes == 0)
+            plan.risk = plan.extent = plan.physical;
+        return unsupported;
+    }
 
     plan.extent = plan.physical;
     const auto start = plan.physical.offset;
@@ -435,9 +453,13 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
 // One continuous stream, TA1 first, no payload CRC. Never mask a caller address.
 Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
                           std::uint8_t* bytes) noexcept {
-    if (profile.commands.readEffect == ReadEffect::OverwriteTargetAndScratchpad) {
-        // F0 replaces TA and loads the addressed page, then the next page
-        // on its last byte. Retire every prior staging token before dispatch,
+    if (profile.commands.readEffect == ReadEffect::OverwriteTargetAndScratchpad
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
+        || profile.commands.readEffect == ReadEffect::OverwriteTarget
+#endif
+    ) {
+        // DS2433 replaces TA but leaves E/S alone. Both DS24B33 variants
+        // also load pages. Retire every prior staging token before dispatch,
         // even if the transfer fails. Only this read keeps the live Match.
         const auto live = requireSelection(selection);
         if (!live.ok()) return live;
@@ -707,7 +729,7 @@ Status Session::prepareEdit(const MemoryRequest& request, const MemoryGrant& gra
     if (!status.ok()) return call.fail(status);
     if (plan.profile->unitBytes != Width ||
         (Controls ? !plan.profile->controls || !plan.profile->writeImplemented
-                  : plan.profile->id != ProfileId::Ds24b33)) return call.fail(unsupported);
+                  : !pageProtocol(plan.profile->id))) return call.fail(unsupported);
     if (plan.workspaceBytes > prepared.workspace_.size()) return call.fail(invalid);
     if (!input || inputBytes < request.span.length) return call.fail(invalid);
     MemoryStorage storage{input, inputBytes, prepared.workspace_.data(), prepared.workspace_.size()};
@@ -967,13 +989,13 @@ Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, St
 
 Status Session::stageUnit(const Profile& profile, RomId rom, Range page, const std::uint8_t* intended,
                           StagedPage& staged, std::size_t& accepted) noexcept {
-    // Original DS24B33 Rev 6 pp. 9–10, 20–22. Silicon can copy
+    // DS2433 10/10 pp. 6-10, 19 and DS24B33/A Rev 6 pp. 9–10, 20–22. Silicon can copy
     // T[4:0] through E[4:0], inclusive. The write CRC arrives only
     // when E reaches 31 and covers 0F, the supplied TA and transmitted
-    // bytes. Even a one-byte write at 31 gets a CRC. D026 admits only
+    // bytes. Even a one-byte write at 31 gets a CRC. Here we require
     // the complete aligned page. Require E=31, PF=AA=0 and bit 6=0.
     const auto frame = scratchpadFrame(profile, page);
-    if (profile.id != ProfileId::Ds24b33 || !frame || !frame->fullUnit ||
+    if (!pageProtocol(profile.id) || !frame || !frame->fullUnit ||
         frame->writeCrc != FrameCrc::Inverted16) return call.fail(invalid);
     Selection selection{};
     std::array<std::uint8_t, 3> fields{};
@@ -1023,7 +1045,7 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
     std::array<std::uint8_t, 3> fields{};
     const auto unit = trigger.physical;
     auto status = unsupported;
-    if (plan.profile->id == ProfileId::Ds24b33) {
+    if (pageProtocol(plan.profile->id)) {
         StagedPage staged{};
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
         if (status.ok()) status = takeStagedPage(staged, unit, selection, fields);

@@ -65,6 +65,8 @@ REQUIRED = (
     "tests/test_copy_limits.cpp", "tests/test_power_timer.cpp", "tests/test_power.cpp",
     "tests/support/MasterConformance.h", "tests/test_master_conformance.cpp",
     "tests/test_search_conformance.cpp",
+    "tests/test_family23.cpp", "tests/test_ds2433_synthetic.cpp", "tests/synthetic23/Ds2433.h",
+    "tests/support/Family23Cases.h",
     "tests/profile_mismatch.cpp", "tests/test_ds28e07.cpp", "tests/test_ds28e07_synthetic.cpp", "tests/synthetic/Ds28e07.h",
     "tests/test_profiles.cpp", "tests/test_units.cpp",
     "tests/test_memory_bounds.cpp", "tests/test_memory_access.cpp",

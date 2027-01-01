@@ -48,4 +48,6 @@ macro(_onewireeeprom_profile name id source)
 endmacro()
 
 _onewireeeprom_profile(DS28E07 8 src/Ds28e07.cpp)
+_onewireeeprom_profile(DS2433 9 src/Ds2433.cpp)
+_onewireeeprom_profile(DS24B33A 6 src/Ds24b33A.cpp)
 list(TRANSFORM onewireeeprom_sources PREPEND "${CMAKE_CURRENT_LIST_DIR}/../")

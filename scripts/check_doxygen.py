@@ -95,8 +95,8 @@ PROFILE = {
     "Manufacturer": "MaximIntegrated AnalogDevices",
     "AddressOrder": "Ta1Ta2",
     "FrameCrc": "None Inverted16",
-    "ReadEffect": "Preserve OverwriteTargetAndScratchpad",
-    "CopyOrigin": "LastEsRise LastEsRisePlusReh",
+    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget",
+    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "

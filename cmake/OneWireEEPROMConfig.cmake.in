@@ -2,15 +2,20 @@
 @PACKAGE_INIT@
 
 set(OneWireEEPROM_VERSION "@onewireeeprom_manifest_version@")
-if(DEFINED ONEWIRE_EEPROM_PROFILE_DS28E07)
-    if(NOT ONEWIRE_EEPROM_PROFILE_DS28E07 MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
-        message(FATAL_ERROR "Invalid DS28E07 profile selection")
+function(_onewireeeprom_check_profile name installed)
+    if(DEFINED ONEWIRE_EEPROM_PROFILE_${name})
+        if(NOT ONEWIRE_EEPROM_PROFILE_${name} MATCHES "^(ON|OFF|0|1|TRUE|FALSE)$")
+            message(FATAL_ERROR "Invalid ${name} profile selection")
+        endif()
+        if((ONEWIRE_EEPROM_PROFILE_${name} AND NOT installed) OR
+           (NOT ONEWIRE_EEPROM_PROFILE_${name} AND installed))
+            message(FATAL_ERROR "Conflicting ${name} profile selection")
+        endif()
     endif()
-    if((ONEWIRE_EEPROM_PROFILE_DS28E07 AND NOT @ONEWIRE_EEPROM_PROFILE_DS28E07@) OR
-       (NOT ONEWIRE_EEPROM_PROFILE_DS28E07 AND @ONEWIRE_EEPROM_PROFILE_DS28E07@))
-        message(FATAL_ERROR "Conflicting DS28E07 profile selection")
-    endif()
-endif()
+endfunction()
+_onewireeeprom_check_profile(DS28E07 "@ONEWIRE_EEPROM_PROFILE_DS28E07@")
+_onewireeeprom_check_profile(DS2433 "@ONEWIRE_EEPROM_PROFILE_DS2433@")
+_onewireeeprom_check_profile(DS24B33A "@ONEWIRE_EEPROM_PROFILE_DS24B33A@")
 if(ONEWIRE_EEPROM_OVERDRIVE)
     message(FATAL_ERROR "OneWireEEPROM overdrive is unavailable")
 endif()
