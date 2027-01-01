@@ -23,6 +23,7 @@ struct TmexHop {
     std::uint8_t physical{};   ///< Addressed data page number.
     std::uint8_t redirect{};   ///< Raw status byte. FFh terminates this chain.
     bool writeProtected{};     ///< Positive redirection lock evidence only. False permits change.
+    std::uint16_t dataSum{};   ///< Sum of all 32 bytes. Any add-only programming lowers it.
 };
 
 /// Exclusive caller storage through return. Inspect only the first count entries.
@@ -33,6 +34,8 @@ struct TmexTrace {
     std::size_t page{};              ///< Current physical page, including a failed visit.
     std::size_t address{};           ///< Physical data or status address under examination.
     bool statusSpace{};              ///< Address refers to AA status storage.
+    std::array<std::uint8_t, 256> links{}; ///< Scratch for observed AA redirect frames.
+    std::array<std::uint8_t, 32> locks{};  ///< Scratch for observed AA lock frames.
 };
 
 } // namespace onewireeeprom

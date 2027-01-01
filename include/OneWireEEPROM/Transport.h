@@ -57,9 +57,7 @@ struct LinePart {
     ProfileId id{};              ///< Compiled exact profile, never a family code.
     std::uint16_t count{};       ///< Positive number of positions.
     std::uint16_t idleUa{};      ///< Reviewed upper bound per position in uA. Required iff Profile::idleNa is zero.
-#if ONEWIRE_EEPROM_CONFIG_DS28E04 || ONEWIRE_EEPROM_PROFILE_DS28E04
     const struct ExternalRom* external{}; ///< One independent address record per position.
-#endif
 };
 
 /// Immutable owner declaration for the entire configuration epoch.

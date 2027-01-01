@@ -33,6 +33,7 @@ constexpr Profile ecFacts(ProfileId id) noexcept {
     p.commands.memoryCrc = FrameCrc::Inverted16;
     p.idleNa = id == ProfileId::Ds28ec20 ? 3500u : 30000u;
     p.timing = fitsEcTiming;
+    p.multidropRecovery = MultidropRecovery::ExtendPassive; // p. 24
     p.supplyTable = fitsEcWindow;
     p.residual = fitsEcPower;
     p.minimumMv = 3135;

@@ -31,7 +31,7 @@ def run_suites(build, config, suite="host"):
         required = ("crc_and_rom", "status_results", "transport_contract", "fake_bus", "fake_client",
                      "session_lifecycle", "worksheet", "timing", "reset", "transfers", "search",
                      "target", "selection", "copy_limits", "power_timer", "power",
-                     "master_conformance", "search_conformance", "profiles", "units",
+                     "master_conformance", "search_conformance", "profiles", "profile_layout", "units",
                      "memory_bounds", "memory_access",
                      "driver_health", "driver_claims", "driver_recovery",
                      "ds2431_read", "ds2431_evidence", "read_blocks", "ds2431_controls", "ds2431_scratchpad",

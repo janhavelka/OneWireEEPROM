@@ -36,6 +36,7 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     auto port = bridge.port(0);
     auto line = searchLine(port);
     const bool single = change == Change::Residual;
+    if (!single) line.beforeResetNs = line.recoveryNs = 6000;
     line.startupUs = 15000;
     const bool low = change == Change::Low || change == Change::Below || change == Change::Temperature;
     const auto mv = single ? 3300u : (low ? 3135u : 5000u);
@@ -50,7 +51,7 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     c.sourceUa = 2000;
     c.peerUa = single ? 0u : 30u;
     c.edge = {500, 1000};
-    c.releaseUs = 10011;
+    c.releaseUs = single ? 10011 : 10012;
     if (single) c.floorMv = 2400;
     if (low) c.floorMv = 2600;
     port.envelope = &line;
@@ -165,6 +166,44 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
                traffic || passive() != queries || chip.copies || w.wear() || out != 0xff) ++failures;
     CHECK(driver.end().ok() && bus.end().ok());
 }
+// Independent standard-speed limits from the sheet table in optional-profiles.md.
+void recoveryLimits(LineEnvelope line) {
+    line.riseNs = 100;
+    line.writeZero = {60000, 60000};
+    LinePart member{};
+    LinePopulation population{&member, 1, 5000, 5000, 0, 70, 2000, 1500, 0, 1700, true, true, true};
+    line.population = &population;
+    for (std::size_t i = 0; const auto* part = compiledPart(i); ++i) {
+        const auto& p = *part->variants;
+        if (p.id == Id::Ds28e04) continue; // test_ds28e04 supplies two independent address records.
+        const bool ti = p.manufacturer == Manufacturer::TexasInstruments;
+        population.pullupOhm = ti ? 500 : 1500;
+        member = {p.id, 1};
+        if (!p.idleNa) member.idleUa = 8;
+        line.recoveryNs = 5000;
+        CHECK(line.valid());
+        if (p.id == Id::Ds2432) {
+            line.slot.minNs = 65359;
+            CHECK(!line.valid());
+            line.slot.minNs = 65360;
+            CHECK(line.valid());
+            line.slot.minNs = 86000;
+        }
+        member.count = 2;
+        const bool minimum = ti || p.id == Id::Ds2433 || p.id == Id::Ds2502 ||
+                             p.id == Id::Ds2505 || p.id == Id::Ds2506;
+        if (line.valid() != minimum) {
+            std::fprintf(stderr, "profile %u: two positions, passive, 5000 ns\n", unsigned(p.id));
+            ++failures;
+        }
+        line.apu = true;
+        CHECK(line.valid() == (!ti && p.id != Id::Ds2432));
+        line.apu = false;
+        line.recoveryNs = 5001;
+        CHECK(line.valid());
+    }
+}
+
 // Every compiled pair, including the default parts, must pass the same
 // inventory gate even when no chip responds and there is no copy circuit.
 void inventoryPairs() {
@@ -177,6 +216,7 @@ void inventoryPairs() {
     line.startupUs = 15000;
     line.slot = {86000, 86000};
     line.beforeResetNs = line.recoveryNs = 6000;
+    recoveryLimits(line);
 #if ONEWIRE_EEPROM_PROFILE_DS28E04
     const ExternalRom addressed{{0x1c, 1, 2, 3, 4, 5, 6, 0xf5}, {Id::Ds28e04, 42}, 1, 2800, false};
 #endif
@@ -213,6 +253,11 @@ void inventoryPairs() {
             CHECK(estimate(port, {}, bounds).ok() == !sink);
             if (sink) population.pullupOhm = 1500;
             CHECK(estimate(port, {}, bounds).ok() == !(sink && ti));
+            if (parts[1].id == Id::Ds28e54) {
+                line.recoveryNs = 5000;
+                CHECK(!estimate(port, {}, bounds).ok());
+                line.recoveryNs = 6000;
+            }
             population.maximumC = 86;
             CHECK(!estimate(port, {}, bounds).ok());
             population.maximumC = 70;
@@ -224,6 +269,7 @@ void inventoryPairs() {
     parts[1] = {Id::Ds24b33, 1};
     line = testLine(port);
     line.population = &population;
+    line.beforeResetNs = line.recoveryNs = 6000;
     CHECK(line.singleTiming && line.resetHighNs < 480000 && !line.valid());
     line.resetHighNs = 480000;
     CHECK(!line.valid()); // Two positions can stretch the aggregate presence low.
@@ -243,6 +289,7 @@ void rawCopy() {
     FakeBus bridge(time, upstream, Power::Continuous);
     auto port = bridge.port(0);
     auto line = searchLine(port);
+    line.beforeResetNs = line.recoveryNs = 6000;
     LinePart parts[]{{Id::Ds2431A2Plus, 1}, {Id::Ds24b33, 1}};
     LinePopulation population{parts, 2, 5000, 5000, 0, 70, 2000, 500, 0, 0, true, true, true};
     line.population = &population;
@@ -253,7 +300,7 @@ void rawCopy() {
     c.sourceUa = 2000;
     c.peerUa = 7;
     c.edge = {500, 1000};
-    c.releaseUs = 10011;
+    c.releaseUs = 10012;
     port.envelope = &line;
     port.circuit = &c;
     port.supply = CopySupply{2000, 2800, 5000, 0, 10006};

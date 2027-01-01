@@ -35,7 +35,7 @@ struct OverdriveRequest;
 bool validFastEnvelope(const LineEnvelope& e) noexcept;
 #endif
 
-#if ONEWIRE_EEPROM_REGISTER_PAGE
+#if ONEWIRE_EEPROM_PROFILE_DS28E04 || ONEWIRE_EEPROM_PROFILE_DS28EC20 || ONEWIRE_EEPROM_PROFILE_DS28EC20A
 // Shared by the EEPROM register pages. Lock bytes use either marker.
 constexpr Protection permission(std::uint8_t byte) noexcept {
     return byte == 0x55 ? Protection::Protected : byte == 0xaa ? Protection::Emulated : Protection::Open;
@@ -53,6 +53,15 @@ inline Status checkOpenBlocks(const MemoryPlan& plan, const std::uint8_t* bytes,
 }
 
 #endif
+
+// Call after checking that any declared population has a first entry.
+inline bool fitsRecovery(const Profile& p, const LineEnvelope& e) noexcept {
+    if (e.recoveryNs != 5000) return e.recoveryNs > 5000;
+    const auto* pop = e.population;
+    if (!pop || (pop->size == 1 && pop->parts[0].count == 1)) return true;
+    return p.multidropRecovery == MultidropRecovery::Standard ||
+           (e.apu && p.multidropRecovery == MultidropRecovery::ExtendPassive);
+}
 
 bool fitsPopulation(const LineEnvelope& envelope) noexcept;
 bool linePower(const Transport& port, const Profile* copying = nullptr,
@@ -96,7 +105,7 @@ struct WireStamp {
 };
 
 void recordHealth(SettingsSnapshot& settings, Status status, std::uint32_t timeUs,
-                  WireStamp entry, bool unsafe, bool sourceLost) noexcept;
+                  WireStamp entry, bool unsafe, bool sourceLost, bool contentError = false) noexcept;
 
 enum class RomCommand : std::uint8_t { Match = 0x55, Read = 0x33, Skip = 0xcc, Resume = 0xa5 };
 
@@ -179,6 +188,7 @@ struct Session {
     WireStamp stamp() const noexcept;
     Transfer progress() const noexcept { return call.result_; }
     bool sourceLost() const noexcept { return call.sourceLost_; }
+    bool contentError{}; // Valid transfer, rejected device contents. Never inferred from a bridge code.
 #if OWE_EPROM
     // AA addresses overlap ordinary data. Never infer the space from TA.
     MemoryOp epromOp{};
@@ -307,13 +317,8 @@ private:
     template <std::size_t Width>
     Status takeStaged(StagedScratchpad<Width>& staged, Range unit, Selection& selection,
                       std::array<std::uint8_t, 3>& fields) noexcept;
-#if ONEWIRE_EEPROM_ROW_POLICY
     Status stageUnit(const Profile& profile, RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                      std::size_t& accepted) noexcept;
-#else
-    Status stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
-                     std::size_t& accepted) noexcept;
-#endif
     Status stageUnit(const Profile& profile, RomId rom, Range page, const std::uint8_t* intended,
                      StagedPage& staged, std::size_t& accepted) noexcept;
     Status writeUnit(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,

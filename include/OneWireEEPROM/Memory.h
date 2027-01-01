@@ -69,7 +69,7 @@ enum class MemoryOp : std::uint8_t {
     Recover,       ///< Original DS24B33 interrupted page, at most two further copies.
     ProtectPage,   ///< Permanently set one DS2431 page control to 55h.
     LockCopies,    ///< Final DS2431 register and protected-page refresh lock.
-    EditUser,      ///< DS2431 user bytes only, subject to factory and copy protection.
+    EditUser,      ///< DS2431 or DS28E54 user bytes only, subject to factory and copy protection.
     EditEmulated,  ///< One emulated DS2431 page, clearing bits only.
     ReadLock,      ///< DS2430A lock status pair.
     ReadApplication, ///< DS2430A complete register with lock evidence.
@@ -237,9 +237,7 @@ struct MemoryRequest {
     Range span{};          ///< Caller byte request relative to that partition.
     bool borrowed{};       ///< Hold the owner's reserved wire and master across calls.
     std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
-#if ONEWIRE_EEPROM_EPROM_READ
     std::uint16_t hopLimit{}; ///< ReadTmex only. Maximum total physical visits including terminal pages.
-#endif
 };
 
 /// Physical block scope, independent of the page and control grants.
@@ -412,7 +410,7 @@ struct ProtectionPermit {
 
     MemoryGrant grant{}; ///< Exact operation and source. Limit allowed to plan.extent and budget all copies.
     std::uint64_t generation{}; ///< Master generation for the owner's control history.
-    std::array<std::uint8_t, 8> expected{}; ///< DS2431 controls. ProtectBlock uses MemoryStorage::expected.
+    std::array<std::uint8_t, 8> expected{}; ///< DS2431 or DS28E54 controls. ProtectBlock uses MemoryStorage::expected.
     bool authorized{}; ///< Owner explicitly approves this exact effect and input.
     const std::uint64_t* pageRevision{}; ///< D027 live owner counter shared across all writers.
 

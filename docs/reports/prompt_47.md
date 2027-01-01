@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 47 |
 | Status | PARTIAL |
-| Revision | ceb16093eb847d11614c7653e0aed5eb5815a4de |
+| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
 | Outputs | `ds28e04-100` |
 | Checks | BLOCKED |
 
@@ -85,7 +85,80 @@ on pp. 9–11 and CRC rules on p. 30 supply the PIO framing independently.
   permit POR evidence loss on any write to 0225h. ClearPorl preserves
   CT and PLS. Conditional discovery never writes a register.
 
-### Checks
+### Joined review repairs, 2027-01-01
+
+On the diff from `80a7c71`, OWE-D037 now holds across selections.
+`tests/profile_layout.cpp` compares sizes, alignments and offsets
+in two independent executables. The remaining public option tests
+check configuration consistency and construct the client's expected
+selection. Disabled driver calls return unsupported from the sources.
+Rebuild all consumers. These are MinGW x64 byte counts only.
+
+| Type | Base default | Base all | New default and all |
+| --- | ---: | ---: | ---: |
+| Profile | 144 | 184 | 184 |
+| LinePart | 6 | 16 | 16 |
+| MemoryRequest | 160 | 168 | 168 |
+| MemoryGrant | 208 | 208 | 208 |
+| CopyLock | 168 | 176 | 176 |
+| Driver | 224 | 224 | 224 |
+| Bus | 392 | 392 | 392 |
+| TmexHop | 4 | 4 | 6 |
+| TmexTrace | 1056 | 1056 | 1856 |
+
+A separate `sizeof` probe against both header trees also measured
+Driver, Bus and the [caller-owned trace](prompt_49.md#joined-review-repairs-2027-01-01).
+
+With the same MinGW GCC 15.2 Release flags, `size -t libOneWireEEPROM.a`
+reported 153,256 to 156,532 bytes of text in the default objects
+(+3,276, 2.14%). Data and BSS stayed zero. Profile.cpp.obj grew
+from 4,704 to 5,120 and Memory.cpp.obj from 71,676 to 74,164.
+The archive file grew from 227,604 to 231,548 bytes including metadata.
+Target memory use remains unmeasured.
+
+The base already includes `idleUa`. Its predecessor had a four-byte
+default LinePart. `src/Session.h::fitsRecovery` applies the shared
+[recovery limits](../optional-profiles.md#recovery-on-a-shared-line).
+The owner withdraws an invalid supply declaration. Copies do not read VCCP.
+
+Under pp. 7-8 Fig. 5, `src/Memory.cpp::footprint` uses the control
+offset and the profile's protection width. `tests/test_profiles.cpp::refusedControls`
+checks page starts 0, 32 and 480 and the 512+32 register exposure.
+`Driver::runWrite` reports a row lock range only for profiles that
+declare one. No four-page refresh list applies here. A fresh review
+also found that 0A0Ah on DS28EC20/A could be mistaken for a lock
+following ten controls. `tests/test_ds28ec20.cpp::limits` reproduced
+it. Refuse row-style lock planning on the separate block map.
+`tests/test_ds28e04.cpp::memory` distinguishes silicon refresh
+capability in `src/Ds28e04.h` from operation availability.
+
+### Integrated host verification
+
+2027-01-01, working diff from `80a7c71`, after independent review of
+the layout, TMEX evidence, refusal ranges and DS28E54 user edits.
+Used the [strict Windows Release commands](prompt_49.md#original-verification-on-the-diff-from-ceb1609)
+with Ninja, GCC 15.2 and clean build directories. Run the default,
+each listed option separately, then all 15 options with checkout
+overdrive. Use IDs 6, 8-13 and 16-23 in order for combined replay.
+
+| Selection | Passed host tests per build |
+| --- | ---: |
+| Default, DS28E04, DS28E54, DS2432 | 60 |
+| DS2502, DS2505, DS2506, DS28E07 | 61 |
+| Combined with overdrive | 65 |
+
+All 549 host executions passed, as did nine console replays, nine
+ROM examples and nine installed clients. The nine source-list clients
+passed using the `scripts/test_distribution.py::verify_source_list`
+fixture, compile inventory and selection checks. External consumers
+use standard speed. The independent `scripts/prepare_native_client.py`
+build passed all four tests. The combined `eprom --full` run passed
+3,072 graph cases. `python scripts/test_check_promptset.py` passed
+the host omission, package and reference tests and 282 metadata,
+evidence and resume checks. CI deferred under D052. Lead acceptance
+of a committed revision remains open.
+
+### Original checks on the diff from `ceb1609`
 
 Windows, Python 3.13.12, CMake 4.2.1, Ninja 1.13.2, MinGW GCC 15.2.0.
 Set TEMP and TMP to the checkout's `build/tmp`. For each D and option
@@ -126,7 +199,7 @@ passed on the synthetic provider fixture.
 `python scripts/check_promptset.py --next` passed before editing.
 The general queue suggests 40. The assigned stage depends only on 26.
 `python scripts/check_repository.py` and `python scripts/check_promptset.py`
-passed before adding this report. Both report `[REPORT_UNEXPECTED] 47`
+passed before adding this report. Both initially reported `[REPORT_UNEXPECTED] 47`
 in the handoff because the lead owns the two shared ledger edits.
 In an isolated copy with only those proposed rows applied, both pass
 (`python build/audit/check_handoff.py`). This copy has no Git history.
@@ -170,8 +243,7 @@ remains with its assigned integration owner.
 
 ## Next action
 
-The lead owns Git, the progress and index entries, changelog and
-acceptance on the integrated revision. Repeat native, package and
+The lead owns Git and acceptance on the integrated revision. Repeat native, package and
 documentation checks there. Client integration remains with 64,
 overdrive with 65 and the extension review with 54.
 
@@ -183,28 +255,29 @@ overdrive with 65 and the extension review with 54.
   "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
     {"reference": "2027-01-01 clean default rerun 55/55, four external clients and 29 expected rejections", "result": "PASS"},
     {"reference": "2027-01-01 working diff, DS28E04 alone 55/55 and combined with trace 59/59, console and example", "result": "PASS"},
-    {"reference": "Independent lead acceptance and shared ledger integration pending", "result": "BLOCKED"}
+    {"reference": "Independent lead acceptance on the committed revision pending", "result": "BLOCKED"}
   ],
   "scope": {
-    "47:ds28e04-100.rev1211/discovery": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/target": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/read": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/controls": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/program-parasite": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/program-vcc": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/conditional": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/settings": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/activity": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/samples": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/write-outputs": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/pulse": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/reset-activity": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/write-mask": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/write-polarity": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/write-control": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "47:ds28e04-100.rev1211/clear-porl": "ceb16093eb847d11614c7653e0aed5eb5815a4de"
+    "47:ds28e04-100.rev1211/discovery": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/target": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/controls": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/program-parasite": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/program-vcc": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/conditional": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/settings": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/activity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/samples": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/write-outputs": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/pulse": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/reset-activity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/write-mask": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/write-polarity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/write-control": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "47:ds28e04-100.rev1211/clear-porl": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
   },
   "archive": null,
   "ci": {},

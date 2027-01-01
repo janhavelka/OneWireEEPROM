@@ -46,7 +46,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     circuit.pullupMilliOhm = 505000;
     circuit.edge = {500, 1000};
     circuit.releaseUs = 12514;
-    auto line = copyLine(circuit, true);
+    auto line = copyLine(circuit, true, 1000, 6000);
     line.startupUs = 15000;
     line.slot = {86000, 86000};
     const bool ti = proposed.manufacturer == Manufacturer::TexasInstruments;

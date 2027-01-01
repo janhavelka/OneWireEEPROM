@@ -160,7 +160,7 @@ struct Driver {
     MemoryVerify verifyOnce(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                             const std::uint8_t* expected, std::size_t length, ReadWorkspace workspace) noexcept;
     /// @param job Original deadline and limits for the whole plan, including all possible copies.
-    /// @param request Ordinary Edit on an original DS2431 with known marking.
+    /// @param request Ordinary Edit on DS28E54 or an original DS2431 with known marking.
     /// @param grant Current permission for every exposed row, controls and copy budget.
     /// @param history Expected control row and binding covering the edit.
     /// @param storage Disjoint payload, scratch and constructed records sized by planMemory.
@@ -184,7 +184,7 @@ struct Driver {
     /// @param request Ordinary Edit covering the complete range.
     /// @param grant Authority for all exposed units and any control read.
     /// @param storage Scratch, optional expected image and records from planMemory. Supply the immutable payload as well.
-    /// @param history DS2431 control history. Pass null for all other parts.
+    /// @param history Required control history for DS2431 and DS28E54. Pass null for other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult update(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                        MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -201,7 +201,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for all other parts.
+    /// @param history Required control history for DS2431 and DS28E54. Pass null for other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult writeByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -213,7 +213,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Leave the payload empty.
-    /// @param history DS2431 control history. Pass null for all other parts.
+    /// @param history Required control history for DS2431 and DS28E54. Pass null for other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult fill(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                      std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -227,7 +227,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired scalar.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for all other parts.
+    /// @param history Required control history for DS2431 and DS28E54. Pass null for other parts.
     /// @return Verified edit or passive refusal for an unsupported representation or width.
     template<ByteOrder Order, class T>
     WriteResult writeValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
@@ -287,8 +287,8 @@ struct Driver {
     ProtectionResult permanentlyLockCopies(BusRequest job, const CopyLock& change,
                                             ProtectionPermit& permit, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
-    /// @param request EditUser within 0086h and 0087h only.
-    /// @param permit One-shot authority for the register row.
+    /// @param request DS2431 or DS28E54 EditUser within 0086h and 0087h only.
+    /// @param permit One-shot authority for exactly the register row and one copy.
     /// @param storage User input, one record and scratch sized by planMemory.
     /// @return Verified edit or refusal, including factory and copy locks.
     ProtectionResult editUserBytes(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
@@ -301,7 +301,7 @@ struct Driver {
     ProtectionResult editEmulated(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
                                    MemoryStorage storage) noexcept;
     /// @param job Original deadline and limits for one paired control read.
-    /// @param request ReadControls covering DS2431 or DS28E07 0080h through 0087h.
+    /// @param request ReadControls covering DS2431, DS28E07 or DS28E54 0080h through 0087h.
     /// @param grant Current read permission for the entire register row.
     /// @param workspace Writable comparison buffer disjoint from all inputs through return.
     /// @param check Optional immutable owner record and proposed ordinary span.
@@ -406,27 +406,5 @@ private:
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };
-
-// Keep disabled calls linkable without pulling optional entry points into the core.
-#if !ONEWIRE_EEPROM_PROFILE_DS28E04
-inline PageControls Driver::readPageControls(BusRequest, const MemoryRequest& request, const MemoryGrant&,
-                                       std::array<std::uint8_t, 32>&) noexcept {
-    PageControls view{};
-    view.read.source = request.source;
-    view.read.result.requested = request.span.length;
-    view.read.result.transfer.primary = Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation");
-    return view;
-}
-
-inline Status Driver::estimatePio(PioRequest, bool, TransportBounds&) const noexcept { return Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation"); }
-inline PioResult Driver::pio(BusRequest, PioRequest, PioGrant) noexcept { return {{Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation")}}; }
-#endif
-#if !ONEWIRE_EEPROM_EPROM_READ
-inline MemoryRead Driver::readTmex(BusRequest, const MemoryRequest& request, const MemoryGrant&,
-                                   ReadBuffer, TmexTrace&) noexcept {
-    constexpr auto unsupported = Status::Error(Err::UnsupportedProfile, "Unsupported exact profile or operation");
-    return {{request.span.length, 0, {unsupported}}, request.source};
-}
-#endif
 
 } // namespace onewireeeprom

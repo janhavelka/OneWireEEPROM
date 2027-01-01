@@ -38,6 +38,7 @@ constexpr Part parts[]{
 };
 
 enum class Damage { None, Header, StatusHeader, Payload, Status, Continuation, Conflict, Drift, Remove };
+enum class Change { None, PriorLink, PriorLock, Link, Lock, Data, NextLink, NextLock, SameCrc, Swap };
 struct Chip {
     const Part& part;
     Responder& device;
@@ -46,6 +47,7 @@ struct Chip {
     unsigned count{}, streams{}, pages{}, statuses{}, lastAddress{}, headerCrc{}, dataCrc{};
     unsigned failPage{};
     Damage damage{};
+    Change change{};
 
     Chip(const Part& p, Responder& d) : part(p), device(d) {
         status.fill(0xff);
@@ -85,6 +87,13 @@ struct Chip {
         if (aa) {
             ++statuses;
             CHECK(a % 8 == 0 && part.implemented(a) && part.implemented(a + 7));
+            // Recompute valid CRCs after programming a bit between visits.
+            if (pages == 1 && change == Change::PriorLink) link(0, 3);
+            if (pages == 1 && change == Change::PriorLock) status[32] = 0xfe;
+            if (pages == 1 && change == Change::NextLink) link(1, 2);
+            if (pages == 1 && change == Change::NextLock) status[32] = 0xfd;
+            if (pages == 2 && change == Change::Link) link(1, 2);
+            if (pages == 2 && change == Change::Lock) status[32] = 0xfd;
         } else {
             CHECK(a < part.pages * 32);
             if (op == 0xf0) ++streams;
@@ -108,6 +117,14 @@ struct Chip {
         for (unsigned i = 0; i < n; ++i)
             frame[begin+i] = aa ? status[a+i] : static_cast<std::uint8_t>((a+i) % 32);
         if (!aa && page && page + 1 < part.pages) frame[begin] = static_cast<std::uint8_t>(page);
+        if (!aa && pages == 3 && change == Change::Data) frame[begin] = 0;
+        if (!aa && pages == 3 && change == Change::Swap) std::swap(frame[begin+30], frame[begin+31]);
+        if (!aa && pages == 3 && change == Change::SameCrc) {
+            // Only clear bits. Both 32-byte page images have CRC-16 0x6f6b.
+            frame[begin] = frame[begin + 2] = 0;
+            frame[begin + 30] = 26;
+            frame[begin + 31] = 15;
+        }
         if (op == 0xf0 && damage == Damage::Drift && streams == 2) frame[begin + 1] ^= 1;
         const bool dataOnly = part.small() || op == 0xa5 || (aa && damage == Damage::Continuation);
         dataCrc = checksum(dataOnly ? begin : 0, begin + n,
@@ -194,11 +211,7 @@ struct Fixture {
     void tmex(unsigned limit) {
         const auto& p = chip.part;
         q.operation = grant.operation = MemoryOp::ReadTmex;
-#if ONEWIRE_EEPROM_EPROM_READ
         q.hopLimit = static_cast<std::uint16_t>(limit);
-#else
-        (void)limit;
-#endif
         grant.additional = Region{RegionKind::Control, p.small() ? Range{0,8} : Range{256,p.pages}};
         if (!p.small()) grant.protectionScope.lock = {32,p.pages/8};
     }

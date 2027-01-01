@@ -66,6 +66,7 @@ void admission(const Part& p) {
 void physical(const Part& p) {
     Fixture f(p);
     const auto& profile = *resolveProfile(f.config.identity, p.rom);
+    CHECK(profile.erasedByte == 0xff);
     Range out{};
     for (unsigned a = 0; a <= 8192; ++a) {
         CHECK(checkRange(profile, {RegionKind::Control, {a,1}}, 0, 1, out).ok() == p.implemented(a));
@@ -84,6 +85,7 @@ void physical(const Part& p) {
         const auto r = f.read();
         CHECK(r.status().ok() && r.acquisitions == 1 && r.result.validPrefix == 32);
         CHECK(r.result.transfer.rxBytes == (p.small() ? 34u : 37u) && r.generation);
+        CHECK(r.erasedByte == 0xff);
         CHECK(r.integrity == ReadIntegrity::PageCrc && r.origin == ReadOrigin::Targeted);
         CHECK(f.chip.lastAddress == a && f.chip.dataCrc == (p.small() ? 0xd4u : 0x3c95u));
         for (unsigned i = 0; i < 32; ++i) CHECK(f.data[i] == i);
@@ -115,6 +117,7 @@ void physical(const Part& p) {
         }
         r = f.read();
         CHECK(r.status().ok() && r.acquisitions == 1 && r.result.transfer.rxBytes == 10);
+        CHECK(!r.erasedByte);
         CHECK(std::equal(f.data.begin(), f.data.begin()+8, f.chip.status.begin()+a));
         if (p.small()) CHECK(f.chip.headerCrc == 0x9c);
         if (a == 32) CHECK(f.chip.dataCrc == 0xcb9c);
@@ -184,6 +187,67 @@ void faults(const Part& p) {
     }
 }
 
+void consistency(const Part& p) {
+    // The first result is only the suffix. Even a synthetic equal-sum
+    // change on the next visit must agree with that published byte.
+    for (auto change : {Change::None, Change::Swap}) {
+        Fixture f(p);
+        f.tmex(3);
+        f.q.span = {31, 2};
+        f.chip.link(0, 1);
+        f.chip.change = change;
+        const auto r = f.read();
+        CHECK(f.data[0] == 31 && f.chip.count == 3 * p.frames());
+        if (change == Change::None) {
+            CHECK(r.status().ok() && r.result.validPrefix == 2 && f.data[1] == 1);
+        } else {
+            CHECK(r.status().is(Err::ConflictingReads) && r.result.validPrefix == 1);
+            CHECK(!f.trace.statusSpace && f.trace.page == 1 && f.trace.address == 32);
+        }
+    }
+    for (auto change : {Change::None, Change::PriorLink, Change::PriorLock,
+                        Change::Link, Change::Lock, Change::Data, Change::SameCrc,
+                        Change::NextLink, Change::NextLock}) {
+        const bool next = change == Change::NextLink || change == Change::NextLock;
+        const bool prior = next || change == Change::PriorLink || change == Change::PriorLock;
+        const bool data = change == Change::Data || change == Change::SameCrc;
+        const bool lock = change == Change::PriorLock || change == Change::Lock || change == Change::NextLock;
+        if (p.small() && lock) continue;
+        Fixture f(p);
+        f.tmex(4);
+        f.q.span = {0, prior ? 32u : 64u};
+        f.chip.link(0, 1);
+        f.chip.change = change;
+        const auto r = f.read();
+        if (change == Change::None) {
+            CHECK(r.status().ok() && r.result.validPrefix == 64 && f.trace.count == 3);
+            CHECK(f.data[0] == 1 && f.data[32] == 1 && f.chip.count == 3 * p.frames());
+            continue;
+        }
+        CHECK(r.status().is(Err::ConflictingReads));
+        CHECK(r.result.validPrefix == (prior ? 0u : 32u) && r.result.failed);
+        CHECK(r.result.failed->offset == r.result.validPrefix && r.result.failed->length == 32);
+        if (!prior) CHECK(f.data[0] == 1);
+        const auto checked = prior ? 1u : 2u;
+        CHECK(f.trace.count == checked && f.trace.page == (prior && !next ? 0u : 1u));
+        CHECK(f.trace.statusSpace == !data);
+        CHECK(f.trace.address == (lock || data ? 32u : p.link() + f.trace.page));
+        const auto frames = data ? p.frames() : lock ? 2u : 1u;
+        CHECK(f.chip.count == checked * p.frames() + frames);
+    }
+}
+
+void bridgeFailures(const Part& p) {
+    for (auto code : {Err::Protocol, Err::OutOfRange, Err::BufferTooSmall}) {
+        Fixture f(p);
+        f.tmex(1);
+        f.bridge.faults[0] = {f.bridge.trace.total + 4, Fault::Fail, 0, code};
+        const auto r = f.read();
+        CHECK(r.status().is(code) && !f.driver.isInitialized());
+        CHECK(f.driver.getSettings().totalFailures == 1 && f.driver.state() == DriverState::Degraded);
+    }
+}
+
 void traversal(const Part& p) {
     {
         Fixture f(p);
@@ -234,6 +298,14 @@ void traversal(const Part& p) {
         CHECK(f.trace.count == (kind == 1 ? 2u : 1u) && !r.result.validPrefix);
         CHECK(f.chip.pages == f.trace.count);
         if (kind != 2) CHECK(f.trace.statusSpace && f.trace.address == p.link() + f.trace.count);
+        const auto health = f.driver.getSettings();
+        CHECK(f.driver.isInitialized() && f.driver.isOnline() && health.lastError.is(r.status().code));
+        CHECK(!health.totalFailures && !health.consecutiveFailures && health.totalSuccess == 2);
+        f.q.operation = MemoryOp::ReadControls;
+        f.q.region = {RegionKind::Control, {p.small() ? 0u : 256u, 8}};
+        f.q.span = {0,8};
+        f.grant = {f.q.source, f.q.operation, f.q.region};
+        CHECK(f.read().status().ok() && f.data[p.small() ? 2 : 1] == f.chip.status[p.link() + 1]);
     }
 }
 
@@ -311,6 +383,8 @@ int main(int argc, char** argv) {
             if (!p.enabled) continue;
             physical(p);
             faults(p);
+            consistency(p);
+            bridgeFailures(p);
             traversal(p);
             refusal(p);
         } else if (p.enabled) {

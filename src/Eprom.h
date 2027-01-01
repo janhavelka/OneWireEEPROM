@@ -2,7 +2,7 @@
 #pragma once
 #include "OneWireEEPROM/Profile.h"
 
-#if ONEWIRE_EEPROM_EPROM_READ
+#if ONEWIRE_EEPROM_PROFILE_DS2502 || ONEWIRE_EEPROM_PROFILE_DS2505 || ONEWIRE_EEPROM_PROFILE_DS2506
 #define OWE_EPROM 1
 namespace onewireeeprom {
 
@@ -19,6 +19,8 @@ constexpr Profile epromFacts(ProfileId id, std::uint8_t revision, std::uint8_t f
     p.commands.completion = 0;
     p.minimumMv = minimumMv;
     p.maximumMv = 6000;
+    // Unprogrammed data (DS2502 p. 11, DS2505/6 p. 12). AA has a separate map.
+    p.erasedByte = std::optional<std::uint8_t>{0xff};
     p.readImplemented = true;
     p.eprom = &map;
     // IL is typical only (DC table pp. 21, 23 and 24). Require an owner bound.

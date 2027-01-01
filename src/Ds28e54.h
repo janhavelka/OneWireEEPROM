@@ -14,6 +14,9 @@ constexpr Profile ds28e54 = [] {
               CopyRequirement{1200, 1710, 5250, 0, 10000}};
     // Retire staging on F0 by policy. No promise about internal state.
     p.readImplemented = p.writeImplemented = p.pairedReads = true;
+    p.userByteEdit = true; // Tables 3, 9 and 13 allow the user fields in page 4.
+    p.copyLockBytes = 16;
+    p.multidropRecovery = MultidropRecovery::ExtendPassive; // Rev 2 pp. 5, 13.
     // Page 11 also caps standard operation at 11.7 kbit/s.
     p.minimumSlotNs = 85471; // ceil(1e9 / 11700)
     p.idleNa = 20000;

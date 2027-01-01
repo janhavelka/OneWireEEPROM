@@ -129,7 +129,17 @@ else()
         find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
         # Registry order, as in OneWireEEPROMSources.cmake.
         set(optional_parts DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 TMF0008 TMF0020 TMF0064 DS2502 DS2505 DS2506 DS28E54 DS2432)
+        # Compare separate consumers without linking incompatible type definitions.
+        foreach(mode IN ITEMS default all)
+            add_executable(layout_${mode} tests/profile_layout.cpp)
+            target_compile_features(layout_${mode} PRIVATE cxx_std_17)
+            target_include_directories(layout_${mode} PRIVATE include)
+        endforeach()
+        add_test(NAME profile_layout COMMAND ${Python3_EXECUTABLE} -c
+            "import subprocess as sp, sys; a,b = map(sp.check_output, sys.argv[1:]); sys.exit(0 if a == b else (a+b).decode())"
+            $<TARGET_FILE:layout_default> $<TARGET_FILE:layout_all>)
         foreach(part IN LISTS optional_parts)
+            target_compile_definitions(layout_all PRIVATE ONEWIRE_EEPROM_PROFILE_${part}=1)
             if(ONEWIRE_EEPROM_PROFILE_${part})
                 string(TOLOWER "--${part}" flag)
                 list(APPEND runner_options ${flag})

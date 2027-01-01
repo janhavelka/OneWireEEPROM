@@ -67,6 +67,28 @@ Idle current alone cannot establish communication or startup margins.
 Set `startupVerified` only after reviewing the fully populated route.
 Set `insertionControlled` for copies only with exclusion or isolation.
 
+### Recovery on a shared line
+
+The standard-speed floor is 5 us above threshold after each slot.
+With two or more positions, including repeated parts and silent peers,
+apply the strictest `Profile::multidropRecovery` on the line. An extension
+means **more than 5 us**. The owner must determine how much extra time
+the loaded line needs. Check `beforeResetNs` and the total slot too.
+
+| Parts | Datasheet pages (links above) | Rule with multiple positions |
+| --- | --- | --- |
+| DS2431, all markings | 2, 17 | Extend or use active pull-up |
+| DS24B33, DS24B33A | 2, 20 | Extend or use active pull-up |
+| DS28E07 | 2, 18 | Extend or use active pull-up |
+| DS2430A | 14, 16 | Extend or use active pull-up |
+| DS28EC20, DS28EC20A | 3, 5, 24 | Extend or use active pull-up |
+| DS28E04-100 | 2, 29 | Extend or use active pull-up |
+| DS28E54 | 3, 5 note 10, 13 | Extend or use active pull-up |
+| DS2432 | 14, 15 note 10 | Extend even with active pull-up. Only single-device recovery is specified |
+| DS2433 | 20-21 | Keep the library floor. The sheet gives 1 us |
+| DS2502, DS2505, DS2506 | 21, 23, 24 respectively | Keep the library floor. Each sheet gives 1 us |
+| TMF0008, TMF0020, TMF0064 | 5-6 each | Keep the library floor. The resistor limit assumes six devices at minimum recovery |
+
 ## Optional DS28E07
 
 Enable ID 8 with CMake `-DONEWIRE_EEPROM_PROFILE_DS28E07=ON`, the ESP-IDF
@@ -291,8 +313,10 @@ Use ordinary region `{0, 512}`. A raw read uses F0. Corroboration takes
 Inspect the separate register page with `readPageControls`, `ReadControls`,
 control region `{512, 32}`, span `{0, 32}` and 32 comparison bytes.
 Check `read.status()` before using the 16 permissions and copy lock.
-Ordinary edits refuse 55h and AAh pages. Permanent protection changes,
-refresh and EPROM emulation have no request here.
+Ordinary edits refuse 55h and AAh pages. Page 7 permits identical
+refresh of a protected page until copy lock. `protectedRefresh` records
+that silicon property only. The driver offers no refresh, permanent
+protection change or EPROM emulation request here.
 
 For `Edit`, grant every whole 32-byte page in both `allowed` and
 `protectionScope.blocks`, the register page in `additional`, and one
@@ -303,7 +327,8 @@ page and wear debit. Unknown supply precludes copies. Prove 1 mA and
 the loaded voltage floor on IO for 10 ms starting 5 µs after the final
 E/S rising edge. This conservative policy also applies with external
 power, where `vcc = true` independently guarantees VCC equal to VPUP
-under load. Revoke authorization on loss of either guarantee.
+under load. Copy does not check VCCP, so the owner must withdraw the
+supply declaration and revoke authorization on loss of either guarantee.
 
 Use `estimatePio` then `pio` with a separate matching `PioGrant`. Inspect
 `transfer.status()` and `effect`. Never replay an uncertain effect.
@@ -332,14 +357,14 @@ Use `estimatePio` then `pio` with a separate matching `PioGrant`. Inspect
 Declare `ProfileId::Ds28e54` from owner provenance. Family 2Dh is
 ambiguous. Discovery and initialization use ROM traffic only. There is
 no flavor probe at 008Eh. See [ADI Rev 2, Tables 1 and 3](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=8).
-Rebuild both sides for the appended profile fields. Pass `clientSelection`
-to both binds. Review the population before inventory.
+Pass `clientSelection` to both binds. Review the population before inventory.
 
 - Use standard speed, 2.8–5.25 V, −40 to +85 °C. Wait at least 2 ms
   from minimum supply. Apply the 11.7 kbit/s maximum on p. 11 as well
   as the pp. 3–5 timing table. This requires at least 85,471 ns
   per slot including uncertainty. The supplied 85 µs GPIO waveform
-  cannot serve this profile.
+  cannot serve this profile. With multiple positions extend recovery
+  beyond 5 us or use active pull-up.
 - Use `Driver::read` with `{RegionKind::Ordinary, {0, 128}}`.
   Both `Read` and `Corroborate` need 16 workspace bytes for a
   nonempty request. Grant all of `plan.extent`. Each aligned
@@ -353,6 +378,13 @@ to both binds. Review the population before inventory.
   Grant whole rows, the separate control read and one possible copy
   per row. A two-byte edit at 31 needs bytes 24–39, two unit records
   and 45 workspace bytes. Follow [copy and interruption rules](irreversible-operations.md#ds28e54).
+- For `Driver::editUserBytes`, request `EditUser` on the control region
+  with span `{6, 1}`, `{7, 1}` or `{6, 2}`. Supply a fresh `ProtectionPermit`
+  with an exact grant for that eight-byte row and one copy, the current
+  generation, matching `expected` controls and explicit approval. Provide
+  the slice payload, 29 workspace bytes and one record. Two fresh reads
+  must agree, 0084h must be unlocked and 0085h must be 55h. The driver
+  preserves all other bytes and verifies the whole row twice after copying.
 
 ## Optional DS2432
 
@@ -360,6 +392,8 @@ Use `ProfileId::Ds2432` and `clientSelection` on both binds for
 standard-speed ROM checks only. The [manufacturer family table](https://www.analog.com/en/resources/design-notes/1wirereg-extended-network-standard.html)
 supplies 33h. Require separate owner provenance and a reviewed line
 including the [regular-speed limits and startup](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=14).
+The [15.3 kbit/s maximum on p. 7](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=7)
+requires at least 65,360 ns per slot including recovery and uncertainty.
 Allow more than 5 us recovery with multiple positions. The 5 us
 minimum in note 10 applies to a single device. Capacity and
 scratchpad size describe the part. No address map is
@@ -370,8 +404,7 @@ traffic. See [missing evidence](irreversible-operations.md#ds2432).
 
 Select DS2502 (ID 19), DS2505 (20) or DS2506 (21) by documented provenance.
 Use `clientSelection` in both binds. Family 0Bh also occurs on GX2505.
-Without an exact declaration use ROM inventory only. Rebuild all clients
-for the appended profile and request fields.
+Without an exact declaration use ROM inventory only.
 
 | Part and read specification | Data pages of 32 bytes | Device-end supply | Implemented AA status addresses (hex) |
 | --- | --- | --- | --- |
@@ -387,6 +420,9 @@ incorrect first bytes below 3.0 V. This route excludes that range pending
 independent validation of the TA2 workaround and CRC coverage. DS2506
 overdrive timing is limited to -40 to +70 C and is outside this interface.
 No EPROM write, protection change or programming pulse is available.
+Unprogrammed ordinary memory is FFh (DS2502 p. 11, DS2505/6 p. 12).
+Status reads leave `erasedByte` unset. DS2502 status 07h is factory zero.
+Observed FFh alone establishes no history or permission to initialize.
 
 Use `planMemory` for authority, worst-case job limits and scratch space.
 Keep request, grant, output, workspace and any trace disjoint through cleanup.
@@ -434,6 +470,18 @@ is the one's complement of the full byte. A cleared lock bit protects a
 link. Treat all other links, including DS2502 links, as mutable.
 Usage flags and file-system decisions belong to the caller.
 
+Each repeated AA frame must match its first observation, including
+neighboring links and lock bits. For each page the trace retains
+`TmexHop::dataSum`. Clearing any set bit lowers this sum, even when
+the frame CRC stays the same. The driver also compares previously
+returned bytes directly. A change that both sets and clears bits
+outside those bytes can preserve the sum. Such changes fall outside
+add-only programming. The caller's trace grows by 800 bytes on the
+host (512 for sums and 288 for status frames). Scratch stays at
+40 bytes and no extra traffic is needed. A contradiction returns
+`ConflictingReads` at the affected status byte or data page with the prior
+checked prefix intact.
+
 Inspect `read.status()` before publication. The requested coordinates
 are logical, `extent` covers possible destinations and `trace.hops`
 records checked physical visits. On traversal failure inspect
@@ -441,5 +489,7 @@ records checked physical visits. On traversal failure inspect
 `address`. For a bad link, the address identifies its status byte and
 status detail gives the attempted destination. A cycle returns Protocol,
 a destination outside the partition OutOfRange and exhaustion of the
-visit limit BufferTooSmall. Keep the trace with the same result, source
-and generation. Discard failed snapshots. Host simulation only.
+visit limit BufferTooSmall. These three content errors leave raw reads
+available when transport and cleanup succeed. Keep the trace with the
+same result, source and generation. Discard failed snapshots.
+Host simulation only.

@@ -11,6 +11,12 @@ constexpr auto romOnly = ProfileId::Ds2432;
 constexpr RomId serial{0x33, 1, 2, 3, 4, 5, 6, 0xd3};
 static_assert(static_cast<unsigned>(legacy) == 22 && static_cast<unsigned>(romOnly) == 23);
 
+// Rev 2 Tables 3, 9 and 13. Keep two frozen controls and two other
+// page codes intact. Inverted CRCs cover 0F 80 00 and AA 80 00 07
+// respectively, each followed by the same full configuration row.
+constexpr CopyReply users{{{0xd3, 0x47}, {128, 0, 7, 0x55, 0xaa, 0x42, 0, 0xff, 0x55, 0xa5, 0x5a, 0xf0, 0x90}},
+                           {0x55, 0xaa, 0x42, 0, 0xff, 0x55, 0xa5, 0x5a}};
+
 // Rev 2 Tables 10, 12, 14 and 16. The shared fixture's literal row
 // vectors have the same TA1, TA2, E/S and inverted low-first CRCs.
 // Accept only these exact frames. Any other function fails the test.
@@ -63,11 +69,11 @@ struct Chip {
                 CHECK(address <= 128);
                 ++reads;
                 staged = nullptr;
-            } else CHECK(address == 24 || address == 32);
+            } else CHECK(address == 24 || address == 32 || address == 128);
         }
         if (op == 0x0f && at == 87) {
             ++stages;
-            staged = address == 24 ? &left : incoming[3] == 0x6b ? &right : &edit;
+            staged = address == 128 ? &users : address == 24 ? &left : incoming[3] == 0x6b ? &right : &edit;
             CHECK(std::equal(staged->stored.begin(), staged->stored.end(), incoming.begin() + 3));
         }
         if (op == 0x55 && at == 31) {
@@ -75,6 +81,7 @@ struct Chip {
                   staged->scratchpad.readFrame[0] == address);
             if (staged && address <= 120)
                 std::copy(staged->stored.begin(), staged->stored.end(), bytes.begin() + address);
+            if (staged && address == 128) admin = staged->stored;
             ++copies;
             staged = nullptr;
         }
@@ -175,9 +182,8 @@ void selection(ProfileId id, bool enabled, unsigned bit) {
               p->copy->holdUs == 10000 && !p->copy->offsetUs);
         CHECK(p->startupUs == 2000 && p->pairedReads);
         CHECK(!supportsOperation(*p, MemoryOp::ProtectPage));
-#if ONEWIRE_EEPROM_ROW_POLICY
+        CHECK(supportsOperation(*p, MemoryOp::EditUser));
         CHECK(!p->pageProvisioning);
-#endif
         CHECK(p->commands.scratchpadCrc == FrameCrc::Inverted16 && p->commands.fixedZeroMask == 0x58);
         CHECK(scratchpadFrame(*p, {120, 8}) && !scratchpadFrame(*p, {120, 7}));
         CHECK(!scratchpadFrame(*p, {128, 8}));
@@ -295,7 +301,7 @@ void refusals() {
     f.q.span = {127, 2};
     CHECK(f.driver.write({}, f.q, f.grant, f.history, f.storage).status().is(Err::OutOfRange));
     for (auto op : {MemoryOp::Prepare, MemoryOp::Activate, MemoryOp::ProtectPage, MemoryOp::LockCopies,
-                    MemoryOp::EditUser, MemoryOp::EditEmulated, MemoryOp::Recover, MemoryOp::ProtectBlock,
+                    MemoryOp::EditEmulated, MemoryOp::Recover, MemoryOp::ProtectBlock,
                     MemoryOp::CopyAndLock, static_cast<MemoryOp>(255)}) {
         CHECK(!supportsOperation(p, op));
         f.q.operation = f.grant.operation = op;
@@ -322,6 +328,108 @@ void refusals() {
     CHECK(!f.trace.total && !f.chip.reads && !f.chip.copies);
 }
 
+struct UserEdit : Rig {
+    ProtectionPermit permit;
+
+    explicit UserEdit(Range span = {6, 2}) : Rig(legacy, true) {
+        q.operation = MemoryOp::EditUser;
+        q.region = controls;
+        q.span = span;
+        permit.grant = {q.source, q.operation, controls, {}, 1};
+        permit.generation = history.generation;
+        permit.authorized = true;
+        chip.admin = users.stored;
+        for (std::size_t i = 0; i < span.length; ++i) {
+            payload[i] = chip.admin[span.offset + i];
+            chip.admin[span.offset + i] ^= 0xff;
+        }
+        permit.expected = chip.admin;
+        storage = {payload.data(), span.length, work.data(), 29, records, 1};
+        trace.skip = 2 + 2 * acquisition;
+    }
+
+    ProtectionResult run() { return driver.editUserBytes(job(), q, permit, storage); }
+};
+
+void userBytes() {
+    for (auto span : {Range{6, 1}, Range{7, 1}, Range{6, 2}}) {
+        UserEdit f(span);
+        MemoryPlan plan{};
+        CHECK(planMemory(f.q, plan).ok() && plan.workspaceBytes == 29 && plan.records == 1 &&
+              plan.acquisitions == 4 && plan.copies == 1 && !plan.additional);
+        const auto result = f.run();
+        const auto& w = result.write;
+        CHECK(w.status().ok() && result.outcome == ProtectionOutcome::Verified && w.verified == span.length);
+        CHECK(w.request.offset == 128 + span.offset && w.risk && w.risk->offset == 128 && w.risk->length == 8);
+        CHECK(f.records[0].attempt == AttemptKind::UserBytes && w.confirmedCopies == 1);
+        CHECK(f.chip.reads == 4 && f.chip.copies == 1 && f.chip.admin == users.stored);
+        const auto end = f.trace.total;
+        CHECK(f.run().write.status().is(Err::Protected) && f.trace.total == end);
+    }
+    UserEdit equal;
+    equal.chip.admin = equal.permit.expected = users.stored;
+    const auto skip = equal.run();
+    CHECK(skip.outcome == ProtectionOutcome::AlreadyApplied && skip.write.status().ok());
+    CHECK(equal.chip.reads == 2 && !equal.chip.stages && !skip.write.wear());
+}
+
+void userRefusals() {
+    UserEdit f;
+    MemoryPlan plan{};
+    for (auto span : {Range{4, 1}, Range{5, 2}, Range{6, 0}, Range{7, 2}})
+        CHECK(!planMemory({f.q.source, MemoryOp::EditUser, controls, span}, plan).ok());
+    CHECK(!planMemory({f.q.source, MemoryOp::Edit, controls, {6, 1}}, plan).ok());
+    CHECK(!f.driver.write(f.job(), f.q, f.permit.grant, f.history, f.storage).status().ok());
+    CHECK(!f.trace.total);
+    for (unsigned i = 0; i < 9; ++i) {
+        UserEdit g;
+        auto& p = g.permit;
+        switch (i) {
+        case 0: p.authorized = false; break;
+        case 1: ++p.generation; break;
+        case 2: ++p.grant.source.connection; break;
+        case 3: p.grant.operation = MemoryOp::Edit; break;
+        case 4: p.grant.allowed.physical = {134, 2}; break;
+        case 5: p.grant.copies = 0; break;
+        case 6: ++p.grant.copies; break;
+        case 7: p.grant.additional = data; break;
+        case 8: --g.storage.workspaceBytes; break;
+        }
+        CHECK(!g.run().write.status().ok() && !g.trace.total);
+    }
+    for (unsigned i = 0; i < 6; ++i) {
+        UserEdit g;
+        if (i < 2) g.chip.admin[4] = i == 0 ? 0x55 : 0xaa;
+        if (i == 2 || i == 3) g.chip.admin[5] = i == 2 ? 0xaa : 0xff;
+        g.permit.expected = g.chip.admin;
+        if (i == 4) g.permit.expected[2] ^= 1;
+        if (i == 5) g.bridge.faults[0] = {2 + acquisition + 69, Fault::Flip, 0};
+        const auto w = g.run().write;
+        CHECK(w.status().is(i < 4 ? Err::Protected : i == 4 ? Err::StalePreimage : Err::ConflictingReads));
+        CHECK(!w.wear() && !g.chip.stages && g.chip.reads == 2);
+    }
+}
+
+void userInterruptions() {
+    for (auto event : {finalBit, completion, second, first}) {
+        UserEdit f;
+        const auto fault = event == finalBit ? Fault::LostTrigger : event == completion ? Fault::Fail : Fault::Flip;
+        f.bridge.faults[0] = {f.trace.skip + event, fault, 0};
+        // A consistent but changed neighboring control must fail verification too.
+        if (event == first) f.bridge.faults[1] = {f.trace.skip + second, Fault::Flip, 0};
+        const auto result = f.run();
+        const auto& w = result.write;
+        CHECK(!w.status().ok() && !w.verified && w.wear() == 1 && f.chip.copies == 1);
+        if (event == first) {
+            CHECK(w.status().is(Err::VerifyMismatch) && result.outcome == ProtectionOutcome::Mismatch);
+        } else {
+            CHECK(result.outcome == ProtectionOutcome::Indeterminate);
+            CHECK(w.uncertain && w.uncertain->offset == 128 && w.uncertain->length == 8);
+            if (event == second) CHECK(w.status().is(Err::ConflictingReads));
+        }
+    }
+}
+
 void power() {
     for (bool shortTime : {false, true}) {
         Rig f(legacy, true, shortTime ? 1200 : 1199, shortTime ? 10000 : 10001);
@@ -346,6 +454,10 @@ void programming() {
     CHECK(f.chip.reads == 6 && f.chip.copies == 1 && f.chip.bytes[39] == 0xa5 && f.chip.bytes[38] == 6);
     CHECK(f.trace.events[arm].duration == 10001 && f.trace.events[completion].data[0] == 0xaa);
     CHECK(f.trace.events[completion].start >= f.bridge.safeAt());
+    const auto before = f.trace.total;
+    CHECK(f.driver.update(f.job(), f.q, f.grant, f.storage).status().is(Err::UnsupportedProfile));
+    CHECK(f.trace.total == before);
+    CHECK(f.driver.update(f.job(), f.q, f.grant, f.storage, &f.history).verified == 1);
     const auto skip = f.write();
     CHECK(skip.status().ok() && skip.skipped == 1 && !skip.wear() && f.chip.copies == 1);
     for (auto state : {0x55u, 0xaau, 0xffu}) {
@@ -392,6 +504,9 @@ int main() {
 #if ONEWIRE_EEPROM_PROFILE_DS28E54
     reads();
     refusals();
+    userBytes();
+    userRefusals();
+    userInterruptions();
     power();
     programming();
     faults();

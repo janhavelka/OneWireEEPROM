@@ -27,6 +27,7 @@ constexpr Profile ds2430a = [] {
     p.startupUs = 0; // No numeric startup claim. Require the reviewed line's settling interval.
     p.readImplemented = p.writeImplemented = true;
     p.idleNa = 5000;
+    p.multidropRecovery = MultidropRecovery::ExtendPassive; // p. 14
     return p;
 }();
 

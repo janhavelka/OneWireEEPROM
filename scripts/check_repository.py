@@ -73,7 +73,7 @@ REQUIRED = (
     "tests/test_tmf.cpp", "tests/test_tmf_synthetic.cpp", "tests/synthetic/Tmf.h", "tests/support/TmfFixture.h",
     "tests/profile_mismatch.cpp", "tests/test_ds28e07.cpp", "tests/test_ds28e07_synthetic.cpp", "tests/synthetic/Ds28e07.h",
     "tests/test_ds2430a.cpp", "tests/test_authenticated_memory.cpp",
-    "tests/test_profiles.cpp", "tests/test_units.cpp",
+    "tests/test_profiles.cpp", "tests/profile_layout.cpp", "tests/test_units.cpp",
     "tests/test_memory_bounds.cpp", "tests/test_memory_access.cpp",
     "tests/test_provenance.cpp", "tests/test_population.cpp", "tests/support/Ds28ec20Chip.h",
     "tests/test_driver_health.cpp", "tests/test_driver_claims.cpp", "tests/test_driver_recovery.cpp",

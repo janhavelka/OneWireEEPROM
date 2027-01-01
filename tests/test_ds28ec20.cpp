@@ -148,6 +148,16 @@ struct Fixture {
 };
 
 void limits(ProfileId id) {
+    {
+        Fixture f(id);
+        // Fig. 5: 0A0Ah is a user byte. Neither lock is a row-style CopyLock.
+        for (auto index : {10u, 30u, 31u}) {
+            MemoryRequest q{f.q.source, MemoryOp::LockCopies, admin, {index, 1}};
+            ProtectionPermit permit;
+            const auto r = f.driver.permanentlyLockCopies({}, {q, 0x55, 0, true}, permit, {});
+            CHECK(!r.write.status().ok() && !r.write.risk && !r.copyLock && !r.refreshPages);
+        }
+    }
     const auto* p = resolveProfile({id, 1}, rom);
     CHECK(p && p->family == 0x43 && p->capacity == 2560 && p->documentRevision == 10);
     CHECK(p->commands.memoryCrc == FrameCrc::Inverted16);
@@ -206,6 +216,8 @@ void limits(ProfileId id) {
         CHECK(planMemory(f.q, plan).is(Err::PowerUnavailable));
         f.population.insertionControlled = true;
         ++f.parts[0].count;
+        f.line.beforeResetNs = f.line.recoveryNs = 6000;
+        f.circuit.releaseUs = 10012;
         f.circuit.peerUa = id == revision ? 29u : 3u;
         CHECK(planMemory(f.q, plan).is(Err::PowerUnavailable));
         f.circuit.peerUa = 30;
@@ -224,6 +236,8 @@ void limits(ProfileId id) {
         Fixture f(id);
         f.parts[1] = {ProfileId::Ds2431A2Plus, 1};
         f.population.size = 2;
+        f.line.beforeResetNs = f.line.recoveryNs = 6000;
+        f.circuit.releaseUs = 10012;
         auto peer = f.q;
         peer.source.rom = {0x2d, 1, 2, 3, 4, 5, 6, 0x57};
         peer.source.identity = {ProfileId::Ds2431A2Plus, 1};

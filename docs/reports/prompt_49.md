@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 49 |
 | Status | PARTIAL |
-| Revision | ceb16093eb847d11614c7653e0aed5eb5815a4de |
+| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
 | Outputs | `eprom-read` |
 | Checks | BLOCKED |
 
@@ -54,9 +54,10 @@ switched power or synthetic pulse implementation is included. D035
 requires separate authorization and pulse evidence. The two larger
 parts lack a substantiated cumulative programming limit.
 
-The joined profiles require an explicit `LinePopulation`. Only EPROM
-builds include `MemoryRequest::hopLimit`. The disabled `readTmex`
-refusal is inline. In `src/Memory.cpp`, `planMemory` checks the operating window and uses
+The joined profiles require an explicit `LinePopulation`. Every build
+includes `MemoryRequest::hopLimit` and the public trace fields. Disabled
+profiles refuse `readTmex` before traffic. In `src/Memory.cpp`,
+`planMemory` checks the operating window and uses
 `epromFootprint` and `epromCommands` from `src/EpromRead.h`.
 `Driver::read` and `Driver::readTmex` share `runRead`, `readRange`,
 `Session::readEvidence`, `acquireRead`, `readFrame`, `readBytes`,
@@ -67,7 +68,37 @@ checks physical range and detects cycles in the caller's trace.
 The byte-count prefix advances only after a checked terminal page.
 Firmware must keep the actual grants, generations and storage stable.
 
-### Verification
+### Joined review repairs, 2027-01-01
+
+On the diff from `80a7c71`, `src/Eprom.h::epromFacts` reports FFh for
+unprogrammed ordinary data under D029 (DS2502 p. 11, DS2505/6 p. 12).
+`Driver::runRead` leaves `erasedByte` unset for status space, including
+DS2502's factory zero at 07h (p. 10).
+
+`src/EpromRead.h::readTmexPage` compares each AA frame with every
+previously observed byte in that block. A fresh review reproduced
+a link and lock changing before first use and two different page
+images sharing CRC-16 6F6Bh. `consistency` now tests those cases
+and partial aliases. Keep 288 bytes of AA frames and 256 two-byte
+`TmexHop::dataSum` values, 800 extra bytes per host trace.
+Scratch stays at 40 bytes. No extra reads. The maximum sum is 8160
+and every one-to-zero change lowers it. Compare previously published
+terminal slices byte-for-byte too. Arbitrary same-sum changes outside
+those slices require setting bits and can escape detection.
+`ConflictingReads` preserves the earlier checked prefix and identifies
+the offending status byte or physical data page. Cycle detection still
+uses only the current chain, so a stable shared destination works.
+
+`Session::contentError` marks a cycle, out-of-partition destination or
+exhausted visit bound after valid frames. `src/Driver.cpp::recordHealth`
+treats those outcomes like a compare mismatch after safe cleanup with
+a current source. A transport callback returning the same error still
+counts as a failure.
+
+See [integrated host verification](prompt_47.md#integrated-host-verification)
+for the final working diff after independent review.
+
+### Original verification on the diff from `ceb1609`
 
 `tests/test_eprom.cpp` uses `tests/support/EpromFixture.h` and
 `FakeBus::wires` with the responder's `selectedSlot`. `admission`
@@ -129,8 +160,8 @@ disposable fixtures.
 This exercises host registration and inventory only.
 
 `git diff --check` passed. `python scripts/check_repository.py` and
-`python scripts/check_promptset.py` report REPORT_UNEXPECTED for 49
-while progress and index integration remain reserved for the lead.
+`python scripts/check_promptset.py` originally reported REPORT_UNEXPECTED
+for 49 before the progress and index entries were added.
 Both passed on a disposable working copy with the proposed rows.
 
 ## Review
@@ -144,12 +175,25 @@ limit this also masked BufferTooSmall. Budget the first visit before the
 loop and increment on each valid link. The reviewer confirmed the repair.
 Added first-visit and cross-page exhaustion regressions plus explicit
 partial F0 header, terminal F0 CRC and AA header failures. The focused
-Release tests passed 2/2 after the repair. No further blocking findings.
+Release tests passed 2/2 after the repair.
+
+The joined review at `61b7ab6` found accepted contradictions, missing
+ordinary-memory metadata and driver degradation on valid link errors.
+In `tests/test_eprom.cpp`, `consistency`, `physical` and `traversal`
+reproduced the failures against `80a7c71` before the repairs above.
+`bridgeFailures` checks all three overlapping backend error codes.
+The independent fake recomputes valid CRCs for changed links, lock
+bits and data. Checks cover prefix, physical location and frame counts.
+
+Reconfigured the strict Release build above for DS2502, DS2505 and
+DS2506 together with B = `build/fix49`. Before the fresh review,
+`cmake --build build/fix49 --parallel 1 --target eprom driver_health`
+and CTest passed `eprom`, `driver_health` and `redirection_fuzz` (3/3).
+`build/fix49/eprom.exe --full` also passed 3,072 graph cases.
 
 ## Next action
 
-The lead owns Git, progress and index integration, acceptance and
-retesting on the merged revision. Hand off to 50, 54 and 64 after
+The lead owns Git, acceptance and retesting on the merged revision. Hand off to 50, 54 and 64 after
 acceptance. Remote CI deferred under D052. WSL sanitizers, PlatformIO,
 ESP-IDF, Doxygen and hardware NOT RUN. No qualification or independent
 interoperability claim.
@@ -162,16 +206,15 @@ interoperability claim.
   "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
-    {"reference": "Windows strict Release focused EPROM and redirection tests on the working diff", "result": "PASS"},
-    {"reference": "Five Windows Release host suites, replay, examples and installed clients on the working diff", "result": "PASS"},
-    {"reference": "Repository and promptset checks on the reserved tracking rows", "result": "FAIL"},
-    {"reference": "Repository and promptset checks with both proposed rows on a disposable copy", "result": "PASS"},
-    {"reference": "Shared index and progress rows reserved for lead integration", "result": "BLOCKED"}
+    {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
+    {"reference": "Joined working diff, Windows Release eprom, driver_health, redirection_fuzz and eprom --full", "result": "PASS"},
+    {"reference": "Original five Windows Release host suites, replay, examples and installed clients", "result": "PASS"},
+    {"reference": "Lead integration checks including sanitizers and SDK builds", "result": "BLOCKED"}
   ],
   "scope": {
-    "49:ds2502.rev315/read": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "49:ds2505.071107/read": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "49:ds2506.062100/read": "ceb16093eb847d11614c7653e0aed5eb5815a4de"
+    "49:ds2502.rev315/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "49:ds2505.071107/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "49:ds2506.062100/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
   },
   "archive": null,
   "ci": {},

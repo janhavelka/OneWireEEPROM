@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Allow separate DS28E54 user-byte edits at 0086h and 0087h with
+  paired control checks and full-row verification. DS2431 and DS28E54
+  `EditUser` grants must cover exactly one register row and one copy.
 - Add the default-off DS28E04-100 profile for standard-speed addressed discovery, corroborated EEPROM and control reads and verified page edits.
 - Add explicitly granted conditional checks, PIO sampling, latch writes, pulses, activity resets and volatile register changes. Require independent address and supply evidence. Rebuild clients for the appended LinePart and Profile fields.
 - Add default-off DS2502, DS2505 and DS2506 standard-speed physical data
@@ -174,6 +177,14 @@ Hardware qualification remains open.
 
 ### Changed
 
+- Keep public layouts independent of the selected profiles. Rebuild all
+  consumers. On MinGW x64 the default Profile grows by 40 bytes, LinePart
+  by 10 and MemoryRequest by 8. The caller's TMEX trace grows by 800
+  bytes to compare repeated status frames and page data.
+- Require longer recovery on shared lines where specified in the
+  [profile table](docs/optional-profiles.md#recovery-on-a-shared-line).
+  Enforce the DS2432 standard slot minimum of 65,360 ns.
+
 - Keep a named transport descriptor alive through finish. `TransportCall::open`
   now rejects temporaries. Use a typed pointer when selecting the overload.
 - Update example callers for `JobAdmission`, `JobRelease` and the
@@ -206,6 +217,14 @@ Hardware qualification remains open.
   endings and an isolated client. Run strict native, analysis and sanitizer CI.
 
 ### Fixed
+
+- Stop at contradictory TMEX observations, preserving the checked prefix
+  and failure location without additional traffic. Valid transfers with
+  malformed links or exhausted visit limits leave raw reads available.
+  Report FFh as unprogrammed data only in ordinary DS2502/5/6 memory.
+- Calculate refused page and lock effects from the actual control map.
+  Record DS28E04 identical refresh capability without enabling refresh.
+  Correct DS28E54 control history requirements for ordinary edits.
 
 - Load the ESP-IDF component from any project directory. Configuration
   failed unless CMake was started inside the library, including with the

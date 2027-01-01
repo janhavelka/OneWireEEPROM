@@ -13,6 +13,8 @@ constexpr Profile ds28e07 = [] {
               CopyRequirement{1200, 3000, 5250, 6, 12000}};
     p.minimumMv = 3000;
     p.readImplemented = p.writeImplemented = p.pageProvisioning = true;
+    p.copyLockBytes = 16;
+    p.userByteEdit = true;
     p.protectedRefresh = true;
     return p;
 }();

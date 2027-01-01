@@ -245,7 +245,7 @@ part and provenance. A shared family byte cannot select a profile.
 | `ONEWIRE_EEPROM_PROFILE_DS2502` | [`Ds2502`](docs/optional-profiles.md#optional-add-only-memory) (19) | Physical data, status and TMEX reads |
 | `ONEWIRE_EEPROM_PROFILE_DS2505` | [`Ds2505`](docs/optional-profiles.md#optional-add-only-memory) (20) | Physical data, status and TMEX reads |
 | `ONEWIRE_EEPROM_PROFILE_DS2506` | [`Ds2506`](docs/optional-profiles.md#optional-add-only-memory) (21) | Physical data, status and TMEX reads |
-| `ONEWIRE_EEPROM_PROFILE_DS28E54` | [`Ds28e54`](docs/optional-profiles.md#optional-ds28e54) (22) | Paired legacy reads, control inspection and verified ordinary edits with continuous power |
+| `ONEWIRE_EEPROM_PROFILE_DS28E54` | [`Ds28e54`](docs/optional-profiles.md#optional-ds28e54) (22) | Paired legacy reads, control inspection, verified ordinary edits and separate user-byte edits with continuous power |
 | `ONEWIRE_EEPROM_PROFILE_DS2432` | [`Ds2432`](docs/optional-profiles.md#optional-ds2432) (23) | ROM identification only |
 
 See [optional profiles](docs/optional-profiles.md) for supply and startup
@@ -514,7 +514,7 @@ The boundary uses the physical address, including the partition origin.
 For conditional `writeOnce`, supply its complete immutable preimage in
 `MemoryStorage::expected` and set `expectedBytes` to the unit size.
 The driver compares all bytes before an equal skip or staging.
-Pass DS2431 control history as the last argument to the
+Pass DS2431 or DS28E54 control history as the last argument to the
 write helpers. Original DS24B33 uses the default null history.
 
 `update` and `writeVerify` return the existing verified `WriteResult`

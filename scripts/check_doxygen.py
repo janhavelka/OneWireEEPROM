@@ -103,9 +103,10 @@ PROFILE = {
     "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh AuthorizationEnd None",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
+    "MultidropRecovery": "Standard ExtendPassive ExtendAlways",
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
-                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning protectedRefresh minimumSlotNs eprom requiresPopulation maximumPullupOhm sinkMa"),
+                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual checkRegisters externalAddress protectionBlockBytes pairedReads pageProvisioning userByteEdit protectedRefresh minimumSlotNs eprom requiresPopulation multidropRecovery maximumPullupOhm sinkMa copyLockBytes"),
     "CompiledPart": "variants count mode",
     "ProfileSelection": "ids mode optional matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
@@ -152,8 +153,8 @@ MEMORY = {
 }
 EPROM = {
     "EpromMap": "pageLocks redirectLocks usage redirects",
-    "TmexHop": "logical physical redirect writeProtected",
-    "TmexTrace": "hops count page address statusSpace",
+    "TmexHop": "logical physical redirect writeProtected dataSum",
+    "TmexTrace": "hops count page address statusSpace links locks",
 }
 DS2430A = {
     "ApplicationOrigin": "Unknown Volatile Persistent",

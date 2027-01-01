@@ -61,8 +61,7 @@ Status checkExternalList(const LineEnvelope* line) noexcept {
     if (!part) return Status::Ok();
     if (!part->external || !part->count || part->count > 255) return invalid;
     const auto& pop = *line->population;
-    // p. 29 requires extended recovery or active pull-up on multidrop.
-    if ((pop.size > 1 || part->count > 1) && !line->apu && line->recoveryNs <= 5000) return unsupported;
+    if (!fitsRecovery(e04, *line)) return unsupported;
     for (unsigned i = 0; i < part->count; ++i) {
         const auto& item = part->external[i];
         const auto* p = resolveProfile(item.identity, item.rom);

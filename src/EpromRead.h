@@ -148,7 +148,7 @@ inline Status followTmex(const Profile& p, Range partition, TmexTrace& trace,
 }
 
 inline Status readTmexPage(Session& session, const MemoryPlan& plan, MemoryRead& read,
-                           Range logical, std::uint8_t* bytes, TmexTrace& trace,
+                           Range logical, ReadBuffer buffer, TmexTrace& trace,
                            std::size_t& expectedRx) noexcept {
     const auto& p = *plan.profile;
     const auto& map = *p.eprom;
@@ -161,22 +161,51 @@ inline Status readTmexPage(Session& session, const MemoryPlan& plan, MemoryRead&
     const auto visitRx = (locks ? 20u : 10u) + (p.commands.memoryCrc == FrameCrc::Split8 ? 34u : 37u);
     expectedRx = visitRx;
     const auto limit = plan.acquisitions / (locks ? 3u : 2u);
+    auto* bytes = buffer.workspace;
     auto* statusBytes = bytes + p.pageBytes;
-    const auto statusPage = [&](std::size_t address) {
+    const auto statusPage = [&](std::size_t address, bool lock) {
         trace.statusSpace = true;
         trace.address = address;
         session.epromOp = MemoryOp::ReadControls;
-        return session.readEvidence(p, read, {address - address % 8, 8}, statusBytes, nullptr);
+        const auto base = address - address % 8;
+        auto status = session.readEvidence(p, read, {base, 8}, statusBytes, nullptr);
+        if (!status.ok()) return status;
+        // A valid AA also observes neighboring links and lock bits. Each
+        // earlier checked hop establishes which aligned frames we have.
+        const auto origin = lock ? map.redirectLocks.offset : map.redirects.offset;
+        const auto offset = base - (origin - origin % 8);
+        auto* saved = (lock ? trace.locks.data() : trace.links.data()) + offset;
+        for (std::size_t i = 0; i < trace.count; ++i) {
+            const auto page = trace.hops[i].physical;
+            const auto prior = origin + (lock ? page / 8u : page);
+            if (prior < base || prior >= base + 8) continue;
+            for (std::size_t j = 0; j < 8; ++j) {
+                const auto changed = saved[j] ^ statusBytes[j];
+                if (!changed) continue;
+                trace.address = base + j;
+                if (lock) {
+                    unsigned bit = 0;
+                    while (!(changed & (1 << bit))) ++bit;
+                    trace.page = (trace.address - origin) * 8 + bit;
+                } else if (trace.address >= origin && trace.address - origin < map.redirects.length) {
+                    trace.page = trace.address - origin;
+                }
+                return Status::Error(Err::ConflictingReads, "TMEX status changed");
+            }
+            return status;
+        }
+        std::copy_n(statusBytes, 8, saved);
+        return status;
     };
     while (trace.count < limit) {
         const auto link = map.redirects.offset + trace.page;
-        auto status = statusPage(link);
+        auto status = statusPage(link, false);
         if (!status.ok()) return status;
         const auto redirect = statusBytes[link % 8];
         bool protectedLink = false;
         if (locks) {
             const auto lock = map.redirectLocks.offset + trace.page / 8;
-            status = statusPage(lock);
+            status = statusPage(lock, true);
             if (!status.ok()) return status;
             protectedLink = !(statusBytes[lock % 8] & (1u << (trace.page % 8)));
         }
@@ -185,18 +214,43 @@ inline Status readTmexPage(Session& session, const MemoryPlan& plan, MemoryRead&
         session.epromOp = MemoryOp::Corroborate;
         status = session.readEvidence(p, read, {trace.address, p.pageBytes}, bytes, nullptr);
         if (!status.ok()) return status;
+        if (p.commands.memoryCrc == FrameCrc::Split16 && session.epromRedirect != redirect) {
+            trace.statusSpace = true;
+            trace.address = link;
+            return Status::Error(Err::ConflictingReads, "AA and A5 redirections differ");
+        }
+        // These are add-only pages. Any cleared bit strictly decreases
+        // the sum (at most 32 * 255), even if the frame CRC is unchanged.
+        unsigned sum = 0;
+        for (std::size_t i = 0; i < p.pageBytes; ++i) sum += bytes[i];
+        for (std::size_t i = 0; i < start; ++i) {
+            const auto& prior = trace.hops[i];
+            if (prior.physical != trace.page) continue;
+            if (prior.dataSum != sum)
+                return Status::Error(Err::ConflictingReads, "TMEX data changed");
+            if (redirect != 0xff) continue;
+            // Also compare every byte already published for this destination.
+            const auto first = prior.logical * p.pageBytes;
+            const auto begin = std::max(first, plan.physical.offset);
+            const auto* previous = buffer.data + (begin - plan.physical.offset);
+            if (!std::equal(bytes + (begin - first), bytes + p.pageBytes, previous))
+                return Status::Error(Err::ConflictingReads, "TMEX output changed");
+        }
+        trace.hops[trace.count++] = {logicalPage, static_cast<std::uint8_t>(trace.page), redirect,
+                                     protectedLink, static_cast<std::uint16_t>(sum)};
+        if (redirect == 0xff) return Status::Ok();
         trace.statusSpace = true;
         trace.address = link;
-        if (p.commands.memoryCrc == FrameCrc::Split16 && session.epromRedirect != redirect)
-            return Status::Error(Err::ConflictingReads, "AA and A5 redirections differ");
-        trace.hops[trace.count++] = {logicalPage, static_cast<std::uint8_t>(trace.page), redirect, protectedLink};
-        if (redirect == 0xff) return Status::Ok();
         status = followTmex(p, plan.extent, trace, start, redirect);
-        if (!status.ok()) return status;
+        if (!status.ok()) {
+            session.contentError = true;
+            return status;
+        }
         expectedRx += visitRx;
     }
     trace.address = trace.page * p.pageBytes;
     trace.statusSpace = false;
+    session.contentError = true;
     return Status::Error(Err::BufferTooSmall, "TMEX visit limit exhausted");
 }
 
@@ -207,7 +261,7 @@ inline Status readEpromSlice(Session& session, const MemoryPlan& plan, MemoryRea
     const bool small = p.commands.memoryCrc == FrameCrc::Split8;
     session.epromOp = op;
     if (op == MemoryOp::ReadTmex) {
-        return readTmexPage(session, plan, read, extent, buffer.workspace, *trace, expectedRx);
+        return readTmexPage(session, plan, read, extent, buffer, *trace, expectedRx);
     }
     if (op == MemoryOp::Read) {
         expectedRx = plan.acquisitions * (extent.length + (small ? 1u : 0u));

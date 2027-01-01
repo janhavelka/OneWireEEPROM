@@ -50,10 +50,10 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 42 | [report](prompt_42.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 43 | [report](prompt_43.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
 | 45 | [report](prompt_45.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
-| 47 | [report](prompt_47.md) | ceb16093eb847d11614c7653e0aed5eb5815a4de | PARTIAL |
+| 47 | [report](prompt_47.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
 | 48 | [report](prompt_48.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
-| 49 | [report](prompt_49.md) | ceb16093eb847d11614c7653e0aed5eb5815a4de | PARTIAL |
-| 51 | [report](prompt_51.md) | ceb16093eb847d11614c7653e0aed5eb5815a4de | PARTIAL |
+| 49 | [report](prompt_49.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
+| 51 | [report](prompt_51.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
 
 ## Checkpoint format
 

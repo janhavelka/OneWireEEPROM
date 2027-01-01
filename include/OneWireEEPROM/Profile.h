@@ -188,20 +188,6 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS2432 == 0 || ONEWIRE_EEPROM_PROFILE_DS243
               "Select DS2432 with 0 or 1");
 #endif
 
-// Compile shared paths by capability. Disabled paths keep the original layout.
-#if ONEWIRE_EEPROM_PROFILE_DS2502 || ONEWIRE_EEPROM_PROFILE_DS2505 || ONEWIRE_EEPROM_PROFILE_DS2506
-#define ONEWIRE_EEPROM_EPROM_READ 1
-#endif
-#if ONEWIRE_EEPROM_PROFILE_DS28E04 || ONEWIRE_EEPROM_PROFILE_DS28EC20 || ONEWIRE_EEPROM_PROFILE_DS28EC20A
-#define ONEWIRE_EEPROM_REGISTER_PAGE 1
-#endif
-#if ONEWIRE_EEPROM_EPROM_READ || ONEWIRE_EEPROM_PROFILE_DS2432 || ONEWIRE_EEPROM_PROFILE_DS28E54 || ONEWIRE_EEPROM_PROFILE_DS28E04
-#define ONEWIRE_EEPROM_LINE_LIMITS 1
-#endif
-#if ONEWIRE_EEPROM_LINE_LIMITS || ONEWIRE_EEPROM_PROFILE_DS28E07
-#define ONEWIRE_EEPROM_ROW_POLICY 1
-#endif
-
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
@@ -294,6 +280,13 @@ struct MemoryCommands {
     std::uint8_t completion{0xaa}; ///< First alternating byte, or zero when no completion is sent.
 };
 
+/// Recovery beyond the single-device minimum on a populated line.
+enum class MultidropRecovery : std::uint8_t {
+    Standard,      ///< No additional minimum specified here.
+    ExtendPassive, ///< Increase recovery unless an active pull-up is used.
+    ExtendAlways   ///< Increase recovery even with active pull-up.
+};
+
 /// Immutable records returned by resolveProfile and compiledPart. Geometry and copy
 /// requirements describe the part independently of compiled operations.
 struct Profile {
@@ -317,40 +310,27 @@ struct Profile {
     std::int16_t maximumC{85};   ///< Upper operating temperature in degrees Celsius.
     std::uint32_t minimumMv{2800}; ///< Lower bound only. DS28EC20 also requires an exact supply table.
     std::uint32_t maximumMv{5250}; ///< Maximum voltage at the part.
-    std::optional<std::uint8_t> erasedByte{}; ///< No guaranteed factory blank value for either part.
+    std::optional<std::uint8_t> erasedByte{}; ///< Documented unprogrammed ordinary data value, if known.
     bool readImplemented{};      ///< Compiled memory read path.
     bool writeImplemented{};     ///< Compiled memory programming path.
     std::uint32_t idleNa{};      ///< Guaranteed maximum per input in nA. Zero requires LinePart::idleUa.
     bool (*timing)(const LineEnvelope&) noexcept{}; ///< Additional board and waveform conditions.
     bool (*supplyTable)(const struct OperatingWindow&) noexcept{}; ///< Disjoint tables require a declared line.
     bool (*residual)(const CopyCircuit&) noexcept{}; ///< Proof for a table-defined programming floor.
-#if ONEWIRE_EEPROM_REGISTER_PAGE
     Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept{}; ///< Paired register preflight.
     bool externalAddress{};      ///< Requires independently declared ROM address pins.
     std::uint16_t protectionBlockBytes{}; ///< Bytes per control in a separate EEPROM register page.
-#else
-    static constexpr Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept = nullptr;
-    static constexpr std::uint16_t protectionBlockBytes{};
-#endif
-#if ONEWIRE_EEPROM_ROW_POLICY
     bool pairedReads{};          ///< Require two complete unit acquisitions even for Read.
-    bool pageProvisioning{};     ///< Dedicated page, lock and user-field mutations implemented.
+    bool pageProvisioning{};     ///< Dedicated page and lock mutations implemented.
+    bool userByteEdit{};        ///< Separate user-byte edit implemented.
     bool protectedRefresh{};     ///< Silicon allows identical refresh of a protected page before copy lock.
     std::uint32_t minimumSlotNs{65000}; ///< Standard slot floor including any stricter rate cap.
-#else
-    static constexpr bool pairedReads = false;
-    static constexpr std::uint32_t minimumSlotNs = 65000;
-#endif
-#if ONEWIRE_EEPROM_EPROM_READ
     const EpromMap* eprom{};     ///< Separate physical status map for add-only reads only.
-#else
-    static constexpr const EpromMap* eprom = nullptr;
-#endif
-#if ONEWIRE_EEPROM_LINE_LIMITS
     bool requiresPopulation{};  ///< Owner must declare every position before target access.
+    MultidropRecovery multidropRecovery{}; ///< Rule for multiple positions on the same wire.
     std::uint16_t maximumPullupOhm{2200}; ///< Largest supported resistor including tolerance.
     std::uint16_t sinkMa{}; ///< If nonzero, current guaranteed at 400 mV low.
-#endif
+    std::uint8_t copyLockBytes{}; ///< Final lock span from the register row, zero if inapplicable.
 };
 
 /// One compiled part. The marking classes reference the same records

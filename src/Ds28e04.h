@@ -20,9 +20,11 @@ constexpr Profile e04 = [] {
               {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x1f, 0x40},
               CopyRequirement{1000, 2800, 5250, 5, 10000}};
     p.readImplemented = p.writeImplemented = p.externalAddress = true;
+    p.protectedRefresh = true;
     p.checkRegisters = checkPageControls;
     p.protectionBlockBytes = 32;
     p.timing = fitsExternalLine;
+    p.multidropRecovery = MultidropRecovery::ExtendPassive; // p. 29
     // p. 2 gives IL only with open address pins. Require the wired bound.
     p.requiresPopulation = true;
     return p;

@@ -14,6 +14,8 @@ constexpr Profile ds2432 = [] {
     p.commands.completion = 0;
     // IL is typical only (DC table p. 14). Require an owner bound.
     p.timing = fitsDs2432;
+    p.minimumSlotNs = 65360; // p. 7, ceil(1e9 / 15300)
+    p.multidropRecovery = MultidropRecovery::ExtendAlways; // p. 15 note 10, single device only
     p.requiresPopulation = true;
     p.sinkMa = 4; // VOL at 0.4 V in the DC table.
     return p;

@@ -3,6 +3,14 @@
 The native suites exercise CRC and ROM helpers, results,
 transport callbacks and simulated memory operations. They open no hardware.
 
+## Public layout
+
+The `profile_layout` test runs [two separate consumers](profile_layout.cpp)
+with the default selection and every optional profile enabled. Compare
+sizes, alignments and field offsets on the same host. Rebuild consumers
+when public structures change. The comparison does not fix a size across
+different target ABIs.
+
 ## External owner
 
 [OwnerFake](support/OwnerFake.h) uses the existing fake clock, transports,

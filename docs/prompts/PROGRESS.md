@@ -21,6 +21,10 @@ rows stay rejected without D023 power measurements. Hardware
 qualification remains open and hosted development CI is deferred
 under D052.
 
+Stages 47, 49 and 51 remain PARTIAL. Their reports identify the
+joined host corrections against `80a7c71`. Acceptance on a committed
+revision and target verification remain open.
+
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
 | [1](1_ecosystem-core-audit.md) | Compare memory APIs and single-wire ownership | COMPLETE [report](../reports/prompt_1.md) |

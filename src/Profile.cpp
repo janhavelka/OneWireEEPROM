@@ -35,11 +35,11 @@ constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noex
             copy};
     profile.readImplemented = true;
     profile.idleNa = 6700;
+    profile.multidropRecovery = MultidropRecovery::ExtendPassive; // Rev 16 p. 17
     profile.writeImplemented = copy.has_value();
-#if ONEWIRE_EEPROM_ROW_POLICY
-    profile.pageProvisioning = profile.writeImplemented;
+    profile.copyLockBytes = 16;
+    profile.pageProvisioning = profile.userByteEdit = profile.writeImplemented;
     profile.protectedRefresh = true;
-#endif
     return profile;
 }
 
@@ -52,6 +52,7 @@ constexpr Profile ds24b33() noexcept {
             CopyRequirement{2000, 2800, 5250, 0, 5000}};
     profile.readImplemented = true;
     profile.idleNa = 5000;
+    profile.multidropRecovery = MultidropRecovery::ExtendPassive; // Rev 6 p. 20
     profile.writeImplemented = true;
     return profile;
 }
@@ -209,7 +210,7 @@ bool fitsTiming(const Profile& profile, const LineEnvelope& e) noexcept {
     // Standard full-range limits, DS2431 pp. 2-4, 16-18 and original
     // DS24B33 pp. 2-4, 14, 18-19. No legacy timing shortcuts (Q022).
     // valid() already checks rise, sample, recovery and reset-high ordering.
-    if (e.startupUs < profile.startupUs || e.recoveryNs < 5000 ||
+    if (e.startupUs < profile.startupUs || !fitsRecovery(profile, e) ||
         e.slot.minNs < profile.minimumSlotNs || e.readLow.minNs < 5000 || e.readSample.maxNs > 15000 ||
         e.writeZero.maxNs > 120000 || e.writeOne.maxNs > 15000) return false;
 
@@ -253,9 +254,7 @@ bool fitsWindow(const Profile& p, const OperatingWindow& w) noexcept {
 }
 
 std::uint32_t inputNa(const Profile& p, const LinePart& part) noexcept {
-#if OWE_DS28E04
     if (part.external && !p.externalAddress) return 0;
-#endif
     if (!p.idleNa) return std::uint32_t{1000} * part.idleUa;
     return part.idleUa ? 0 : p.idleNa; // Never override a published maximum.
 }
@@ -274,11 +273,7 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
     if (!line.parts || !line.size || line.size > 255 || !line.startupVerified ||
         e.speed != WireSpeed::Standard || line.tolerancePpm >= 1000000 ||
         std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm) < 300000000 ||
-#if ONEWIRE_EEPROM_LINE_LIMITS
         maximumPullup(line) > UINT32_MAX) return false;
-#else
-        maximumPullup(line) > 2200000) return false;
-#endif
     // SILICON: mixed standard reset high. On a wired AND, separate
     // positions can assert at 15 us and release at 60 + 240 us.
     if (line.size > 1 && e.resetHighNs < 480000) return false;
@@ -291,13 +286,11 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
         if (!p || !part.count || !inputNa(*p, part) || !fitsTiming(*p, e) ||
             !fitsWindow(*p, {e.id, part.id, line.minimumMv, line.maximumMv, line.minimumC, line.maximumC}))
             return false;
-#if ONEWIRE_EEPROM_LINE_LIMITS
         // At the highest rail and smallest resistor, stay within the
         // guaranteed sink current at VOL. Do not extrapolate the DC curve.
         const auto low = std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm);
         if (maximumPullup(line) > 1000ULL * p->maximumPullupOhm ||
             (p->sinkMa && (line.maximumMv - 400) * 1000000ULL > low * p->sinkMa)) return false;
-#endif
         for (std::size_t j = 0; j < i; ++j)
             if (line.parts[j].id == part.id) return false;
         idleNa += std::uint64_t{inputNa(*p, part)} * part.count;
@@ -307,10 +300,7 @@ bool fitsPopulation(const LineEnvelope& e) noexcept {
 
 bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow& w) noexcept {
     if (w.participant != p.id || !fitsProfile(p, e) || !fitsWindow(p, w)) return false;
-#if ONEWIRE_EEPROM_LINE_LIMITS
-    if (!e.population && p.requiresPopulation) return false;
-#endif
-    if (!e.population) return !p.supplyTable;
+    if (!e.population) return !p.requiresPopulation && !p.supplyTable;
     const auto& line = *e.population;
     if (line.minimumMv < w.minimumMv || line.maximumMv > w.maximumMv ||
         line.minimumC < w.minimumC || line.maximumC > w.maximumC) return false;

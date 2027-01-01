@@ -251,6 +251,7 @@ def check_host_runner(base):
     master_conformance = f'add_test(master_conformance "{command}" -E true)\n'
     search_conformance = f'add_test(search_conformance "{command}" -E true)\n'
     profiles = f'add_test(profiles "{command}" -E true)\n'
+    layout = f'add_test(profile_layout "{command}" -E true)\n'
     units = f'add_test(units "{command}" -E true)\n'
     memory_bounds = f'add_test(memory_bounds "{command}" -E true)\n'
     memory_access = f'add_test(memory_access "{command}" -E true)\n'
@@ -293,7 +294,7 @@ def check_host_runner(base):
     authenticated = f'add_test(authenticated_memory "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
-                + master_conformance + search_conformance + profiles + units + memory_bounds + memory_access
+                + master_conformance + search_conformance + profiles + layout + units + memory_bounds + memory_access
                 + driver_health + driver_claims + provenance + population + driver_recovery
                 + ds2431_read + ds2431_evidence + read_blocks + ds2431_controls
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
@@ -301,7 +302,7 @@ def check_host_runner(base):
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
                 + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated)
     for tests, expected in (
-        (complete, "PASS: 59 host tests executed"),
+        (complete, "PASS: 60 host tests executed"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),
         (complete.replace(authenticated, ""), "[HOST_REQUIRED] authenticated_memory"),
@@ -332,6 +333,7 @@ def check_host_runner(base):
         (complete.replace(master_conformance, ""), "[HOST_REQUIRED] master_conformance"),
         (complete.replace(search_conformance, ""), "[HOST_REQUIRED] search_conformance"),
         (complete.replace(profiles, ""), "[HOST_REQUIRED] profiles"),
+        (complete.replace(layout, ""), "[HOST_REQUIRED] profile_layout"),
         (complete.replace(units, ""), "[HOST_REQUIRED] units"),
         (complete.replace(memory_bounds, ""), "[HOST_REQUIRED] memory_bounds"),
         (complete.replace(memory_access, ""), "[HOST_REQUIRED] memory_access"),

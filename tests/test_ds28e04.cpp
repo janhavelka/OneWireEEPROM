@@ -393,6 +393,7 @@ void memory() {
     Fixture f;
     const auto* p = resolveProfile(identity, raw);
     CHECK(p && p->commands.memoryCrc == FrameCrc::None && p->commands.scratchpadCrc == FrameCrc::Inverted16);
+    CHECK(p->protectedRefresh && !p->pageProvisioning);
     CHECK(p->copy && p->copy->loadUa == 1000 && p->copy->offsetUs == 5 && p->copy->holdUs == 10000);
     for (auto op : {MemoryOp::ProtectPage, MemoryOp::ProtectBlock, MemoryOp::EditUser, MemoryOp::Activate,
                     MemoryOp::Recover, MemoryOp::Prepare, MemoryOp::EditEmulated, MemoryOp::LockCopies})

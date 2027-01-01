@@ -4,9 +4,9 @@
 | --- | --- |
 | Stage | 51 |
 | Status | PARTIAL |
-| Revision | ceb16093eb847d11614c7653e0aed5eb5815a4de |
+| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
 | Outputs | `authenticated-memory` |
-| Checks | FAIL |
+| Checks | BLOCKED |
 
 ## Evidence
 
@@ -26,7 +26,7 @@ Public manufacturer PDFs inspected online. The [source register](../references/s
 contains URLs without local PDF hashes. No licensed material used.
 
 - [DS2432 abridged, 219-0003 Rev 9/12](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=2)
-  [source:DS2432], pp. 1–6, 8–10 and 13–15. The [catalogue](../device-support.md)
+  [source:DS2432], pp. 1-10 and 13-15. The [catalogue](../device-support.md)
   cites ADI’s family table for 33h, omitted in Fig. 3. `src/Ds2432.h`
   and `fitsDs2432` in `src/Ds2432.cpp` permit exact identification and
   standard ROM checks. The command flow, full map and memory CRC details
@@ -40,7 +40,7 @@ contains URLs without local PDF hashes. No licensed material used.
   existing profiles. Both new profiles require an explicit
   `LinePopulation` before access. Qualify the whole line before
   inventory. No family 2Dh flavor probe. Only 0000h–007Fh ordinary
-  data and separate 0080h–0087h inspection are exposed.
+  data, 0080h-0087h inspection and separate user-byte edits are exposed.
 - OWE-D031, D034. `Driver::read` uses `checkRange`, `nextUnit`,
   `readRange` and `Session::readEvidence` in `src/Memory.cpp`.
   Even `Read` needs two F0 frames per whole eight-byte row with fresh
@@ -48,7 +48,7 @@ contains URLs without local PDF hashes. No licensed material used.
   `readControls` uses the same paired acquisition. `Driver::write`
   checks the owner's generation and history, fresh control pair and
   all row preimages before staging. Table 3 governs page permissions.
-  No protected refresh or configuration edits.
+  No protected refresh, lock or protection changes.
 - OWE-D008, D033, D051. `Session::writeRange` uses `readPreimages`,
   `writeUnit`, `stageAndCopy` and `verifyUnit`. Require full aligned
   rows per Tables 8–10 despite wider counter labels and the partial
@@ -70,7 +70,50 @@ contains URLs without local PDF hashes. No licensed material used.
   `Profile.h` supplies mask bits 14 and 15 and `src/Profile.cpp` the
   registry. Pass `clientSelection` to both binds and rebuild all clients.
 
-### Host verification
+### Joined review repairs, 2027-01-01
+
+On the diff from `80a7c71`, see [47](prompt_47.md) for the public
+layout measurements and [the recovery table](../optional-profiles.md#recovery-on-a-shared-line)
+for the shared `fitsRecovery` rule. `tests/test_population.cpp::recoveryLimits`
+checks 5,000 and 5,001 ns with two positions and the DS2432 p. 7
+slot boundary at 65,359 and 65,360 ns. `refusedControls` in
+`tests/test_profiles.cpp` checks the DS28E54 lock range and excludes
+it on DS2432, DS28E04 and DS24B33. `programming` checks mandatory
+DS28E54 history on `update` as documented in `Driver.h`.
+
+DS28E54 Rev 2 pp. 8-10 and 25-27, Tables 1, 3, 9 and 13 allow
+`Driver::editUserBytes`. `src/Ds28e54.h` enables `Profile::userByteEdit`
+independently of `pageProvisioning`. `supportsOperation`, `checkScope`,
+`checkTransition` and `stageUnit` in `src/Memory.cpp` share the verified
+row path. Require a one-shot permit, exactly one row and one copy,
+fresh paired controls, an open 0084h and 55h at 0085h. Change only
+0086h and/or 0087h, then verify every byte twice. The exact grant
+rule applies to DS2431 user edits too.
+
+See [integrated host verification](prompt_47.md#integrated-host-verification)
+for the final working diff after independent review.
+
+### OWE-R014 AT21CS11 comparison
+
+Reviewed [the assigned rows](../peer-api.md) against AT21CS11
+`7c940041a16d85d68128a1c33f4e931a13fc22d5` via read-only Git objects.
+The clean sibling checkout was at `beb82c6`. Compared
+`include/AT21CS/AT21CS.h`, `src/AT21CS.cpp`, the bring-up CLI,
+tests and irreversible operations guide. No sibling code imported.
+Tests below refer to `tests/test_authenticated_memory.cpp` unless noted.
+
+| Peer row | Stage 51 disposition | Host evidence and limit |
+| --- | --- | --- |
+| 341 readSecurity | Adapt to public DS28E54 control row only. Refuse DS2432 memory. | `reads`, `refusals`, `selection` check paired access, crossings and silent denial. |
+| 342 writeSecurityUserPage and writeSecurityUser | Adapt to separate DS28E54 `EditUser`. No DS2432 edit. | `userBytes` checks each span, preserved neighbors and equal skip. `userRefusals` checks grants, locks and factory bytes. |
+| 343 readSecurityLockState | Adapt to fresh 0084h evidence only. | `reads` and `userRefusals` exercise paired inspection, both lock codes and disagreement. |
+| 344 readRomZoneState | Assigned to other stages. No stage 51 zone API. | `reads` checks the public page permissions only. |
+| 345 permanentlyLockSecurity, alreadyApplied and MutationEffect | Refuse permanent changes for both profiles. | `selection`, `reads` and `refusals` prove no dispatch or claim of success. |
+| 484 security-locked and read-security | Core permission check only. Optional console integration remains with 64. | `selection`, `reads` and console replay check available operations. No optional CLI lock command claimed. |
+| 563 security and rom_and_freeze | Adapt negative and interruption cases. | `refusals`, `userInterruptions` and `faults` separate denied, uncertain, mismatch and cleanup outcomes. |
+| 685 irreversible operations guide | [Document both parts](../irreversible-operations.md#ds28e54), disabled permanent actions and no replay. | `userInterruptions` checks wear and row uncertainty. `selection` checks ROM-only refusal. |
+
+### Original host verification on the diff from `ceb1609`
 
 These selections record the original stage build. For replay on the
 joined tree put ID 6 before 8 and 9.
@@ -143,7 +186,7 @@ showed no added optional members or symbols.
   omission, package, reference and 282 metadata checks.
 - `git diff --check` passed. `python scripts/check_repository.py` and
   `python scripts/check_promptset.py` passed before this report.
-  Both fail with only `[REPORT_UNEXPECTED] 51` in the working tree.
+  Both initially failed with only `[REPORT_UNEXPECTED] 51` in the working tree.
   The lead reserved progress and index edits. Both commands passed
   structurally on a disposable copy with the two proposed rows.
   The copy has no independent Git history.
@@ -165,10 +208,8 @@ of the final diff is pending.
 
 ## Next action
 
-The lead owns Git, the progress and index entries, changelog and
-independent acceptance. Retest the integrated selection, including
-the separate owner-record conflict work, before handing off to 54 and
-64. WSL, PlatformIO archives and targets, ESP-IDF and Doxygen NOT RUN
+The lead owns Git and independent acceptance. Retest the committed
+selection before handing off to 54 and 64. WSL, PlatformIO archives and targets, ESP-IDF and Doxygen NOT RUN
 by assignment. CI deferred under D052. No physical qualification,
 fast-mode implementation or independent interoperability evidence.
 
@@ -180,16 +221,18 @@ fast-mode implementation or independent interoperability evidence.
   "inputs": {"26": "b4bd0e9f1ad6269057181af49ab778d1cbbb7b3f"},
   "reopened": null,
   "evidence": [
+    {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
     {"reference": "Four clean Windows Release builds, 224 host test executions, four replays, ROM examples and installed clients", "result": "PASS"},
     {"reference": "Five nested source-list clients and eight installed conflict checks", "result": "PASS"},
-    {"reference": "Checkout repository and promptset checks before lead integration of the stage rows", "result": "FAIL"},
+    {"reference": "Historical checkout checks before integration of the stage rows (REPORT_UNEXPECTED)", "result": "FAIL"},
     {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"}
   ],
   "scope": {
-    "51:ds28e54.rev2/read": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "51:ds28e54.rev2/controls": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "51:ds28e54.rev2/program": "ceb16093eb847d11614c7653e0aed5eb5815a4de",
-    "51:ds2432.201209/rom": "ceb16093eb847d11614c7653e0aed5eb5815a4de"
+    "51:ds28e54.rev2/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "51:ds28e54.rev2/controls": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "51:ds28e54.rev2/edit-user": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "51:ds28e54.rev2/program": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
+    "51:ds2432.201209/rom": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
   },
   "archive": null,
   "ci": {},

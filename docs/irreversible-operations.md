@@ -57,7 +57,7 @@ Never access the reserved 0088h–008Fh row.
 
 | Driver call and intent | Required state and effect, Rev 16 |
 | --- | --- |
-| `editUserBytes` with `EditUser` | Fig. 5, pp. 7–8. Select one or both of 0086h and 0087h. Factory byte 0085h must be 55h and copies unlocked. AAh fixes both as manufacturer ID. Preserve 0085h and every other byte, including frozen controls. Even a user value of 55h or AAh changes no permission. |
+| `editUserBytes` with `EditUser` | Fig. 5, pp. 7–8. Select one or both of 0086h and 0087h. Grant exactly the register row and one copy, with no additional region or block scope. Factory byte 0085h must be 55h and copies unlocked. AAh fixes both as manufacturer ID. Preserve 0085h and every other byte, including frozen controls. Even a user value of 55h or AAh changes no permission. |
 | `permanentlyProtectPage` with `PageProtection` and `ProtectPage` | Fig. 5, pp. 7–8. Set one open page control to 55h. This freezes that byte and protects all 32 data bytes. Finish data first. Silicon allows identical refresh until copy lock. The library provides no refresh operation. |
 | `prepareEmulation` with `Prepare` | P. 8. Destructively program an open page to FFh. This costs four copies and changes no permission. Independent approval is required even on an apparently empty part. |
 | `permanentlyActivateEmulation` with `EmulationActivation` and `Activate` | Fig. 5, pp. 7–9. After D027 below, set only the selected open control to AAh, freezing it and limiting the page to one-way edits. No implicit preparation. |
@@ -213,9 +213,17 @@ See [simulated traces and faults](https://github.com/janhavelka/OneWireEEPROM/bl
 [Rev 2 pp. 8–10, 19–28](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=8)
 separates [legacy access](optional-profiles.md#optional-ds28e54)
 from security operations. On pages 0–3 reject edits to write-protected
-or emulated pages. Inspect only 0080h–0087h of page 4. Never program
-configuration, user fields, protection or locks. No protected read,
-counter, secret, authentication, disable or provisioning route exists.
+or emulated pages. On page 4, only 0080h–0087h have a legacy route.
+Tables 1, 3, 9 and 13 allow a separate `EditUser` copy of this row.
+Use `editUserBytes` to change 0086h, 0087h or both with a fresh
+`ProtectionPermit` for exactly the row and one copy. Both preimage
+reads must match the expected row. Reject either lock code (55h or
+AAh) at 0084h and any factory code other than 55h at 0085h. Preserve
+all other bytes, including any frozen page controls. Verify the
+entire row, even when changing just one byte.
+
+No route changes protection or locks, reads protected regions,
+provisions secrets or uses authentication, disable or counter commands.
 Legacy commands can work even on a disabled device. Their success
 establishes no security state.
 
@@ -246,4 +254,4 @@ per-operation power evidence, independent known-answer vectors and
 permitted documentation (full DS2432 sheet or DS28E54 Security
 User’s Guide). Treat an interrupted external provisioning operation
 as unresolved until independently reconciled. The [synthetic tests](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_authenticated_memory.cpp)
-exercise refusal without traffic and interrupted legacy copies only.
+exercise refusal, preservation, verification and interrupted legacy copies.

@@ -14,6 +14,7 @@ constexpr Profile ds24b33a = [] {
     p.startupUs = 2000; // Note 25, after VPUP reaches 2.8 V at the new participant.
     p.readImplemented = p.writeImplemented = true;
     p.idleNa = 30000;
+    p.multidropRecovery = MultidropRecovery::ExtendPassive; // p. 20
     return p;
 }();
 bool fitsDs24b33A(const LineEnvelope& envelope) noexcept;

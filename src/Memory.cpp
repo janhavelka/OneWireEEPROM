@@ -50,7 +50,7 @@ constexpr auto timeout = Status::Error(Err::Timeout, "Insufficient staging budge
 constexpr Range registers{0x80, 8};
 
 constexpr bool registerPage(const Profile& profile) noexcept {
-    return clientSelection.optional && profile.protectionBlockBytes;
+    return profile.protectionBlockBytes != 0;
 }
 
 constexpr Range controlUnit(const Profile& profile) noexcept {
@@ -78,17 +78,13 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     case MemoryOp::CopyAndLock: return profile.id == ProfileId::Ds2430a;
     case MemoryOp::ProtectBlock: return blockControls(profile) && profile.writeImplemented;
     case MemoryOp::Recover: return profile.writeImplemented && profile.id == ProfileId::Ds24b33;
+    case MemoryOp::EditUser: return profile.writeImplemented && profile.userByteEdit;
     case MemoryOp::Prepare:
     case MemoryOp::Activate:
     case MemoryOp::ProtectPage:
     case MemoryOp::LockCopies:
-    case MemoryOp::EditUser:
     case MemoryOp::EditEmulated:
-#if ONEWIRE_EEPROM_ROW_POLICY
         return profile.writeImplemented && profile.pageProvisioning;
-#else
-        return profile.writeImplemented && profile.controls && !isTmf(profile) && !registerPage(profile);
-#endif
     }
     return false;
 }
@@ -274,10 +270,12 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto start = plan.physical.offset;
     const auto admin = controlUnit(profile);
     if (op == MemoryOp::ReadControls && span.length != admin.length) return invalid;
-    if (pageControl && (span.length != 1 || start - admin.offset >=
-                        (blockControls(profile) ? 10 : profile.capacity / profile.pageBytes))) return invalid;
-    if (op == MemoryOp::LockCopies && (span.length != 1 || start != 0x84)) return invalid;
-    if (blockControls(profile) && op == MemoryOp::EditUser) return unsupported;
+    const auto controlWidth = registerPage(profile) ? profile.protectionBlockBytes : profile.pageBytes;
+    const auto controlCount = profile.capacity / controlWidth;
+    if (pageControl && (span.length != 1 || start - admin.offset >= controlCount)) return invalid;
+    if (op == MemoryOp::LockCopies && blockControls(profile)) return unsupported;
+    if (op == MemoryOp::LockCopies && (span.length != 1 || start - admin.offset != controlCount)) return invalid;
+    if (registerPage(profile) && op == MemoryOp::EditUser) return unsupported;
     if (op == MemoryOp::EditUser && (!span.length || start < 0x86)) return invalid;
     if (op == MemoryOp::EditEmulated &&
         (!span.length || span.length > profile.pageBytes - start % profile.pageBytes)) return invalid;
@@ -342,17 +340,10 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
         }
 #endif
         plan.additional = Region{RegionKind::Control, admin};
-    } else
-#if OWE_DS28EC20
-    if (blockControls(profile) && pageControl) {
-        const auto block = start - admin.offset;
-        plan.protectionScope.blocks = {block * ecBlockBytes, ecBlockBytes};
-        plan.additional = Region{RegionKind::Ordinary, plan.protectionScope.blocks};
-    } else
-#endif
-    if (pageControl) {
-        const auto page = (start - registers.offset) * profile.pageBytes;
-        plan.additional = Region{RegionKind::Ordinary, {page, profile.pageBytes}};
+    } else if (pageControl) {
+        const Range affected{(start - admin.offset) * controlWidth, controlWidth};
+        if (blockControls(profile)) plan.protectionScope.blocks = affected;
+        plan.additional = Region{RegionKind::Ordinary, affected};
     } else if (profile.controls && !control) {
         plan.additional = Region{RegionKind::Control, registers};
     }
@@ -514,6 +505,9 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
     if (plan.additional && (!grant.additional ||
         !covers(*plan.profile, *grant.additional, *plan.additional))) return denied;
 
+    if (request.operation == MemoryOp::EditUser &&
+        (grant.copies != plan.copies || grant.additional || grant.protectionScope.blocks.length ||
+         grant.protectionScope.lock.length)) return denied;
     const auto& need = plan.protectionScope;
     if (hasBlockControls(*plan.profile) && need.blocks.length) {
         const auto& have = grant.protectionScope;
@@ -933,7 +927,7 @@ Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, Me
     return Status::Ok();
 }
 
-// DS2431 Rev 16 and DS28E07 Rev 7 share Fig. 5's layout. Decode only a complete
+// DS2431 and DS28E07 Fig. 5, DS28E54 Rev 2 Table 3. Decode only a complete
 // corroborated row. No register pattern establishes identity or history.
 void decodeControls(ControlRead& row) noexcept {
     const auto& raw = row.raw;
@@ -1222,11 +1216,7 @@ Status Session::stageOrdinary(const PreparedRows& prepared, Range row, StagedRow
     const std::uint8_t* intended{};
     const auto status = preparedImage(prepared, row, intended);
     std::size_t accepted{};
-#if ONEWIRE_EEPROM_ROW_POLICY
     return status.ok() ? stageUnit(*prepared.profile_, prepared.rom_, row, intended, staged, accepted) : status;
-#else
-    return status.ok() ? stageUnit(prepared.rom_, row, intended, staged, accepted) : status;
-#endif
 }
 
 Status Session::stagePage(const PreparedPages& prepared, Range page, StagedPage& staged) noexcept {
@@ -1325,18 +1315,12 @@ Status Session::verifyScratchpad(Selection selection, const std::array<std::uint
     return Status::Ok();
 }
 
-#if ONEWIRE_EEPROM_ROW_POLICY
 Status Session::stageUnit(const Profile& profile, RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
                           std::size_t& accepted) noexcept {
-    const auto limit = profile.pageProvisioning ? registers.offset + registers.length : profile.capacity;
+    const auto limit = profile.pageProvisioning || profile.userByteEdit
+                           ? registers.offset + registers.length : profile.capacity;
     if (profile.commands.scratchpadCrc != FrameCrc::Inverted16 || profile.commands.endingMask != 7 ||
         row.length != Row{}.size() || row.offset % row.length || !contains({0, limit}, row)) return call.fail(invalid);
-#else
-Status Session::stageUnit(RomId rom, Range row, const std::uint8_t* intended, StagedRow& staged,
-                          std::size_t& accepted) noexcept {
-    if (row.length != Row{}.size() || row.offset % row.length ||
-        !contains({0, registers.offset + registers.length}, row)) return call.fail(invalid);
-#endif
 
     // DS28E07 Rev 7 Fig. 7a and DS2431 Rev 16 pp. 19–21. E[2:0]=7, PF=AA=0,
     // fixed bits zero. ROM framing stays outside both CRC domains.
@@ -1427,11 +1411,7 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         if (status.ok()) status = takeStagedPage(staged, unit, selection, fields);
     } else if (plan.profile->controls) {
         StagedRow staged{};
-#if ONEWIRE_EEPROM_ROW_POLICY
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
-#else
-        status = stageUnit(request.source.rom, unit, intended, staged, record.stagedBytes);
-#endif
         if (status.ok()) status = takeStagedRow(staged, unit, selection, fields);
     }
     if (status.ok()) status = reselectRom(selection);
@@ -1939,11 +1919,9 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
     auto status = planMemory(request, plan);
     ProtectionResult result{};
     result.additional = plan.additional;
-    if (provision && provision->operation == MemoryOp::LockCopies) {
-        result.copyLock = Range{0x80, 16};
-#if ONEWIRE_EEPROM_ROW_POLICY
-        if (plan.profile && plan.profile->protectedRefresh)
-#endif
+    if (provision && provision->operation == MemoryOp::LockCopies && plan.profile && plan.profile->copyLockBytes) {
+        result.copyLock = Range{controlUnit(*plan.profile).offset, plan.profile->copyLockBytes};
+        if (plan.profile->protectedRefresh)
             result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
@@ -2065,10 +2043,8 @@ Status ControlRead::status() const noexcept {
 }
 
 bool ControlRead::refreshPossible(std::size_t page) const noexcept {
-#if ONEWIRE_EEPROM_ROW_POLICY
     const auto* profile = resolveProfile(read.source.identity, read.source.rom);
     if (!profile || !profile->protectedRefresh) return false;
-#endif
     return status().ok() && field != UserField::Unknown && !copyLocked &&
            page < pages.size() && pages[page] == Protection::Protected;
 }
@@ -2171,7 +2147,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     auto status = planMemory(request, plan);
     read.physical = plan.physical;
     read.extent = plan.extent;
-    if (plan.profile) read.erasedByte = plan.profile->erasedByte;
+    if (plan.profile && request.region.kind == RegionKind::Ordinary) read.erasedByte = plan.profile->erasedByte;
     const bool rawControls = plan.profile && (isTmf(*plan.profile) || isEprom(*plan.profile));
     const bool appropriate =
 #if OWE_EPROM
@@ -2230,5 +2206,26 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     if (compare && *sink->mismatch) result.transfer.index = (*sink->mismatch)->offset;
     return read;
 }
+
+// Keep disabled calls linkable without compiling the optional protocols.
+#if !OWE_DS28E04
+PageControls Driver::readPageControls(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                       std::array<std::uint8_t, 32>&) noexcept {
+    PageControls view{};
+    view.read.source = request.source;
+    view.read.result.requested = request.span.length;
+    view.read.result.transfer.primary = unsupported;
+    return view;
+}
+
+Status Driver::estimatePio(PioRequest, bool, TransportBounds&) const noexcept { return unsupported; }
+PioResult Driver::pio(BusRequest, PioRequest, PioGrant) noexcept { return {{unsupported}}; }
+#endif
+#if !OWE_EPROM
+MemoryRead Driver::readTmex(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                   ReadBuffer, TmexTrace&) noexcept {
+    return {{request.span.length, 0, {unsupported}}, request.source};
+}
+#endif
 
 } // namespace onewireeeprom

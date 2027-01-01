@@ -55,6 +55,47 @@ void identity() {
     }
 }
 
+void refusedControls() {
+    Driver driver;
+    ProtectionPermit permit;
+    permit.expected[0] = 0x55;
+    for (auto id : {ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus, ProfileId::Ds2431Unmarked,
+                    ProfileId::Ds24b33, ProfileId::Ds28e07, ProfileId::Ds28e04, ProfileId::Ds2432,
+                    ProfileId::Ds28e54}) {
+        MemoryRequest q{};
+        q.source.identity = {id, 1};
+        q.source.rom = id == ProfileId::Ds24b33 ? b : d;
+        const bool external = id == ProfileId::Ds28e04;
+        if (external) q.source.rom = {0x1c, 1, 2, 3, 4, 5, 6, 0xf5};
+        if (id == ProfileId::Ds2432) {
+            q.source.rom[0] = 0x33;
+            q.source.rom.back() = crc8(q.source.rom.data(), 7);
+        }
+        const auto* p = resolveProfile(q.source.identity, q.source.rom);
+        if (!p) continue;
+        q.operation = MemoryOp::LockCopies;
+        q.region = {RegionKind::Control, external ? Range{512, 32} : Range{128, 8}};
+        q.span = {external ? 16u : 4u, 1};
+        const auto lock = driver.permanentlyLockCopies({}, {q, 0x55, 1, true}, permit, {});
+        CHECK(!lock.write.status().ok());
+        const bool row = !external && id != ProfileId::Ds24b33 && id != ProfileId::Ds2432;
+        if (external)
+            CHECK(lock.write.risk && lock.write.risk->offset == 512 && lock.write.risk->length == 32);
+        CHECK(bool(lock.copyLock) == row);
+        if (row) CHECK(lock.copyLock && lock.copyLock->offset == 128 && lock.copyLock->length == 16);
+        CHECK(lock.refreshPages == (row && id != ProfileId::Ds28e54 ? 1 : 0));
+        if (!external && !row) continue;
+        q.operation = MemoryOp::ProtectPage;
+        for (auto index : {0u, 1u, external ? 15u : 3u}) {
+            q.span = {index, 1};
+            const auto page = driver.permanentlyProtectPage({}, {q, true}, permit, {});
+            CHECK(!page.write.status().ok());
+            CHECK(page.additional && page.additional->kind == RegionKind::Ordinary &&
+                  page.additional->physical.offset == index * 32 && page.additional->physical.length == 32);
+        }
+    }
+}
+
 void controlsAndRows(const Profile& p) {
     // DS2431 Rev 16 pp. 3-4, 7-12, 21. Q018 excludes partial frames.
     CHECK(p.manufacturer == Manufacturer::MaximIntegrated && p.documentRevision == 16);
@@ -166,6 +207,7 @@ void waveforms(const Profile& row, const Profile& page) {
 
 int main() {
     identity();
+    refusedControls();
     const auto* page = resolveProfile({ProfileId::Ds24b33, 1}, b);
     if (!page) return 1;
     pages(*page);
