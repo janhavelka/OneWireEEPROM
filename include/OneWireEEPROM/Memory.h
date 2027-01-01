@@ -12,7 +12,7 @@ namespace onewireeeprom {
 /// Independent address spaces. Ordinary operations cannot cross into controls.
 enum class RegionKind : std::uint8_t {
     Ordinary, ///< User data, potentially partitioned by the caller.
-    Control,  ///< DS2431 or DS28E07 register row, accessible only by dedicated operations.
+    Control,  ///< Register row or defined TI status fields. Separate authority required.
     Otp,      ///< No direct OTP address space on either initial part.
     Reserved, ///< Inaccessible, including DS2431 0088h through 008Fh.
     Lock      ///< DS2430A application lock status byte.
@@ -28,7 +28,8 @@ struct Region {
 enum class Boundary : std::uint8_t {
     Page,        ///< Logical page.
     Scratchpad,  ///< Staging boundary.
-    Programming  ///< Whole physical exposure under driver policy.
+    Programming, ///< Whole physical exposure under driver policy.
+    Protection   ///< TI data block governed by a single protection control byte.
 };
 
 /// One step. Coordinates are absolute chip bytes, even for partitions.
@@ -59,9 +60,9 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 
 /// Intent determines acquisition counts, collateral effects and copy limits.
 enum class MemoryOp : std::uint8_t {
-    Read,          ///< One raw acquisition of exactly the requested bytes.
-    Corroborate,   ///< Two independent acquisitions per full unit, returning only requested bytes.
-    ReadControls,  ///< Two independent DS2431 or DS28E07 control-row acquisitions.
+    Read,          ///< Raw read on original parts. TI requires a CRC per whole page.
+    Corroborate,   ///< Two independent reads per unit or one TI page with first-frame CRC.
+    ReadControls,  ///< Two independent acquisitions of defined controls.
     Edit,          ///< Ordinary data, with whole-unit preservation and verification.
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
     Activate,      ///< DS2431 change one page permission via its control byte.
@@ -126,10 +127,11 @@ enum class ReadOrigin : std::uint8_t {
     Targeted ///< Fresh full-ROM checks before and after the acquired bytes.
 };
 
-/// Integrity of the credited prefix. Neither case includes a payload CRC.
+/// Integrity of the credited prefix.
 enum class ReadIntegrity : std::uint8_t {
     None,        ///< Raw bytes or no validated prefix.
-    Corroborated ///< Two independently addressed, matching full-unit reads.
+    Corroborated, ///< Two independently addressed, matching reads.
+    PageCrc       ///< Fresh first-frame CRC over command, address and the entire page.
 };
 
 /// Result for one data or control read. Never publish a failed call as a snapshot.
@@ -223,6 +225,12 @@ struct MemoryRequest {
     std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
 };
 
+/// Separate TI preflight scope. No permission to change protection.
+struct BlockScope {
+    Range blocks{}; ///< Whole touched ordinary blocks, including the final short block.
+    Range lock{};   ///< Independent memory block lock byte in status memory.
+};
+
 /// Passive worst case. A successful calculation does not enable I/O.
 struct MemoryPlan {
     const Profile* profile{};     ///< Static record including geometry and implemented paths.
@@ -242,6 +250,7 @@ struct MemoryPlan {
     TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
     RegionKind regionKind{};      ///< Requested address space of physical, extent and risk.
     std::size_t recoveryBytes{};  ///< D036 record, sequence (including mismatch), permit and continuity counter.
+    BlockScope protectionScope{}; ///< TI edit, in addition to block control bytes in additional.
 };
 
 /// @param request Binding, partition and intent. Serialize with rebinding.
@@ -258,6 +267,7 @@ struct MemoryGrant {
     Region allowed{};      ///< Authorized physical bytes, including all exposed neighbors.
     std::optional<Region> additional{}; ///< Separate authority for the full related extent.
     std::size_t copies{};   ///< Maximum copies permitted in this request, including repeats.
+    BlockScope protectionScope{}; ///< Exact TI blocks and lock read authorized for this edit.
 };
 
 /// A proposed copy under the same grant and lease.

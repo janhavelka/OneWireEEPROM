@@ -956,6 +956,14 @@ int main() {
 #ifndef OWE_TEST_ARDUINO
     retiredBoard();
 #endif
+    for (std::size_t i = 0; const auto* part = compiledPart(i); ++i) {
+        if (part->variants[0].manufacturer != Manufacturer::TexasInstruments) continue;
+        Fixture f;
+        CHECK(f.begin().ok());
+        if (f.owner.port.envelope)
+            CHECK(!fitsProfile(part->variants[0], *f.owner.port.envelope));
+        CHECK(!f.pulses && Owner::stop(&f.owner, {}).ok());
+    }
     failedOpen();
     registers();
     pinSelection();

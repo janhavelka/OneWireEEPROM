@@ -40,8 +40,10 @@ constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds
 
 void registry() {
     constexpr auto count = 2 + ONEWIRE_EEPROM_PROFILE_DS28E07 + ONEWIRE_EEPROM_PROFILE_DS2433 +
-                           ONEWIRE_EEPROM_PROFILE_DS24B33A + ONEWIRE_EEPROM_PROFILE_DS2430A;
-    CHECK(baseline.matches() && !compiledPart(count) && !compiledPart(SIZE_MAX));
+                           ONEWIRE_EEPROM_PROFILE_DS24B33A + ONEWIRE_EEPROM_PROFILE_DS2430A +
+                           ONEWIRE_EEPROM_PROFILE_TMF0008 + ONEWIRE_EEPROM_PROFILE_TMF0020 +
+                           ONEWIRE_EEPROM_PROFILE_TMF0064;
+    CHECK(baseline.matches() && compiledPart(count - 1) && !compiledPart(count) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {
         const auto* part = compiledPart(i == 3 ? 1 : 0);

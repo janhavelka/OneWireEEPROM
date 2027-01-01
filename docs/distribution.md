@@ -132,6 +132,9 @@ source and appends its ID to `onewireeeprom_selection` in table order.
 | `ONEWIRE_EEPROM_PROFILE_DS2433` | `Ds2433.cpp` | 9 |
 | `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `Ds24b33A.cpp` | 6 |
 | `ONEWIRE_EEPROM_PROFILE_DS2430A` | `Ds2430a.cpp` | 10 |
+| `ONEWIRE_EEPROM_PROFILE_TMF0008` | `Tmf.cpp`, `Tmf0008.cpp` | 16 |
+| `ONEWIRE_EEPROM_PROFILE_TMF0020` | `Tmf.cpp`, `Tmf0020.cpp` | 17 |
+| `ONEWIRE_EEPROM_PROFILE_TMF0064` | `Tmf.cpp`, `Tmf0064.cpp` | 18 |
 
 An application-owned component must register `${onewireeeprom_sources}`,
 expose the public headers and apply `${onewireeeprom_definitions}` **PUBLIC**

@@ -2,6 +2,7 @@
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>
+#include "Tmf.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
 #endif
@@ -61,6 +62,15 @@ constexpr CompiledPart parts[]{
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
     {&ds2430a, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
+    {&tmf0008, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0020) && ONEWIRE_EEPROM_PROFILE_TMF0020
+    {&tmf0020, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0064) && ONEWIRE_EEPROM_PROFILE_TMF0064
+    {&tmf0064, 1, WireSpeed::Standard},
 #endif
 };
 
@@ -150,6 +160,9 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
         e.presenceWidth.minNs > 60000 || e.presenceWidth.maxNs < 240000 ||
         e.presenceEndNs < 300000) return false;
 
+#ifdef OWE_TMF
+    if (profile.manufacturer == Manufacturer::TexasInstruments) return fitsTmf(e);
+#endif
     switch (profile.id) {
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     case ProfileId::Ds28e07: return fitsDs28e07(e);

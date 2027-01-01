@@ -67,6 +67,7 @@ REQUIRED = (
     "tests/test_search_conformance.cpp",
     "tests/test_family23.cpp", "tests/test_ds2433_synthetic.cpp", "tests/synthetic23/Ds2433.h",
     "tests/support/Family23Cases.h",
+    "tests/test_tmf.cpp", "tests/test_tmf_synthetic.cpp", "tests/synthetic/Tmf.h", "tests/support/TmfFixture.h",
     "tests/profile_mismatch.cpp", "tests/test_ds28e07.cpp", "tests/test_ds28e07_synthetic.cpp", "tests/synthetic/Ds28e07.h",
     "tests/test_ds2430a.cpp",
     "tests/test_profiles.cpp", "tests/test_units.cpp",

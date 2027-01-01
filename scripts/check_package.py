@@ -59,6 +59,8 @@ CONSUMER_FILES = {
     "src/Ds24b33A.cpp", "src/Ds24b33A.h",
     "include/OneWireEEPROM/Profile.h", "src/Profile.cpp", "Kconfig", "src/Ds28e07.h", "src/Ds28e07.cpp",
     "include/OneWireEEPROM/Ds2430a.h", "src/Ds2430a.h", "src/Ds2430a.cpp",
+    "src/Tmf.h", "src/Tmf.cpp", "src/Tmf0008.h", "src/Tmf0008.cpp",
+    "src/Tmf0020.h", "src/Tmf0020.cpp", "src/Tmf0064.h", "src/Tmf0064.cpp",
     "include/OneWireEEPROM/Memory.h", "include/OneWireEEPROM/MemoryHelpers.h", "src/Memory.cpp",
     "include/OneWireEEPROM/Config.h", "include/OneWireEEPROM/Driver.h", "src/Driver.cpp",
     "cmake/OneWireEEPROMSources.cmake", "cmake/OneWireEEPROMConfig.cmake.in",
@@ -134,8 +136,10 @@ def check_source_layout(root, package):
     # Keep one independent inventory of the baseline and optional additions.
     # Pin the complete mapping too, including validation and the omission guard.
     optional = [("DS28E07", 8, "src/Ds28e07.cpp"), ("DS2433", 9, "src/Ds2433.cpp"),
-                ("DS24B33A", 6, "src/Ds24b33A.cpp"), ("DS2430A", 10, "src/Ds2430a.cpp")]
-    additions = [path for _, _, path in optional]
+                ("DS24B33A", 6, "src/Ds24b33A.cpp"), ("DS2430A", 10, "src/Ds2430a.cpp"),
+                ("TMF0008", 16, "src/Tmf0008.cpp"), ("TMF0020", 17, "src/Tmf0020.cpp"),
+                ("TMF0064", 18, "src/Tmf0064.cpp")]
+    additions = [path for _, _, path in optional] + ["src/Tmf.cpp"]
     baseline = [name for name in source_files if name not in additions]
     registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]
     expected_cmake = '''
@@ -171,6 +175,9 @@ macro(_onewireeeprom_profile name id source)
     endif()
 endmacro()
 @PROFILES@
+if(ONEWIRE_EEPROM_PROFILE_TMF0008 OR ONEWIRE_EEPROM_PROFILE_TMF0020 OR ONEWIRE_EEPROM_PROFILE_TMF0064)
+    list(APPEND onewireeeprom_sources src/Tmf.cpp)
+endif()
 list(TRANSFORM onewireeeprom_sources PREPEND "${CMAKE_CURRENT_LIST_DIR}/../")
 '''
     expected_cmake = expected_cmake.replace("@BASELINE@", " ".join(baseline)).replace("@PROFILES@", " ".join(registrations))

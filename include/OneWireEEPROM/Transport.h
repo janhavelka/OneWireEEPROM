@@ -50,6 +50,16 @@ struct TimingWindow {
     std::uint32_t maxNs{}; ///< Latest edge or longest duration in nanoseconds.
 };
 
+/// Board conditions for a route that can contain TI SDQ FRAM.
+/// The owner verifies the load and startup separately for the entire population.
+struct TmfLine {
+    std::uint32_t pullupOhm{};    ///< Nominal external resistor.
+    std::uint32_t tolerancePpm{}; ///< Worst resistor tolerance in parts per million.
+    std::uint32_t cablePf{};      ///< Upper bound on total cable capacitance in pF.
+    bool noAddedCapacitor{};      ///< No decoupling or bypass capacitor on SDQ.
+    bool startupVerified{};       ///< Independent settling bound without a hard reset.
+};
+
 /// Immutable result of intersecting a reviewed route with its entire permitted
 /// population. All waveform windows include clock, load and edge errors.
 /// A bound is a guarantee, never a measurement of an individual transaction.
@@ -75,6 +85,8 @@ struct LineEnvelope {
     TimingWindow readSample{};    ///< Read sample from start of slot.
     TimingWindow slot{};          ///< Entire slot including loaded recovery.
     std::uint32_t presenceEndNs{}; ///< Latest end from reset rise, including overlapping participants.
+
+    std::optional<TmfLine> tmf{}; ///< Required even for inventory on a declared TMF route.
 
     /// @return Internal consistency of the derived bounds. The owner validates their provenance.
     bool valid() const noexcept;

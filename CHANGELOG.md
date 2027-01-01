@@ -33,6 +33,12 @@ Hardware qualification remains open.
   corroborated reads. DS24B33A also offers verified page edits on continuous
   power with a 6 ms interval. DS2433 edits stay disabled because the
   manufacturer specifies only a typical programming current.
+- Add independent, default-off TI TMF0008, TMF0020 and TMF0064
+  standard-speed reads. Verify data with a full-page CRC and read defined
+  status bytes twice. Writes and protection changes stay disabled because
+  TI gives no maximum programming current.
+- Require explicit SDQ line and startup evidence for TI parts. Rebuild all
+  consumers for the added envelope, plan and grant fields.
 - Require fresh provenance when the exact family 23 part changes for an
   already bound ROM. Page recovery remains exclusive to original DS24B33.
 - Add default-off ADI DS28E07 standard-speed data reads and paired

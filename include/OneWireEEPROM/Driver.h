@@ -86,7 +86,9 @@ struct Driver {
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
     /// @param request Ordinary span on a compiled readable profile. Read by default.
-    /// Corroborate acquires each full row (8 bytes) or page (32 bytes) twice.
+    /// Corroborate acquires each full row or page twice, except on TI parts.
+    /// TI Read and Corroborate require full-page authority and CRC workspace.
+    /// TI ReadControls uses this entry for a contiguous defined status span.
     /// DS2433 reads replace TA. DS24B33/A can also overwrite the scratchpad, even on interruption.
     /// @param grant Current permission covering the complete physical extent.
     /// @param buffer Exclusive caller storage until synchronous return.

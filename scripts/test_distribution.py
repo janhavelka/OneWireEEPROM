@@ -28,8 +28,10 @@ PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
 # Independent inventory of optional parts in registry order.
 PARTS = {"DS28E07": (8, "Ds28e07.cpp"), "DS2433": (9, "Ds2433.cpp"),
-         "DS24B33A": (6, "Ds24b33A.cpp"), "DS2430A": (10, "Ds2430a.cpp")}
-SOURCES = PIO_SOURCES - {name for _, name in PARTS.values()}
+         "DS24B33A": (6, "Ds24b33A.cpp"), "DS2430A": (10, "Ds2430a.cpp"),
+         "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp")}
+TMF = {"TMF0008", "TMF0020", "TMF0064"}  # Share one more source.
+SOURCES = PIO_SOURCES - {"Tmf.cpp", *(name for _, name in PARTS.values())}
 # Baseline, each part alone and every part together.
 SELECTIONS = {"default": (), **{part.lower(): (part,) for part in PARTS}, "combined": tuple(PARTS)}
 
@@ -43,7 +45,7 @@ def expect_flags(parts, prefix=""):
 
 
 def selected_sources(parts):
-    return SOURCES | {PARTS[part][1] for part in parts}
+    return SOURCES | {PARTS[part][1] for part in parts} | ({"Tmf.cpp"} if TMF & set(parts) else set())
 
 
 def selected_ids(parts):
@@ -522,8 +524,9 @@ def verify_clients(base, first, second, version):
               f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(PARTS)}")
     configure(installed, base / "combined-pass", *lookup)
     build_and_test(base / "combined-pass", ("packed_client",))
-    configure(installed, base / "combined-conflict", *lookup, "-DONEWIRE_EEPROM_PROFILE_DS2430A=OFF",
-              expected_error="Conflicting DS2430A")
+    for part in PARTS:
+        configure(installed, base / f"combined-conflict-{part}", *lookup, f"-DONEWIRE_EEPROM_PROFILE_{part}=OFF",
+                  expected_error=f"Conflicting {part}")
     configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
     compile_inventory(base / "absent", installed, (), (installed / "main.cpp",))
     build_and_test(base / "absent")

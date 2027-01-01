@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
+#include "Tmf.h"
 
 #include <algorithm>
 #include <cstring>
@@ -219,6 +220,11 @@ Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept {
 }
 
 bool LineEnvelope::valid() const noexcept {
+#ifdef OWE_TMF
+    if (tmf && !fitsTmf(*this)) return false;
+#else
+    if (tmf) return false;
+#endif
 #ifdef OWE_OVERDRIVE_TRACE
     if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
 #endif

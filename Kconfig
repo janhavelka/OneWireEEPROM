@@ -16,4 +16,16 @@ config ONEWIRE_EEPROM_PROFILE_DS2430A
     bool "ADI DS2430A standard-speed EEPROM and application register"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_TMF0008
+    bool "TI TMF0008 standard-speed reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_TMF0020
+    bool "TI TMF0020 standard-speed reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_TMF0064
+    bool "TI TMF0064 standard-speed reads"
+    default n
+
 endmenu

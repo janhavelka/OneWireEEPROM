@@ -294,6 +294,43 @@ register returns **volatile scratchpad bytes**. See the
 [application register guide](docs/irreversible-operations.md#ds2430a-application-register)
 for separate reads and permanent provisioning.
 
+### Optional TI SDQ FRAM
+
+Choose each part independently. For example, use
+`-DONEWIRE_EEPROM_PROFILE_TMF0020=ON` in CMake, the corresponding ESP-IDF
+menu item or `-DONEWIRE_EEPROM_PROFILE_TMF0020=1` in PlatformIO. Substitute
+TMF0008 or TMF0064 as needed. All default off. Rebuild the library and all
+clients for the appended line, plan and grant fields. Pass `clientSelection`
+to both binds and declare the exact part from owner records.
+
+| TI part and ProfileId | ID | Ordinary bytes | Block controls | Block lock |
+| --- | --- | --- | --- | --- |
+| [TMF0008](https://www.ti.com/lit/ds/symlink/tmf0008.pdf) `Tmf0008` | 16 | 960 | 03C0h through 03C7h | 03CEh |
+| [TMF0020](https://www.ti.com/lit/ds/symlink/tmf0020.pdf) `Tmf0020` | 17 | 2560 | 1FA0h through 1FA9h | 1FC0h |
+| [TMF0064](https://www.ti.com/lit/ds/symlink/tmf0064.pdf) `Tmf0064` | 18 | 8096 | 1FA0h through 1FBFh | 1FC0h |
+
+Set `LineEnvelope::tmf` for the whole route before inventory. Require a
+500 ohm resistor with at most 1% tolerance, at most 1700 pF of cable,
+no added SDQ capacitors, passive pull-up and independently verified
+startup without a hard reset. Allow at least 10 ms as policy. TI gives
+only a nominal startup time. Use 480 to 550 us resets, -10 to 85 C and
+one standard-speed band, 3130 to 3460 or 4750 to 5250 mV. The bundled
+ESP32 GPIO board contract cannot declare an SDQ population. Use a
+transport that supplies this evidence. Builds without any TI option
+reject declared TI routes before inventory.
+
+Use `Driver::read` with `Read` or `Corroborate`. Grant the full touched
+32-byte pages and provide 32 workspace bytes. Each fresh A5 frame checks
+the command, address and page CRC before returning the requested slice.
+For defined status bytes use the same call with `ReadControls`, a
+`Control` region, a separate grant and one workspace byte per requested
+byte. For example, use region `{RegionKind::Control, {0x1fa9, 1}}`
+and span `{0, 1}` for TMF0020 block 9. Two F0 reads must agree.
+Use `Boundary::Protection` on ordinary data for block extent.
+55h marks write protection and AAh marks EPROM mode. Discard failed reads.
+TI gives no maximum programming current. Writes, protection changes,
+overdrive and hard reset are unavailable.
+
 ## Using the transport
 
 Supply a `Transport` for one configured line. Keep the descriptor,

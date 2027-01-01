@@ -296,6 +296,27 @@ jobs:
           done
           python3 scripts/check_console_replay.py ./build-ds2430a-OFF/console_host --profile 10
           python3 scripts/check_console_replay.py ./build-ds2430a-ON/console_host --profile 8 --profile 10
+      - name: Test TI FRAM profiles individually and together
+        run: |
+          for config in TMF0008 TMF0020 TMF0064 combined; do
+            case "$config" in
+              TMF0008) parts=(TMF0008); ids=(16) ;;
+              TMF0020) parts=(TMF0020); ids=(17) ;;
+              TMF0064) parts=(TMF0064); ids=(18) ;;
+              combined) parts=(TMF0008 TMF0020 TMF0064); ids=(16 17 18) ;;
+            esac
+            flags=()
+            replay=()
+            for part in "${parts[@]}"; do flags+=("-DONEWIRE_EEPROM_PROFILE_$part=ON"); done
+            for id in "${ids[@]}"; do replay+=(--profile "$id"); done
+            dir="build-$config"
+            cmake -S . -B "$dir" -DCMAKE_BUILD_TYPE=Release "${flags[@]}" \
+              -DONEWIRE_EEPROM_BUILD_TESTS=ON -DONEWIRE_EEPROM_BUILD_EXAMPLES=ON \
+              -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror -fno-exceptions -fno-rtti"
+            cmake --build "$dir" --parallel 2
+            python3 scripts/run_host_tests.py "$dir"
+            python3 scripts/check_console_replay.py "./$dir/console_host" "${replay[@]}"
+          done
       - name: Run offline example
         run: ./build/rom_crc_example
       - name: Exercise checkout-only overdrive transitions

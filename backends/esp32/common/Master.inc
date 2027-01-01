@@ -33,8 +33,12 @@ Status Master::begin(const Board& board, Platform platform) {
                  {15000,60000}, {60000,285000}, window(70000), window(65000), window(7000),
                  window(7000), window(12000), window(85000), 300000};
     for (std::size_t i = 0; const auto* part = compiledPart(i); ++i) {
-        for (std::size_t j = 0; j < part->count; ++j)
+        for (std::size_t j = 0; j < part->count; ++j) {
+            // This GPIO board contract cannot declare an SDQ population.
+            // A TI target still fails fitsProfile at driver admission.
+            if (part->variants[j].manufacturer == Manufacturer::TexasInstruments) continue;
             if (!fitsProfile(part->variants[j], envelope_)) return fault;
+        }
     }
     if (board.bypass) {
         const auto& sw = *board.bypass;

@@ -51,9 +51,10 @@ TRANSPORT = {
     "OwnerState": "connection configuration cancelled authorized envelopeId poweredUs exclusiveRom",
     "Line": "master channel configuration",
     "TimingWindow": "minNs maxNs",
+    "TmfLine": "pullupOhm tolerancePpm cablePf noAddedCapacitor startupVerified",
     "LineEnvelope": ("line id speed apu tickUs startupUs riseNs recoveryNs beforeResetNs resetHighNs "
                      "singleTiming resetLow presenceDelay presenceWidth presenceSample writeZero "
-                     "writeOne readLow readSample slot presenceEndNs valid"),
+                     "writeOne readLow readSample slot presenceEndNs tmf valid"),
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
     "Reply": ("status phase count copy sample bits heldUs index idleNs beforeResetNs resetHighNs resetLow "
@@ -90,13 +91,13 @@ BUS = {
 }
 PROFILE = {
     "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
-                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a"),
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Tmf0008 Tmf0020 Tmf0064"),
     "Identity": "profile provenance",
-    "Manufacturer": "MaximIntegrated AnalogDevices",
+    "Manufacturer": "MaximIntegrated AnalogDevices TexasInstruments",
     "AddressOrder": "Ta1Ta2 Single",
     "FrameCrc": "None Inverted16",
-    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad",
-    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh",
+    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad InvalidateCopy",
+    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh AuthorizationEnd",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
@@ -109,14 +110,14 @@ PROFILE = {
 MEMORY = {
     "RegionKind": "Ordinary Control Otp Reserved Lock",
     "Region": "kind physical",
-    "Boundary": "Page Scratchpad Programming",
+    "Boundary": "Page Scratchpad Programming Protection",
     "Unit": "physical alignment slice",
     "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated ReadLock ReadApplication Capture CopyAndLock",
     "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
     "MemorySource": "binding route connection rom identity window content",
     "ReadBuffer": "data capacity workspace workspaceBytes",
     "ReadOrigin": "Unknown Targeted",
-    "ReadIntegrity": "None Corroborated",
+    "ReadIntegrity": "None Corroborated PageCrc",
     "ReadWorkspace": "data capacity",
     "MemoryRead": "result source physical extent generation acquisitions origin integrity erasedByte status",
     "MemoryVerify": "read mismatch status",
@@ -126,9 +127,10 @@ MEMORY = {
     "ControlRead": "read raw pages copyLocked field userWritable ordinary editStatus status refreshPossible",
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
+    "BlockScope": "blocks lock",
     "MemoryPlan": ("profile physical extent first risk additional protection acquisitions copies workspaceBytes "
-                   "records recordAlignment commandsPerCall copy bounds regionKind recoveryBytes"),
-    "MemoryGrant": "source operation allowed additional copies",
+                   "records recordAlignment commandsPerCall copy bounds regionKind recoveryBytes protectionScope"),
+    "MemoryGrant": "source operation allowed additional copies protectionScope",
     "Trigger": "physical charged skipped",
     "MemoryStorage": "payload payloadBytes workspace workspaceBytes records count expected expectedBytes",
     "InterruptedPage": "id source generation original edit backup intended backupVerified interrupted reserved",

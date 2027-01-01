@@ -518,7 +518,8 @@ void copyAdmission() {
 
 int main(int argc, char** argv) {
     // CTest supplies the requested option independently of the compiled registry.
-    constexpr ProfileId parts[]{ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds24b33A, ProfileId::Ds2430a};
+    constexpr ProfileId parts[]{ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds24b33A, ProfileId::Ds2430a,
+                                ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064};
     CHECK(argc == 1 + int(std::size(parts)));
     ProfileId ids[4 + std::size(parts)]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                        ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};

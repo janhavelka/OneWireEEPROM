@@ -55,6 +55,42 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS2430A == 0 || ONEWIRE_EEPROM_PROFILE_DS24
               "Select DS2430A with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_TMF0008
+#ifndef ONEWIRE_EEPROM_PROFILE_TMF0008
+#define ONEWIRE_EEPROM_PROFILE_TMF0008 ONEWIRE_EEPROM_CONFIG_TMF0008
+#elif ONEWIRE_EEPROM_PROFILE_TMF0008 != ONEWIRE_EEPROM_CONFIG_TMF0008
+#error "Conflicting TMF0008 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_TMF0008
+static_assert(ONEWIRE_EEPROM_PROFILE_TMF0008 == 0 || ONEWIRE_EEPROM_PROFILE_TMF0008 == 1,
+              "Select TMF0008 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_TMF0020
+#ifndef ONEWIRE_EEPROM_PROFILE_TMF0020
+#define ONEWIRE_EEPROM_PROFILE_TMF0020 ONEWIRE_EEPROM_CONFIG_TMF0020
+#elif ONEWIRE_EEPROM_PROFILE_TMF0020 != ONEWIRE_EEPROM_CONFIG_TMF0020
+#error "Conflicting TMF0020 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_TMF0020
+static_assert(ONEWIRE_EEPROM_PROFILE_TMF0020 == 0 || ONEWIRE_EEPROM_PROFILE_TMF0020 == 1,
+              "Select TMF0020 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_TMF0064
+#ifndef ONEWIRE_EEPROM_PROFILE_TMF0064
+#define ONEWIRE_EEPROM_PROFILE_TMF0064 ONEWIRE_EEPROM_CONFIG_TMF0064
+#elif ONEWIRE_EEPROM_PROFILE_TMF0064 != ONEWIRE_EEPROM_CONFIG_TMF0064
+#error "Conflicting TMF0064 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_TMF0064
+static_assert(ONEWIRE_EEPROM_PROFILE_TMF0064 == 0 || ONEWIRE_EEPROM_PROFILE_TMF0064 == 1,
+              "Select TMF0064 with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
 #endif
@@ -73,7 +109,10 @@ enum class ProfileId : std::uint8_t {
     Ds24b33Unresolved = 7, ///< Original versus A unknown. Inventory only.
     Ds28e07 = 8,           ///< Optional ADI DS28E07, Rev 7. Standard reads only.
     Ds2433 = 9,            ///< Optional Maxim DS2433, October 2010. Reads only.
-    Ds2430a = 10           ///< Optional ADI DS2430A, March 2026. Standard only.
+    Ds2430a = 10,          ///< Optional ADI DS2430A, March 2026. Standard only.
+    Tmf0008 = 16,          ///< Optional TI TMF0008, SLVSIV3.
+    Tmf0020 = 17,          ///< Optional TI TMF0020, SLVSJQ4.
+    Tmf0064 = 18           ///< Optional TI TMF0064, SLVSJQ6A.
 };
 
 /// Owner evidence for one ROM. Retire the binding when the record changes.
@@ -85,7 +124,8 @@ struct Identity {
 /// Manufacturer as listed on the applicable data sheet.
 enum class Manufacturer : std::uint8_t {
     MaximIntegrated, ///< DS2431 Rev 16 or DS2433 10/10.
-    AnalogDevices    ///< DS24B33 and A Rev 6, DS28E07 Rev 7 or DS2430A.
+    AnalogDevices,   ///< DS24B33 and A Rev 6, DS28E07 Rev 7 or DS2430A.
+    TexasInstruments ///< TI SDQ FRAM.
 };
 
 /// Wire address layout.
@@ -105,7 +145,8 @@ enum class ReadEffect : std::uint8_t {
     Preserve,                    ///< Leaves target address, flags and scratchpad intact.
     OverwriteTargetAndScratchpad, ///< Masks address to nine bits, replaces TA and loads pages while reading.
     OverwriteTarget,             ///< DS2433 replaces TA, leaves E/S unchanged. Retire staging.
-    ReloadScratchpad             ///< DS2430A reloads all ordinary bytes on F0.
+    ReloadScratchpad,            ///< DS2430A reloads all ordinary bytes on F0.
+    InvalidateCopy               ///< TI forbids Copy after either memory read until restaged.
 };
 
 /// Programming clock reference at the device.
@@ -113,7 +154,8 @@ enum class CopyOrigin : std::uint8_t {
     LastEsRise,       ///< Trailing rising edge of the final E/S slot.
     LastEsRisePlusReh, ///< Same edge plus the speed-specific maximum tREH.
     LastLowZero,       ///< DS2433 assist deadline is measured from the end of the final zero low.
-    LastKeyRisePlusReh ///< Final validation key slot rise plus maximum tREH.
+    LastKeyRisePlusReh, ///< Final validation key slot rise plus maximum tREH.
+    AuthorizationEnd   ///< TI idle interval following the authorization byte.
 };
 
 /// Command evidence independent of the selected edit policy.
@@ -124,7 +166,7 @@ struct MemoryCommands {
     std::uint8_t endingMask{}; ///< E/S bits holding the last complete byte offset.
     std::uint8_t fixedZeroMask{}; ///< E/S reserved bits required clear.
     AddressOrder addressOrder{AddressOrder::Ta1Ta2}; ///< Both original parts transmit TA1 first.
-    FrameCrc memoryCrc{};     ///< Read Memory integrity field.
+    FrameCrc memoryCrc{};     ///< Ordinary read integrity field. TI uses A5, status F0 has none.
     FrameCrc copyCrc{};       ///< Copy Scratchpad integrity field.
     std::uint8_t completion{0xaa}; ///< First alternating byte, or zero when no completion is sent.
 };
@@ -134,7 +176,9 @@ struct MemoryCommands {
 struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
     Manufacturer manufacturer{}; ///< Source manufacturer.
-    std::uint8_t documentRevision{}; ///< Data sheet revision. Zero for DS2433, year suffix 26 for DS2430A.
+    /// Data sheet revision. Zero for DS2433 and initial TI sheets, 1 for TI A,
+    /// year suffix 26 for DS2430A.
+    std::uint8_t documentRevision{};
     std::uint8_t family{};       ///< Necessary ROM consistency check only.
     std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
     std::size_t pageBytes{};     ///< Logical page size.
@@ -143,7 +187,7 @@ struct Profile {
     std::size_t unitBytes{};     ///< Driver edit size and alignment, including D026.
     bool controls{};             ///< Separate protection registers govern page permissions.
     MemoryCommands commands{};   ///< Command evidence for this exact revision.
-    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved power or timing.
+    std::optional<CopyRequirement> copy{}; ///< Standard speed only. Absent for unresolved power, timing or load.
     std::uint32_t overdriveOffsetUs{}; ///< Silicon offset only. Overdrive unavailable.
     std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
     std::int16_t minimumC{-40};  ///< Lower operating temperature in degrees Celsius.
@@ -203,6 +247,15 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
     value.optional |= std::uint32_t{1} << 2;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
+    value.optional |= std::uint32_t{1} << 8;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0020) && ONEWIRE_EEPROM_PROFILE_TMF0020
+    value.optional |= std::uint32_t{1} << 9;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_TMF0064) && ONEWIRE_EEPROM_PROFILE_TMF0064
+    value.optional |= std::uint32_t{1} << 10;
 #endif
     return value;
 }();
