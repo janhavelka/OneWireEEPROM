@@ -370,10 +370,10 @@ struct Profile {
     bool readImplemented{};      ///< Compiled memory read path.
     bool writeImplemented{};     ///< Compiled memory programming path.
     std::uint32_t idleNa{};      ///< Guaranteed maximum per input in nA. Zero requires LinePart::idleUa.
-    bool (*timing)(const LineEnvelope&) noexcept{}; ///< Additional board and waveform conditions.
-    bool (*supplyTable)(const struct OperatingWindow&) noexcept{}; ///< Disjoint tables require a declared line.
-    bool (*residual)(const CopyCircuit&) noexcept{}; ///< Proof for a table-defined programming floor.
-    Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept{}; ///< Paired register preflight.
+    bool (*timing)(const LineEnvelope&) noexcept = nullptr; ///< Additional board and waveform conditions.
+    bool (*supplyTable)(const struct OperatingWindow&) noexcept = nullptr; ///< Disjoint tables require a declared line.
+    bool (*residual)(const CopyCircuit&) noexcept = nullptr; ///< Proof for a table-defined programming floor.
+    Status (*checkRegisters)(const struct MemoryPlan&, const std::uint8_t*) noexcept = nullptr; ///< Paired register preflight.
     bool externalAddress{};      ///< Requires independently declared ROM address pins.
     std::uint16_t protectionBlockBytes{}; ///< Bytes per control in a separate EEPROM register page.
     bool pairedReads{};          ///< Require two complete unit acquisitions even for Read.

@@ -252,7 +252,7 @@ part and provenance. A shared family byte cannot select a profile.
 | `ONEWIRE_EEPROM_PROFILE_GXE00` | [`Gxe00`](docs/optional-profiles.md#optional-gxcas-reads) (25) | V2.0 April 2023 ordinary EEPROM reads |
 | `ONEWIRE_EEPROM_PROFILE_GX2505` | [`Gx2505`](docs/optional-profiles.md#optional-gxcas-reads) (28) | V2.0 July 2022 physical data, status and TMEX reads |
 
-See [optional profiles](docs/optional-profiles.md) for supply and startup
+See [optional profiles](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/optional-profiles.md) for supply and startup
 limits, storage sizes, grants and unsupported operations. Use `planMemory`
 before access. Preserve uncertain results and never replay a copy
 automatically. These profiles have host simulation coverage only.

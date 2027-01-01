@@ -188,7 +188,7 @@ DRIVER = {
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
-    "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_",
+    "ClaimSlot": "Bus Session bus_ owner_ rom_ serial_ profile_",
     "Bus": "Session BusTest config_ epoch_ serial_ selection_ active_ key_ replace",
 }
 TRANSPORT_ENUMS = {"WireSpeed": "Standard Overdrive", "Assist": "Off Armed Active Uncertain"}
