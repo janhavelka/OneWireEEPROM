@@ -12,6 +12,12 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add optional GXCAS GX2431 V7.3 standard-speed paired reads of data and
+  controls, including GX2431D with verified provenance, and standard-speed
+  reads for GXE00 (April 2023 V2.0) and GX2505 (July 2022 V2.0). Each
+  needs an explicit line population. Programming, application locking,
+  protected refresh and overdrive stay unavailable for all GXCAS parts.
+  GX28E07 and GX28EC20 still need complete datasheets.
 - Allow separate DS28E54 user-byte edits at 0086h and 0087h with
   paired control checks and full-row verification. DS2431 and DS28E54
   `EditUser` grants must cover exactly one register row and one copy.

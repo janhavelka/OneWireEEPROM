@@ -79,8 +79,8 @@ revision and target verification remain open.
 | [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | PARTIAL [report](../reports/prompt_49.md) |
 | [50](50_eprom-program.md) | Isolate add-only EPROM programming and test its failure states | NOT_STARTED |
 | [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | PARTIAL [report](../reports/prompt_51.md) |
-| [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | NOT_STARTED |
-| [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | NOT_STARTED |
+| [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | PARTIAL [report](../reports/prompt_52.md) |
+| [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | PARTIAL [report](../reports/prompt_53.md) |
 | [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | NOT_STARTED |
 | [65](65_overdrive-integration.md) | Integrate overdrive by exact profile and backend | NOT_STARTED |
 | [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
