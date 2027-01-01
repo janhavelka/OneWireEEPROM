@@ -13,6 +13,7 @@ constexpr Profile ds2433Facts() noexcept {
               {ReadEffect::OverwriteTarget, CopyOrigin::LastLowZero, FrameCrc::None, 0x1f, 0x40}};
     p.startupUs = 5; // Note 6 at 5 kohm. Require owner-reviewed charging and presence exclusion too.
     p.maximumMv = 6000;
+    p.sinkMa = 4; // VOL at 0.4 V, p. 20.
     p.readImplemented = true;
     // IL is typical only (DC table p. 20). Require an owner bound.
     return p;

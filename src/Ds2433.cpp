@@ -10,8 +10,9 @@ namespace onewireeeprom {
 bool fitsDs2433(const LineEnvelope& e) noexcept {
     // 10/10 pp. 17-21. Keep the common slower slot and recovery minima.
     // Effective reset low includes rise. Stay below the interrupt limit.
-    return e.resetLow.maxNs < 960000 && e.resetHighNs >= 480000 &&
-           e.slot.maxNs <= 120000 && e.writeZero.minNs >= 60000 && e.writeOne.minNs >= 1000;
+    // Fig. 11 on p. 18 excludes the upper ends of the slot and write one.
+    return e.resetLow.maxNs < 960000 && e.resetHighNs >= 480000 && e.slot.maxNs < 120000 &&
+           e.writeZero.minNs >= 60000 && e.writeOne.minNs >= 1000 && e.writeOne.maxNs < 15000;
 }
 } // namespace onewireeeprom
 #endif

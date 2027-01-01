@@ -353,6 +353,7 @@ work. Binding checks the descriptor, the owner's configuration generation
 and passive master state without wire traffic. A rejected replacement
 preserves the current claims. Save `binding()` with the owner's connection
 generation. Even replacement on the same line invalidates old tokens and claims.
+With a declared population, bind at most `LinePart::count` drivers per exact part.
 
 For standalone recovery pass a `BusRequest` with that binding, connection,
 original deadline and limits. Estimate one command with recovery enabled.

@@ -39,6 +39,7 @@ constexpr Profile ecFacts(ProfileId id) noexcept {
     p.minimumMv = 3135;
     p.checkRegisters = checkEcControls;
     p.protectionBlockBytes = ecBlockBytes;
+    p.protectedRefresh = true; // pp. 9-10, identical data until the block is locked.
     p.readImplemented = p.writeImplemented = true;
     return p;
 }

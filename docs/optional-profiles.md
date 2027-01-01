@@ -39,6 +39,12 @@ The original parts, DS24B33A, DS28E07 and DS2430A retain the earlier
 owner-reviewed contract with a null population. All other registered
 targets require an explicit population, including a lone DS2433.
 
+Each bound `Driver` counts as one position. `Driver::bind` refuses more
+drivers of an exact profile than its declared `LinePart::count`. End the
+old driver before binding a replacement at the same position. With a null
+population and a copy circuit, `peerUa` must cover the published idle
+maxima of the other bound parts. Silent peers stay the owner's duty.
+
 The current column covers the line input after charging. TI excludes
 digital activity and memory access. Each limit applies within the listed
 temperature and supply band. DS2505 has a 2.8-6 V DC table, but the
@@ -59,10 +65,12 @@ current and pull-up with tolerance. The whole line must fit each part's
 table and the selected `OperatingWindow`. For example, an EC and TI pair
 at low voltage needs 3135-3460 mV and 0 to 70 C. The standard line check
 uses 300-2200 ohms including tolerance. An exclusively add-only line
-allows up to 5 kOhm under the short-line policy. For DS2502/5/6, DS2432 and
-all GXCAS parts, at the highest rail and smallest resistance, the current at
+allows up to 5 kOhm under the short-line policy. For DS2502/5/6, DS2432, DS2433
+and all GXCAS parts, at the highest rail and smallest resistance, the current at
 400 mV low must stay within the 4 mA test point. A 500 ohm TI line
-cannot meet this condition in either TI band. The copy circuit must give the
+cannot meet this condition in either TI band. At 5.25 V it needs at least
+1213 ohm, which leaves almost no margin for a 2 mA DS24B33 copy through the
+resistor alone. The copy circuit must give the
 same maximum resistance rounded up to milliohms. Include overshoot and
 droop within the declared rail. Budget `peerUa` for all other positions,
 rounding the total up once. Include charging and board loads separately.
@@ -86,9 +94,11 @@ the loaded line needs. Check `beforeResetNs` and the total slot too.
 `LineEnvelope::slot` includes recovery. Several sheets allow longer idle
 time between slots, but the envelope has no separate field for it. With
 DS2432, DS2433, DS2502, DS2505, DS2506, GX2431 or GX2505 on the line the
-library therefore refuses slots above 120 us in total (the add-only
-parts also exactly 120 us, as in their write figures). It also requires
-read initiation of at least 5 us from every part, as for DS2431.
+library therefore refuses slots above 120 us in total. DS2433 and the
+add-only parts also refuse exactly 120 us and a write-one low of exactly
+15 us, as in their write figures. DS2432 and DS2433 require a reset low
+below 960 us. Every part needs a read initiation of at least 5 us, as
+for DS2431.
 
 | Parts | Datasheet pages (links above) | Rule with multiple positions |
 | --- | --- | --- |

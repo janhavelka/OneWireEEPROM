@@ -246,7 +246,7 @@ void inventoryPairs() {
 #endif
             const auto limitedSink = [](Id id) {
                 return id == Id::Ds2502 || id == Id::Ds2505 || id == Id::Ds2506 || id == Id::Ds2432 || id == Id::Gx2431 ||
-                       id == Id::Gxe00 || id == Id::Gx2505;
+                       id == Id::Gxe00 || id == Id::Gx2505 || id == Id::Ds2433;
             };
             const bool sink = limitedSink(parts[0].id) || limitedSink(parts[1].id);
             const bool ti = a->variants->manufacturer == Manufacturer::TexasInstruments ||
@@ -365,6 +365,71 @@ void switchedSupply() {
     }
 }
 
+// Two live drivers prove two positions. Neither the declared count nor the
+// legacy circuit without a declaration may leave the second one out.
+void claimedPositions() {
+    Time time;
+    Upstream upstream;
+    FakeBus bridge(time, upstream, Power::Continuous);
+    auto port = bridge.port(0);
+    port.callbackUs = 50000;
+    auto line = searchLine(port);
+    line.startupUs = 15000;
+    line.slot = {86000, 86000};
+    line.beforeResetNs = line.recoveryNs = 6000;
+    port.envelope = &line;
+    port.supply = CopySupply{2000, 2800, 5000, 0, 10006};
+    LinePart part{};
+    LinePopulation population{&part, 1, 5000, 5000, 0, 70, 2000, 500, 0, 1700, true, true, true};
+    const auto& t = bridge.trace;
+    for (std::size_t i = 0; const auto* compiled = compiledPart(i); ++i) {
+        const auto& p = *compiled->variants;
+        if (p.externalAddress) continue; // Its address records already limit the claims.
+        const auto device = [&](std::uint8_t serial) {
+            RomId result{p.family, serial, 2, 3, 4, 5, 6, 0};
+            result.back() = crc8(result.data(), 7);
+            return result;
+        };
+        const auto config = [&](std::uint8_t serial) {
+            return Config{device(serial), {p.id, serial}, {line.id, p.id, 5000, 5000, 0, 70},
+                          true, 3, clientSelection};
+        };
+        part = {p.id, 1, static_cast<std::uint16_t>(p.idleNa ? 0u : 8u)};
+        population.pullupOhm = p.sinkMa ? 1500 : 500;
+        line.population = &population;
+        ClaimSlot slots[3];
+        Bus bus;
+        Driver first, second, third;
+        CHECK(bus.bind({port, slots, 3, false, clientSelection}).ok());
+        CHECK(first.bind(bus, config(1)).ok() && first.bind(bus, config(1)).ok());
+        CHECK(second.bind(bus, config(2)).is(Err::UnsupportedProfile) && !second.isBound() && first.isBound());
+        CHECK(first.bind(bus, config(2)).ok()); // A replacement keeps one position.
+        CHECK(first.end().ok() && second.bind(bus, config(2)).ok());
+        CHECK(second.end().ok() && bus.end().ok());
+        part.count = 2;
+        CHECK(bus.bind({port, slots, 3, false, clientSelection}).ok());
+        CHECK(first.bind(bus, config(1)).ok() && second.bind(bus, config(2)).ok());
+        CHECK(third.bind(bus, config(3)).is(Err::UnsupportedProfile) && !third.isBound());
+        CHECK(first.end().ok() && second.end().ok() && bus.end().ok());
+        line.population = nullptr;
+        if (!p.idleNa || p.requiresPopulation || p.supplyTable || !p.copy) continue;
+        auto circuit = syntheticCircuit(port.line);
+        circuit.switched = false;
+        const auto peer = (p.idleNa + 999) / 1000;
+        for (auto budget : {peer - 1, peer}) {
+            circuit.peerUa = budget;
+            port.circuit = &circuit;
+            CHECK(bus.bind({port, slots, 3, false, clientSelection}).ok());
+            CHECK(first.bind(bus, config(1)).ok());
+            const auto status = second.bind(bus, config(2));
+            CHECK(budget == peer ? status.ok() : status.is(Err::PowerUnavailable) && !second.isBound());
+            CHECK(first.end().ok() && (!second.isBound() || second.end().ok()) && bus.end().ok());
+        }
+        port.circuit = nullptr;
+    }
+    CHECK(!t.total);
+}
+
 // A raw plan supplies no exact target. Cover the worst peer set.
 void rawCopy() {
     Time time;
@@ -436,6 +501,7 @@ void rawCopy() {
 
 int main() {
     inventoryPairs();
+    claimedPositions();
     rawCopy();
     switchedSupply();
     // These parts share a first page and ROM family in the wire simulator.

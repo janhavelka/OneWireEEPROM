@@ -36,6 +36,7 @@ private:
     const void* owner_{};
     RomId rom_{};
     std::uint64_t serial_{};
+    const Profile* profile_{};
 };
 
 /// Immutable owner declaration for a device whose ROM includes address pins.

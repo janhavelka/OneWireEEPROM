@@ -85,6 +85,11 @@ struct PageLine {
         line = copyLine(circuit, true, 1000, image.ds2433 ? 6000 : 5000);
         if (image.ds2433) {
             line.population = &population;
+            const auto* profile = resolveProfile({part, 19}, target);
+            if (profile && profile->sinkMa == 4) { // At most 4 mA from 5.25 V at 400 mV low.
+                population.pullupOhm = 1213;
+                circuit.pullupMilliOhm = 1213000;
+            }
             ++circuit.releaseUs; // DS2431 peer requires extended recovery.
         }
         port.envelope = &line;

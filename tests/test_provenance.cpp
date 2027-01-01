@@ -49,8 +49,15 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     circuit.sourceMinMv = 4800;
     circuit.sourceMaxMv = 5250;
     // With a 4 mA row device, allow both VOL at 5.25 V and copy headroom at 4.8 V.
-    const auto pullup = limited ? 1500u : prior.sinkMa || proposed.sinkMa ? 1230u : 500u;
-    circuit.pullupMilliOhm = pullup * 1010;
+    // A 2 mA page copy next to a DS2433 works only at exactly 5.25 V and 1213 ohm.
+    const bool sink = prior.sinkMa || proposed.sinkMa;
+    const bool exact = model == Model::Page && sink;
+    const auto pullup = limited ? 1500u : exact ? 1213u : sink ? 1230u : 500u;
+    circuit.pullupMilliOhm = exact ? pullup * 1000 : pullup * 1010;
+    if (exact) {
+        circuit.sourceMinMv = 5250;
+        circuit.peerUa = 8;
+    }
     circuit.edge = {500, 1000};
     circuit.releaseUs = 12514;
     auto line = copyLine(circuit, true, 1000, 6000);
@@ -60,8 +67,8 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     LinePart parts[]{{prior.id, 1}, {proposed.id, 1}};
     if (!prior.idleNa) parts[0].idleUa = 8;
     if (!proposed.idleNa) parts[1].idleUa = 8;
-    const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, 4800, 5250, 0, 70,
-                                    2500, pullup, 10000, 1700, true, true, true};
+    const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, circuit.sourceMinMv, 5250, 0, 70,
+                                    2500, pullup, exact ? 0u : 10000u, 1700, true, true, true};
     line.population = &population;
     switch (model) {
     case Model::Row:
@@ -95,6 +102,11 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     Bus bus;
     ClaimSlot slot;
     Driver driver;
+    if (sink && (ti || prior.manufacturer == Manufacturer::TexasInstruments)) {
+        // The TI table fixes 500 ohm, too strong for a 4 mA output. No line holds both.
+        CHECK(!bus.bind({port, &slot, 1, false, clientSelection}).ok() && !bridge.trace.total);
+        return;
+    }
     CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
     TransportBounds init{};
     CHECK(bus.estimateSearch(1, false, init).ok());

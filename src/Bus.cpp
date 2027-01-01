@@ -104,7 +104,36 @@ Status Session::release(const Claim& token, const void* owner) noexcept {
     return Status::Ok();
 }
 
-Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& token) noexcept {
+namespace {
+// Claimed positions are a lower bound on the population. They must fit the
+// declared count or, without one, the idle current the circuit allows for peers.
+struct ClaimedLoad {
+    std::size_t positions{};
+    std::uint64_t idleNa{};
+    std::uint32_t programmerNa{UINT32_MAX};
+
+    void add(const Profile* claimed, const Profile* part) noexcept {
+        if (!claimed) return;
+        positions += claimed == part;
+        idleNa += claimed->idleNa;
+        if (claimed->copy && claimed->idleNa < programmerNa) programmerNa = claimed->idleNa;
+    }
+    Status check(const Transport& port, const Profile* part) const noexcept {
+        if (!port.envelope || !part) return Status::Ok();
+        if (const auto* line = port.envelope->population) {
+            for (std::size_t i = 0; i < line->size; ++i)
+                if (line->parts[i].id == part->id && positions <= line->parts[i].count) return Status::Ok();
+            return Status::Error(Err::UnsupportedProfile, "Claims exceed declared population");
+        }
+        if (!port.circuit || programmerNa == UINT32_MAX ||
+            1000ULL * port.circuit->peerUa >= idleNa - programmerNa) return Status::Ok();
+        return Status::Error(Err::PowerUnavailable, "Circuit omits claimed peers");
+    }
+};
+} // namespace
+
+Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& token,
+                      const Profile* part) noexcept {
     if (!owner) return invalid;
     if (!bus.binding().bus || (token.bus && !owns(token, owner))) return stale;
     if (bus.active_ || (token.bus && token.bus->active_)) return busy;
@@ -117,14 +146,20 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
 
     const auto& config = bus.config_;
     auto index = token.bus == &bus ? token.index : config.capacity;
+    ClaimedLoad load;
+    load.add(part, part);
     for (std::size_t i = 0; i < config.capacity; ++i) {
         const auto& slot = config.slots[i];
         if (!slot.owner_) {
             if (index == config.capacity) index = i;
-        } else if (!(token.bus == &bus && token.index == i) &&
-                   (slot.rom_ == rom || slot.owner_ == owner)) return busy;
+        } else if (!(token.bus == &bus && token.index == i)) {
+            if (slot.rom_ == rom || slot.owner_ == owner) return busy;
+            load.add(slot.profile_, part);
+        }
     }
     if (index == config.capacity) return Status::Error(Err::BufferTooSmall, "Claim storage full");
+    const auto status = load.check(config.transport, part);
+    if (!status.ok()) return status;
 
     // Commit only after validating both sides, even across routes.
     if (token.bus) token.bus->config_.slots[token.index].owner_ = nullptr;
@@ -132,6 +167,7 @@ Status Session::claim(Bus& bus, const void* owner, const RomId& rom, Claim& toke
     slot.owner_ = owner;
     slot.rom_ = rom;
     slot.serial_ = ++bus.serial_;
+    slot.profile_ = part;
     token = {&bus, bus.epoch_, slot.serial_, index};
     return Status::Ok();
 }

@@ -56,6 +56,7 @@ struct Driver {
     /// @param config Valid owner declaration and threshold.
     /// @return No callbacks. Failure preserves the previous binding.
     /// A repeated bind to the same target keeps history and any lockout.
+    /// Drivers of one exact profile may not exceed its LinePart::count.
     Status bind(Bus& bus, Config config) noexcept;
     /// @param recovery Include safe release and route restoration.
     /// @param borrowed Caller holds a valid reservation.

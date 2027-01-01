@@ -110,8 +110,15 @@ inline void reads(ProfileId part) {
     ++line.startupUs;
     CHECK(fitsProfile(*p, line));
     if (part == legacy) {
-        line.slot.maxNs = 120001;
+        // Fig. 11 excludes both upper ends.
+        line.slot.maxNs = 120000;
         CHECK(!fitsProfile(*p, line));
+        line.slot.maxNs = 119999;
+        CHECK(fitsProfile(*p, line));
+        line.writeOne.maxNs = 15000;
+        CHECK(!fitsProfile(*p, line));
+        line.writeOne.maxNs = 14999;
+        CHECK(fitsProfile(*p, line));
         line = f.line;
         line.singleTiming = true;
         line.resetHighNs = 479999;

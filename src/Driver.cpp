@@ -107,7 +107,8 @@ Status Driver::bind(Bus& bus, Config config) noexcept {
     const bool sameTarget = next.bus == &bus && config.rom == settings_.config.rom;
     if (next.bus && conflictingPart(settings_.config, config.rom, config.identity))
         return Status::Error(Err::UnsupportedProfile, "Conflicting part provenance");
-    status = Session::claim(bus, this, config.rom, next);
+    status = Session::claim(bus, this, config.rom, next,
+                            resolveProfile(config.identity, config.rom));
     if (!status.ok()) return status;
     claim_ = next;
     // Repeating begin on a failing target must not erase the streak or

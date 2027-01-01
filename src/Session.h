@@ -189,7 +189,8 @@ struct Session {
     void retireExternal(const RomId& rom) noexcept;
     Status runPio(const Profile& profile, const MemorySource& source, const PioRequest& request,
                   PioResult& result) noexcept;
-    static Status claim(Bus& bus, const void* owner, const RomId& rom, Claim& token) noexcept;
+    static Status claim(Bus& bus, const void* owner, const RomId& rom, Claim& token,
+                        const Profile* part = nullptr) noexcept;
     static bool owns(const Claim& token, const void* owner) noexcept;
     static Status release(const Claim& token, const void* owner) noexcept;
 
