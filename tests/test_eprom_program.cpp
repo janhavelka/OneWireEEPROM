@@ -136,6 +136,18 @@ void limits() {
             s = good;
             CHECK(s.delays(id) && s.voltage(id));
         }
+        if (id == ProfileId::Ds2502) {
+            for (auto width : {Interval{479,0}, Interval{480,1}, Interval{5000,1}, Interval{5001,0}}) {
+                s.widthUs = width;
+                CHECK(!s.fits(id, r.f.port.line));
+                r.reject();
+            }
+            for (auto width : {Interval{480,0}, Interval{5000,0}}) {
+                s.widthUs = width;
+                CHECK(s.fits(id, r.f.port.line));
+            }
+            s = good;
+        }
         if (!part.small()) {
             if (id == ProfileId::Gx2505) {
                 s.minimumMv = 7000;
@@ -565,6 +577,23 @@ void disturbances() {
         CHECK(!r.run().ok() && r.m.shots.empty() && r.count(Step::Disarm) == 1);
         CHECK(r.result.units[0].copy == CopyState::Unsent && r.result.pulses[0].disarmed);
         CHECK(!r.ledger.data[7].chargedUs && !r.ledger.data[7].reservedUs);
+    }
+    // A stalled caller must leave room for the pulse and the verification.
+    for (unsigned late : {0u, 1u}) {
+        Rig r;
+        TransportBounds bounds{};
+        CHECK(estimate(r.f.port, {1, 0, 1200}, bounds).ok());
+        const auto& s = r.m.supply;
+        const auto needed = PulseMaster::ticks(s.beforeNs) + PulseMaster::ticks(s.afterNs) +
+                            PulseMaster::ticks(s.riseNs) + PulseMaster::ticks(s.fallNs) +
+                            s.widthUs.maximum() + 320 * r.f.port.callbackUs;
+        r.f.wire.unit = r.f.time.caller + bounds.jobUs - needed + late;
+        r.m.observe = [](PulseMaster& m, Step step) {
+            if (step == Step::Delay) m.f.time.advance(m.f.wire.unit - m.f.time.caller);
+        };
+        const auto status = r.run();
+        CHECK(r.m.shots.size() == 1 - late && (late ? status.is(Err::Timeout) : status.ok()));
+        CHECK(r.ledger.data[7].chargedUs == (late ? 0u : 500u) && !r.ledger.data[7].reservedUs);
     }
     for (unsigned fault = 0; fault < 7; ++fault) {
         Rig r;
