@@ -9,6 +9,8 @@ On 2026-12-31 the [host review](../reports/prompt_34.md) and
 [consumer handoff](../reports/prompt_35.md) passed at `2c77ef9`.
 Stages 42 and 45 cover optional DS28E07 reads and control inspection,
 and host-only overdrive simulation respectively.
+The [baseline review](../reports/prompt_39.md) accepted the two original
+profiles on the host at `efe2458` on 2027-01-01.
 
 ESP-IDF links at `fde20b8` replace earlier runs that masked component
 discovery failures. Arduino links passed at `2c77ef9`. The image ledgers
@@ -58,7 +60,7 @@ development CI is deferred under D052.
 | [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | PARTIAL [report](../reports/prompt_36.md) |
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | PARTIAL [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
-| [39](39_baseline-review.md) | Audit readiness of the initial memory driver | NOT_STARTED |
+| [39](39_baseline-review.md) | Audit readiness of the initial memory driver | COMPLETE [report](../reports/prompt_39.md) |
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |
 | [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | NOT_STARTED |
 | [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | COMPLETE [report](../reports/prompt_42.md) |
