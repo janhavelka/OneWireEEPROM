@@ -26,6 +26,15 @@ Hardware qualification remains open.
   connection changed after its selection check.
 - Exercise conditional fill and verification in a simulation-only timeout
   sweep of the bench runner.
+- Add optional standard-speed DS2430A support with corroborated EEPROM
+  reads, verified whole-image edits and a read-only capture of both regions.
+  Permanent application programming needs separate one-use authorization.
+- Add default-off DS2433 and DS24B33A profiles for standard-speed raw and
+  corroborated reads. DS24B33A also offers verified page edits on continuous
+  power with a 6 ms interval. DS2433 edits stay disabled because the
+  manufacturer specifies only a typical programming current.
+- Require fresh provenance when the exact family 23 part changes for an
+  already bound ROM. Page recovery remains exclusive to original DS24B33.
 - Add default-off ADI DS28E07 standard-speed data reads and paired
   protection inspection. Revision-byte access, copies and overdrive
   remain disabled.

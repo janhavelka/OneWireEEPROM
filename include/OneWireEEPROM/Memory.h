@@ -14,7 +14,8 @@ enum class RegionKind : std::uint8_t {
     Ordinary, ///< User data, potentially partitioned by the caller.
     Control,  ///< DS2431 or DS28E07 register row, accessible only by dedicated operations.
     Otp,      ///< No direct OTP address space on either initial part.
-    Reserved  ///< Inaccessible, including DS2431 0088h through 008Fh.
+    Reserved, ///< Inaccessible, including DS2431 0088h through 008Fh.
+    Lock      ///< DS2430A application lock status byte.
 };
 
 /// A caller partition within one chip address space.
@@ -68,7 +69,11 @@ enum class MemoryOp : std::uint8_t {
     ProtectPage,   ///< Permanently set one DS2431 page control to 55h.
     LockCopies,    ///< Final DS2431 register and protected-page refresh lock.
     EditUser,      ///< DS2431 user bytes only, subject to factory and copy protection.
-    EditEmulated   ///< One emulated DS2431 page, clearing bits only.
+    EditEmulated,  ///< One emulated DS2431 page, clearing bits only.
+    ReadLock,      ///< DS2430A lock status pair.
+    ReadApplication, ///< DS2430A complete register with lock evidence.
+    Capture,       ///< DS2430A register and lock plus separately granted corroborated EEPROM.
+    CopyAndLock    ///< DS2430A irreversible application register and lock only.
 };
 
 /// @param profile Immutable exact record from the compiled registry.
@@ -265,6 +270,8 @@ struct Trigger {
 /// @param request Original immutable job.
 /// @param grant Current owner permission, including exposure and wear ceiling.
 /// @param trigger Omit before traffic. Supply before every trigger, including recovery.
+/// Capture checks this grant for the register and lock only. Check the
+/// separate ordinary grant with Corroborate. Execution requires both.
 /// @return Scope and live owner check only. No traffic, copy permission or budget debit.
 Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
                   std::optional<Trigger> trigger = {}) noexcept;
@@ -283,6 +290,7 @@ struct MemoryStorage {
 
 /// @param request Complete job to size again, including repeated units.
 /// @param storage Caller buffers. No bytes are inspected or changed.
+/// Supply empty storage for the fixed-size application and lock calls.
 /// @return Storage validity only, before any I/O.
 Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept;
 

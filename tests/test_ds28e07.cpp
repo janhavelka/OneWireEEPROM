@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "Ds2431Fixture.h"
 
-bool rejectsOpposite(onewireeeprom::Bus& bus, onewireeeprom::Driver& driver,
+bool rejectsOppositeDS28E07(onewireeeprom::Bus& bus, onewireeeprom::Driver& driver,
                      onewireeeprom::BusConfig b, onewireeeprom::Config c);
 
 namespace {
@@ -9,11 +9,12 @@ constexpr auto part = ProfileId::Ds28e07;
 constexpr bool selected = ONEWIRE_EEPROM_PROFILE_DS28E07;
 
 void selection() {
-    ProfileId ids[7]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    ProfileId ids[8]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     std::size_t n = 4;
     if (selected) ids[n++] = part;
     if (ONEWIRE_EEPROM_PROFILE_DS2433) ids[n++] = ProfileId::Ds2433;
     if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
+    if (ONEWIRE_EEPROM_PROFILE_DS2430A) ids[n++] = ProfileId::Ds2430a;
     CHECK(matchesSelection(ids, 4, WireSpeed::Standard) == (n == 4));
     CHECK(matchesSelection(ids, n, WireSpeed::Standard));
     CHECK(!matchesSelection(ids, n, WireSpeed::Overdrive));
@@ -23,7 +24,7 @@ void selection() {
     CHECK(!resolveProfile({part, 0}, target) && !resolveProfile({ProfileId::Unknown, 1}, target));
     Fixture f;
     auto config = f.driver.getSettings().config;
-    CHECK(rejectsOpposite(f.bus, f.driver, {f.port, &f.slot, 1}, config));
+    CHECK(rejectsOppositeDS28E07(f.bus, f.driver, {f.port, &f.slot, 1}, config));
     auto wrong = config.selection;
     wrong.optional ^= 1u;
     CHECK(!wrong.matches());

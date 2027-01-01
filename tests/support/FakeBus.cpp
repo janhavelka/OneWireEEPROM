@@ -226,6 +226,16 @@ bool Wire::slot(bool released) {
     }
     // Both Search and Match reach memory functions (DS2431 Fig. 9a).
     if (mode == Mode::Selected) {
+        bool custom = false;
+        for (const auto& device : devices) {
+            if (!device.present || !device.participating || !device.selectedSlot) continue;
+            high &= device.selectedSlot(device.context, slots, released);
+            custom = true;
+        }
+        if (custom) {
+            ++slots;
+            return high;
+        }
         for (const auto& device : devices) {
             if (device.present && device.participating &&
                 (device.image || device.scratchpad || device.ds24b33)) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline controls for the PlatformIO compiler, link and image evidence."""
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -198,11 +199,11 @@ class ArduinoChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ARDUINO_" + reason):
                 check([bad, *rows[1:]])
         # A profile option on either side alone breaks the shared selection.
-        for row in (0, -1):
+        for row, profile in itertools.product((0, -1), ("DS28E07", "DS2433", "DS24B33A", "DS2430A")):
             bad = [*rows]
             bad[row] = {**rows[row], "command": rows[row]["command"].replace(
-                " -Os ", " -Os -DONEWIRE_EEPROM_PROFILE_DS28E07=1 ")}
-            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "ARDUINO_FLAGS"):
+                " -Os ", f" -Os -DONEWIRE_EEPROM_PROFILE_{profile}=1 ")}
+            with self.subTest(row=row, profile=profile), self.assertRaisesRegex(ValueError, "ARDUINO_FLAGS"):
                 check(bad)
         with self.assertRaisesRegex(ValueError, "ARDUINO_COMPILE.*s3-core"):
             check(compilation=log.replace("Transport", "Other"))

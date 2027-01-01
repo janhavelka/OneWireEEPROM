@@ -270,6 +270,30 @@ budget a 6 ms interval at up to 2 mA per changed page. Switched assist
 is unavailable. Neither optional part supports `recoverPage`. Preserve
 any uncertain result and never replay a copy automatically.
 
+### Optional DS2430A
+
+Enable ID 10 with CMake `-DONEWIRE_EEPROM_PROFILE_DS2430A=ON`, the ESP-IDF
+menu or PlatformIO `build_flags = -DONEWIRE_EEPROM_PROFILE_DS2430A=1`.
+Pass `clientSelection` to both binds and declare `ProfileId::Ds2430a` from
+owner records. This standard-speed profile has host simulation coverage only.
+
+Use ordinary `Driver::read` with `{RegionKind::Ordinary, {0, 32}}`.
+Even a short F0 read replaces the entire EEPROM scratchpad. Corroboration
+requires 64 scratch bytes. Use the four-argument `Driver::write` for an
+`Edit`. A one-byte change needs a grant for all 32 bytes and one copy,
+96 scratch bytes and one unit record. Supply all 32 expected bytes if
+the edit depends on an earlier observation. Size calls with `planMemory`.
+
+For a read-only capture, plan `MemoryOp::Capture` on
+`{RegionKind::Otp, {0, 8}}` with span `{0, 8}`. Grant that operation over
+the register with `additional` set to `{RegionKind::Lock, {0, 1}}`.
+Give `driver.captureDs2430a(job, request, grant, eeprom)` a separate
+`Corroborate` grant for the entire EEPROM at the same source. Check
+`status()` before using `bytes`, `memory` or `origin`. An unlocked
+register returns **volatile scratchpad bytes**. See the
+[application register guide](docs/irreversible-operations.md#ds2430a-application-register)
+for separate reads and permanent provisioning.
+
 ## Using the transport
 
 Supply a `Transport` for one configured line. Keep the descriptor,

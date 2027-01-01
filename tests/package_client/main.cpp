@@ -37,18 +37,30 @@ int main(int argc, char** argv) {
     constexpr ProfileId reordered[]{defaults[1], defaults[0], defaults[2], defaults[3]};
     constexpr ProfileId extra[]{defaults[0], defaults[1], defaults[2], defaults[3], defaults[3]};
     constexpr auto expected = clientSelection;
-    // Independent expectations from the client build, never from library flags.
-    ProfileId selected[7]{defaults[0], defaults[1], defaults[2], defaults[3]};
+    // Independent of provider definitions. Without a request, expect baseline.
+#ifndef ONEWIRE_TEST_EXPECT_DS28E07
+#define ONEWIRE_TEST_EXPECT_DS28E07 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2433
+#define ONEWIRE_TEST_EXPECT_DS2433 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS24B33A
+#define ONEWIRE_TEST_EXPECT_DS24B33A 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS2430A
+#define ONEWIRE_TEST_EXPECT_DS2430A 0
+#endif
+    constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
+    constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+    constexpr RomId smallRom{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
+    constexpr struct { ProfileId id; bool enabled; RomId rom; std::size_t capacity; bool edit; } parts[]{
+        {ProfileId::Ds28e07, ONEWIRE_TEST_EXPECT_DS28E07, rowRom, 128, false},
+        {ProfileId::Ds2433, ONEWIRE_TEST_EXPECT_DS2433, pageRom, 512, false},
+        {ProfileId::Ds24b33A, ONEWIRE_TEST_EXPECT_DS24B33A, pageRom, 512, true},
+        {ProfileId::Ds2430a, ONEWIRE_TEST_EXPECT_DS2430A, smallRom, 32, true}};
+    ProfileId selected[4 + sizeof(parts) / sizeof(*parts)]{defaults[0], defaults[1], defaults[2], defaults[3]};
     std::size_t count = 4;
-#if defined(ONEWIRE_TEST_EXPECT_DS28E07) && ONEWIRE_TEST_EXPECT_DS28E07
-    selected[count++] = ProfileId::Ds28e07;
-#endif
-#if defined(ONEWIRE_TEST_EXPECT_DS2433) && ONEWIRE_TEST_EXPECT_DS2433
-    selected[count++] = ProfileId::Ds2433;
-#endif
-#if defined(ONEWIRE_TEST_EXPECT_DS24B33A) && ONEWIRE_TEST_EXPECT_DS24B33A
-    selected[count++] = ProfileId::Ds24b33A;
-#endif
+    for (const auto& part : parts) if (part.enabled) selected[count++] = part.id;
     if (!expected.matches() || matchesSelection(defaults, 4, WireSpeed::Standard) != (count == 4) ||
         !matchesSelection(selected, count, WireSpeed::Standard) ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
@@ -59,8 +71,6 @@ int main(int argc, char** argv) {
         matchesSelection(nullptr, 4, WireSpeed::Standard) || bool(compiledPart(2)) != (count > 4) ||
         compiledPart(count - 2) || compiledPart(SIZE_MAX))
         return 1;
-    const RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
-    const RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
     for (std::size_t n = 0; n < 4; ++n) {
         const bool b = n == 3;
         const auto* part = compiledPart(b ? 1 : 0);
@@ -79,13 +89,17 @@ int main(int argc, char** argv) {
         const auto copy = *p;
         if (supportsOperation(copy, MemoryOp::Read)) return 1;
     }
-    for (auto id : {ProfileId::Ds28e07, ProfileId::Ds2433, ProfileId::Ds24b33A}) {
-        bool enabled = false;
-        for (std::size_t i = 4; i < count; ++i) enabled |= selected[i] == id;
-        const auto* part = resolveProfile({id, 1}, id == ProfileId::Ds28e07 ? rowRom : pageRom);
-        if (bool(part) != enabled || (part && (!supportsOperation(*part, MemoryOp::Read) ||
-            supportsOperation(*part, MemoryOp::Recover) ||
-            supportsOperation(*part, MemoryOp::Edit) != (id == ProfileId::Ds24b33A)))) return 1;
+    std::size_t next = 2;
+    for (const auto& item : parts) {
+        const auto* p = resolveProfile({item.id, 1}, item.rom);
+        if (bool(p) != item.enabled) return 1;
+        if (!p) continue;
+        const auto* entry = compiledPart(next++);
+        if (!entry || entry->count != 1 || entry->variants != p || p->capacity != item.capacity ||
+            !supportsOperation(*p, MemoryOp::Read) || !supportsOperation(*p, MemoryOp::Corroborate) ||
+            supportsOperation(*p, MemoryOp::Recover) || supportsOperation(*p, MemoryOp::Edit) != item.edit) return 1;
+        for (auto op : {MemoryOp::ReadLock, MemoryOp::ReadApplication, MemoryOp::Capture, MemoryOp::CopyAndLock})
+            if (supportsOperation(*p, op) != (item.id == ProfileId::Ds2430a)) return 1;
     }
     static_assert(std::is_same_v<decltype(&Status::Ok), Status (*)()>);
     static_assert(std::is_same_v<decltype(&Status::Error),

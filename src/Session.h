@@ -7,6 +7,9 @@ namespace onewireeeprom {
 
 struct Identity;
 struct MemorySource;
+struct Ds2430aRead;
+struct ApplicationPermit;
+struct ApplicationResult;
 struct MemoryRead;
 struct MemoryRequest;
 struct MemoryGrant;
@@ -160,6 +163,10 @@ struct Session {
     Status writeRange(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage, Provision* provision,
                       std::optional<std::uint8_t> fillByte) noexcept;
+    Status readDs2430a(const Profile& profile, Ds2430aRead& result, bool application, bool eeprom,
+                       const std::uint8_t* expected = nullptr) noexcept;
+    Status programApplication(const MemoryRequest& request, const MemoryPlan& plan,
+                              const ApplicationPermit& permit, ApplicationResult& result) noexcept;
     Status recoverPage(const MemoryRequest& request, const MemoryPlan& plan, const RecoveryPermit& permit,
                        PageRecovery& recovery, MemoryStorage storage) noexcept;
     Transfer finishPage(Status status, PageRecovery& recovery, UnitResult& record) noexcept;
@@ -217,6 +224,8 @@ private:
     Status sendRomFrame(const std::uint8_t* bytes, std::size_t length) noexcept;
     Status searchPass(SearchCursor& path, bool& present, const RomId* target = nullptr) noexcept;
     Status requireSelection(const Selection& selection) noexcept;
+    Status readPayload(Selection selection, const std::uint8_t* header, std::size_t length,
+                       Range extent, std::uint8_t* bytes) noexcept;
     Status readFrame(const Profile& profile, Selection& selection, Range extent, std::uint8_t* bytes) noexcept;
     Status readPreimage(const Profile& profile, const MemorySource& source, Range unit,
                         std::uint8_t* image, std::uint8_t* comparison, const std::uint8_t* expected) noexcept;
@@ -252,6 +261,8 @@ private:
                      const Unit& unit, Trigger trigger, const std::uint8_t* preimage,
                      const std::uint8_t* input, std::uint8_t* scratch, UnitResult& record,
                      Provision* provision, std::optional<std::uint8_t> fillByte) noexcept;
+    Status stageDs2430a(RomId rom, bool application, const std::uint8_t* intended,
+                        Selection& selection, std::size_t& accepted) noexcept;
     Status stageAndCopy(const MemoryRequest& request, const MemoryPlan& plan, const MemoryGrant& grant,
                         Trigger trigger, const std::uint8_t* intended, UnitResult& record,
                         AttemptKind kind) noexcept;

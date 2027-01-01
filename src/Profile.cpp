@@ -11,6 +11,9 @@
 #if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
 #include "Ds24b33A.h"
 #endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
+#include "Ds2430a.h"
+#endif
 
 namespace onewireeeprom {
 namespace {
@@ -55,6 +58,9 @@ constexpr CompiledPart parts[]{
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
     {&ds24b33a, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
+    {&ds2430a, 1, WireSpeed::Standard},
 #endif
 };
 
@@ -153,6 +159,9 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS24B33A) && ONEWIRE_EEPROM_PROFILE_DS24B33A
     case ProfileId::Ds24b33A: return fitsDs24b33A(e);
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
+    case ProfileId::Ds2430a: return fitsDs2430a(e);
 #endif
     case ProfileId::Ds2431A1:
     case ProfileId::Ds2431A2Plus:

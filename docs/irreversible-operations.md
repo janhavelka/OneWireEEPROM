@@ -1,9 +1,11 @@
-# Irreversible DS2431 operations
+# Irreversible operations
 
 **Simulation only.** A permanent setting survives reset and power loss.
 Never replay an uncertain operation. Keep these calls out of startup,
 discovery, routine writes, recovery and unattended command handlers.
 No real part, supply or board is qualified here.
+
+## DS2431
 
 Use only the original DS2431, known A1 or A2+ package marking, standard
 speed. The source throughout is [Maxim DS2431, 19-4675 Rev 16, May 2021](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=7)
@@ -138,3 +140,45 @@ the last row before staging the first. `admission` checks identity,
 intent and scope. `faults` and `isolation` check lost power, conflicting
 readbacks, consumed permits and the absence of implicit transitions.
 Keep this guide and those tests current with each new permanent operation.
+
+## DS2430A application register
+
+Use exact DS2430A provenance and one unique or isolated ROM at standard speed.
+[ADI 19-5236 Rev 3/26 pp. 5-6](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=5)
+[source:DS2430A] separates the whole 32-byte EEPROM from the eight-byte
+one-time register. Ordinary edits never address the register or change its lock.
+
+1. For status alone, request and grant `ReadLock` over `Lock` byte zero.
+   `Driver::readLock` corroborates two 66h commands with key 00h.
+   For `readApplication` use `ReadApplication` on all eight `Otp` bytes
+   with the additional `Lock` byte grant. Two C3h reads between status
+   samples establish the origin. FFh means volatile scratchpad, which can
+   change on power loss. FCh means permanent data. Discard failed reads.
+   See [Fig. 6 pp. 7-8](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=7).
+2. Stop on lost history, unresolved prior dispatch, ambiguous identity or
+   any change of source. Durably reserve one attempt before issuing an
+   `ApplicationPermit`. Set `expected` from the unlocked read, `generation`
+   from its master generation and `revision` to the live nonzero content
+   counter. Set `intended` to all eight permanent bytes. Grant `CopyAndLock`
+   independently for exactly that register, its lock and one copy. Set
+   `authorized` only with explicit permanent approval. Keep the permit and
+   request immutable except for revocation. No CLI operation issues a permit.
+3. Plan that request with `planMemory`. Call `driver.copyAndLock(job, request, permit)`
+   once. The driver consumes the permit before opening, repeats the entire
+   unlocked observation, stages 99h at zero, checks C3h directly and sends
+   5Ah with its own A5h key. Even equal volatile bytes require a real copy.
+   No search or ordinary read interrupts staging.
+4. [Pages 16-17, notes 18-19](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=16)
+   require budgeting 500 microamps at a 2.8 V floor. Both copies use
+   10 ms starting 5 microseconds after the last key slot rises. Include
+   rise, timing error and safe release. Neither command sends a completion
+   byte. Require matching FCh samples and two matching full persistent reads.
+   Target checks cannot detect a disconnect invisible to the master and owner.
+
+Keep `ApplicationResult::write`, `unit` and the affected `lock`. A stable
+mismatch charges a possible copy without claiming completion. Missing hold,
+participation or readback evidence after a possible key leaves **all eight
+bytes and the lock uncertain**. Keep the debit and refuse further provisioning
+even after restart or recovery. A newly constructed permit cannot establish
+safe history. Only known-unsent dispatch rules out exposure.
+See [simulated traces and faults](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_ds2430a.cpp).

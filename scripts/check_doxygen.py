@@ -43,7 +43,7 @@ ENUMS = {
             "Crc ConflictingReads UnsupportedProfile StaleBinding Timeout Cancelled Busy Protected "
             "PowerUnavailable StalePreimage VerifyMismatch Uncertain"),
     "ProtocolPhase": "None Reset Select Read Compare Stage Copy Verify Cleanup",
-    "AttemptKind": "Ordinary Correction Recovery Restoration Preparation Protection UserBytes Emulated",
+    "AttemptKind": "Ordinary Correction Recovery Restoration Preparation Protection UserBytes Emulated KeyedEdit ApplicationLock",
     "CopyState": "Unsent Possible Confirmed",
 }
 TRANSPORT = {
@@ -90,13 +90,13 @@ BUS = {
 }
 PROFILE = {
     "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
-                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433"),
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a"),
     "Identity": "profile provenance",
     "Manufacturer": "MaximIntegrated AnalogDevices",
-    "AddressOrder": "Ta1Ta2",
+    "AddressOrder": "Ta1Ta2 Single",
     "FrameCrc": "None Inverted16",
-    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget",
-    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero",
+    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad",
+    "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
@@ -107,11 +107,11 @@ PROFILE = {
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",
 }
 MEMORY = {
-    "RegionKind": "Ordinary Control Otp Reserved",
+    "RegionKind": "Ordinary Control Otp Reserved Lock",
     "Region": "kind physical",
     "Boundary": "Page Scratchpad Programming",
     "Unit": "physical alignment slice",
-    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated",
+    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated ReadLock ReadApplication Capture CopyAndLock",
     "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
     "MemorySource": "binding route connection rom identity window content",
     "ReadBuffer": "data capacity workspace workspaceBytes",
@@ -143,6 +143,13 @@ MEMORY = {
     "ProtectionResult": "write additional copyLock refreshPages outcome",
     "PreparedPage": "result evidence",
 }
+DS2430A = {
+    "ApplicationOrigin": "Unknown Volatile Persistent",
+    "Ds2430aRead": "source generation transfer lock application eeprom statusByte origin bytes memory status",
+    "ApplicationPermit": ("ApplicationPermit ApplicationPermit operator= grant generation revision expected "
+                          "intended authorized"),
+    "ApplicationResult": "write unit lock statusByte",
+}
 CONFIG = {"Config": "rom identity window unique offlineThreshold selection"}
 DRIVER = {
     "DriverState": "Uninit Ready Degraded Offline",
@@ -152,7 +159,7 @@ DRIVER = {
     "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write write recoverPage readControls end "
                "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
                "readOnce readByte readValue verify verifyOnce crc32 update writeVerify writeOnce writeByte updateByte "
-               "fill fillVerify writeValue "
+               "fill fillVerify writeValue readLock readApplication captureDs2430a copyAndLock "
                "isBound isCurrent isInitialized isOnline state lastStatus lastError getSettings"),
 }
 PRIVATE_BUS = {
@@ -172,7 +179,7 @@ PRIVATE_CALL = ("Session port_ plan_ job_ call_ request_ result_ connection_ gen
 
 def expected_declarations():
     headers = {
-        "Bus.h": [], "Config.h": [], "Driver.h": [],
+        "Bus.h": [], "Config.h": [], "Driver.h": [], "Ds2430a.h": [],
         "Profile.h": ["knownProfile", "resolveProfile", "fitsProfile", "scratchpadFrame",
                       "compiledPart", "matchesSelection", "clientSelection"],
         "Memory.h": ["checkRange", "nextUnit", "planMemory", "checkGrant", "checkStorage",
@@ -197,7 +204,7 @@ def expected_declarations():
             symbols.append(f"toString({name})")
     for header, declarations in (("Bus.h", BUS), ("Transport.h", TRANSPORT | TRANSPORT_ENUMS),
                                  ("Profile.h", PROFILE), ("Memory.h", MEMORY),
-                                 ("Config.h", CONFIG), ("Driver.h", DRIVER)):
+                                 ("Ds2430a.h", DS2430A), ("Config.h", CONFIG), ("Driver.h", DRIVER)):
         for name, fields in declarations.items():
             headers[header].append(name)
             headers[header].extend(f"{name}::{field}" for field in fields.split())
@@ -219,7 +226,7 @@ def check_public_pages(output):
     members = []
     private = []
     linked = set()
-    structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | CONFIG | DRIVER
+    structs = STRUCTS | TRANSPORT | BUS | PROFILE | MEMORY | DS2430A | CONFIG | DRIVER
     expected_types = {"onewireeeprom::" + s for s in structs} | {"onewireeeprom::idf::" + s for s in IDF_STRUCTS}
     for entry in ET.parse(xml / "index.xml").findall("compound"):
         kind = entry.get("kind")
@@ -267,7 +274,9 @@ def check_public_pages(output):
                             for name, fields in PRIVATE_BUS.items() for field in fields.split())
     expected_private.extend(("include/OneWireEEPROM/Driver.h", "onewireeeprom::Driver::" + name)
                             for name in ("claim_", "settings_", "busy_", "runRead", "readScalar", "runVerify",
-                                         "runWrite", "checkBinding", "check"))
+                                         "runWrite", "checkBinding", "check", "inspectDs2430a"))
+    expected_private.extend(("include/OneWireEEPROM/Ds2430a.h", "onewireeeprom::ApplicationPermit::" + name)
+                            for name in ("Driver", "spent_"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::ProtectionPermit::" + name)
                             for name in ("Driver", "spent_"))
     expected_private.extend(("include/OneWireEEPROM/Memory.h", "onewireeeprom::InterruptedPage::" + name)

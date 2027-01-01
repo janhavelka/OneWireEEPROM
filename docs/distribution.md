@@ -123,10 +123,18 @@ CMake and root ESP-IDF registration use
 The default translation units in `src/` are `Bus.cpp`, `Crc.cpp`,
 `Driver.cpp`, `Memory.cpp`, `Profile.cpp`, `RomId.cpp`, `Search.cpp`,
 `Transport.cpp`, `Types.cpp` and `Version.cpp`.
-Set `ONEWIRE_EEPROM_PROFILE_DS28E07=ON` before including the list to
-add `Ds28e07.cpp` and ID 8 to `onewireeeprom_selection`.
+Set any of these options to `ON` before including the list. Each adds its
+source and appends its ID to `onewireeeprom_selection` in table order.
+
+| Option | Source | ID |
+| --- | --- | --- |
+| `ONEWIRE_EEPROM_PROFILE_DS28E07` | `Ds28e07.cpp` | 8 |
+| `ONEWIRE_EEPROM_PROFILE_DS2433` | `Ds2433.cpp` | 9 |
+| `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `Ds24b33A.cpp` | 6 |
+| `ONEWIRE_EEPROM_PROFILE_DS2430A` | `Ds2430a.cpp` | 10 |
+
 An application-owned component must register `${onewireeeprom_sources}`,
 expose the public headers and apply `${onewireeeprom_definitions}` **PUBLIC**
 to the owning target. See the [component example](esp-idf.md#build-from-the-archive).
-PlatformIO always compiles `Ds28e07.cpp`. Its body stays empty unless the
-profile is enabled. Stages 31 and 32 own the SDK links.
+PlatformIO always compiles every optional source. Each body stays empty
+unless its profile is enabled. Stages 31 and 32 own the SDK links.

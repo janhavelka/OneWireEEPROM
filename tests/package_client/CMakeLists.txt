@@ -51,7 +51,8 @@ if(ONEWIRE_TEST_EXPECTED_VERSION AND NOT version STREQUAL ONEWIRE_TEST_EXPECTED_
 endif()
 
 add_executable(packed_client main.cpp)
-foreach(pair IN ITEMS "8:DS28E07" "9:DS2433" "6:DS24B33A")
+# Derive expectations from the requested metadata, independently of target flags.
+foreach(pair IN ITEMS "8:DS28E07" "9:DS2433" "6:DS24B33A" "10:DS2430A")
     string(REPLACE ":" ";" fields "${pair}")
     list(GET fields 0 id)
     list(GET fields 1 part)

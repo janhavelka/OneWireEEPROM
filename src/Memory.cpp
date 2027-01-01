@@ -3,6 +3,7 @@
 #include "OneWireEEPROM/Crc.h"
 
 #include "Session.h"
+#include "Ds2430a.h"
 #include <algorithm>
 
 namespace onewireeeprom {
@@ -58,6 +59,10 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     case MemoryOp::Corroborate: return profile.readImplemented;
     case MemoryOp::ReadControls: return profile.readImplemented && profile.controls;
     case MemoryOp::Edit: return profile.writeImplemented;
+    case MemoryOp::ReadLock:
+    case MemoryOp::ReadApplication:
+    case MemoryOp::Capture:
+    case MemoryOp::CopyAndLock: return profile.id == ProfileId::Ds2430a;
     case MemoryOp::Recover: return profile.writeImplemented && profile.id == ProfileId::Ds24b33;
     case MemoryOp::Prepare:
     case MemoryOp::Activate:
@@ -74,6 +79,12 @@ Status checkRange(const Profile& profile, Region region, std::size_t offset,
     if (!knownProfile(profile)) return unsupported;
     Range space{0, profile.capacity};
     if (region.kind == RegionKind::Control && profile.controls) space = registers;
+#ifdef OWE_DS2430A
+    else if (profile.id == ProfileId::Ds2430a && region.kind == RegionKind::Otp)
+        space = ds2430aRegister.physical;
+    else if (profile.id == ProfileId::Ds2430a && region.kind == RegionKind::Lock)
+        space = ds2430aLock.physical;
+#endif
     else if (region.kind != RegionKind::Ordinary) return unsupported;
 
     const auto part = region.physical;
@@ -96,6 +107,10 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
     case Boundary::Programming: width = profile.unitBytes; break;
     }
     if (!width) return invalid;
+#ifdef OWE_DS2430A
+    if (region.kind == RegionKind::Otp) width = ds2430aRegister.physical.length;
+    if (region.kind == RegionKind::Lock) width = ds2430aLock.physical.length;
+#endif
     const auto within = slice.offset % width;
     slice.length = std::min(slice.length, width - within);
     unit = slice.length ? Unit{{slice.offset - within, width}, width, slice} : Unit{};
@@ -151,6 +166,10 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto checked = checkRange(profile, part, span.offset, span.length, plan.physical);
     if (!checked.ok()) return checked;
 
+#ifdef OWE_DS2430A
+    if (part.kind == RegionKind::Otp || part.kind == RegionKind::Lock)
+        return applicationFootprint(request, plan);
+#endif
     const bool pageControl = op == MemoryOp::Activate || op == MemoryOp::ProtectPage;
     const bool control = op == MemoryOp::ReadControls || pageControl ||
                          op == MemoryOp::LockCopies || op == MemoryOp::EditUser;
@@ -222,6 +241,9 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     // Retain every preimage once. Reuse the comparison buffers for
     // staging, TA/E/S, CRC and verification. Recovery reuses the page.
     plan.workspaceBytes = extent.length + extra + std::max(extra, profile.unitBytes) + profile.unitBytes + 5;
+#ifdef OWE_DS2430A
+    if (profile.id == ProfileId::Ds2430a) plan.workspaceBytes = 3 * profile.unitBytes;
+#endif
     if (!contains(part.physical, extent)) return denied;
     if (!plan.copy) return unsupported;
     return Status::Ok();
@@ -239,18 +261,37 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
     const auto tx = [&](std::size_t bytes) { return callbacks(bytes, port.maxTxBytes); };
     const auto rx = [&](std::size_t bytes) { return callbacks(bytes, port.maxRxBytes); };
     const auto match = 1u + tx(9);
+    std::size_t headerBytes = 3;
+#ifdef OWE_DS2430A
+    if (plan.profile->id == ProfileId::Ds2430a) headerBytes = 2;
+#endif
     const auto read = [&](std::size_t bytes) {
         // A nonempty F0 stream can span multiple RX blocks under one
         // Match. Other commands still use the unsplit fallback above.
         const auto blocks = port.maxRxBytes
             ? static_cast<std::uint32_t>(1 + (bytes - 1) / port.maxRxBytes) : rx(bytes);
-        return 2 * pass.commands + match + tx(3) + blocks;
+        return 2 * pass.commands + match + tx(headerBytes) + blocks;
     };
 
     // Both compiled profiles have at most 16 units and 512 bytes.
     // Count wire callbacks before applying the backend time multiplier.
     TransportPlan call{};
     call.borrowed = request.borrowed;
+#ifdef OWE_DS2430A
+    if (plan.profile->id == ProfileId::Ds2430a && (plan.copies || plan.regionKind != RegionKind::Ordinary)) {
+        // Register reads use the same split RX blocks as F0. Staging
+        // uses one unsplit TX and echo, then one opcode and seven key slots.
+        const auto state = 2u * read(1) + (request.operation == MemoryOp::ReadLock ? 0u : 2u * read(8));
+        if (plan.copies) {
+            const auto width = plan.extent.length;
+            call.copy = plan.copy;
+            call.commands = (request.operation == MemoryOp::Edit ? 4u * read(width) : 2u * state) +
+                pass.commands + 3u * match + 2u * tx(2) + tx(width) + rx(width) + tx(1) + 7u;
+        } else {
+            call.commands = state + (request.operation == MemoryOp::Capture ? 2u * read(32) : 0u);
+        }
+    } else
+#endif
     if (!plan.copies) {
         const auto bytes = request.operation == MemoryOp::Corroborate
                                ? plan.profile->unitBytes : plan.extent.length;
@@ -324,9 +365,9 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
         !covers(*plan.profile, *grant.additional, *plan.additional))) return denied;
 
     if (trigger) {
-        const auto width = plan.profile->unitBytes;
+        const auto width = plan.first.physical.length;
         const auto unit = trigger->physical;
-        if (trigger->charged >= plan.copies || unit.length != width ||
+        if (trigger->charged >= plan.copies || !width || unit.length != width ||
             unit.offset % width || !contains(*plan.risk, unit)) return denied;
         // An ordinary equal skip can advance without a wear charge.
         // Preparation never skips. Only D036 can repeat the same page.
@@ -339,6 +380,19 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
     return Status::Ok();
 }
 } // namespace
+
+#ifdef OWE_DS2430A
+Status checkApplicationScope(const MemoryRequest& request, const MemoryPlan& plan,
+                             const MemoryGrant& grant, const MemoryGrant* eeprom) noexcept {
+    const auto status = checkScope(request, plan, grant, {});
+    if (!status.ok() || !eeprom) return status;
+    const Region memory{RegionKind::Ordinary, {0, 32}};
+    if (!sameSource(request.source, eeprom->source)) return stale;
+    if (eeprom->operation != MemoryOp::Corroborate || !covers(*plan.profile, eeprom->allowed, memory))
+        return denied;
+    return Status::Ok();
+}
+#endif
 
 Status checkGrant(const MemoryRequest& request, const MemoryGrant& grant,
                   std::optional<Trigger> trigger) noexcept {
@@ -418,6 +472,12 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
 Status checkStorage(const MemoryRequest& request, MemoryStorage storage) noexcept {
     MemoryPlan plan{};
     const auto status = planMemory(request, plan);
+#ifdef OWE_DS2430A
+    // Dedicated fixed-size results own their images and unit evidence.
+    if (status.ok() && plan.profile->id == ProfileId::Ds2430a && plan.regionKind != RegionKind::Ordinary)
+        return storage.payload || storage.payloadBytes || storage.workspace || storage.workspaceBytes ||
+               storage.records || storage.count || storage.expected || storage.expectedBytes ? invalid : Status::Ok();
+#endif
     return status.ok() ? checkStorage(request, plan, storage) : status;
 }
 
@@ -453,13 +513,10 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
 // One continuous stream, TA1 first, no payload CRC. Never mask a caller address.
 Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
                           std::uint8_t* bytes) noexcept {
-    if (profile.commands.readEffect == ReadEffect::OverwriteTargetAndScratchpad
-#if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
-        || profile.commands.readEffect == ReadEffect::OverwriteTarget
-#endif
-    ) {
+    if (profile.commands.readEffect != ReadEffect::Preserve) {
         // DS2433 replaces TA but leaves E/S alone. Both DS24B33 variants
-        // also load pages. Retire every prior staging token before dispatch,
+        // also load pages. DS2430A reloads its entire scratchpad. Retire
+        // every prior staging token before dispatch,
         // even if the transfer fails. Only this read keeps the live Match.
         const auto live = requireSelection(selection);
         if (!live.ok()) return live;
@@ -468,9 +525,15 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
     }
     const std::uint8_t header[]{0xf0, static_cast<std::uint8_t>(extent.offset),
                                static_cast<std::uint8_t>(extent.offset >> 8)};
-    auto status = transferSelected(selection, header, nullptr, sizeof header);
+    const auto length = profile.commands.addressOrder == AddressOrder::Single ? 2u : sizeof header;
+    return readPayload(selection, header, length, extent, bytes);
+}
+
+Status Session::readPayload(Selection selection, const std::uint8_t* header, std::size_t length,
+                            Range extent, std::uint8_t* bytes) noexcept {
+    auto status = transferSelected(selection, header, nullptr, length);
     if (!status.ok()) {
-        // The F0 header is part of the read, not scratchpad staging.
+        // A failed read header belongs to the acquisition.
         if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Read;
         return status;
     }
@@ -1045,6 +1108,16 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
     std::array<std::uint8_t, 3> fields{};
     const auto unit = trigger.physical;
     auto status = unsupported;
+#ifdef OWE_DS2430A
+    const bool keyed = plan.profile->id == ProfileId::Ds2430a;
+    if (keyed) {
+        const bool lock = request.operation == MemoryOp::CopyAndLock;
+        if (unit.offset || unit.length != (lock ? 8u : 32u) ||
+            (!lock && request.operation != MemoryOp::Edit)) return call.fail(invalid);
+        kind = lock ? AttemptKind::ApplicationLock : AttemptKind::KeyedEdit;
+        status = stageDs2430a(request.source.rom, lock, intended, selection, record.stagedBytes);
+    } else
+#endif
     if (pageProtocol(plan.profile->id)) {
         StagedPage staged{};
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
@@ -1057,6 +1130,12 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
     if (status.ok()) status = reselectRom(selection);
     if (!status.ok()) return status;
     const std::uint8_t header[]{0x55, fields[0], fields[1]};
+#ifdef OWE_DS2430A
+    if (keyed) {
+        const auto opcode = request.operation == MemoryOp::CopyAndLock ? ds2430aCopyAndLock : ds2430aCopy;
+        status = transferSelected(selection, &opcode, nullptr, 1);
+    } else
+#endif
     status = transferSelected(selection, header, nullptr, sizeof header);
     if (!status.ok()) {
         if (call.result_.phase == ProtocolPhase::Stage) call.result_.phase = ProtocolPhase::Copy;
@@ -1072,7 +1151,11 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
     // dispatch evidence from a preceding row.
     call.effect_ = CopyState::Unsent;
     call.sent_ = false;
-    const auto slot = finishPoweredSlot(selection, fields[2]);
+    auto authorization = fields[2];
+#ifdef OWE_DS2430A
+    if (keyed) authorization = ds2430aKey;
+#endif
+    const auto slot = finishPoweredSlot(selection, authorization);
     status = record.recordAttempt(kind, slot.effect);
     if (!slot.status.ok()) {
         // A release failure alone stops this row. Preserve an earlier
@@ -1083,6 +1166,9 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
     if (!status.ok()) return call.fail(status);
     if (!slot.sent || !slot.release || !slot.release->ok()) return call.fail(power);
 
+#ifdef OWE_DS2430A
+    if (keyed) return Status::Ok(); // No response slots. Still Possible until readback.
+#endif
     std::uint8_t completion{};
     status = transferSelected(selection, nullptr, &completion, 1);
     call.request_.phase = ProtocolPhase::Copy;
@@ -1143,6 +1229,10 @@ Status Session::verifyUnit(const Profile& profile, const MemorySource& source, U
         return status;
     }
     call.request_.phase = ProtocolPhase::Verify;
+#ifdef OWE_DS2430A
+    if (profile.id == ProfileId::Ds2430a)
+        return verifyKeyedCopy(record, intended, actual, true);
+#endif
     return record.recordReadback(intended, actual, record.physical.length);
 }
 
@@ -1250,7 +1340,12 @@ namespace {
 // A late source loss invalidates a conclusive comparison. Retain the
 // original cause when the verification itself already failed.
 void invalidateReadback(UnitResult& unit) noexcept {
-    if (unit.verify && (unit.verify->ok() || unit.verify->is(Err::VerifyMismatch))) unit.verify = stale;
+    if (unit.verify && (unit.verify->ok() || unit.verify->is(Err::VerifyMismatch))) {
+        unit.verify = stale;
+#ifdef OWE_DS2430A
+        if (unit.attempt == AttemptKind::KeyedEdit) unit.copy = CopyState::Possible;
+#endif
+    }
 }
 
 bool stagedPage(const UnitResult& unit, Range page) noexcept {
@@ -1584,6 +1679,30 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
                                                                 ProtectionOutcome::AlreadyApplied;
     return result;
 }
+
+Ds2430aRead Driver::readLock(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant) noexcept {
+    return inspectDs2430a(job, request, grant, MemoryOp::ReadLock, nullptr);
+}
+
+Ds2430aRead Driver::readApplication(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant) noexcept {
+    return inspectDs2430a(job, request, grant, MemoryOp::ReadApplication, nullptr);
+}
+
+Ds2430aRead Driver::captureDs2430a(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                  const MemoryGrant& eeprom) noexcept {
+    return inspectDs2430a(job, request, grant, MemoryOp::Capture, &eeprom);
+}
+
+#ifndef OWE_DS2430A
+Ds2430aRead Driver::inspectDs2430a(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                  MemoryOp, const MemoryGrant*) noexcept {
+    return {request.source, 0, {unsupported}};
+}
+
+ApplicationResult Driver::copyAndLock(BusRequest, const MemoryRequest& request, ApplicationPermit&) noexcept {
+    return {{request.span, {}, {unsupported}}};
+}
+#endif
 
 Status ControlRead::status() const noexcept {
     const auto status = read.status();

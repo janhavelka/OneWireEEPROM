@@ -83,6 +83,10 @@ struct Responder {
     bool fast{}, fastOnly{}, speedUnknown{};
     bool ds28e04{};
 #endif
+    // Optional fixture-specific memory protocol after ROM selection.
+    // Count slots from zero on each selection. True releases the line.
+    void* context{};
+    bool (*selectedSlot)(void*, unsigned, bool){};
 };
 
 struct Wire {

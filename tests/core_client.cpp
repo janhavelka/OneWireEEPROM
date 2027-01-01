@@ -36,11 +36,12 @@ constexpr ProfileSelection fast{baseline.ids, WireSpeed::Overdrive};
 constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                           ProfileId::Ds2431Unmarked, ProfileId::Ds24b33, ProfileId::Ds2431Automotive,
                           ProfileId::Ds24b33A, ProfileId::Ds24b33Unresolved, ProfileId::Ds28e07,
-                          ProfileId::Ds2433};
+                          ProfileId::Ds2433, ProfileId::Ds2430a};
 
 void registry() {
-    CHECK(baseline.matches() && !compiledPart(2 + ONEWIRE_EEPROM_PROFILE_DS28E07 +
-          ONEWIRE_EEPROM_PROFILE_DS2433 + ONEWIRE_EEPROM_PROFILE_DS24B33A) && !compiledPart(SIZE_MAX));
+    constexpr auto count = 2 + ONEWIRE_EEPROM_PROFILE_DS28E07 + ONEWIRE_EEPROM_PROFILE_DS2433 +
+                           ONEWIRE_EEPROM_PROFILE_DS24B33A + ONEWIRE_EEPROM_PROFILE_DS2430A;
+    CHECK(baseline.matches() && !compiledPart(count) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {
         const auto* part = compiledPart(i == 3 ? 1 : 0);

@@ -6,6 +6,7 @@
 
 #include "OneWireEEPROM/Config.h"
 #include "OneWireEEPROM/MemoryHelpers.h"
+#include "OneWireEEPROM/Ds2430a.h"
 
 namespace onewireeeprom {
 
@@ -79,6 +80,8 @@ struct Driver {
     /// @param grant Current owner permission for the operation and extent.
     /// @return Preflight only. Queries live authority and master without
     /// wire traffic. No reservation, selection or permission to send bytes.
+    /// For Capture this checks the register and lock grant. Preflight the
+    /// separate EEPROM grant with a full ordinary Corroborate request.
     /// Unexpected power on an unreserved master latches quarantine.
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
@@ -157,7 +160,7 @@ struct Driver {
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
-    /// @param request Ordinary Edit on DS24B33 or enabled DS24B33A at standard speed.
+    /// @param request Ordinary Edit on DS24B33, enabled DS24B33A or DS2430A at standard speed.
     /// @param grant Current permission for every exposed page and possible copy.
     /// @param storage Disjoint immutable payload, scratch and records sized by planMemory.
     /// Optional expected bytes cover every whole page in address order.
@@ -294,6 +297,29 @@ struct Driver {
     ControlRead readControls(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                              std::array<std::uint8_t, 8>& workspace,
                              const ControlCheck* check = nullptr) noexcept;
+    /// @param job One reservation and deadline covering the lock pair.
+    /// @param request ReadLock on Lock byte zero.
+    /// @param grant Exact lock inspection permission.
+    /// @return Corroborated status only. No application data.
+    Ds2430aRead readLock(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant) noexcept;
+    /// @param job One reservation and deadline for the entire observation.
+    /// @param request ReadApplication on Otp bytes zero through seven.
+    /// @param grant Full register and additional Lock byte permission.
+    /// @return Corroborated data with explicit volatile or persistent origin.
+    Ds2430aRead readApplication(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant) noexcept;
+    /// @param job One reservation and deadline for both regions and status.
+    /// @param request Capture on Otp bytes zero through seven.
+    /// @param grant Capture permission over the register and additional Lock byte.
+    /// @param eeprom Separate Corroborate grant over all ordinary bytes at the same source.
+    /// @return Read-only capture. Discard both regions on any failure.
+    Ds2430aRead captureDs2430a(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                              const MemoryGrant& eeprom) noexcept;
+    /// @param job Whole-operation reservation and deadline including release and verification.
+    /// @param request CopyAndLock on Otp bytes zero through seven.
+    /// @param permit Separate permission consumed before opening. Never replay a possible copy.
+    /// @return Permanent register and lock evidence, independent of ordinary EEPROM.
+    ApplicationResult copyAndLock(BusRequest job, const MemoryRequest& request, ApplicationPermit& permit) noexcept;
+
     /// @return Drop this claim and cache. Retry after an active session ends.
     Status end() noexcept;
 
@@ -332,6 +358,8 @@ private:
     ProtectionResult runWrite(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                                const ControlCheck* history, MemoryStorage storage, struct Provision* provision,
                                bool once = false, std::optional<std::uint8_t> fillByte = {}) noexcept;
+    Ds2430aRead inspectDs2430a(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                               MemoryOp operation, const MemoryGrant* eeprom) noexcept;
     Status checkBinding(const MemorySource& source) const noexcept;
     Transfer check(BusRequest request, bool recovery) noexcept;
 };

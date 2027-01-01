@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "OneWireEEPROM/Types.h"
+#include "Ds2430a.h"
 
 #include <algorithm>
 #include <functional>
@@ -58,6 +59,8 @@ const char* toString(AttemptKind value) noexcept {
     case AttemptKind::Protection: return "Protection";
     case AttemptKind::UserBytes: return "UserBytes";
     case AttemptKind::Emulated: return "Emulated";
+    case AttemptKind::KeyedEdit: return "KeyedEdit";
+    case AttemptKind::ApplicationLock: return "ApplicationLock";
     }
     return "Unknown";
 }
@@ -89,10 +92,29 @@ bool validSuccess(const Transfer& transfer) noexcept {
            transfer.phase <= ProtocolPhase::Cleanup && !transfer.index;
 }
 
+#ifdef OWE_DS2430A
+constexpr auto lastAttempt = AttemptKind::ApplicationLock;
+// DS2430A has no completion reply. A conclusive result always needs
+// two preimages, the echo and two readbacks, plus four lock samples
+// for OTP. Each independent acquisition sends two searches, Match and
+// a two-byte header. Staging adds one search, three Matches and six
+// framing bytes (including the powered key).
+bool keyedEvidence(const UnitResult& unit, const Transfer& transfer) noexcept {
+    const bool lock = unit.attempt == AttemptKind::ApplicationLock;
+    const auto width = lock ? 8u : 32u;
+    return !unit.physical.offset && unit.physical.length == width &&
+           unit.stagedBytes == width && !transfer.txOverflow && !transfer.rxOverflow &&
+           transfer.txBytes == (lock ? 8u : 4u) * 13 + 34 + width &&
+           transfer.rxBytes == 5 * width + (lock ? 4u : 0u);
+}
+#else
+constexpr auto lastAttempt = AttemptKind::Emulated;
+#endif
+
 bool completedCopy(const UnitResult& unit) noexcept {
     return unit.compare && unit.compare->ok() && !unit.skipped &&
            unit.stagedBytes == unit.physical.length && unit.write && unit.write->ok() &&
-           unit.attempt && *unit.attempt <= AttemptKind::Emulated && unit.copy == CopyState::Confirmed;
+           unit.attempt && *unit.attempt <= lastAttempt && unit.copy == CopyState::Confirmed;
 }
 } // namespace
 
@@ -139,7 +161,7 @@ Status ReadResult::recordChunk(Range slice, std::size_t expectedRx, Transfer obs
 }
 
 Status UnitResult::recordAttempt(AttemptKind kind, CopyState state) noexcept {
-    if (kind > AttemptKind::Emulated || state > CopyState::Confirmed ||
+    if (kind > lastAttempt || state > CopyState::Confirmed ||
         (attempt && *attempt != kind) || state < copy || skipped || verify ||
         (write && !write->ok()) ||
         !compare || !compare->ok() || physical.length == 0 ||
@@ -209,6 +231,11 @@ Status unitStatus(const UnitResult& unit) noexcept {
     }
     if (!unit.write || !unit.write->msg || unit.stagedBytes > unit.physical.length) return inconsistent;
     if (!unit.write->ok()) return *unit.write;
+#ifdef OWE_DS2430A
+    if ((unit.attempt == AttemptKind::KeyedEdit || unit.attempt == AttemptKind::ApplicationLock) &&
+        unit.copy == CopyState::Possible && unit.verify && unit.verify->msg && !unit.verify->ok() &&
+        !unit.mismatch) return *unit.verify;
+#endif
     if (!completedCopy(unit) || !unit.verify || !unit.verify->msg) return inconsistent;
     if (unit.mismatch && !unit.verify->is(Err::VerifyMismatch)) return inconsistent;
     return *unit.verify;
@@ -233,7 +260,20 @@ void accountUnit(WriteResult& result, const UnitResult& unit, bool compared,
     // one whole image. The profile checks exact frame and acquisition counts.
     const bool staged = compared && !unit.skipped && unit.stagedBytes <= range.length &&
                         consume(txLeft, unit.stagedBytes);
-    const bool confirmed = completedCopy(unit);
+    bool confirmed = completedCopy(unit);
+    bool creditCopy = unit.copy == CopyState::Confirmed;
+    bool mismatch = false;
+#ifdef OWE_DS2430A
+    const bool keyed = unit.attempt == AttemptKind::KeyedEdit || unit.attempt == AttemptKind::ApplicationLock;
+    if (keyed) {
+        const bool observed = staged && keyedEvidence(unit, result.transfer);
+        confirmed = confirmed && observed && status.ok();
+        creditCopy = confirmed;
+        mismatch = observed && unit.copy == CopyState::Possible && status.is(Err::VerifyMismatch) &&
+                   unit.verify && unit.verify->is(Err::VerifyMismatch) && unit.write && unit.write->ok();
+        if (!confirmed && !mismatch && (status.ok() || status.is(Err::VerifyMismatch))) status = inconsistent;
+    }
+#endif
     const bool completed = staged && confirmed;
     if (status.ok() || (confirmed && status.is(Err::VerifyMismatch))) {
         const bool supported = unit.skipped ? compared : completed && consume(readbackLeft, range.length);
@@ -242,12 +282,12 @@ void accountUnit(WriteResult& result, const UnitResult& unit, bool compared,
 
     // Keep wear even on contradictory evidence. A failed verification can
     // leave the contents unknown despite confirmed programming completion.
-    if (unit.copy == CopyState::Confirmed) {
+    if (creditCopy) {
         ++result.confirmedCopies;
     } else if (unit.copy != CopyState::Unsent) {
         ++result.possibleCopies;
     }
-    const bool mismatch = completed && status.is(Err::VerifyMismatch);
+    mismatch = mismatch || (completed && status.is(Err::VerifyMismatch));
     if (unit.copy != CopyState::Unsent && !(completed && status.ok()) &&
         !mismatch && !result.uncertain) {
         result.uncertain = range;

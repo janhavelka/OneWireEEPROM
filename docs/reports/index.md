@@ -45,6 +45,8 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 36 | [report](prompt_36.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 37 | [report](prompt_37.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 39 | [report](prompt_39.md) | efe2458799d22b1a3007e56eaef6e7fdc0c3b310 | COMPLETE |
+| 40 | [report](prompt_40.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
+| 41 | [report](prompt_41.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
 | 42 | [report](prompt_42.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 45 | [report](prompt_45.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 

@@ -1917,6 +1917,7 @@ if __name__ == "__main__":
     parser.add_argument("--ds28e07", action="store_true")
     parser.add_argument("--ds2433", action="store_true")
     parser.add_argument("--ds24b33a", action="store_true")
+    parser.add_argument("--ds2430a", action="store_true")
     args = parser.parse_args()
     from hil_plan import PROFILES
     if args.ds28e07:
@@ -1926,5 +1927,8 @@ if __name__ == "__main__":
         PROFILES.append([9, 0, 3, 512, 32])
     if args.ds24b33a:
         PROFILES.append([6, 0, 11, 512, 32])
+    if args.ds2430a:
+        # The console reports only ordinary DS2430A operations.
+        PROFILES.append([10, 0, 11, 32, 32])
     EXE = args.executable.resolve()
     unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])

@@ -26,9 +26,28 @@ from hil_protocol import decode, exact, terminal
 
 PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
-SOURCES = PIO_SOURCES - {"Ds28e07.cpp", "Ds2433.cpp", "Ds24b33A.cpp"}
-DS28E07_SOURCES = SOURCES | {"Ds28e07.cpp"}
-FAMILY23 = ("DS2433", "DS24B33A")
+# Independent inventory of optional parts in registry order.
+PARTS = {"DS28E07": (8, "Ds28e07.cpp"), "DS2433": (9, "Ds2433.cpp"),
+         "DS24B33A": (6, "Ds24b33A.cpp"), "DS2430A": (10, "Ds2430a.cpp")}
+SOURCES = PIO_SOURCES - {name for _, name in PARTS.values()}
+# Baseline, each part alone and every part together.
+SELECTIONS = {"default": (), **{part.lower(): (part,) for part in PARTS}, "combined": tuple(PARTS)}
+
+
+def profile_flags(parts, prefix="-D"):
+    return [f"{prefix}ONEWIRE_EEPROM_PROFILE_{part}=1" for part in parts]
+
+
+def expect_flags(parts, prefix=""):
+    return [f"{prefix}ONEWIRE_TEST_EXPECT_{part}=1" for part in parts]
+
+
+def selected_sources(parts):
+    return SOURCES | {PARTS[part][1] for part in parts}
+
+
+def selected_ids(parts):
+    return "standard:1,2,3,4" + "".join(f",{PARTS[part][0]}" for part in parts)
 
 
 def command(*args, expected_error=None, **options):
@@ -226,6 +245,9 @@ def verify_source_guards(repo):
                     original.replace(b"DS2433 9", b"DS2433 6"),
                     original.replace(b"DS24B33A 6", b"DS24B33A 9"),
                     original.replace(b"src/Ds28e07.cpp", b"src/Bus.cpp"),
+                    original.replace(b"DS2430A 10", b"DS2430A 8"),
+                    original.replace(b"src/Ds2430a.cpp", b"src/Bus.cpp"),
+                    original.replace(b'string(APPEND onewireeeprom_selection ",${id}")', b""),
                     original.replace(b"src/Bus.cpp", b"src/Bus.cpp src/Bus.cpp"),
                     original.replace(b"CONFIG_${name}=1", b"CONFIG_${name}=0"),
                     original.replace(b"ON|OFF|0|1", b"ON|OFF|0|1|2"),
@@ -478,23 +500,30 @@ def verify_clients(base, first, second, version):
     compile_inventory(disabled, copied / "OneWireEEPROM", SOURCES, (copied / "main.cpp",))
     if f"{version} unverified" not in build_and_test(disabled):
         raise RuntimeError("copied consumer did not report unverified")
-    for flag, error in (("2", "Select DS28E07"), ("0", "Conflicting DS28E07")):
-        command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_PROFILE_DS28E07={flag}",
-                *(["-DONEWIRE_EEPROM_CONFIG_DS28E07=1"] if flag == "0" else []),
-                "-I", str(copied / "OneWireEEPROM/include"), str(copied / "main.cpp"), expected_error=error)
-    selected = base / "copied-ds28e07"
-    configure(copied, selected, "-DONEWIRE_EEPROM_PROFILE_DS28E07=ON",
-              "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,8")
-    compile_inventory(selected, copied / "OneWireEEPROM", DS28E07_SOURCES, (copied / "main.cpp",))
-    build_and_test(selected)
-    combined = base / "copied-family23"
-    configure(copied, combined, *(f"-DONEWIRE_EEPROM_PROFILE_{part}=ON" for part in FAMILY23),
-              "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,9,6")
-    compile_inventory(combined, copied / "OneWireEEPROM", SOURCES | {"Ds2433.cpp", "Ds24b33A.cpp"},
-                      (copied / "main.cpp",))
-    build_and_test(combined)
+    for part in PARTS:
+        for flag, error in (("2", "Select"), ("0", "Conflicting")):
+            command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_PROFILE_{part}={flag}",
+                    *([f"-DONEWIRE_EEPROM_CONFIG_{part}=1"] if flag == "0" else []),
+                    "-I", str(copied / "OneWireEEPROM/include"), str(copied / "main.cpp"),
+                    expected_error=f"{error} {part}")
+    for mode, parts in SELECTIONS.items():
+        if not parts:
+            continue
+        selected = base / ("copied-" + mode)
+        configure(copied, selected, *profile_flags(parts),
+                  f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(parts)}")
+        compile_inventory(selected, copied / "OneWireEEPROM", selected_sources(parts), (copied / "main.cpp",))
+        build_and_test(selected, ("packed_client",))
     verify_install(base, base / "b-composed", second, version)
     installed = base / "installed-client"
+    combined = base / "installed-combined"
+    command("cmake", "--install", str(base / "copied-combined"), "--prefix", str(combined))
+    lookup = ("-DONEWIRE_TEST_PROVIDER=installed", f"-DCMAKE_PREFIX_PATH={combined}",
+              f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(PARTS)}")
+    configure(installed, base / "combined-pass", *lookup)
+    build_and_test(base / "combined-pass", ("packed_client",))
+    configure(installed, base / "combined-conflict", *lookup, "-DONEWIRE_EEPROM_PROFILE_DS2430A=OFF",
+              expected_error="Conflicting DS2430A")
     configure(installed, base / "absent", "-DONEWIRE_TEST_MODE=absent")
     compile_inventory(base / "absent", installed, (), (installed / "main.cpp",))
     build_and_test(base / "absent")
@@ -609,29 +638,22 @@ target_link_libraries(probe PRIVATE custom)
 enable_testing()
 add_test(NAME source_list COMMAND probe)
 ''', encoding="utf-8")
-    option = "-DONEWIRE_EEPROM_PROFILE_DS28E07="
-    for mode, parts, files, suffix in (
-            ("default", (), SOURCES, ""),
-            ("selected", ("DS28E07",), DS28E07_SOURCES, ",8"),
-            ("ds2433", ("DS2433",), SOURCES | {"Ds2433.cpp"}, ",9"),
-            ("ds24b33a", ("DS24B33A",), SOURCES | {"Ds24b33A.cpp"}, ",6"),
-            ("all", ("DS28E07", *FAMILY23), PIO_SOURCES, ",8,9,6")):
+    for mode, parts in SELECTIONS.items():
         build = base / ("source-" + mode)
-        flags = [f"-DONEWIRE_EEPROM_PROFILE_{part}=ON" for part in parts]
-        expected = ";".join(f"ONEWIRE_TEST_EXPECT_{part}=1" for part in parts)
-        configure(source, build, *flags, f"-DEXPECT_PROFILES={expected}")
-        compile_inventory(build, core, files, [source / "main.cpp"])
+        configure(source, build, *profile_flags(parts), f"-DEXPECT_PROFILES={';'.join(expect_flags(parts))}")
+        compile_inventory(build, core, selected_sources(parts), [source / "main.cpp"])
         command("cmake", "--build", str(build), "--parallel", "1")
         command("ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error")
-        selection = "standard:1,2,3,4" + suffix
-        if (build / "selection.txt").read_text(encoding="utf-8") != selection:
+        if (build / "selection.txt").read_text(encoding="utf-8") != selected_ids(parts):
             raise RuntimeError(f"wrong source list metadata: {mode}")
         print(f"PASS: source list {mode} inventory and registry", flush=True)
-    configure(source, base / "source-invalid", option + "2", expected_error="Invalid DS28E07")
-    omitted = base / "source-omitted"
-    configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", "-DEXPECT_PROFILES=ONEWIRE_TEST_EXPECT_DS28E07=1")
-    command("cmake", "--build", str(omitted), "--target", "custom", "--parallel", "1",
-            expected_error="onewireeeprom_definitions")
+    for part in PARTS:
+        option = f"-DONEWIRE_EEPROM_PROFILE_{part}="
+        configure(source, base / ("source-invalid-" + part), option + "2", expected_error=f"Invalid {part}")
+        omitted = base / ("source-omitted-" + part)
+        configure(source, omitted, option + "ON", "-DOMIT_DEFINITIONS=ON", f"-DEXPECT_PROFILES={expect_flags([part])[0]}")
+        command("cmake", "--build", str(omitted), "--target", "custom", "--parallel", "1",
+                expected_error="onewireeeprom_definitions")
 
 
 def verify_idf_registration(base):
@@ -665,24 +687,21 @@ function(discover)
 endfunction()
 discover()
 ''', encoding="utf-8")
-    for option, selection in (("0", "standard:1,2,3,4"), ("1", "standard:1,2,3,4,8")):
-        command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", f"-DEXPECTED={selection}",
-                f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07={option}", "-P", "discover.cmake", cwd=outside)
-    family_flags = [f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_{part}=1" for part in FAMILY23]
-    command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", "-DEXPECTED=standard:1,2,3,4,9,6",
-            *family_flags, "-P", "discover.cmake", cwd=outside)
+    for parts in SELECTIONS.values():
+        command("cmake", f"-DCOMPONENT={(source / 'OneWireEEPROM').as_posix()}", f"-DEXPECTED={selected_ids(parts)}",
+                *profile_flags(parts, "-DCONFIG_"), "-P", "discover.cmake", cwd=outside)
     print("PASS: component discovery outside the library directory (host stub)", flush=True)
-    configure(source, base / "idf-invalid", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
-              "-DONEWIRE_EEPROM_PROFILE_DS28E07=2", expected_error="Invalid DS28E07")
-    configure(source, base / "idf-conflict", "-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",
-              "-DONEWIRE_EEPROM_PROFILE_DS28E07=OFF", expected_error="Conflicting DS28E07")
-    for mode, flags in (("idf-ds28e07", ("-DCONFIG_ONEWIRE_EEPROM_PROFILE_DS28E07=1",)),
-                        ("idf-family23", family_flags), ("idf-baseline", ()), ("idf-disabled", (
-            "-DONEWIRE_EEPROM_OVERDRIVE=OFF", "-DCMAKE_CXX_FLAGS=-DONEWIRE_EEPROM_OVERDRIVE=0"))):
-        build = base / mode
+    for part in PARTS:
+        for value, error in (("2", "Invalid"), ("OFF", "Conflicting")):
+            configure(source, base / f"idf-{error.lower()}-{part}", f"-DCONFIG_ONEWIRE_EEPROM_PROFILE_{part}=1",
+                      f"-DONEWIRE_EEPROM_PROFILE_{part}={value}", expected_error=f"{error} {part}")
+    cases = [(mode, profile_flags(parts, "-DCONFIG_"), selected_sources(parts)) for mode, parts in SELECTIONS.items()]
+    cases.append(("disabled", ["-DONEWIRE_EEPROM_OVERDRIVE=OFF",
+                                "-DCMAKE_CXX_FLAGS=-DONEWIRE_EEPROM_OVERDRIVE=0"], SOURCES))
+    for mode, flags, sources in cases:
+        build = base / ("idf-" + mode)
         configure(source, build, *flags)
-        files = {"idf-ds28e07": DS28E07_SOURCES, "idf-family23": SOURCES | {"Ds2433.cpp", "Ds24b33A.cpp"}}
-        compile_inventory(build, source / "OneWireEEPROM", files.get(mode, SOURCES))
+        compile_inventory(build, source / "OneWireEEPROM", sources)
         command("cmake", "--build", str(build), "--parallel", "2")
         print(f"PASS: {mode} component source inventory (host stub)", flush=True)
 
@@ -720,16 +739,15 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
                PLATFORMIO_SETTING_ENABLE_TELEMETRY="no", PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL="0")
     pio = [sys.executable, "-m", "platformio", "run", "-e", "native"]
     # The client gets the expected selection separately from the library option.
-    # The last build loses the option and has to fail.
-    for mode, flags, expected in (("baseline", "", 0), ("disabled", " -DONEWIRE_EEPROM_OVERDRIVE=0", 0),
-                                  ("ds28e07", " -DONEWIRE_EEPROM_PROFILE_DS28E07=1", 1),
-                                  ("family23", " -DONEWIRE_EEPROM_PROFILE_DS2433=1 -DONEWIRE_EEPROM_PROFILE_DS24B33A=1", 0),
-                                  ("lost family23", "", 0), ("lost option", "", 1)):
-        if mode.endswith("family23"):
-            flags += " -DONEWIRE_TEST_EXPECT_DS2433=1 -DONEWIRE_TEST_EXPECT_DS24B33A=1"
+    # Losing a requested option has to fail, including a partial selection.
+    cases = [(mode, profile_flags(parts), parts) for mode, parts in SELECTIONS.items()]
+    cases += [("disabled", ["-DONEWIRE_EEPROM_OVERDRIVE=0"], ()),
+              *((f"lost {part}", profile_flags(other for other in PARTS if other != part), tuple(PARTS))
+                for part in PARTS)]
+    for mode, flags, parts in cases:
         (project / "platformio.ini").write_text(
             f"[env:native]\nplatform = platformio/native@1.2.1\n{dependency}"
-            f"build_flags = -std=c++17{flags} -DONEWIRE_TEST_EXPECT_DS28E07={expected}\n", encoding="utf-8")
+            f"build_flags = -std=c++17 {' '.join([*flags, *expect_flags(parts, '-D')])}\n", encoding="utf-8")
         command(*pio, cwd=project, env=env)
         command(*pio, "-t", "compiledb", cwd=project, env=env)
         records = json.loads((project / "compile_commands.json").read_text(encoding="utf-8"))
@@ -744,7 +762,7 @@ def verify_git_consumer(base, repo, cache, version, worktree=False):
         programs = project / ".pio/build/native"
         # PlatformIO native names the executable program or program.exe.
         program = next(path for path in (programs / "program.exe", programs / "program") if path.is_file())
-        if mode in ("lost option", "lost family23"):
+        if mode.startswith("lost "):
             command(str(program), "unverified", version, expected_error=f"{version} unverified")
             continue
         if command(str(program), "unverified", version).strip() != f"{version} unverified":

@@ -81,10 +81,12 @@ enum class AttemptKind : std::uint8_t {
     Preparation, ///< DS2431 FFh preparation under separate authority.
     Protection,  ///< Dedicated permanent DS2431 register transition.
     UserBytes,   ///< Dedicated DS2431 user field edit.
-    Emulated     ///< DS2431 emulated data, clearing bits only.
+    Emulated,    ///< DS2431 emulated data, clearing bits only.
+    KeyedEdit,   ///< DS2430A ordinary copy without a completion byte.
+    ApplicationLock ///< DS2430A irreversible application copy without a completion byte.
 };
 
-/// Trigger evidence independent of readback.
+/// Trigger evidence. A part without a completion byte needs corroborated readback for confirmation.
 enum class CopyState : std::uint8_t {
     Unsent,    ///< Trigger known unsent.
     Possible,  ///< Programming may have started.
