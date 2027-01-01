@@ -18,6 +18,10 @@ constexpr bool blockControls(const Profile& p) noexcept {
 constexpr Range ecRegisters{0x0a00, 32};
 
 #if OWE_DS28EC20
+bool fitsEcTiming(const LineEnvelope& e) noexcept;
+bool fitsEcWindow(const OperatingWindow& w) noexcept;
+bool fitsEcPower(const CopyCircuit& circuit) noexcept;
+
 // ADI 19-6067 Rev 10 pp. 3-6, 9-17, 25-27. No numeric programming
 // floor is specified. Zero requires the separate table proof in planMemory.
 constexpr Profile ecFacts(ProfileId id) noexcept {
@@ -25,14 +29,15 @@ constexpr Profile ecFacts(ProfileId id) noexcept {
               {ReadEffect::BadSequence, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x1f, 0x40},
               CopyRequirement{900, 0, 5250, 5, 10000}};
     p.commands.memoryCrc = FrameCrc::Inverted16;
+    p.idleNa = id == ProfileId::Ds28ec20 ? 3500u : 30000u;
+    p.timing = fitsEcTiming;
+    p.supplyTable = fitsEcWindow;
+    p.residual = fitsEcPower;
     p.minimumMv = 3135;
     p.readImplemented = p.writeImplemented = true;
     return p;
 }
 
-bool fitsEcTiming(const LineEnvelope& e) noexcept;
-bool fitsEcWindow(OperatingWindow w) noexcept;
-bool fitsEcPower(const Transport& port, OperatingWindow w) noexcept;
 constexpr std::size_t ecBlockBytes = 256; // Rev 10 Fig. 5, eight pages per control.
 Status checkEcControls(const MemoryPlan& plan, const std::uint8_t* bytes) noexcept;
 #endif

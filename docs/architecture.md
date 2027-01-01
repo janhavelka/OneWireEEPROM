@@ -600,6 +600,23 @@ mode. Perform that transition explicitly before finishing. If it is
 missing, retain the lease and use explicit recovery to restore and
 verify standard timing before new traffic.
 
+### Declared line population
+
+The [optional profile guide](optional-profiles.md#standard-speed-line-limits)
+describes the owner records. At standard speed a mixed declaration needs
+at least 480 us of reset high even if `singleTiming` was set. With more
+than one position, allow a presence pulse up to 285 us. The earliest
+participant can pull low at 15 us and the last can release at 300 us.
+See the [reset timing rules](prompts/SILICON.md#line-envelope).
+
+A declaration must be consistent before even a master snapshot or
+inventory request. A copy circuit on a route with writable parts must
+be able to account for all peers of at least one potential target.
+A typed copy excludes exactly one input of the selected type from
+peer current. A raw copy must cover the largest peer load among all
+writable targets. Both require controlled insertion, and the total
+current must fit the line, circuit and backend guarantees.
+
 ### Programming admission
 
 For each physical unit, the profile supplies the target maximum current,
@@ -610,8 +627,11 @@ for the same line, configuration, speed and live envelope ID. Changing
 any guarantee requires a new owner record.
 Match the requested speed to the supply even for raw callbacks.
 Refuse typical-only limits, host-controlled shutoff and out-of-range
-voltages. The current ordinary path accepts only 2.8–5.25 V requests.
-It has no programming-voltage or EPROM pulse control.
+voltages. Raw calls and ordinary profiles require 2.8–5.25 V.
+Only a typed copy with a [DS28EC20/A residual-voltage proof](optional-profiles.md#ec-programming-and-locks)
+can use a lower loaded floor. The owner must still bound that floor and
+keep the common rail within every declared participant's supply table.
+The driver has no programming-voltage or EPROM pulse control.
 
 The [copy admission calculation](prompts/SILICON.md#copy-admission)
 adds peer, charging and board currents to the target maximum and checks

@@ -14,6 +14,7 @@ constexpr Profile ds2433Facts() noexcept {
     p.startupUs = 5; // Note 6 at 5 kohm. Require owner-reviewed charging and presence exclusion too.
     p.maximumMv = 6000;
     p.readImplemented = true;
+    p.idleNa = 5000;
     return p;
 }
 constexpr Profile ds2433 = ds2433Facts();

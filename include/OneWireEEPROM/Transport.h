@@ -50,14 +50,29 @@ struct TimingWindow {
     std::uint32_t maxNs{}; ///< Latest edge or longest duration in nanoseconds.
 };
 
-/// Board conditions for a route that can contain TI SDQ FRAM.
-/// The owner verifies the load and startup separately for the entire population.
-struct TmfLine {
+enum class ProfileId : std::uint8_t;
+
+/// Maximum simultaneous population of one exact part, including silent devices.
+struct LinePart {
+    ProfileId id{};              ///< Compiled exact profile, never a family code.
+    std::uint16_t count{};       ///< Positive number of positions.
+};
+
+/// Immutable owner declaration for the entire configuration epoch.
+struct LinePopulation {
+    const LinePart* parts{};     ///< Caller-owned, one entry per distinct exact profile.
+    std::size_t size{};          ///< Number of entries, not positions.
+    std::uint32_t minimumMv{};   ///< Common pull-up rail including negative excursions.
+    std::uint32_t maximumMv{};   ///< Common rail including overshoot.
+    std::int16_t minimumC{};     ///< Coldest participant temperature.
+    std::int16_t maximumC{};     ///< Hottest participant temperature.
+    std::uint32_t availableUa{}; ///< Guaranteed line current for all simultaneous loads.
     std::uint32_t pullupOhm{};    ///< Nominal external resistor.
     std::uint32_t tolerancePpm{}; ///< Worst resistor tolerance in parts per million.
     std::uint32_t cablePf{};      ///< Upper bound on total cable capacitance in pF.
     bool noAddedCapacitor{};      ///< No decoupling or bypass capacitor on SDQ.
-    bool startupVerified{};       ///< Independent settling bound without a hard reset.
+    bool startupVerified{};       ///< Settling, charging and recovery reviewed at full population.
+    bool insertionControlled{};   ///< Insertion excluded or isolated during programming.
 };
 
 /// Immutable result of intersecting a reviewed route with its entire permitted
@@ -86,12 +101,7 @@ struct LineEnvelope {
     TimingWindow slot{};          ///< Entire slot including loaded recovery.
     std::uint32_t presenceEndNs{}; ///< Latest end from reset rise, including overlapping participants.
 
-    std::optional<TmfLine> tmf{}; ///< Required even for inventory on a declared TMF route.
-    /// DS28EC20 population on this route, including unselected and silent peers.
-    std::uint16_t ds28ec20Count{};  ///< Original parts within the reviewed population.
-    std::uint16_t ds28ec20ACount{}; ///< A parts, each with a separate initial charging load.
-    bool startupLoadReviewed{};    ///< Charging, recovery and pull-up bounds reviewed for this population.
-    bool insertionControlled{};    ///< Insertion excluded or electrically isolated throughout copies.
+    const LinePopulation* population{}; ///< Keep this and its entries alive and immutable while bound.
 
     /// @return Internal consistency of the derived bounds. The owner validates their provenance.
     bool valid() const noexcept;
@@ -227,6 +237,7 @@ struct CopyRequirement {
     std::uint32_t offsetUs{};    ///< Guaranteed time from trailing edge to programming start.
     std::uint32_t holdUs{};      ///< Full required duration after offset.
     WireSpeed speed{};           ///< Profile speed for reviewed copy admission.
+    bool residualProof{};        ///< Typed copy has a separate residual-voltage proof. Ignored for raw calls.
 };
 
 /// Bounds at the device under load for this line and speed.

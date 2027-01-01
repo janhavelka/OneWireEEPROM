@@ -22,7 +22,7 @@ bool fitsEcTiming(const LineEnvelope& e) noexcept {
 }
 
 // Rev 10 pp. 1 and 28 specify +/-5% for the 3.3 V table on pp. 5-6.
-bool fitsEcWindow(OperatingWindow w) noexcept {
+bool fitsEcWindow(const OperatingWindow& w) noexcept {
     return (w.minimumMv >= 4000 && w.maximumMv <= 5250) ||
            (w.minimumMv >= 3135 && w.maximumMv <= 3465 && w.minimumC >= 0 && w.maximumC <= 70);
 }
@@ -31,27 +31,7 @@ bool fitsEcWindow(OperatingWindow w) noexcept {
 // the RPUP range. Require no greater loss than that worst-case path,
 // including every peer and transient. Transport independently checks
 // the owner's loaded floor, aggregate current and autonomous interval.
-bool fitsEcPower(const Transport& port, OperatingWindow w) noexcept {
-    const auto& e = *port.envelope;
-    const auto& c = *port.circuit;
-    if (!e.ds28ec20Count && !e.ds28ec20ACount) return true;
-    if (!e.insertionControlled) return false;
-    const bool original = w.participant == ProfileId::Ds28ec20;
-    const bool a = w.participant == ProfileId::Ds28ec20A;
-    // Round 3.5 uA up after summing. The programmed device draws IPROG.
-    const auto peers = (7u * (e.ds28ec20Count - unsigned(original)) + 1u) / 2u +
-                       30u * (e.ds28ec20ACount - unsigned(a));
-    if (c.peerUa < peers) return false;
-    // The rail must stay in one supply table even when a peer is programmed.
-    const auto peak = std::uint64_t{c.sourceMaxMv} + c.overshootMv;
-    if (peak > 5250) return false;
-    auto rail = w;
-    rail.minimumMv = c.sourceMinMv;
-    rail.maximumMv = static_cast<std::uint32_t>(peak);
-    if (!fitsEcWindow(rail)) return false;
-    if (!original && !a) return true;
-    if (c.sourceMinMv < w.minimumMv || c.sourceMaxMv > w.maximumMv ||
-        c.pullupMilliOhm < 300000 || c.pullupMilliOhm > 2200000) return false;
+bool fitsEcPower(const CopyCircuit& c) noexcept {
     const auto load = 900ULL + c.peerUa + c.chargingUa + c.boardUa;
     const auto losses = (std::uint64_t{c.fixedMv} + c.droopMv) * 1000000;
     const auto path = std::uint64_t{c.sourceMilliOhm} + c.loopMilliOhm +

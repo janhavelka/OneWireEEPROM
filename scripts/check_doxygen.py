@@ -51,16 +51,18 @@ TRANSPORT = {
     "OwnerState": "connection configuration cancelled authorized envelopeId poweredUs exclusiveRom",
     "Line": "master channel configuration",
     "TimingWindow": "minNs maxNs",
-    "TmfLine": "pullupOhm tolerancePpm cablePf noAddedCapacitor startupVerified",
+    "LinePart": "id count",
+    "LinePopulation": ("parts size minimumMv maximumMv minimumC maximumC availableUa pullupOhm tolerancePpm "
+                       "cablePf noAddedCapacitor startupVerified insertionControlled"),
     "LineEnvelope": ("line id speed apu tickUs startupUs riseNs recoveryNs beforeResetNs resetHighNs "
                      "singleTiming resetLow presenceDelay presenceWidth presenceSample writeZero "
-                     "writeOne readLow readSample slot presenceEndNs tmf ds28ec20Count ds28ec20ACount startupLoadReviewed insertionControlled valid"),
+                     "writeOne readLow readSample slot presenceEndNs population valid"),
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
     "Reply": ("status phase count copy sample bits heldUs index idleNs beforeResetNs resetHighNs resetLow "
               "presenceDelay presenceWidth armId floorUs safeUs"),
     "Dispatch": "line lease phase remainingUs limitUs envelope circuit supply armId",
-    "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs speed",
+    "CopyRequirement": "loadUa floorMv ceilingMv offsetUs holdUs speed residualProof",
     "CopyCircuit": ("line envelopeId speed guaranteed switched sourceMinMv sourceMaxMv sourceUa "
                     "peerUa chargingUa boardUa sourceMilliOhm switchMilliOhm loopMilliOhm "
                     "pullupMilliOhm fixedMv droopMv overshootMv floorMv ceilingMv edge armUs "
@@ -102,7 +104,7 @@ PROFILE = {
                        "copyCrc completion"),
     "Profile": ("id manufacturer documentRevision family capacity pageBytes scratchpadBytes minimumCopyBytes "
                 "unitBytes controls commands copy overdriveOffsetUs startupUs minimumC maximumC minimumMv "
-                "maximumMv erasedByte readImplemented writeImplemented"),
+                "maximumMv erasedByte readImplemented writeImplemented idleNa timing supplyTable residual"),
     "CompiledPart": "variants count mode",
     "ProfileSelection": "ids mode optional matches",
     "ScratchpadFrame": "endingOffset writeCrc fullUnit",

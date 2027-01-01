@@ -63,6 +63,8 @@ struct Fixture {
     Transport port{bridge.port(0)};
     CopyCircuit circuit{syntheticCircuit(port.line)};
     LineEnvelope line{searchLine(port)};
+    LinePart parts[2]{};
+    LinePopulation population{};
     Chip chip;
     Bus bus;
     ClaimSlot slot;
@@ -83,9 +85,10 @@ struct Fixture {
         circuit.sourceUa = 2000;
         circuit.edge = {500, 1000};
         circuit.releaseUs = 10011;
-        line.ds28ec20Count = id == original;
-        line.ds28ec20ACount = id == revision;
-        line.startupLoadReviewed = line.insertionControlled = true;
+        parts[0] = {id, 1};
+        population = {parts, 1, w.minimumMv, w.maximumMv, w.minimumC, w.maximumC,
+                      2000, 300, 0, 0, true, true, true};
+        line.population = &population;
         port.envelope = &line;
         port.circuit = &circuit;
         port.supply = CopySupply{2000, 2800, w.maximumMv, 0, 10006};
@@ -160,8 +163,7 @@ void limits(ProfileId id) {
         Fixture f(id, low, false);
         auto line = f.line;
         CHECK(fitsProfile(*p, line));
-        f.line.ds28ec20Count = f.line.ds28ec20ACount = 0;
-        f.line.startupLoadReviewed = false;
+        f.line.population = nullptr;
         CHECK(fitsProfile(*p, f.line)); // Waveform only, including backend startup.
         const auto configForTarget = f.driver.getSettings().config;
         CHECK(f.driver.bind(f.bus, configForTarget).is(Err::UnsupportedProfile));
@@ -169,8 +171,9 @@ void limits(ProfileId id) {
         line.speed = WireSpeed::Overdrive;
         CHECK(!fitsProfile(*p, line));
         line = f.line;
-        line.startupLoadReviewed = false;
+        f.population.startupVerified = false;
         CHECK(!line.valid());
+        f.population.startupVerified = true;
         line = f.line;
         line.startupUs = 1999;
         CHECK(!line.valid());
@@ -199,11 +202,11 @@ void limits(ProfileId id) {
         CHECK(plan.acquisitions == 6 && plan.workspaceBytes == 165 && plan.commandsPerCall == 996);
         CHECK(plan.extent.offset == 224 && plan.extent.length == 64 && plan.risk->length == 64);
         f.bridge.trace.total = 0;
-        f.line.insertionControlled = false;
+        f.population.insertionControlled = false;
         CHECK(planMemory(f.q, plan).is(Err::PowerUnavailable));
-        f.line.insertionControlled = true;
-        ++f.line.ds28ec20ACount;
-        f.circuit.peerUa = 29;
+        f.population.insertionControlled = true;
+        ++f.parts[0].count;
+        f.circuit.peerUa = id == revision ? 29u : 3u;
         CHECK(planMemory(f.q, plan).is(Err::PowerUnavailable));
         f.circuit.peerUa = 30;
         CHECK(planMemory(f.q, plan).ok());
@@ -219,8 +222,8 @@ void limits(ProfileId id) {
     // The target can also be another family on the same route.
     {
         Fixture f(id);
-        f.line.ds28ec20Count = 0;
-        f.line.ds28ec20ACount = 1;
+        f.parts[1] = {ProfileId::Ds2431A2Plus, 1};
+        f.population.size = 2;
         auto peer = f.q;
         peer.source.rom = {0x2d, 1, 2, 3, 4, 5, 6, 0x57};
         peer.source.identity = {ProfileId::Ds2431A2Plus, 1};
@@ -228,11 +231,11 @@ void limits(ProfileId id) {
         peer.region.physical = {0, 128};
         peer.span = {0, 1};
         MemoryPlan plan{};
-        f.circuit.peerUa = 29;
+        f.circuit.peerUa = id == revision ? 29u : 3u;
         CHECK(planMemory(peer, plan).is(Err::PowerUnavailable));
         f.circuit.peerUa = 30;
         CHECK(planMemory(peer, plan).ok());
-        peer.source.window.maximumMv = f.port.supply->maximumMv = f.circuit.ceilingMv = 5250;
+        peer.source.window.maximumMv = f.circuit.ceilingMv = 5250;
         f.circuit.overshootMv = 1;
         CHECK(planMemory(peer, plan).is(Err::PowerUnavailable));
         f.circuit.overshootMv = 0;
@@ -240,14 +243,15 @@ void limits(ProfileId id) {
         CHECK(planMemory(peer, plan).is(Err::PowerUnavailable));
         f.circuit.sourceMinMv = f.circuit.sourceMaxMv = 3300;
         CHECK(planMemory(peer, plan).ok());
-        f.line.insertionControlled = false;
+        f.population.insertionControlled = false;
         CHECK(planMemory(peer, plan).is(Err::PowerUnavailable));
     }
     Fixture high(id, false);
     // Compare explicitly against the table loss, separate from the
     // transport's 2.8 V gate and source current ceiling.
     high.q.source.window.minimumMv = 5000;
-    high.circuit.sourceMinMv = 5000;
+    high.population.minimumMv = high.circuit.sourceMinMv = 5000;
+    high.population.pullupOhm = 2200;
     high.circuit.pullupMilliOhm = 2200000;
     MemoryPlan plan{};
     CHECK(planMemory(high.q, plan).ok());

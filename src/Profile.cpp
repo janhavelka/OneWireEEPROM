@@ -2,6 +2,7 @@
 #include "OneWireEEPROM/Profile.h"
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>
+#include "Session.h"
 #include "Tmf.h"
 #include "Ds28ec20.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
@@ -27,6 +28,7 @@ constexpr Profile ds2431(ProfileId id, std::optional<CopyRequirement> copy) noex
             {ReadEffect::Preserve, CopyOrigin::LastEsRisePlusReh, FrameCrc::Inverted16, 0x07, 0x58},
             copy};
     profile.readImplemented = true;
+    profile.idleNa = 6700;
     profile.writeImplemented = copy.has_value();
     return profile;
 }
@@ -39,6 +41,7 @@ constexpr Profile ds24b33() noexcept {
             {ReadEffect::OverwriteTargetAndScratchpad, CopyOrigin::LastEsRise, FrameCrc::None, 0x1f, 0x40},
             CopyRequirement{2000, 2800, 5250, 0, 5000}};
     profile.readImplemented = true;
+    profile.idleNa = 5000;
     profile.writeImplemented = true;
     return profile;
 }
@@ -167,11 +170,12 @@ bool knownProfile(const Profile& profile) noexcept {
     return lookup(profile.id) == &profile;
 }
 
-bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
+namespace {
+bool fitsTiming(const Profile& profile, const LineEnvelope& e) noexcept {
     // Standard full-range limits, DS2431 pp. 2-4, 16-18 and original
     // DS24B33 pp. 2-4, 14, 18-19. No legacy timing shortcuts (Q022).
     // valid() already checks rise, sample, recovery and reset-high ordering.
-    if (!knownProfile(profile) || !e.valid() || e.startupUs < profile.startupUs || e.recoveryNs < 5000 ||
+    if (e.startupUs < profile.startupUs || e.recoveryNs < 5000 ||
         e.slot.minNs < 65000 || e.readLow.minNs < 5000 || e.readSample.maxNs > 15000 ||
         e.writeZero.maxNs > 120000 || e.writeOne.maxNs > 15000) return false;
 
@@ -181,12 +185,7 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
         e.presenceWidth.minNs > 60000 || e.presenceWidth.maxNs < 240000 ||
         e.presenceEndNs < 300000) return false;
 
-#ifdef OWE_TMF
-    if (profile.manufacturer == Manufacturer::TexasInstruments) return fitsTmf(e);
-#endif
-#if OWE_DS28EC20
-    if (blockControls(profile)) return fitsEcTiming(e);
-#endif
+    if (profile.timing) return profile.timing(e);
     switch (profile.id) {
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     case ProfileId::Ds28e07: return fitsDs28e07(e);
@@ -211,6 +210,94 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
     }
     default: return false;
     }
+}
+
+bool fitsWindow(const Profile& p, const OperatingWindow& w) noexcept {
+    return w.minimumC <= w.maximumC && w.minimumC >= p.minimumC && w.maximumC <= p.maximumC &&
+           w.minimumMv <= w.maximumMv && w.minimumMv >= p.minimumMv && w.maximumMv <= p.maximumMv &&
+           (!p.supplyTable || p.supplyTable(w));
+}
+
+std::uint64_t maximumPullup(const LinePopulation& line) noexcept {
+    return (std::uint64_t{line.pullupOhm} * (1000000u + line.tolerancePpm) + 999) / 1000;
+}
+} // namespace
+
+bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
+    return knownProfile(profile) && e.valid() && fitsTiming(profile, e);
+}
+
+bool fitsPopulation(const LineEnvelope& e) noexcept {
+    const auto& line = *e.population;
+    if (!line.parts || !line.size || line.size > 255 || !line.startupVerified ||
+        e.speed != WireSpeed::Standard || line.tolerancePpm >= 1000000 ||
+        std::uint64_t{line.pullupOhm} * (1000000 - line.tolerancePpm) < 300000000 ||
+        maximumPullup(line) > 2200000) return false;
+    // SILICON: mixed standard reset high. On a wired AND, separate
+    // positions can assert at 15 us and release at 60 + 240 us.
+    if (line.size > 1 && e.resetHighNs < 480000) return false;
+    if ((line.size > 1 || line.parts[0].count > 1) && e.presenceWidth.maxNs < 285000) return false;
+
+    std::uint64_t idleNa{};
+    for (std::size_t i = 0; i < line.size; ++i) {
+        const auto part = line.parts[i];
+        const auto* p = lookup(part.id);
+        if (!p || !part.count || !p->idleNa || !fitsTiming(*p, e) ||
+            !fitsWindow(*p, {e.id, part.id, line.minimumMv, line.maximumMv, line.minimumC, line.maximumC}))
+            return false;
+        for (std::size_t j = 0; j < i; ++j)
+            if (line.parts[j].id == part.id) return false;
+        idleNa += std::uint64_t{p->idleNa} * part.count;
+    }
+    return idleNa <= 1000ULL * line.availableUa;
+}
+
+bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow& w) noexcept {
+    if (w.participant != p.id || !fitsProfile(p, e) || !fitsWindow(p, w)) return false;
+    if (!e.population) return !p.supplyTable;
+    const auto& line = *e.population;
+    if (line.minimumMv < w.minimumMv || line.maximumMv > w.maximumMv ||
+        line.minimumC < w.minimumC || line.maximumC > w.maximumC) return false;
+    for (std::size_t i = 0; i < line.size; ++i)
+        if (line.parts[i].id == p.id) return true;
+    return false;
+}
+
+// Called after envelope validation. Even discovery must reject contradictory
+// declarations about the same resistor, source or simultaneous loads.
+bool linePower(const Transport& port, const Profile* copying, const CopyRequirement* raw) noexcept {
+    if (!port.envelope->population) return true;
+    const auto& line = *port.envelope->population;
+    if (port.supply && (port.supply->maximumMv > line.maximumMv ||
+                        port.supply->minimumMv > port.supply->maximumMv)) return false;
+    if (!port.circuit) return !copying && !raw;
+    const auto& c = *port.circuit;
+    if (!matches(c.line, port.line) || c.envelopeId != port.envelope->id || c.speed != port.envelope->speed ||
+        c.pullupMilliOhm != maximumPullup(line) || c.sourceMinMv > c.sourceMaxMv ||
+        c.sourceMinMv < std::uint64_t{line.minimumMv} + c.droopMv ||
+        std::uint64_t{c.sourceMaxMv} + c.overshootMv > line.maximumMv) return false;
+
+    // A circuit must cover at least one possible programmer and all
+    // remaining inputs. A raw copy lacking an exact target must cover
+    // the worst peer set. Round up once, after subtracting one input.
+    std::uint64_t idleNa{};
+    std::uint32_t largest{}, smallest{UINT32_MAX};
+    for (std::size_t i = 0; i < line.size; ++i) {
+        const auto part = line.parts[i];
+        const auto& p = *lookup(part.id);
+        idleNa += std::uint64_t{p.idleNa} * part.count;
+        if (!p.copy) continue;
+        if (p.idleNa > largest) largest = p.idleNa;
+        if (p.idleNa < smallest) smallest = p.idleNa;
+    }
+    const auto target = copying ? copying->idleNa : (raw ? smallest : largest);
+    if (largest && c.peerUa < (idleNa - target + 999) / 1000) return false;
+    const auto* need = copying ? &*copying->copy : raw;
+    if (need && (!line.insertionControlled || !largest)) return false;
+    const auto idleUa = (idleNa + 999) / 1000;
+    const auto activeUa = std::uint64_t{c.peerUa} + (need ? need->loadUa : 0u);
+    const auto load = std::uint64_t{c.chargingUa} + c.boardUa + (idleUa > activeUa ? idleUa : activeUa);
+    return load <= line.availableUa && load <= c.sourceUa && (!port.supply || load <= port.supply->availableUa);
 }
 
 std::optional<ScratchpadFrame> scratchpadFrame(const Profile& profile, Range physical) noexcept {

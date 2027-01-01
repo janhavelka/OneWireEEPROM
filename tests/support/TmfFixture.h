@@ -144,6 +144,8 @@ struct Fixture {
     Transport port{bridge.port(0)};
     CopyCircuit circuit{syntheticCircuit(port.line)};
     LineEnvelope line{testLine(port)};
+    LinePart member{};
+    LinePopulation population{&member, 1, 3130, 3460, -10, 85, 800, 500, 10000, 1700, true, true, true};
     ClaimSlot slot{};
     Bus bus;
     Driver driver;
@@ -158,8 +160,8 @@ struct Fixture {
 
     explicit Fixture(const Part& p, bool initialize = true) : chip(p) {
         line.startupUs = 15000;
-        if (parts[0].enabled || parts[1].enabled || parts[2].enabled)
-            line.tmf = TmfLine{500, 10000, 1700, true, true};
+        member = {p.id, 1};
+        if (p.enabled) line.population = &population;
         circuit.switched = false;
         circuit.pullupMilliOhm = 505000;
         circuit.edge = {500, 1000};

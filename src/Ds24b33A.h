@@ -13,6 +13,7 @@ constexpr Profile ds24b33a = [] {
               CopyRequirement{2000, 2800, 5250, 0, 6000}};
     p.startupUs = 2000; // Note 25, after VPUP reaches 2.8 V at the new participant.
     p.readImplemented = p.writeImplemented = true;
+    p.idleNa = 30000;
     return p;
 }();
 bool fitsDs24b33A(const LineEnvelope& envelope) noexcept;

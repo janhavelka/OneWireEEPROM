@@ -49,8 +49,10 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     auto line = copyLine(circuit, true);
     line.startupUs = 15000;
     const bool ti = proposed.manufacturer == Manufacturer::TexasInstruments;
-    if (ti || prior.manufacturer == Manufacturer::TexasInstruments)
-        line.tmf = TmfLine{500, 10000, 1700, true, true};
+    const LinePart parts[]{{prior.id, 1}, {proposed.id, 1}};
+    const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, 4800, 5250, 0, 70,
+                                    2500, 500, 10000, 1700, true, true, true};
+    line.population = &population;
     switch (model) {
     case Model::Row:
         row.controls = {0xff, 0xff, 0xff, 0xff, 0xff, 0x55, 0x12, 0x34};
@@ -63,8 +65,6 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
         device.ds24b33 = &page;
         break;
     case Model::Block:
-        line.ds28ec20Count = line.ds28ec20ACount = 1;
-        line.startupLoadReviewed = line.insertionControlled = true;
         break;
     }
     // The TI read control uses only the identical first addressed A5 page.

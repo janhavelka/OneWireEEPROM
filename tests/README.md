@@ -410,6 +410,11 @@ The power and bus fixtures provide synthetic conditions only.
 
 [driver_claims](test_driver_claims.cpp) checks both profiles, failed
 claim moves, reset scope and passive copies across replacement and end.
+[population](test_population.cpp) checks inventory across compiled pairs
+and exercises both directions of mixed EC and TI routes. Refusals count
+passive callbacks as well as dispatches. A single-device residual-voltage
+case contrasts typed programming with raw transport admission.
+
 [provenance](test_provenance.cpp) pairs compiled parts sharing a ROM family.
 It checks both directions for refusal without traffic or wear and repeats
 each correction with a fresh owner record on the same simulated model.

@@ -154,23 +154,8 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 
 Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept {
     if (!port.envelope || w.envelopeId != port.envelope->id) return stale;
-    // TI p. 5 specifies two disjoint standard voltage bands.
-#ifdef OWE_TMF
-    if (isTmf(profile) && w.maximumMv > 3460 && w.minimumMv < 4750) return unsupported;
-#endif
-    if (w.participant != profile.id || !fitsProfile(profile, *port.envelope) ||
-        w.minimumC > w.maximumC || w.minimumC < profile.minimumC || w.maximumC > profile.maximumC ||
-        w.minimumMv > w.maximumMv || w.minimumMv < profile.minimumMv || w.maximumMv > profile.maximumMv)
-        return unsupported;
-#if OWE_DS28EC20
-    if (blockControls(profile)) {
-        // A backend checks waveforms against all compiled profiles. Only
-        // binding or accessing a particular target requires its presence.
-        const auto& line = *port.envelope;
-        const auto count = profile.id == ProfileId::Ds28ec20 ? line.ds28ec20Count : line.ds28ec20ACount;
-        if (!count || !fitsEcWindow(w)) return unsupported;
-    }
-#endif
+    if (!admitsTarget(profile, *port.envelope, w)) return unsupported;
+    if (!linePower(port)) return power;
     return Status::Ok();
 }
 
@@ -448,7 +433,7 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
             call.commands += 2u * read(plan.additional->physical.length);
     }
     plan.commandsPerCall = call.commands;
-    return estimateJob(port, call, plan.copies / call.calls, plan.bounds);
+    return estimateJob(port, call, plan.copies / call.calls, plan.bounds, true);
 }
 } // namespace
 
@@ -480,19 +465,14 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     // A window can be narrower than the absolute limits for the part.
     if (plan.copy) {
         if (!port->circuit || (port->switched && !plan.copy->offsetUs)) return power;
-#ifdef OWE_TMF
-        if (isTmf(profile)) {
-            const auto tolerance = port->envelope->tmf->tolerancePpm;
-            // Worst-case pull-up loss at 500 ohms, rounded up to milliohms.
-            if (port->circuit->pullupMilliOhm != 500000 + (tolerance + 1) / 2) return power;
+        if (!linePower(*port, &profile)) return power;
+        if (profile.residual) {
+            if (!profile.residual(*port->circuit)) return power;
+            plan.copy->floorMv = port->circuit->floorMv;
+            plan.copy->residualProof = true;
+        } else {
+            plan.copy->floorMv = w.minimumMv;
         }
-#endif
-#if OWE_DS28EC20
-        if (!fitsEcPower(*port, w)) return power;
-#endif
-        // The EC tables specify VPUP, not a loaded chip floor. Retain the
-        // independent circuit floor and the transport's lower bound.
-        plan.copy->floorMv = blockControls(profile) ? port->circuit->floorMv : w.minimumMv;
         plan.copy->ceilingMv = w.maximumMv;
     }
     return budgetMemory(*port, request, plan);
@@ -680,7 +660,12 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
         invalidateSelection();
         selection.wire_ = stamp();
     }
+#if defined(OWE_TMF) || OWE_DS28EC20
     const std::uint8_t opcode = pageCrc ? 0xa5 : 0xf0;
+#else
+    (void)pageCrc;
+    constexpr std::uint8_t opcode = 0xf0;
+#endif
     const std::uint8_t header[]{opcode, static_cast<std::uint8_t>(extent.offset),
                                static_cast<std::uint8_t>(extent.offset >> 8)};
     const auto length = readHeaderBytes(profile);

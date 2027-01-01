@@ -26,6 +26,7 @@ constexpr Profile ds2430a = [] {
               CopyRequirement{500, 2800, 5250, 5, 10000}};
     p.startupUs = 0; // No numeric startup claim. Require the reviewed line's settling interval.
     p.readImplemented = p.writeImplemented = true;
+    p.idleNa = 5000;
     return p;
 }();
 

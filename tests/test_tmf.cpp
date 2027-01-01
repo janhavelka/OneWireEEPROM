@@ -12,9 +12,9 @@ namespace {
 void selection(const Part& p) {
     Fixture f(p, false);
     CHECK(clientSelection.matches());
-    if (!f.line.tmf) {
+    if (!f.line.population) {
         auto declared = f.line;
-        declared.tmf = TmfLine{500, 10000, 1700, true, true};
+        declared.population = &f.population;
         auto port = f.port;
         port.envelope = &declared;
         Bus other;
@@ -69,18 +69,29 @@ void admission(const Part& p) {
         CHECK(!fitsProfile(*profile, e));
     };
     CHECK(fitsProfile(*profile, f.line));
-    reject([](auto& e) { e.tmf.reset(); });
-    reject([](auto& e) { e.tmf->pullupOhm = 501; });
-    reject([](auto& e) { e.tmf->tolerancePpm = 10001; });
-    reject([](auto& e) { e.tmf->cablePf = 1701; });
-    reject([](auto& e) { e.tmf->noAddedCapacitor = false; });
-    reject([](auto& e) { e.tmf->startupVerified = false; });
+    reject([](auto& e) { e.population = nullptr; });
+    const auto rejectBoard = [&](auto change) {
+        auto board = f.population;
+        change(board);
+        reject([&](auto& e) { e.population = &board; });
+    };
+    rejectBoard([](auto& board) { board.pullupOhm = 501; });
+    rejectBoard([](auto& board) { board.tolerancePpm = 10001; });
+    rejectBoard([](auto& board) { board.cablePf = 1701; });
+    rejectBoard([](auto& board) { board.noAddedCapacitor = false; });
+    rejectBoard([](auto& board) { board.startupVerified = false; });
     reject([](auto& e) { e.resetLow.maxNs = 550001; });
     reject([](auto& e) { e.speed = WireSpeed::Overdrive; });
     auto config = f.config;
     config.window.maximumMv = 5250;
     CHECK(f.driver.bind(f.bus, config).is(Err::UnsupportedProfile));
     config.window.minimumMv = 4750;
+    CHECK(f.driver.bind(f.bus, config).is(Err::UnsupportedProfile));
+    f.population.minimumMv = 4750;
+    f.population.maximumMv = 5250;
+    f.circuit.sourceMinMv = f.circuit.sourceMaxMv = 5000;
+    f.port.supply = CopySupply{800, 4750, 5250, 0, 1001};
+    CHECK(f.bus.bind({f.port, &f.slot, 1, false, clientSelection}).ok());
     CHECK(f.driver.bind(f.bus, config).ok());
     config.window.minimumC = -11;
     CHECK(f.driver.bind(f.bus, config).is(Err::UnsupportedProfile));

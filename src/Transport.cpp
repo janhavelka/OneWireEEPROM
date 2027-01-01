@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
-#include "Tmf.h"
-#include "Ds28ec20.h"
 
 #include <algorithm>
 #include <cstring>
@@ -31,6 +29,7 @@ Status routeTiming(const Transport& port) noexcept {
     if (!e) return Status::Ok(); // Raw callback conformance tests have no Bus.
     if (!matches(e->line, port.line) || e->tickUs != port.tickUs) return stale;
     if (!e->valid() || (e->apu && !port.activePullup)) return invalid;
+    if (!linePower(port)) return power;
     const auto bound = 1000ULL * port.callbackUs;
     // Effective reset low ends at VTH. The extra rise is after the last
     // presence release, before the final idle above threshold.
@@ -121,10 +120,11 @@ bool loaded(const CopyCircuit& c, const CopySupply& supply, CopyRequirement need
 
 // Timer starts when the backend releases the final low. Cover the
 // latest possible device edge and the earliest possible timer cutoff.
-Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duration) noexcept {
-    // Both initial rows use ordinary 2.8–5.25 V power. Even a raw
-    // conformance call cannot request a programming voltage pulse.
-    if (!t.supply || !t.circuit || !need.loadUa || !need.holdUs || need.floorMv < 2800 ||
+Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duration, bool memory) noexcept {
+    // Only the typed memory path can substitute a profile proof. Raw calls
+    // retain the 2.8 V minimum even if handed a copy of an admitted plan.
+    if (!t.supply || !t.circuit || !need.loadUa || !need.holdUs ||
+        (need.floorMv < 2800 && !(memory && need.residualProof)) ||
         need.ceilingMv > 5250 || need.floorMv > need.ceilingMv) return power;
     const auto& s = *t.supply;
     if (s.speed != need.speed || s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||
@@ -221,19 +221,7 @@ Status checkControlReply(const Reply& reply, ProtocolPhase phase) noexcept {
 }
 
 bool LineEnvelope::valid() const noexcept {
-#ifdef OWE_TMF
-    if (tmf && !fitsTmf(*this)) return false;
-#else
-    if (tmf) return false;
-#endif
-    // Includes discovery and peer traffic before any Driver is bound.
-    if (ds28ec20Count || ds28ec20ACount) {
-#if OWE_DS28EC20
-        if (!startupLoadReviewed || !fitsEcTiming(*this)) return false;
-#else
-        return false;
-#endif
-    }
+    if (population && !fitsPopulation(*this)) return false;
 #ifdef OWE_OVERDRIVE_TRACE
     if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
 #endif
@@ -280,14 +268,15 @@ Status estimate(const Transport& t, TransportPlan plan, TransportBounds& bounds)
 // The public callback boundary still accepts a single powered slot.
 // An entire memory job can reserve several independent intervals per call.
 Status estimateJob(const Transport& t, TransportPlan plan, std::size_t copiesPerCall,
-                   TransportBounds& bounds) noexcept {
+                   TransportBounds& bounds, bool memory) noexcept {
     if (!valid(t) || !plan.calls || (plan.recovery && plan.copy) ||
         plan.copy.has_value() != (copiesPerCall != 0)) return invalid;
     const auto timing = routeTiming(t);
     if (!timing.ok()) return timing;
     std::uint32_t hold = 0;
     if (plan.copy) {
-        const auto status = interval(t, *plan.copy, hold);
+        if (!memory && t.envelope && !linePower(t, nullptr, &*plan.copy)) return power;
+        const auto status = interval(t, *plan.copy, hold, memory);
         if (!status.ok()) return status;
         // A stalled caller can return just before an unused arm expires.
         // Reserve that entire gap as well as a fresh triggered interval.
@@ -447,12 +436,12 @@ Status TransportCall::open(const Transport& t, TransportPlan plan, TransportBoun
     connection_ = connection;
     TransportBounds cost{};
     if (!lease) return fail(invalid);
-    if (!fail(estimateJob(t, plan, plan.copy ? copiesLeft_ : 0, cost)).ok()) return result_.status();
+    if (!fail(estimateJob(t, plan, plan.copy ? copiesLeft_ : 0, cost, requiredRom_.has_value())).ok()) return result_.status();
     if (!fits(cost, limits)) return fail(timeout);
     if (plan.copy) {
         request_.circuit = t.circuit;
         request_.supply = &*t.supply;
-        interval(t, *plan.copy, intervalUs_);
+        interval(t, *plan.copy, intervalUs_, requiredRom_.has_value());
         releaseUs_ = t.circuit->releaseUs;
         powerUs_ = cost.power.longestUs;
     }
@@ -846,7 +835,7 @@ Status TransportCall::poweredBit(bool bit) noexcept {
     plan_.copy.reset();
     const auto admitted = [&]() {
         std::uint32_t duration{};
-        const auto status = interval(*port_, need, duration);
+        const auto status = interval(*port_, need, duration, requiredRom_.has_value());
         if (!status.ok()) return fail(status);
         const auto& c = *port_->circuit;
         if (duration != intervalUs_ || releaseUs_ != c.releaseUs ||

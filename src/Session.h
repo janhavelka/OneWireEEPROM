@@ -30,13 +30,18 @@ struct OverdriveRequest;
 bool validFastEnvelope(const LineEnvelope& e) noexcept;
 #endif
 
+bool fitsPopulation(const LineEnvelope& envelope) noexcept;
+bool linePower(const Transport& port, const Profile* copying = nullptr,
+               const CopyRequirement* raw = nullptr) noexcept;
+bool admitsTarget(const Profile& profile, const LineEnvelope& envelope, const OperatingWindow& window) noexcept;
+
 // Shared passive calculations and identity checks. No transport callbacks.
 bool same(BusBinding a, BusBinding b) noexcept;
 bool matches(const std::optional<Line>& actual, Line line) noexcept;
 Status searchPlan(const Transport& port, std::size_t capacity, bool borrowed,
                   TransportPlan& plan) noexcept;
 Status estimateJob(const Transport& port, TransportPlan plan, std::size_t copiesPerCall,
-                   TransportBounds& bounds) noexcept;
+                   TransportBounds& bounds, bool memory = false) noexcept;
 bool sameDeclaration(Identity a, const OperatingWindow& x, Identity b, const OperatingWindow& y) noexcept;
 bool sameSource(const MemorySource& a, const MemorySource& b) noexcept;
 Status checkWindow(const Transport& port, const Profile& profile, OperatingWindow w) noexcept;

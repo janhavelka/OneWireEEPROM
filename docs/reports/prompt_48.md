@@ -38,7 +38,7 @@ standard-speed host reads and control inspection only.
   [Build and read instructions](../optional-profiles.md#optional-ti-sdq-fram)
   cover both binds. Rebuild all users for appended fields.
 - D033. Each pp. 4–6, 26–27. `fitsTmf` in `src/Tmf.cpp` checks the
-  standard reset and slot limits and `LineEnvelope::tmf`. Require a
+  standard reset and slot limits and `LineEnvelope::population`. Require a
   passive 500 Ω pull-up within 1%, cable at most 1.7 nF, no added SDQ
   capacitor and separately established startup. The 10 ms policy floor
   uses nominal tSTARTUP. Missing presence stops the check. Q015 excludes

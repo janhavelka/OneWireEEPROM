@@ -14,6 +14,7 @@ constexpr Profile ds28e07Facts() noexcept {
     p.readImplemented = true;
     // Q021: no standard tREHMAX for note 20. Leave copy empty. The
     // overdrive zero offset gives no standard-speed or switched authority.
+    p.idleNa = 6700;
     return p;
 }
 

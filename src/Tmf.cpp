@@ -3,13 +3,18 @@
 
 #ifdef OWE_TMF
 #include "Session.h"
+#include "OneWireEEPROM/Memory.h"
 
 namespace onewireeeprom {
+bool fitsTmfWindow(const OperatingWindow& w) noexcept {
+    return w.maximumMv <= 3460 || w.minimumMv >= 4750; // p. 5
+}
+
 // All three TI sheets pp. 5-6, 26-27. Require independently established
 // readiness. Nominal tSTARTUP alone cannot qualify even an isolated line.
 bool fitsTmf(const LineEnvelope& e) noexcept {
-    return e.tmf && e.tmf->pullupOhm == 500 && e.tmf->tolerancePpm <= 10000 &&
-           e.tmf->cablePf <= 1700 && e.tmf->noAddedCapacitor && e.tmf->startupVerified &&
+    return e.population && e.population->pullupOhm == 500 && e.population->tolerancePpm <= 10000 &&
+           e.population->cablePf <= 1700 && e.population->noAddedCapacitor && e.population->startupVerified &&
            e.speed == WireSpeed::Standard && !e.apu && e.startupUs >= 10000 &&
            e.resetLow.minNs >= 480000 && e.resetLow.maxNs <= 550000 &&
            e.presenceDelay.minNs <= 15000 && e.presenceDelay.maxNs >= 60000 &&
