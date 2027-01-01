@@ -35,9 +35,12 @@ constexpr Profile epromFacts(ProfileId id, std::uint8_t revision, std::uint8_t f
 inline bool fitsEprom(const LineEnvelope& e) noexcept {
     // Standard AC tables pp. 21, 23 and 24. Use the tighter reset
     // window for all, including rise before the next high interval.
+    // The write figures exclude both maxima: DS2502 p. 19, DS2505 p. 19,
+    // DS2506 p. 20, GX2505 pp. 19-20.
     return e.speed == WireSpeed::Standard && e.resetHighNs >= 480000 &&
            e.resetLow.minNs >= 480000 && std::uint64_t{e.resetLow.maxNs} + e.riseNs < 960000 &&
-           e.slot.maxNs <= 120000 && e.writeZero.minNs >= 60000 && e.writeOne.minNs >= 1000;
+           e.slot.maxNs < 120000 && e.writeZero.minNs >= 60000 && e.writeOne.minNs >= 1000 &&
+           e.writeOne.maxNs < 15000;
 }
 
 inline Range epromStatusSpace(const EpromMap& map, std::size_t address) noexcept {

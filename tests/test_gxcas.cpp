@@ -87,7 +87,9 @@ void ordinary(bool corrupt, bool replace) {
         line.apu = false;
         line.recoveryNs = 6000;
         auto edge = line;
-        edge.writeOne = {15000, 15000};
+        edge.writeOne = {15000, 15000}; // Effective low including the rise.
+        CHECK(edge.valid());
+        ++edge.writeOne.maxNs;
         CHECK(!edge.valid());
         pop.size = 1;
         edge = line;

@@ -64,11 +64,15 @@ inline bool fitsRecovery(const Profile& p, const LineEnvelope& e) noexcept {
 }
 
 // A missing bound allows reads. Copy planning separately requires a known bound.
+// A known one must cover an ordered device edge that fits the declared line.
 inline bool consistentActivation(const Transport& port) noexcept {
     if (!port.supply || !port.supply->activationUs) return true;
     const auto us = *port.supply->activationUs;
     if (!port.switched) return us == 0;
-    return us && (!port.circuit || 1000ULL * us >= port.circuit->edge.maxNs);
+    if (!port.circuit) return us != 0;
+    const auto& edge = port.circuit->edge;
+    return us && edge.minNs <= edge.maxNs && 1000ULL * us >= edge.maxNs &&
+           (!port.envelope || edge.maxNs <= port.envelope->riseNs);
 }
 
 bool fitsPopulation(const LineEnvelope& envelope) noexcept;

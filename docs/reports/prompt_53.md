@@ -73,12 +73,12 @@ no device traffic. Require 64, 65 and 54 before any 58 trial.
 ### Implementation and verification
 
 `src/Gxe00.h`, `src/Gx2505.h` and their sources provide the records,
-`fitsGxe00`, `fitsGx2505` and `gx2505Map`. The two default-off Kconfig
+`fitsGxe00` and `gx2505Map`. The two default-off Kconfig
 and CMake selections use IDs 25 and 28, bits 17 and 20. Both binds
 check `clientSelection`. `src/Profile.cpp` uses `compiledPart`,
 `resolveProfile`, `fitsPopulation`, `linePower` and `admitsTarget`.
-`Profile::requiresExtendedRecovery` selects the shared `fitsRecovery`
-check. Reconcile this field with concurrent layout work at integration.
+`Profile::multidropRecovery` (`ExtendPassive` for GXE00, `Standard` for
+GX2505) selects the shared `fitsRecovery` check.
 `src/Memory.cpp` uses the address layout in `readHeaderBytes`.
 `planMemory`, `checkRange`, `nextUnit`, `Driver::read`, the shared
 session and `src/EpromRead.h` serve the reads. Only `readTmex`

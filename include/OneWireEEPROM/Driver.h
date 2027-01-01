@@ -301,7 +301,7 @@ struct Driver {
     ProtectionResult editEmulated(BusRequest job, const MemoryRequest& request, ProtectionPermit& permit,
                                    MemoryStorage storage) noexcept;
     /// @param job Original deadline and limits for one paired control read.
-    /// @param request ReadControls covering DS2431, DS28E07 or DS28E54 0080h through 0087h.
+    /// @param request ReadControls covering DS2431, DS28E07, DS28E54 or GX2431 0080h through 0087h.
     /// @param grant Current read permission for the entire register row.
     /// @param workspace Writable comparison buffer disjoint from all inputs through return.
     /// @param check Optional immutable owner record and proposed ordinary span.

@@ -39,10 +39,12 @@ bool validExternalRom(const Profile& profile, RomId rom) noexcept {
 }
 
 // pp. 2-3. The shorter reset and earlier sample both require strictly above 4.5 V.
+// tMSP starts at the threshold crossing (Fig. 15, p. 27), the envelope's sample at release.
 bool fitsExternalTiming(const LineEnvelope& e, std::uint32_t minimumMv) noexcept {
     const bool high = minimumMv > 4500;
     return e.speed == WireSpeed::Standard && e.resetLow.minNs >= (high ? 480000u : 504000u) &&
-           e.resetLow.maxNs <= 640000 && e.presenceSample.minNs >= (high ? 64000u : 67000u) &&
+           e.resetLow.maxNs <= 640000 &&
+           e.presenceSample.minNs >= std::uint64_t{high ? 64000u : 67000u} + e.riseNs &&
            e.presenceSample.maxNs <= 75000 && e.writeZero.minNs >= 60000 && e.writeOne.minNs >= 5000;
 }
 

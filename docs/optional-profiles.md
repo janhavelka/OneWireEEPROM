@@ -83,6 +83,13 @@ apply the strictest `Profile::multidropRecovery` on the line. An extension
 means **more than 5 us**. The owner must determine how much extra time
 the loaded line needs. Check `beforeResetNs` and the total slot too.
 
+`LineEnvelope::slot` includes recovery. Several sheets allow longer idle
+time between slots, but the envelope has no separate field for it. With
+DS2432, DS2433, DS2502, DS2505, DS2506, GX2431 or GX2505 on the line the
+library therefore refuses slots above 120 us in total (the add-only
+parts also exactly 120 us, as in their write figures). It also requires
+read initiation of at least 5 us from every part, as for DS2431.
+
 | Parts | Datasheet pages (links above) | Rule with multiple positions |
 | --- | --- | --- |
 | DS2431, all markings | 2, 17 | Extend or use active pull-up |
@@ -311,9 +318,9 @@ unmodified bytes. Undeclared ROMs retain ordinary CRC checking. A missing
 target during directed Search ROM or a changed address seen in inventory
 retires its claim. Withdraw live authority, advance the connection and
 rebind after any wiring change. Keep the pins stable through each call.
-Use a reviewed 2.8–5.25 V line with at least 504 µs reset low and
-67–75 µs presence sample. Only above 4.5 V can these minima drop to
-480 µs and 64 µs. Allow the owner's settling time and the library's
+Use a reviewed 2.8–5.25 V line with at least 504 µs reset low. Sample
+presence at least 67 µs after the line has risen and at most 75 µs after
+release. Only above 4.5 V can these minima drop to 480 µs and 64 µs. Allow the owner's settling time and the library's
 conservative 2 ms startup wait. Extend recovery beyond 5 us for multiple
 devices or provide active pull-up. Set `LinePart::idleUa` to a positive upper
 bound per position for the worst actual pin wiring (20 uA is synthetic).

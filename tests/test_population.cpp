@@ -322,6 +322,13 @@ void switchedSupply() {
     refuse();
     line.population = &population;
     refuse();
+    // A reversed or too slow device edge contradicts any known activation.
+    port.supply->activationUs = 3;
+    circuit.edge = {3000, 2000};
+    CHECK(bus.bind({port, &slot, 1, false, clientSelection}).is(Err::PowerUnavailable) && !callbacks());
+    circuit.edge = {500, 2501};
+    CHECK(bus.bind({port, &slot, 1, false, clientSelection}).is(Err::PowerUnavailable) && !callbacks());
+    circuit.edge = {500, 2000};
     const Config config{target, {part.id, 19}, {7, part.id, 3300, 3300, 0, 70}, true, 3, clientSelection};
     for (bool known : {false, true}) {
         port.supply->activationUs.reset();

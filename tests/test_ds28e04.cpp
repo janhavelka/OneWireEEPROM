@@ -73,9 +73,24 @@ void registry() {
     CHECK(!bus.bind(b).ok());
     item.rom = raw;
     line.resetLow = {480000, 500000};
-    line.presenceSample = {64000, 64000};
+    // Both sheet minima start at the threshold, the sample at release.
+    line.presenceSample = {64000 + line.riseNs, 64000 + line.riseNs};
     population.minimumMv = item.minimumMv = 4500;
     CHECK(!bus.bind(b).ok());
+    population.minimumMv = item.minimumMv = 4501;
+    --line.presenceSample.minNs;
+    CHECK(!bus.bind(b).ok());
+    ++line.presenceSample.minNs;
+    CHECK(bus.bind(b).ok());
+    const auto reset = line.resetLow;
+    line.resetLow = {504000, 520000};
+    population.minimumMv = item.minimumMv = 4500;
+    line.presenceSample = {66999 + line.riseNs, 67000 + line.riseNs};
+    CHECK(!line.valid());
+    ++line.presenceSample.minNs;
+    CHECK(line.valid());
+    line.resetLow = reset;
+    line.presenceSample = {64000 + line.riseNs, 64000 + line.riseNs};
     population.minimumMv = item.minimumMv = 4501;
     CHECK(bus.bind(b).ok());
     CHECK(!driver.bind(bus, config).ok());

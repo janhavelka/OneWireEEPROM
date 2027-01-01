@@ -375,6 +375,20 @@ void fuzz(const Part& p, unsigned rounds) {
         CHECK(result.result.validPrefix == (expected == Err::Ok ? 32u : 0u));
     }
 }
+
+// The write figures draw both maxima as open ends on all four parts.
+void endpoints(const Part& p) {
+    Fixture f(p, false);
+    auto line = f.line;
+    line.slot.maxNs = 119999;
+    line.writeOne.maxNs = 14999;
+    CHECK(line.valid());
+    ++line.slot.maxNs;
+    CHECK(!line.valid());
+    --line.slot.maxNs;
+    ++line.writeOne.maxNs;
+    CHECK(!line.valid());
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -382,6 +396,7 @@ int main(int argc, char** argv) {
         if (argc == 1) {
             admission(p);
             if (!p.enabled) continue;
+            endpoints(p);
             physical(p);
             faults(p);
             consistency(p);
