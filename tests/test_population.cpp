@@ -232,7 +232,7 @@ void inventoryPairs() {
             population.pullupOhm = 1500;
             for (auto& part : parts) {
                 switch (part.id) {
-                case Id::Ds2433: case Id::Ds2432: case Id::Ds2502: case Id::Ds2505: case Id::Ds2506:
+                case Id::Ds2433: case Id::Ds2432: case Id::Ds2502: case Id::Ds2505: case Id::Ds2506: case Id::Gx2431:
                     CHECK(!estimate(port, {}, bounds).ok());
                     part.idleUa = 8;
                     break;
@@ -244,7 +244,7 @@ void inventoryPairs() {
                 if (part.id == addressed.identity.profile) part = {part.id, 1, 20, &addressed};
 #endif
             const auto limitedSink = [](Id id) {
-                return id == Id::Ds2502 || id == Id::Ds2505 || id == Id::Ds2506 || id == Id::Ds2432;
+                return id == Id::Ds2502 || id == Id::Ds2505 || id == Id::Ds2506 || id == Id::Ds2432 || id == Id::Gx2431;
             };
             const bool sink = limitedSink(parts[0].id) || limitedSink(parts[1].id);
             const bool ti = a->variants->manufacturer == Manufacturer::TexasInstruments ||

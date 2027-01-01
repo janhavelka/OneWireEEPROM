@@ -41,7 +41,7 @@ def run_suites(build, config, suite="host"):
                      "console", "console_fuzz", "runner", "runner_fuzz",
                      "idf_transport", "arduino_basic", "arduino_multi")
         if suite == "host":
-            required += ("provenance", "population", "ds28e07", "family23", "ds2430a", "ds28ec20", "ds28e04", "tmf", "eprom", "authenticated_memory")
+            required += ("provenance", "population", "ds28e07", "family23", "ds2430a", "ds28ec20", "ds28e04", "tmf", "eprom", "authenticated_memory", "gx2431")
             # Some enabled options register an additional suite. TI parts share one.
             path = build / "CMakeCache.txt"
             cache = path.read_text(encoding="utf-8") if path.is_file() else ""

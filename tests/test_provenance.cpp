@@ -43,7 +43,9 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     circuit.peerUa = 400;
     circuit.sourceMinMv = 4800;
     circuit.sourceMaxMv = 5250;
-    circuit.pullupMilliOhm = 505000;
+    // With a 4 mA row device, allow both VOL at 5.25 V and copy headroom at 4.8 V.
+    const auto pullup = prior.sinkMa || proposed.sinkMa ? 1230u : 500u;
+    circuit.pullupMilliOhm = pullup * 1010;
     circuit.edge = {500, 1000};
     circuit.releaseUs = 12514;
     auto line = copyLine(circuit, true, 1000, 6000);
@@ -54,7 +56,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     if (!prior.idleNa) parts[0].idleUa = 8;
     if (!proposed.idleNa) parts[1].idleUa = 8;
     const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, 4800, 5250, 0, 70,
-                                    2500, 500, 10000, 1700, true, true, true};
+                                    2500, pullup, 10000, 1700, true, true, true};
     line.population = &population;
     switch (model) {
     case Model::Row:

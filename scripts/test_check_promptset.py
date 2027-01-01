@@ -292,6 +292,7 @@ def check_host_runner(base):
     eprom = f'add_test(eprom "{command}" -E true)\n'
     tmf = f'add_test(tmf "{command}" -E true)\n'
     authenticated = f'add_test(authenticated_memory "{command}" -E true)\n'
+    gx2431 = f'add_test(gx2431 "{command}" -E true)\n'
     complete = (suite + other + transport + fake + client + session + worksheet + timing + reset
                 + transfers + search + target + selection + copy_limits + power_timer + power
                 + master_conformance + search_conformance + profiles + layout + units + memory_bounds + memory_access
@@ -300,12 +301,13 @@ def check_host_runner(base):
                 + ds2431_scratchpad + ds2431_program + ds2431_protection + ds24b33_read + ds24b33_scratchpad
                 + ds24b33_program + ds24b33_recovery + cross_profile + core_client + console + console_fuzz
                 + runner_test + runner_fuzz + idf_transport + arduino_basic + arduino_multi
-                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated)
+                + owner_read + owner_maintenance + owner_recovery + readme + ds28e07 + family23 + ds2430a + ds28ec20 + ds28e04 + tmf + eprom + authenticated + gx2431)
     for tests, expected in (
         (complete, "PASS: 60 host tests executed"),
         (complete.replace(family23, ""), "[HOST_REQUIRED] family23"),
         (complete.replace(ds28ec20, ""), "[HOST_REQUIRED] ds28ec20"),
         (complete.replace(authenticated, ""), "[HOST_REQUIRED] authenticated_memory"),
+        (complete.replace(gx2431, ""), "[HOST_REQUIRED] gx2431"),
         (complete.replace(eprom, ""), "[HOST_REQUIRED] eprom"),
         (complete.replace(ds28e04, ""), "[HOST_REQUIRED] ds28e04"),
         (complete.replace(tmf, ""), "[HOST_REQUIRED] tmf"),

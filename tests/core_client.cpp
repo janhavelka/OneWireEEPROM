@@ -41,7 +41,7 @@ constexpr ProfileId ids[]{ProfileId::Unknown, ProfileId::Ds2431A1, ProfileId::Ds
 
 constexpr ProfileId laterIds[]{ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064,
                                ProfileId::Ds2502, ProfileId::Ds2505, ProfileId::Ds2506,
-                               ProfileId::Ds28e54, ProfileId::Ds2432};
+                               ProfileId::Ds28e54, ProfileId::Ds2432, ProfileId::Gx2431};
 
 void registry() {
     for (std::size_t i = 0; i < std::size(laterIds); ++i) CHECK(static_cast<unsigned>(laterIds[i]) == 16 + i);
@@ -53,7 +53,7 @@ void registry() {
                            ONEWIRE_EEPROM_PROFILE_TMF0064 + ONEWIRE_EEPROM_PROFILE_DS2502 +
                            ONEWIRE_EEPROM_PROFILE_DS2505 + ONEWIRE_EEPROM_PROFILE_DS2506 +
                            ONEWIRE_EEPROM_PROFILE_DS28E54 +
-                           ONEWIRE_EEPROM_PROFILE_DS2432;
+                           ONEWIRE_EEPROM_PROFILE_DS2432 + ONEWIRE_EEPROM_PROFILE_GX2431;
     CHECK(baseline.matches() && compiledPart(count - 1) && !compiledPart(count) && !compiledPart(SIZE_MAX));
     for (std::size_t i = 0; i < std::size(ids); ++i) CHECK(static_cast<unsigned>(ids[i]) == i);
     for (std::size_t i = 0; i < 4; ++i) {

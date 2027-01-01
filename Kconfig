@@ -60,4 +60,8 @@ config ONEWIRE_EEPROM_PROFILE_DS2432
     bool "Maxim DS2432 ROM identification only"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_GX2431
+    bool "GXCAS GX2431 V7.3 standard-speed reads"
+    default n
+
 endmenu

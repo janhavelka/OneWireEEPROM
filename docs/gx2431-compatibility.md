@@ -1,7 +1,7 @@
 # GX2431D compatibility assessment
 
-Assessment date: 2026-12-14. Status: documented candidate; no implemented GX2431
-driver, physical qualification or independent-reader result in this repository.
+Assessment date: 2026-12-14. The [optional V7.3 read profile](optional-profiles.md#optional-gx2431)
+has host simulation coverage only. Physical qualification and independent-reader results remain open.
 
 **GX2431D is a credible DS2431-protocol candidate for a TEDS design.** The full
 manufacturer-authored V7.3 document supports the requested retention and endurance

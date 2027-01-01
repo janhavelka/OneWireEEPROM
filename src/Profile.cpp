@@ -10,6 +10,7 @@
 #include "Ds28e04.h"
 #include "Ds28e54.h"
 #include "Ds2432.h"
+#include "Gx2431.h"
 #include "Ds28ec20.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
@@ -116,6 +117,9 @@ constexpr CompiledPart parts[]{
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2432) && ONEWIRE_EEPROM_PROFILE_DS2432
     {&ds2432, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_GX2431) && ONEWIRE_EEPROM_PROFILE_GX2431
+    {&gx2431, 1, WireSpeed::Standard},
 #endif
 };
 

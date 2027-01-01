@@ -26,6 +26,7 @@ have host simulation coverage only.
 | [DS2506 pp. 14, 24-25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf#page=24) | 2800-6000 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 24 | Read only, no programming pulse |
 | [DS28E54 pp. 3-5, 11](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=3) | 2800-5250 | -40 to 85 | 2 ms | 20 max, IO at VPUP, p. 3 | Continuous, 1.2 mA for 10 ms |
 | [DS2432 pp. 7, 14-15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=14) | 2800-5250 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 14 | ROM only, no memory commands |
+| [GX2431 V7.3 pp. 21-23](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf#page=21) | 2500-5500 | -55 to 125 | 2 ms policy | Owner bound required, 1 max only at 70 C under notes 6-7 | Disabled pending GXCAS clarification |
 
 Before inventory, point `LineEnvelope::population` at a `LinePopulation`
 with one `LinePart{ProfileId, count}` per distinct exact profile. Include
@@ -56,8 +57,8 @@ current and pull-up with tolerance. The whole line must fit each part's
 table and the selected `OperatingWindow`. For example, an EC and TI pair
 at low voltage needs 3135-3460 mV and 0 to 70 C. The standard line check
 uses 300-2200 ohms including tolerance. An exclusively add-only line
-allows up to 5 kOhm under the short-line policy. For DS2502/5/6 and
-DS2432, at the highest rail and smallest resistance, the current at
+allows up to 5 kOhm under the short-line policy. For DS2502/5/6,
+DS2432 and GX2431, at the highest rail and smallest resistance, the current at
 400 mV low must stay within the 4 mA test point. A 500 ohm TI line
 cannot meet this condition in either TI band. The copy circuit must give the
 same maximum resistance rounded up to milliohms. Include overshoot and
@@ -406,6 +407,40 @@ minimum in note 10 applies to a single device. Capacity and
 scratchpad size describe the part. No address map is
 enabled. All memory requests return `Err::UnsupportedProfile` before
 traffic. See [missing evidence](irreversible-operations.md#ds2432).
+
+## Optional GX2431
+
+Select `ProfileId::Gx2431` only with owner evidence for GXCAS V7.3.
+Pass `clientSelection` to both bus and driver bindings. Record the
+ordering code, package, lot and applicable revision under a nonzero
+`Identity::provenance`. Family 2Dh and the ROM CRC cannot distinguish
+these from another 2Dh device. Leave uncertain devices inventory-only.
+The [V7.4 extract, pp. 1 and 31](https://www.gxcas.com/uploads/files/202509/GX2431_datasheet_V7.4_20250919171626.pdf)
+lists GX2431D-T&R in a 4 × 4 mm DFN-6 at 0.95 mm pitch with ground
+on pin 1 and DQ on pin 2. Review that footprint separately from DS2431Q.
+The extract cannot establish V7.3 applicability to a supplied lot.
+
+Declare every position and supply `LinePart::idleUa`. Verify startup,
+rail and signal margins for that population. At standard speed include
+timing error in every bound. Reset low is 480–640 µs and high at least
+480 µs. A 60–120 µs slot has to contain the longest zero low (60–120 µs),
+rise and at least 5 µs recovery. Keep the effective write-one low
+strictly between 1 and 15 µs to fit the timing diagram.
+Sample strictly before 15 µs. See
+[V7.3 pp. 16–18 and 21–23](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf#page=16).
+
+Use `Driver::read` with 16 bytes of workspace. Grant each touched
+eight-byte row in full, even for one requested byte. Both `Read` and
+`Corroborate` compare two independent F0h reads per row in 0000h–007Fh.
+Use `Driver::readControls` for the separate pair at 0080h–0087h.
+The four page modes, copy lock and factory selector describe the observed
+state only. A 55h selector denotes user bytes and AAh a manufacturer ID.
+Table 1 marks 0087h read-only once set to 55h or AAh. In either case
+`userWritable` is false even with user bytes and an open copy lock.
+No reserved reads, edits, refresh, provisioning or overdrive traffic.
+[V7.3 pp. 7 and 13](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf#page=7)
+disagree on protected copies. The programming clock origin and guaranteed
+hold current at 3.3 V also remain unresolved (Q016–Q017).
 
 ## Optional add-only memory
 

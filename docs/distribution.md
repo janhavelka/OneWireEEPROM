@@ -143,6 +143,7 @@ its ID to `onewireeeprom_selection` in table order. Shared sources compile once.
 | `ONEWIRE_EEPROM_PROFILE_DS2506` | `Ds2506.cpp` | 21 |
 | `ONEWIRE_EEPROM_PROFILE_DS28E54` | `Ds28e54.cpp` | 22 |
 | `ONEWIRE_EEPROM_PROFILE_DS2432` | `Ds2432.cpp` | 23 |
+| `ONEWIRE_EEPROM_PROFILE_GX2431` | `Gx2431.cpp` | 24 |
 
 An application-owned component must register `${onewireeeprom_sources}`,
 expose the public headers and apply `${onewireeeprom_definitions}` **PUBLIC**

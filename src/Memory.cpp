@@ -938,7 +938,9 @@ void decodeControls(ControlRead& row) noexcept {
     row.copyLocked = raw[4] == 0x55 || raw[4] == 0xaa;
     row.field = raw[5] == 0x55 ? UserField::UserBytes :
                 raw[5] == 0xaa ? UserField::ManufacturerId : UserField::Unknown;
-    row.userWritable = row.field == UserField::UserBytes && !row.copyLocked;
+    const auto* profile = resolveProfile(row.read.source.identity, row.read.source.rom);
+    row.userWritable = row.field == UserField::UserBytes && !row.copyLocked && profile &&
+                       !(profile->lastUserByteLocks && (raw[7] == 0x55 || raw[7] == 0xaa));
 }
 
 // Check the owner's declaration before acquisition, then bind it to

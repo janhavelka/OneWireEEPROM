@@ -57,6 +57,7 @@ CONSUMER_FILES = {
     "include/OneWireEEPROM/Transport.h", "src/Transport.cpp",
     "src/Ds28e54.cpp", "src/Ds28e54.h",
     "src/Ds2432.cpp", "src/Ds2432.h",
+    "src/Gx2431.cpp", "src/Gx2431.h",
     "src/Ds2433.cpp", "src/Ds2433.h",
     "src/Ds24b33A.cpp", "src/Ds24b33A.h",
     "include/OneWireEEPROM/Profile.h", "src/Profile.cpp", "Kconfig", "src/Ds28e07.h", "src/Ds28e07.cpp",
@@ -152,7 +153,8 @@ def check_source_layout(root, package):
                 ("DS2502", 19, "src/Ds2502.cpp"),
                 ("DS2505", 20, "src/Ds2505.cpp"),
                 ("DS2506", 21, "src/Ds2506.cpp"),
-                ("DS28E54", 22, "src/Ds28e54.cpp"), ("DS2432", 23, "src/Ds2432.cpp")]
+                ("DS28E54", 22, "src/Ds28e54.cpp"), ("DS2432", 23, "src/Ds2432.cpp"),
+                ("GX2431", 24, "src/Gx2431.cpp")]
     additions = sorted({path for _, _, path in optional} | {"src/Tmf.cpp"})
     baseline = [name for name in source_files if name not in additions]
     registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]

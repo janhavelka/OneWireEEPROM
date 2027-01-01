@@ -187,6 +187,17 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS28E54 == 0 || ONEWIRE_EEPROM_PROFILE_DS28
 static_assert(ONEWIRE_EEPROM_PROFILE_DS2432 == 0 || ONEWIRE_EEPROM_PROFILE_DS2432 == 1,
               "Select DS2432 with 0 or 1");
 #endif
+#ifdef ONEWIRE_EEPROM_CONFIG_GX2431
+#ifndef ONEWIRE_EEPROM_PROFILE_GX2431
+#define ONEWIRE_EEPROM_PROFILE_GX2431 ONEWIRE_EEPROM_CONFIG_GX2431
+#elif ONEWIRE_EEPROM_PROFILE_GX2431 != ONEWIRE_EEPROM_CONFIG_GX2431
+#error "Conflicting GX2431 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_GX2431
+static_assert(ONEWIRE_EEPROM_PROFILE_GX2431 == 0 || ONEWIRE_EEPROM_PROFILE_GX2431 == 1,
+              "Select GX2431 with 0 or 1");
+#endif
 
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
@@ -217,7 +228,8 @@ enum class ProfileId : std::uint8_t {
     Ds2505 = 20,           ///< Optional DS2505 071107, reads only.
     Ds2506 = 21,           ///< Optional DS2506 062100, reads only.
     Ds28e54 = 22,          ///< Optional ADI DS28E54 Rev 2, legacy area only.
-    Ds2432 = 23            ///< Optional Maxim DS2432, September 2012, ROM only.
+    Ds2432 = 23,           ///< Optional Maxim DS2432, September 2012, ROM only.
+    Gx2431 = 24            ///< Optional GXCAS GX2431 V7.3, standard reads only.
 };
 
 /// Owner evidence for one ROM. Retire the binding when the record changes.
@@ -230,7 +242,8 @@ struct Identity {
 enum class Manufacturer : std::uint8_t {
     MaximIntegrated, ///< DS2431 Rev 16 or DS2433 10/10.
     AnalogDevices,   ///< DS24B33 and A Rev 6, DS28E07 Rev 7, DS2430A or DS28EC20/A.
-    TexasInstruments ///< TI SDQ FRAM.
+    TexasInstruments, ///< TI SDQ FRAM.
+    Gxcas             ///< Beijing Galaxy-CAS Technology.
 };
 
 /// Wire address layout.
@@ -264,7 +277,7 @@ enum class CopyOrigin : std::uint8_t {
     LastLowZero,       ///< DS2433 assist deadline is measured from the end of the final zero low.
     LastKeyRisePlusReh, ///< Final validation key slot rise plus maximum tREH.
     AuthorizationEnd,  ///< TI idle interval following the authorization byte.
-    None               ///< No EEPROM copy command.
+    None               ///< No usable programming clock reference.
 };
 
 /// Command evidence independent of the selected edit policy.
@@ -293,7 +306,7 @@ struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
     Manufacturer manufacturer{}; ///< Source manufacturer.
     /// Data sheet revision. Zero for DS2433 and initial TI sheets, 1 for TI A,
-    /// year suffix for DS2430A, DS28E04-100, DS2432 and add-only parts.
+    /// year suffix for DS2430A, DS28E04-100, DS2432 and add-only parts, 73 for GXCAS V7.3.
     std::uint8_t documentRevision{};
     std::uint8_t family{};       ///< Necessary ROM consistency check only.
     std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
@@ -324,6 +337,7 @@ struct Profile {
     bool pageProvisioning{};     ///< Dedicated page and lock mutations implemented.
     bool userByteEdit{};        ///< Separate user-byte edit implemented.
     bool protectedRefresh{};     ///< Silicon allows identical refresh of a protected page before copy lock.
+    bool lastUserByteLocks{};    ///< 55h or AAh at 0087h makes that byte read-only.
     std::uint32_t minimumSlotNs{65000}; ///< Standard slot floor including any stricter rate cap.
     const EpromMap* eprom{};     ///< Separate physical status map for add-only reads only.
     bool requiresPopulation{};  ///< Owner must declare every position before target access.
@@ -414,6 +428,9 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2432) && ONEWIRE_EEPROM_PROFILE_DS2432
     value.optional |= std::uint32_t{1} << 15;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_GX2431) && ONEWIRE_EEPROM_PROFILE_GX2431
+    value.optional |= std::uint32_t{1} << 16;
 #endif
     return value;
 }();

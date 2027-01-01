@@ -45,7 +45,7 @@ manufacturer specifications establish that equivalence.
 | [DS28E54](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf) | `0x2D` | 128 B legacy-compatible user area | Additional configuration/security regions; compatible command subset does not expose all memory | Advanced optional profile |
 | [DS28E05](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E05.pdf) | `0x0D` | 112 B | Seven 16 B pages; 2 B write segments; overdrive only | Additional EEPROM profile |
 | [DS28E04-100](https://www.analog.com/en/products/ds28e04-100.html) | `0x1C` | 512 B | 32 B scratchpad, page protection, address inputs and PIO | Additional EEPROM profile |
-| [GXCAS GX2431 / GX2431D](gx2431-compatibility.md) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; DS2431-like commands with distinct timing and package limits | Explicit manufacturer profile after qualification |
+| [GXCAS GX2431 / GX2431D](gx2431-compatibility.md) | `0x2D` | 128 B | Four 32 B pages; 8 B scratchpad; DS2431-like commands with distinct timing and package limits | [Optional V7.3 paired reads](optional-profiles.md#optional-gx2431), host simulation only |
 
 DS2432's public datasheet is abridged. Full function documentation is required
 before implementing authenticated access. DS28E54 security operations also require
