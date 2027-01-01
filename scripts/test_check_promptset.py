@@ -560,9 +560,10 @@ def main():
                    "--root", str(base), "--next"]
         count = 0
 
-        def run(label, expected=None, *, code=None, detail=None):
+        def run(label, expected=None, *, code=None, detail=None, attended=False):
             nonlocal count
-            result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+            args = [*command, "--attended"] if attended else command
+            result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
             output = result.stdout + result.stderr
             # The standalone runner dispatches only a single, unambiguous selection.
             candidates = [line for line in result.stdout.splitlines() if line.startswith("Next candidate:")]
@@ -1008,8 +1009,14 @@ def main():
                 raise RuntimeError(f"premature software handoff without {absent}")
         history({**offline, 62: "BLOCKED"})
         run("no physical dispatch with an open software verdict", "Next candidate: none. Unresolved stages:")
+        run("attended selection still requires the offline verdict",
+            "Next candidate: none. Unresolved stages:", attended=True)
         history(offline)
-        run("one physical campaign after the offline review", candidate(by_id[67]))
+        run("unattended queue stops before the campaign", "Next candidate: none. Unresolved stages:")
+        run("one physical campaign after the offline review", candidate(by_id[67]), attended=True)
+        history({**offline, 67: "PARTIAL"})
+        run("unattended queue cannot resume a partial campaign", "Next candidate: none. Unresolved stages:")
+        run("attended campaign can resume", candidate(by_id[67]), attended=True)
         history({**offline, 67: "COMPLETE"})
         run("no campaign pass without review", code="HIL_REVIEW")
         complete = through(67)

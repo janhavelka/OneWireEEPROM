@@ -33,6 +33,8 @@ Work only on the assigned stage and phase. Follow the runner header for
 the private commit request and handoff. Leave [Git writes](COMMON.md#ownership)
 to the wrapper. After a completion or recorded blocker, rerun `--next`.
 Hand off the next eligible stage at b, or idle if no candidate remains.
+Use plain `--next` for scheduled work. It leaves the attended campaign
+unresolved even when all offline work has passed.
 When [CI is deferred](VERIFICATION.md#development-with-ci-deferred), skip
 38 and 61 and retain the local checks. This queue grants no hardware access.
 
@@ -46,13 +48,11 @@ Check alternatives, retirements and reopened work before each dispatch.
 An earlier Git result can outlive a reopened row. Use **Choose prompts**
 to select the eligible work explicitly if the queue differs.
 
-For the handover, let the standalone runner finish review and acceptance
-of [stage 5](5_status-results.md). Confirm its report, index and progress
-are `COMPLETE` and synchronized on `main`. Stop the schedule before it
-starts another stage. With [CI deferred](VERIFICATION.md#development-with-ci-deferred),
-**All remaining prompts** should then begin with [stage 6](6_transport-contract.md).
-Stage 5 stays in the sequence. AgentCore uses its progress row because
-it has no earlier AgentCore commit. The deferred queue accepts stage 3's
+Before switching runners, stop the previous queue and verify the last
+checkpoint, report, index and progress on synchronized `main`. Check for
+an interrupted turn or a pending push before replacing a stale handoff.
+Select the current offline candidate even if another computer completed
+stages without AgentCore commits. The deferred queue accepts stage 3's
 local review at `43d95e1`. Its `ci-pending` result supplies no CI evidence.
 
 AgentCore gives its interrupted stage 4 commit `85d4968` priority over
@@ -115,6 +115,8 @@ later reopens 62.
 
 ## One attended campaign
 
+Only the operator uses `python scripts/check_promptset.py --next --attended`
+to include the campaign after offline review. This grants no device access.
 Run `python scripts/hil.py --plan` offline to list the evidence gates.
 `--check-software` also exits 2 while the offline handoff is pending.
 Finish every active software and audit stage, including blocked work.

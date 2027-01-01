@@ -887,7 +887,9 @@ def validate(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--next", action="store_true", help="suggest the first eligible stage")
+    parser.add_argument("--next", action="store_true", help="suggest the first eligible offline stage")
+    parser.add_argument("--attended", action="store_true",
+                        help="include the attended campaign in --next without granting hardware access")
     args = parser.parse_args()
     try:
         stages, status = validate(args.root)
@@ -906,7 +908,7 @@ def main():
                 continue
             # The offline verdict must precede dispatch. Measurements can
             # subsequently reopen 62 without invalidating the observations.
-            if stage["id"] == HIL and pending_software(stages, status):
+            if stage["id"] == HIL and (not args.attended or pending_software(stages, status)):
                 continue
             if status[stage["id"]] in {"NOT_STARTED", "PARTIAL"} and available(stage, status):
                 print("Next candidate: docs/prompts/" + stage["file"])
