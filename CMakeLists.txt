@@ -162,7 +162,7 @@ else()
                  $<TARGET_FILE:console_host> ${runner_options})
         add_test(NAME runner_fuzz COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_hil.py
                  $<TARGET_FILE:console_host> --fuzz ${runner_options})
-        set_tests_properties(runner PROPERTIES TIMEOUT 300)
+        set_tests_properties(runner PROPERTIES TIMEOUT 300 PROCESSORS 4)
         set_tests_properties(runner_fuzz PROPERTIES TIMEOUT 30)
         # Compile the actual SDK boundary against a deterministic register
         # model. The substitute includes are private to this host test.

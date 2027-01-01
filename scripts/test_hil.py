@@ -6,8 +6,10 @@ from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -2424,10 +2426,30 @@ class Parser(unittest.TestCase):
                     terminal(good[:cut], p, 1, "version")
 
 
+def run_shards(names, count=4):
+    """Run each named test once, divided over independent processes."""
+    children = []
+    for shard in range(count):
+        log = tempfile.TemporaryFile()
+        command = [sys.executable, *sys.argv, "--shard", str(shard), str(count)]
+        children.append((subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT), log))
+    ran, failed = 0, False
+    for child, log in children:
+        failed |= child.wait() != 0
+        log.seek(0)
+        text = log.read().decode(errors="replace")
+        log.close()
+        print(text, flush=True)
+        ran += sum(map(int, re.findall(r"^Ran (\d+) tests? in ", text, re.M)))
+    print(f"{ran} of {len(names)} tests in {count} processes")
+    return 1 if failed or ran != len(names) else 0
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--fuzz", action="store_true")
+    parser.add_argument("--shard", type=int, nargs=2, help=argparse.SUPPRESS)
     parser.add_argument("--ds28e07", action="store_true")
     parser.add_argument("--ds2433", action="store_true")
     parser.add_argument("--ds24b33a", action="store_true")
@@ -2495,4 +2517,12 @@ if __name__ == "__main__":
     CaseTests.script = Script
     CaseTests.fault = Instrumented
     suites = ["Parser"] if args.fuzz else ["Campaign", "OwnerWorksheet", "ReviewTests", "CaseTests"]
+    if not args.fuzz:
+        groups = [getattr(sys.modules["__main__"], suite) for suite in suites]
+        names = sorted(f"{group.__name__}.{name}" for group in groups
+                       for name in unittest.defaultTestLoader.getTestCaseNames(group))
+        if not args.shard:
+            sys.exit(run_shards(names))
+        shard, count = args.shard
+        suites = names[shard::count]
     unittest.main(argv=[sys.argv[0], *suites])
