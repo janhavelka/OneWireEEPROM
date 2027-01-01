@@ -21,9 +21,11 @@ rows stay rejected without D023 power measurements. Hardware
 qualification remains open and hosted development CI is deferred
 under D052.
 
-Stages 47, 49 and 51 remain PARTIAL. Their reports identify the
-joined host corrections against `80a7c71`. Acceptance on a committed
-revision and target verification remain open.
+Stages 40-44, 46-53, 55 and 66 were accepted on 2027-01-01 at the
+joined commit `ab221ee`. The
+[lead checks](../reports/prompt_40.md#acceptance) list the suites and
+builds. Programming of optional parts and the bench campaign ran in
+simulation only.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
@@ -67,25 +69,25 @@ revision and target verification remain open.
 | [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | COMPLETE [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | COMPLETE [report](../reports/prompt_39.md) |
-| [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | PARTIAL [report](../reports/prompt_40.md) |
-| [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | PARTIAL [report](../reports/prompt_41.md) |
+| [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | COMPLETE [report](../reports/prompt_40.md) |
+| [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | COMPLETE [report](../reports/prompt_41.md) |
 | [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | COMPLETE [report](../reports/prompt_42.md) |
-| [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | PARTIAL [report](../reports/prompt_43.md) |
-| [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
+| [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | COMPLETE [report](../reports/prompt_43.md) |
+| [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | COMPLETE [report](../reports/prompt_44.md) |
 | [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | COMPLETE [report](../reports/prompt_45.md) |
-| [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | PARTIAL [report](../reports/prompt_46.md) |
-| [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | PARTIAL [report](../reports/prompt_47.md) |
-| [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | PARTIAL [report](../reports/prompt_48.md) |
-| [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | PARTIAL [report](../reports/prompt_49.md) |
-| [50](50_eprom-program.md) | Isolate add-only EPROM programming and test its failure states | NOT_STARTED |
-| [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | PARTIAL [report](../reports/prompt_51.md) |
-| [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | PARTIAL [report](../reports/prompt_52.md) |
-| [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | PARTIAL [report](../reports/prompt_53.md) |
+| [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | COMPLETE [report](../reports/prompt_46.md) |
+| [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | COMPLETE [report](../reports/prompt_47.md) |
+| [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | COMPLETE [report](../reports/prompt_48.md) |
+| [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | COMPLETE [report](../reports/prompt_49.md) |
+| [50](50_eprom-program.md) | Isolate add-only EPROM programming and test its failure states | COMPLETE [report](../reports/prompt_50.md) |
+| [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | COMPLETE [report](../reports/prompt_51.md) |
+| [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | COMPLETE [report](../reports/prompt_52.md) |
+| [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | COMPLETE [report](../reports/prompt_53.md) |
 | [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | NOT_STARTED |
 | [65](65_overdrive-integration.md) | Integrate overdrive by exact profile and backend | NOT_STARTED |
 | [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
-| [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | NOT_STARTED |
-| [66](66_hil-rehearsal.md) | Implement and rehearse the complete HIL campaign offline | NOT_STARTED |
+| [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | COMPLETE [report](../reports/prompt_55.md) |
+| [66](66_hil-rehearsal.md) | Implement and rehearse the complete HIL campaign offline | COMPLETE [report](../reports/prompt_66.md) |
 | [56](56_hil-observation.md) | Observe DS2431 and original DS24B33 without programming | NOT_STARTED |
 | [57](57_hil-programming.md) | Measure verified writes and safe recovery on scratch parts | NOT_STARTED |
 | [58](58_hil-extended.md) | Qualify additional profiles independently | NOT_STARTED |

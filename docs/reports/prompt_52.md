@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 52 |
-| Status | PARTIAL |
-| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `gx2431d` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -159,13 +159,20 @@ low, including uncertainty without charging rise twice.
 and `ctest --test-dir build/focus -R 'gx2431|provenance|population' --output-on-failure`
 passed after the fixes. Independent acceptance of the final diff is pending.
 
+## Acceptance
+
+A fresh Codex review compared the profile with V7.3. The total slot
+limit and the missing pull-up tolerance are documented in the
+[guide](../optional-profiles.md#optional-gx2431). Re-review ACCEPT.
+Copies stay disabled for Q016 and Q017.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git, progress, index, changelog and integration with the
-shared layout work. Recheck all selections before 54 and 64.
-WSL, PlatformIO archives and targets, ESP-IDF and Doxygen NOT RUN by
-assignment. CI deferred under D052. No hardware, physical qualification,
-product acceptance or independent interoperability evidence.
+Hand off to 54 and 64. Ask GXCAS about Q016 and Q017 before any copy. No
+hardware qualification or independent interoperability evidence. Hosted
+CI is deferred under D052.
 
 ## Evidence record
 
@@ -178,12 +185,12 @@ product acceptance or independent interoperability evidence.
     {"reference": "Focused GXCAS simulator and mixed-line tests", "result": "PASS"},
     {"reference": "185 host test executions, three replays, ROM examples, installed clients and opposite selection checks", "result": "PASS"},
     {"reference": "Three nested source-list clients and offline package and runner fixtures", "result": "PASS"},
-    {"reference": "Checkout repository and promptset checks pending integration of the two reserved rows", "result": "FAIL"},
-    {"reference": "Disposable repository and promptset checks with the proposed rows", "result": "PASS"}
+    {"reference": "Disposable repository and promptset checks with the proposed rows", "result": "PASS"},
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "52:gx2431d.v73/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "52:gx2431d.v73/controls": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
+    "52:gx2431d.v73/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "52:gx2431d.v73/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 49 |
-| Status | PARTIAL |
-| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `eprom-read` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
@@ -193,12 +193,19 @@ DS2506 together with B = `build/fix49`. Before the fresh review,
 and CTest passed `eprom`, `driver_health` and `redirection_fuzz` (3/3).
 `build/fix49/eprom.exe --full` also passed 3,072 graph cases.
 
+## Acceptance
+
+A fresh Codex review found that the line check admitted exactly 120 us
+slots and 15 us write-one lows, which the write figures exclude.
+`fitsEprom` is strict now, `endpoints` in `tests/test_eprom.cpp` covers
+the limits. Re-review ACCEPT.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git, acceptance and retesting on the merged revision. Hand off to 50, 54 and 64 after
-acceptance. Remote CI deferred under D052. WSL sanitizers, PlatformIO,
-ESP-IDF, Doxygen and hardware NOT RUN. No qualification or independent
-interoperability claim.
+Hand off to 50, 54 and 64. No hardware qualification or independent
+interoperability evidence. Hosted CI is deferred under D052.
 
 ## Evidence record
 
@@ -211,12 +218,12 @@ interoperability claim.
     {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
     {"reference": "Joined working diff, Windows Release eprom, driver_health, redirection_fuzz and eprom --full", "result": "PASS"},
     {"reference": "Original five Windows Release host suites, replay, examples and installed clients", "result": "PASS"},
-    {"reference": "Lead integration checks including sanitizers and SDK builds", "result": "BLOCKED"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "49:ds2502.rev315/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "49:ds2505.071107/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "49:ds2506.062100/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
+    "49:ds2502.rev315/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "49:ds2505.071107/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "49:ds2506.062100/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

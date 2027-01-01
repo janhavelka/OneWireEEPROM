@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 47 |
-| Status | PARTIAL |
-| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `ds28e04-100` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
@@ -241,11 +241,19 @@ cover channel refusal, VCC loss, PORL attribution, presence loss and
 rejected readback. The shared provenance rule in `src/Driver.cpp`
 remains with its assigned integration owner.
 
+## Acceptance
+
+A fresh Codex review found that the presence sample minimum left out the
+line rise (`src/Ds28e04.cpp`, DS28E04-100 p. 27 Fig. 15). The check now
+adds `riseNs` to 67 and 64 us. Re-review ACCEPT.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git and acceptance on the integrated revision. Repeat native, package and
-documentation checks there. Client integration remains with 64,
-overdrive with 65 and the extension review with 54.
+Hand off to 54 and 64. Overdrive stays with 65. No hardware
+qualification or independent interoperability evidence. Hosted CI is
+deferred under D052.
 
 ## Evidence record
 
@@ -258,26 +266,26 @@ overdrive with 65 and the extension review with 54.
     {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
     {"reference": "2027-01-01 clean default rerun 55/55, four external clients and 29 expected rejections", "result": "PASS"},
     {"reference": "2027-01-01 working diff, DS28E04 alone 55/55 and combined with trace 59/59, console and example", "result": "PASS"},
-    {"reference": "Independent lead acceptance on the committed revision pending", "result": "BLOCKED"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "47:ds28e04-100.rev1211/discovery": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/target": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/controls": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/program-parasite": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/program-vcc": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/conditional": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/settings": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/activity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/samples": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/write-outputs": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/pulse": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/reset-activity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/write-mask": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/write-polarity": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/write-control": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "47:ds28e04-100.rev1211/clear-porl": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
+    "47:ds28e04-100.rev1211/discovery": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/target": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/program-parasite": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/program-vcc": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/conditional": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/settings": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/activity": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/samples": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/write-outputs": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/pulse": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/reset-activity": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/write-mask": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/write-polarity": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/write-control": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "47:ds28e04-100.rev1211/clear-porl": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

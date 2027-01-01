@@ -4,7 +4,7 @@
 | --- | --- |
 | Stage | 42 |
 | Status | COMPLETE |
-| Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `ds28e07` |
 | Checks | PASS |
 
@@ -163,10 +163,20 @@ its expected selection separately and must fail when the option is lost.
 The Arduino check rejects any library option that is not reviewed. Its
 new cases in `test_check_arduino.py` fail on the old checker.
 
+### Acceptance, 2027-01-01
+
+Stage [44](prompt_44.md) added the 10 mA absolute maximum of Rev 7 p. 2
+to the line check (`ratedSinkMa`) and the shared timing for two bound
+drivers. Both change which lines a DS28E07 read accepts, so the rows
+move to this revision. Commands and controls are unchanged.
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit
+`ab221ee`. Earlier notes above about missing tracker rows and checks
+left to the lead describe the state before that commit.
+
 ## Next action
 
-Hand off to 44 and 64. Keep Q013 and Q021 open for the corrected
-ADI read map and standard tREHMAX. No programming or physical claim.
+Hand off to 54 and 64. Copies stay disabled for the missing maximum
+hold-off. No hardware qualification. Hosted CI is deferred under D052.
 
 ## Evidence record
 
@@ -178,11 +188,12 @@ ADI read map and standard tREHMAX. No programming or physical claim.
   "evidence": [
     {"reference": "2026-12-31 integrated review at 2c77ef9, optional profile host matrix and packed selection checks", "result": "PASS"},
     {"reference": "Clean Windows native default 50/50 and DS28E07 51/51 on base plus working diff", "result": "PASS"},
-    {"reference": "2026-12-31 source_list and trace registry retest, four host suites and console replays, repository and promptset checks", "result": "PASS"}
+    {"reference": "2026-12-31 source_list and trace registry retest, four host suites and console replays, repository and promptset checks", "result": "PASS"},
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "42:ds28e07.rev7/read": "1489b7e056a2c6da98d9359e665a7495bdb7b139",
-    "42:ds28e07.rev7/controls": "1489b7e056a2c6da98d9359e665a7495bdb7b139"
+    "42:ds28e07.rev7/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "42:ds28e07.rev7/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

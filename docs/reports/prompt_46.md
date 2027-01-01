@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 46 |
-| Status | PARTIAL |
-| Revision | cb3cfd2c322a3ab6661f46bf5b4a93812969803f |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `ds28e05` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
@@ -118,11 +118,24 @@ switches itself.
 The lead owns acceptance. Remote CI is deferred. WSL, PlatformIO,
 ESP-IDF and Doxygen are NOT RUN for this record.
 
+### Acceptance, 2027-01-01
+
+Two further independent Codex reviews read the joined code against Rev 3.
+Both corrections named above came from them and have regression tests. The
+second review covered addressing, reads, page controls and cancellation
+and was cut short by an automatic filter of the review service, after its
+requested tests had passed. The lead finished it by removing each rule and
+each part of the corrections in turn. Every removal fails a test.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit
+`ab221ee`. Earlier notes above about missing tracker rows and checks
+left to the lead describe the state before that commit.
+
 ## Next action
 
-Apply the proposed progress and index entries, repeat checks on the
-integrated revision and review for acceptance before relying on these
-rows. No bench access or release authorization.
+Hand off to 54 and 64. Only the simulated 3.3 V line with continuous
+power is admitted. No hardware qualification. Hosted CI is deferred
+under D052.
 
 ## Evidence record
 
@@ -135,14 +148,14 @@ rows. No bench access or release authorization.
     {"reference": "2027-01-01 working diff, focused ds28e05 and overdrive on Windows", "result": "PASS"},
     {"reference": "2027-01-01 proposed ledger rows, three clean host suites 63/63, 64/64, 68/68 and three replays", "result": "PASS"},
     {"reference": "Standalone source-list clients for DS28E05 and all options with overdrive", "result": "PASS"},
-    {"reference": "Checkout report registration pending lead integration", "result": "BLOCKED"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "46:ds28e05.rev3/read": "cb3cfd2c322a3ab6661f46bf5b4a93812969803f",
-    "46:ds28e05.rev3/controls": "cb3cfd2c322a3ab6661f46bf5b4a93812969803f",
-    "46:ds28e05.rev3/program": "cb3cfd2c322a3ab6661f46bf5b4a93812969803f",
-    "46:ds28e05.rev3/protect-page": "cb3cfd2c322a3ab6661f46bf5b4a93812969803f",
-    "46:ds28e05.rev3/lock-copies": "cb3cfd2c322a3ab6661f46bf5b4a93812969803f"
+    "46:ds28e05.rev3/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "46:ds28e05.rev3/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "46:ds28e05.rev3/program": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "46:ds28e05.rev3/protect-page": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "46:ds28e05.rev3/lock-copies": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

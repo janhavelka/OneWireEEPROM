@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 43 |
-| Status | PARTIAL |
-| Revision | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `ds28ec20` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
@@ -164,11 +164,19 @@ load admission in `LineEnvelope::valid`. Added the zero-count regression
 to `limits`. Independent re-review found no further blocker. The three
 adapters and `ds28ec20` passed 4/4 on the repaired build.
 
+## Acceptance
+
+Fresh Codex reviews found two faults in the shared electrical rule, a
+typical idle current taken as a maximum and contradictory supplies
+accepted outside copies. Both are corrected. The final reviews accepted
+the shared rule and the changed limits of this stage.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git, acceptance and
-remaining toolchain checks. Repeat the checks against the merged
-revision and hand accepted rows to 44 and 64. No physical authorization.
+Hand off to 44 and 64. No hardware qualification or independent
+interoperability evidence. Hosted CI is deferred under D052.
 
 ## Evidence record
 
@@ -180,17 +188,17 @@ revision and hand accepted rows to 44 and 64. No physical authorization.
   "evidence": [
     {"reference": "2027-01-01 final working diff, four clean selections at 51/51 each, four replays and offline examples, six source-list and four installed clients", "result": "PASS"},
     {"reference": "2027-01-01 working diff, focused ds28e07 and ds28ec20 after review, 2/2", "result": "PASS"},
-    {"reference": "Original check before integration of the progress and index rows", "result": "BLOCKED"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "43:ds28ec20.rev10/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20.rev10/controls": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20.rev10/program": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20.rev10/protect-block": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20a.rev10/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20a.rev10/controls": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20a.rev10/program": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "43:ds28ec20a.rev10/protect-block": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb"
+    "43:ds28ec20.rev10/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20.rev10/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20.rev10/program": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20.rev10/protect-block": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20a.rev10/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20a.rev10/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20a.rev10/program": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "43:ds28ec20a.rev10/protect-block": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

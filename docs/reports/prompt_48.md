@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 48 |
-| Status | PARTIAL |
-| Revision | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `tmf-fram` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -147,13 +147,20 @@ startup and TI exclusion. The three focused tests and the mixed
 54-test suite with DS28E07, all TI options and the checkout trace
 passed after the fix. That trace does not enable TI overdrive.
 
+## Acceptance
+
+Fresh Codex reviews found faults in the shared electrical rule rather
+than in the three TI profiles (see [43](prompt_43.md#acceptance)). The
+final reviews accepted the corrected rule and found the TI recovery
+limits unchanged.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git and acceptance. Retest the
-merged selection and packed clients. Hand off to 54 and 64 after
-acceptance. Keep fast mode for 65. No physical or interoperability
-evidence. CI deferred under D052. WSL, PlatformIO, ESP-IDF and
-Doxygen NOT RUN.
+Hand off to 54 and 64. Fast mode stays with 65. No hardware
+qualification or independent interoperability evidence. Hosted CI is
+deferred under D052.
 
 ## Evidence record
 
@@ -165,16 +172,16 @@ Doxygen NOT RUN.
   "evidence": [
     {"reference": "Clean Windows default and four TI Release builds, 259 host tests, five replays, ROM examples and installed clients", "result": "PASS"},
     {"reference": "Windows mixed registry and trace suite, 54 tests on the development diff", "result": "PASS"},
-    {"reference": "Original repository and promptset checks before the shared rows for 48", "result": "FAIL"},
-    {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"}
+    {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"},
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "48:tmf0008.slvsiv3/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "48:tmf0008.slvsiv3/controls": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "48:tmf0020.slvsjq4/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "48:tmf0020.slvsjq4/controls": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "48:tmf0064.slvsjq6a/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "48:tmf0064.slvsjq6a/controls": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb"
+    "48:tmf0008.slvsiv3/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "48:tmf0008.slvsiv3/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "48:tmf0020.slvsjq4/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "48:tmf0020.slvsjq4/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "48:tmf0064.slvsjq6a/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "48:tmf0064.slvsjq6a/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

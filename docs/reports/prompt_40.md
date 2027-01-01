@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 40 |
-| Status | PARTIAL |
-| Revision | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `ds2430a` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -116,13 +116,36 @@ driver checks the second EEPROM grant. Added incomplete transcript,
 disabled build and fixed-storage regressions. The focused `ds2430a`
 and `status_results` tests passed. Final acceptance remains open.
 
+## Acceptance
+
+A fresh Codex review accepted reads, lock status, application reads and
+the simulated programming rows at `29f8e87`. The later joins left its 25
+reference cases unchanged.
+
+Lead checks on the joined commit, 2027-01-01, from clean clones. The
+commit before `ab221ee` is `0900480`. Only a README link, the spelling
+of four empty initializers and the documentation check changed between
+them, and the compiled library is identical by default and with all
+options.
+
+| Check | Commit | Result |
+| --- | --- | --- |
+| Windows host suites: default, DS2502, DS28E05 with overdrive, all options | `ab221ee` | PASS, 63, 65, 64 and 69 tests |
+| Console replay in the same four builds | `ab221ee` | PASS |
+| Repository and promptset checks | `ab221ee` | PASS |
+| Doxygen 1.13.2 on the same files | `ab221ee` | PASS |
+| Linux AddressSanitizer and UndefinedBehaviorSanitizer, default and all options | `0900480` | PASS |
+| Package inspection and package clients | `0900480` | PASS |
+| ESP-IDF 6.1.1 builds from the package, ESP32-S3 | `0900480` | PASS |
+| ESP-IDF builds for ESP32-S2 and Arduino builds | | NOT RUN |
+
+These are builds and simulations. No board was connected.
+
 ## Next action
 
-The lead should integrate the proposed index, progress and changelog
-entries, repeat the repository checks, record the implementation revision
-and complete SDK checks and independent acceptance.
-Hand the standard-speed rows to 44 and the public client to 64 after
-acceptance. No overdrive, physical qualification or interoperability claim.
+Hand the standard-speed rows to 44 and the two-region client to 64. No
+hardware qualification or independent interoperability evidence. Hosted
+CI is deferred under D052.
 
 ## Evidence record
 
@@ -136,17 +159,16 @@ acceptance. No overdrive, physical qualification or interoperability claim.
     {"reference": "Four clean strict Windows builds, 207 host tests, four replays and ROM examples", "result": "PASS"},
     {"reference": "External source list, component stub and installed clients including mismatch refusals", "result": "PASS"},
     {"reference": "Promptset regression suite and Git whitespace checks", "result": "PASS"},
-    {"reference": "Repository and promptset validators before lead integrates records, REPORT_UNEXPECTED 40", "result": "FAIL"},
     {"reference": "Disposable record integration preview", "result": "PASS"},
-    {"reference": "Lead acceptance, SDKs and hardware", "result": "NOT RUN"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "40:ds2430a.rev326/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "40:ds2430a.rev326/program": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "40:ds2430a.rev326/lock-status": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "40:ds2430a.rev326/application-read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "40:ds2430a.rev326/capture": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "40:ds2430a.rev326/copy-and-lock": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb"
+    "40:ds2430a.rev326/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "40:ds2430a.rev326/program": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "40:ds2430a.rev326/lock-status": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "40:ds2430a.rev326/application-read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "40:ds2430a.rev326/capture": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "40:ds2430a.rev326/copy-and-lock": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

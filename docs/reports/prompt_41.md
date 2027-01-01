@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 41 |
-| Status | PARTIAL |
-| Revision | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `family-23-eeprom` |
-| Checks | FAIL |
+| Checks | PASS |
 
 ## Evidence
 
@@ -129,12 +129,19 @@ and Driver.cpp matched the base objects byte for byte with
 - NOT RUN. WSL, PlatformIO, ESP-IDF and Doxygen checks are for the lead.
   No hardware access. Remote CI deferred under D052.
 
+## Acceptance
+
+A fresh Codex review found that provenance conflicts were checked for
+two named parts only. The rule is independent of part names now and the
+repeated scenarios pass. DS2433 copies and switched DS24B33A copies stay
+disabled for the missing bounds.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git, shared records and independent acceptance. Retest the
-integrated revision before handing off to 44 and 64. Keep DS2433 copies
-disabled pending a guaranteed maximum current and A switched copies
-disabled pending a guaranteed handoff bound.
+Hand off to 44 and 64. No hardware qualification or independent
+interoperability evidence. Hosted CI is deferred under D052.
 
 ## Evidence record
 
@@ -146,12 +153,12 @@ disabled pending a guaranteed handoff bound.
   "evidence": [
     {"reference": "Focused Windows host tests and external CMake source-list checks on base plus working diff", "result": "PASS"},
     {"reference": "Clean strict Windows host suites 51, 52, 51, 52 and four replays, incremental all-options suite 54 and replay", "result": "PASS"},
-    {"reference": "Repository and promptset checks pending shared stage 41 rows, REPORT_UNEXPECTED", "result": "FAIL"}
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "41:ds2433.1010/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "41:ds24b33a.rev6/read": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb",
-    "41:ds24b33a.rev6/program": "118efe98d82ee48ceb8d1e2f66d77d10cc40bebb"
+    "41:ds2433.1010/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "41:ds24b33a.rev6/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "41:ds24b33a.rev6/program": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},

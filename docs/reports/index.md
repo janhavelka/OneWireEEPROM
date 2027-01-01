@@ -45,18 +45,22 @@ Keep unstarted stages in [progress](../prompts/PROGRESS.md) only.
 | 36 | [report](prompt_36.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 37 | [report](prompt_37.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
 | 39 | [report](prompt_39.md) | efe2458799d22b1a3007e56eaef6e7fdc0c3b310 | COMPLETE |
-| 40 | [report](prompt_40.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
-| 41 | [report](prompt_41.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
-| 42 | [report](prompt_42.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
-| 43 | [report](prompt_43.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
+| 40 | [report](prompt_40.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 41 | [report](prompt_41.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 42 | [report](prompt_42.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 43 | [report](prompt_43.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 44 | [report](prompt_44.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
 | 45 | [report](prompt_45.md) | 2c77ef9917e35a75dc36f2195a11adfbd123790b | COMPLETE |
-| 46 | [report](prompt_46.md) | cb3cfd2c322a3ab6661f46bf5b4a93812969803f | PARTIAL |
-| 47 | [report](prompt_47.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
-| 48 | [report](prompt_48.md) | 118efe98d82ee48ceb8d1e2f66d77d10cc40bebb | PARTIAL |
-| 49 | [report](prompt_49.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
-| 51 | [report](prompt_51.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
-| 52 | [report](prompt_52.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
-| 53 | [report](prompt_53.md) | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 | PARTIAL |
+| 46 | [report](prompt_46.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 47 | [report](prompt_47.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 48 | [report](prompt_48.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 49 | [report](prompt_49.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 50 | [report](prompt_50.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 51 | [report](prompt_51.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 52 | [report](prompt_52.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 53 | [report](prompt_53.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 55 | [report](prompt_55.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
+| 66 | [report](prompt_66.md) | ab221eea5a40080a7cb396c786ad1683eeaff411 | COMPLETE |
 
 ## Checkpoint format
 

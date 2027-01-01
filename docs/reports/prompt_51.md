@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Stage | 51 |
-| Status | PARTIAL |
-| Revision | 80a7c715fc27e20a4b1087eeb3982f23ee56b6f6 |
+| Status | COMPLETE |
+| Revision | ab221eea5a40080a7cb396c786ad1683eeaff411 |
 | Outputs | `authenticated-memory` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
 
@@ -206,12 +206,18 @@ DS28E07 (Rev 7 p. 9) including its synthetic fixture. Rebuilt with
 `build/focus/authenticated_memory.exe` passed. Independent acceptance
 of the final diff is pending.
 
+## Acceptance
+
+A fresh Codex review accepted both parts. DS2432 stays limited to ROM
+access. Its reset low must stay below 960 us and its total slot at or
+below 120 us, both stricter than the sheet needs for a line of its own.
+
+The [lead checks](prompt_40.md#acceptance) ran on the joined commit `ab221ee`.
+
 ## Next action
 
-The lead owns Git and independent acceptance. Retest the committed
-selection before handing off to 54 and 64. WSL, PlatformIO archives and targets, ESP-IDF and Doxygen NOT RUN
-by assignment. CI deferred under D052. No physical qualification,
-fast-mode implementation or independent interoperability evidence.
+Hand off to 54 and 64. No hardware qualification or independent
+interoperability evidence. Hosted CI is deferred under D052.
 
 ## Evidence record
 
@@ -224,15 +230,15 @@ fast-mode implementation or independent interoperability evidence.
     {"reference": "Integrated host verification on the diff from 80a7c71, 549 tests across nine selections, nine replays, nine installed and nine source-list clients, four independent client checks", "result": "PASS"},
     {"reference": "Four clean Windows Release builds, 224 host test executions, four replays, ROM examples and installed clients", "result": "PASS"},
     {"reference": "Five nested source-list clients and eight installed conflict checks", "result": "PASS"},
-    {"reference": "Historical checkout checks before integration of the stage rows (REPORT_UNEXPECTED)", "result": "FAIL"},
-    {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"}
+    {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"},
+    {"reference": "2027-01-01 lead acceptance of the joined commit ab221ee, host and Doxygen checks, sanitizer, package and ESP32-S3 checks of the same library at 0900480", "result": "PASS"}
   ],
   "scope": {
-    "51:ds28e54.rev2/read": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "51:ds28e54.rev2/controls": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "51:ds28e54.rev2/edit-user": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "51:ds28e54.rev2/program": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6",
-    "51:ds2432.201209/rom": "80a7c715fc27e20a4b1087eeb3982f23ee56b6f6"
+    "51:ds28e54.rev2/read": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "51:ds28e54.rev2/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "51:ds28e54.rev2/edit-user": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "51:ds28e54.rev2/program": "ab221eea5a40080a7cb396c786ad1683eeaff411",
+    "51:ds2432.201209/rom": "ab221eea5a40080a7cb396c786ad1683eeaff411"
   },
   "archive": null,
   "ci": {},
