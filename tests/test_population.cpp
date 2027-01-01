@@ -18,7 +18,8 @@ constexpr RomId rom{0x43, 1, 2, 3, 4, 5, 6, 0};
 
 enum class Change {
     None, Gap, Resistance, Below, Residual, Low, Temperature, Startup, Reset,
-    Droop, Overshoot, Load, Charging, Duplicate, Missing, Uncompiled, Excess, Zero
+    Droop, Overshoot, Load, Charging, Duplicate, Missing, Uncompiled, Excess, Zero,
+    NoBound, Disjoint, Ceiling, Switch, Cross29, Cross30, ShortBound, FullBound
 };
 int failures{};
 
@@ -55,6 +56,11 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     port.envelope = &line;
     port.circuit = &c;
     port.supply = CopySupply{2000, c.floorMv, c.sourceMaxMv, 0, 10006};
+    if (change == Change::Disjoint) {
+        population.maximumMv = c.sourceMaxMv = 5250;
+        port.supply->minimumMv = 5100;
+        port.supply->maximumMv = 5200;
+    }
     port.callbackUs = 50000;
     ClaimSlot slot;
     Bus bus;
@@ -81,6 +87,8 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
         TransportBounds bounds{};
         CHECK(estimate(port, raw, bounds).is(Err::PowerUnavailable));
     }
+    TransportBounds recovery{};
+    CHECK(driver.estimateCheck(true, false, recovery).ok());
     const auto before = bridge.trace.total;
     const auto passive = [&] { return bridge.trace.owners + bridge.trace.clocks + bridge.trace.snapshots; };
     const auto queries = passive();
@@ -100,13 +108,34 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     case Change::Uncompiled: parts[1].id = static_cast<Id>(255); break;
     case Change::Excess: parts[1].count = UINT16_MAX; break;
     case Change::Zero: parts[0].count = 0; break;
+    case Change::NoBound:
+    case Change::ShortBound:
+    case Change::FullBound:
+        // Synthetic reviewed maximum is 8 uA per position, not the typical 5.
+        parts[1] = change == Change::NoBound ? LinePart{Id::Ds2433, 1} : LinePart{Id::Ds2433, 3, 8};
+        population.availableUa = c.sourceUa = change == Change::NoBound ? 905u : 924u;
+        population.pullupOhm = 1500;
+        population.tolerancePpm = 0;
+        c.pullupMilliOhm = 1500000;
+        c.peerUa = change == Change::NoBound ? 5u : change == Change::ShortBound ? 23u : 24u;
+        break;
+    case Change::Ceiling: c.ceilingMv = 4900; break;
+    case Change::Switch: c.switched = true; break;
+    case Change::Cross29: c.peerUa = 29; break;
+    case Change::Disjoint:
+        c.sourceMaxMv = 5000;
+        break;
     default: break;
     }
-    const bool valid = change == Change::None || single || change == Change::Low;
-    if (!valid) {
+    const bool valid = change == Change::None || single || change == Change::Low ||
+                       change == Change::Cross30 || change == Change::FullBound;
+    const bool shortPeer = change == Change::Cross29;
+    if (!valid && !shortPeer) {
         ClaimSlot spare;
         Bus other;
         CHECK(!other.bind({port, &spare, 1, false, clientSelection}).ok());
+        CHECK(!driver.recover(job(recovery)).status().ok());
+        CHECK(!bus.recover(job(recovery)).status().ok());
     }
     SearchCursor cursor{};
     RomObservation found{};
@@ -117,13 +146,19 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     auto r = driver.read(job(read.bounds), q, {q.source, q.operation, data}, {&out, 1, scratch, sizeof scratch});
     q.operation = MemoryOp::Edit;
     UnitResult unit{};
+    const auto writeStart = bridge.trace.total;
+    const auto writeQueries = passive();
     auto w = driver.write(job(edit.bounds), q, {q.source, q.operation, data, edit.additional, 1, edit.protectionScope},
                           {&byte, 1, scratch, sizeof scratch, &unit, 1});
     const auto traffic = bridge.trace.total - before;
     std::printf("target=%u case=%u search=%s read=%s write=%s callbacks=%zu wear=%zu\n",
                 unsigned(id), unsigned(change), toString(inventory.transfer.status().code),
                 toString(r.status().code), toString(w.status().code), traffic, w.wear());
-    if (valid) {
+    if (shortPeer) {
+        CHECK(inventory.complete && begin.ok() && r.status().ok() && out == 0);
+        CHECK(w.status().is(Err::PowerUnavailable) && !w.wear() && !chip.copies);
+        CHECK(bridge.trace.total == writeStart && passive() == writeQueries);
+    } else if (valid) {
         if (!inventory.complete || !begin.ok() || !r.status().ok() || out != 0 ||
             (reverse ? !w.status().is(Err::UnsupportedProfile) : !w.status().ok() || w.wear() != 1)) ++failures;
     } else if (inventory.transfer.status().ok() || begin.ok() || r.status().ok() || w.status().ok() ||
@@ -154,6 +189,16 @@ void inventoryPairs() {
         for (std::size_t j = i + 1; const auto* b = compiledPart(j); ++j) {
             parts[0] = {a->variants->id, 1};
             parts[1] = {b->variants->id, 1};
+            population.pullupOhm = 1500;
+            for (auto& part : parts) {
+                switch (part.id) {
+                case Id::Ds2433: case Id::Ds2432: case Id::Ds2502: case Id::Ds2505: case Id::Ds2506:
+                    CHECK(!estimate(port, {}, bounds).ok());
+                    part.idleUa = 8;
+                    break;
+                default: break;
+                }
+            }
 #if ONEWIRE_EEPROM_PROFILE_DS28E04
             for (auto& part : parts)
                 if (part.id == addressed.identity.profile) part = {part.id, 1, 20, &addressed};
@@ -222,6 +267,21 @@ void rawCopy() {
         CHECK(call.open(port, plan, bounds, {time.caller, bounds.jobUs}, 1, &call).is(Err::PowerUnavailable));
         CHECK(!bridge.trace.total && !bridge.trace.owners && !bridge.trace.clocks && !bridge.trace.snapshots);
     };
+    // No target or copy plan is needed to detect contradictory guarantees.
+    population.maximumMv = 5250;
+    port.supply->maximumMv = 5200;
+    port.supply->minimumMv = 5100;
+    CHECK(estimate(port, {}, bounds).is(Err::PowerUnavailable));
+    port.supply->minimumMv = 2800;
+    port.supply->maximumMv = 5000;
+    c.ceilingMv = 5000;
+    c.overshootMv = 1;
+    CHECK(estimate(port, {}, bounds).is(Err::PowerUnavailable));
+    c.overshootMv = 0;
+    c.switched = true;
+    CHECK(estimate(port, {}, bounds).is(Err::PowerUnavailable));
+    c.switched = false;
+    population.maximumMv = 5000;
     population.availableUa = 806;
     refuse();
     population.availableUa = 807;
@@ -233,6 +293,14 @@ void rawCopy() {
     refuse();
     c.peerUa = 2001;
     CHECK(estimate(port, {}, bounds).is(Err::PowerUnavailable));
+    port.circuit = nullptr;
+    port.supply->availableUa = 11;
+    CHECK(estimate(port, {}, bounds).is(Err::PowerUnavailable));
+    port.supply->availableUa = 12;
+    CHECK(estimate(port, {}, bounds).ok());
+    parts[0].idleUa = 1;
+    CHECK(!estimate(port, {}, bounds).ok()); // No downward override.
+    CHECK(!bridge.trace.total && !bridge.trace.owners && !bridge.trace.clocks && !bridge.trace.snapshots);
 }
 } // namespace
 
@@ -246,13 +314,22 @@ int main() {
     for (const auto& pair : pairs) {
         if (!resolveProfile({pair.ec, 1}, rom)) continue;
         exercise(pair.ec, Id::Unknown, false, Change::Residual);
+#if ONEWIRE_EEPROM_PROFILE_DS2433
+        for (auto change : {Change::NoBound, Change::ShortBound, Change::FullBound})
+            exercise(pair.ec, Id::Ds2431A2Plus, false, change);
+#endif
         if (!resolveProfile({pair.ti, 1}, rom)) continue;
         for (bool reverse : {false, true})
             for (auto c : {Change::None, Change::Gap, Change::Resistance, Change::Below, Change::Low,
                            Change::Temperature, Change::Startup, Change::Reset, Change::Droop, Change::Overshoot,
                            Change::Load, Change::Charging, Change::Duplicate, Change::Missing, Change::Uncompiled,
-                           Change::Excess, Change::Zero})
+                           Change::Excess, Change::Zero, Change::Ceiling, Change::Switch, Change::Disjoint})
                 exercise(pair.ec, pair.ti, reverse, c);
     }
+    constexpr struct { Id target, peer; } cross[]{{Id::Ds28ec20, Id::Ds28ec20A}};
+    for (auto pair : cross)
+        if (resolveProfile({pair.target, 1}, rom) && resolveProfile({pair.peer, 1}, rom))
+            for (auto change : {Change::Cross29, Change::Cross30})
+                exercise(pair.target, pair.peer, false, change);
     return failures != 0;
 }

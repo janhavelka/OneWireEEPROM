@@ -21,7 +21,7 @@ constexpr Profile epromFacts(ProfileId id, std::uint8_t revision, std::uint8_t f
     p.maximumMv = 6000;
     p.readImplemented = true;
     p.eprom = &map;
-    p.idleNa = 5000; // DC tables pp. 21, 23 and 24.
+    // IL is typical only (DC table pp. 21, 23 and 24). Require an owner bound.
     p.timing = fitsEprom;
     p.requiresPopulation = true;
     p.sinkMa = 4; // VOL at 0.4 V in the DC table.

@@ -7,23 +7,25 @@ have host simulation coverage only.
 
 ## Standard-speed line limits
 
-| Part and datasheet pages | Pull-up rail (mV) | Temperature (C) | Startup after minimum rail | Idle input max (uA) | Programming |
+| Part and datasheet pages | Pull-up rail (mV) | Temperature (C) | Startup after minimum rail | Idle input (uA), conditions and page | Programming |
 | --- | --- | --- | --- | --- | --- |
-| [DS24B33A pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 30 | Continuous, 2 mA for 6 ms |
-| [DS28E07 pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf#page=2) | 3000-5250 | -40 to 85 | 2 ms | 6.7 | 1.2 mA, 12 ms. Disabled pending maximum standard hold-off |
-| [DS2433 pp. 1, 6, 20-21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20) | 2800-6000 | -40 to 85 | 5 us policy minimum, note 6 uses 5 kOhm | 5 | 5 ms. Disabled, 500 uA typical only |
-| [DS2430A pp. 1, 16-17](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=16) | 2800-5250 | -40 to 85 | Reviewed settling time | 5 | 500 uA for 10 ms after 5 us offset |
-| [DS28EC20 pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=3) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 3.5 | 900 uA for 10 ms after 5 us offset |
-| [DS28EC20A pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=5) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 30 | 900 uA for 10 ms after 5 us offset |
-| [DS28E04-100 pp. 2-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms policy | Owner bound for wired pins | 1 mA for 10 ms after 5 us offset |
-| [TMF0008 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0008.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
-| [TMF0020 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0020.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
-| [TMF0064 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0064.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 | Disabled, 1 ms design value without current maximum |
-| [DS2502 pp. 13, 21-22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf#page=13) | 2800-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
-| [DS2505 pp. 15, 23-24](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf#page=15) | 3000-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
-| [DS2506 pp. 14, 24-25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf#page=14) | 2800-6000 | -40 to 85 | 2 ms policy | 5 | Read only, no programming pulse |
-| [DS28E54 pp. 3-5, 11](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=3) | 2800-5250 | -40 to 85 | 2 ms | 20 | Continuous, 1.2 mA for 10 ms |
-| [DS2432 pp. 7, 14-15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=7) | 2800-5250 | -40 to 85 | 2 ms policy | 5 | ROM only, no memory commands |
+| [DS2431 pp. 2-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2431.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 6.7 max, IO at VPUP, p. 2 | 800 uA after 5 us offset, 12.5 ms A1 or 10 ms A2 and later. Disabled for unresolved marking |
+| [DS24B33 pp. 2-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 5 max, IO at VPUPMAX, p. 2 | Continuous, 2 mA for 5 ms |
+| [DS24B33A pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms | 30 max, IO at VPUPMAX, p. 2 | Continuous, 2 mA for 6 ms |
+| [DS28E07 pp. 1-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf#page=2) | 3000-5250 | -40 to 85 | 2 ms | 6.7 max, IO at VPUP, p. 2 | 1.2 mA, 12 ms. Disabled pending maximum standard hold-off |
+| [DS2433 pp. 1, 6, 20-21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20) | 2800-6000 | -40 to 85 | 5 us policy minimum, note 6 uses 5 kOhm | 5 typical, load to ground, p. 20 | 5 ms. Disabled, 500 uA typical only |
+| [DS2430A pp. 1, 16-17](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2430A.pdf#page=16) | 2800-5250 | -40 to 85 | Reviewed settling time | 5 max, DATA at VPUP, p. 16 | 500 uA for 10 ms after 5 us offset |
+| [DS28EC20 pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=3) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 3.5 max, IO at VPUP, pp. 3 and 5 | 900 uA for 10 ms after 5 us offset |
+| [DS28EC20A pp. 1, 3-6, 28](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=5) | 3135-3465 or 4000-5250 | 0 to 70 or -40 to 85 respectively | 2 ms | 30 max, IO at VPUP, pp. 3 and 5 | 900 uA for 10 ms after 5 us offset |
+| [DS28E04-100 pp. 2-4](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E04-100.pdf#page=2) | 2800-5250 | -40 to 85 | 2 ms policy | 11 max with VCC grounded or 8.25 max with VCC at VPUP, IO at VPUP and A0-A6 open only, p. 2 | 1 mA for 10 ms after 5 us offset |
+| [TMF0008 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0008.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 max, SDQ high at VPUP, idle only, p. 5 | Disabled, 1 ms design value without current maximum |
+| [TMF0020 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0020.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 max, SDQ high at VPUP, idle only, p. 5 | Disabled, 1 ms design value without current maximum |
+| [TMF0064 pp. 5-6, 26-27](https://www.ti.com/lit/ds/symlink/tmf0064.pdf#page=5) | 3130-3460 or 4750-5250 | -10 to 85 | 10 ms policy plus verified settling | 14 max, SDQ high at VPUP, idle only, p. 5 | Disabled, 1 ms design value without current maximum |
+| [DS2502 pp. 13, 21-22](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf#page=21) | 2800-6000 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 21 | Read only, no programming pulse |
+| [DS2505 pp. 15, 23-24](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf#page=23) | 3000-6000 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 23 | Read only, no programming pulse |
+| [DS2506 pp. 14, 24-25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf#page=24) | 2800-6000 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 24 | Read only, no programming pulse |
+| [DS28E54 pp. 3-5, 11](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=3) | 2800-5250 | -40 to 85 | 2 ms | 20 max, IO at VPUP, p. 3 | Continuous, 1.2 mA for 10 ms |
+| [DS2432 pp. 7, 14-15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=14) | 2800-5250 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 14 | ROM only, no memory commands |
 
 Before inventory, point `LineEnvelope::population` at a `LinePopulation`
 with one `LinePart{ProfileId, count}` per distinct exact profile. Include
@@ -33,6 +35,21 @@ change. An unknown, uncompiled, repeated or zero-count entry fails.
 A null declaration retains the earlier owner-reviewed contract for
 original parts. EC, TI, DS28E04-100, DS2502/5/6, DS28E54 and DS2432
 targets require an explicit population.
+
+The current column covers the line input after charging. TI excludes
+digital activity and memory access. Each limit applies within the listed
+temperature and supply band. DS2505 has a 2.8-6 V DC table, but the
+read policy below requires at least 3 V.
+
+For DS2433, DS2432, DS2502, DS2505 and DS2506 the maximum column is
+empty. See also [ADI's DS2433 migration note, item 4](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html).
+Whenever `Profile::idleNa` is zero, supply `LinePart::idleUa` as a
+reviewed positive upper bound per position, rounded up to whole uA.
+This includes DS28E04-100 because the pin wiring matters. For example,
+three positions with a synthetic 8 uA bound contribute 24 uA. A missing
+bound invalidates the declared line even for discovery. Leave `idleUa`
+zero for parts with a published profile maximum. Rebuild all clients
+for the shared `LinePart` layout.
 
 Declare a single rail including excursions, temperature range, available
 current and pull-up with tolerance. The whole line must fit each part's

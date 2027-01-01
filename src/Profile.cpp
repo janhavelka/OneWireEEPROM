@@ -254,12 +254,10 @@ bool fitsWindow(const Profile& p, const OperatingWindow& w) noexcept {
 
 std::uint32_t inputNa(const Profile& p, const LinePart& part) noexcept {
 #if OWE_DS28E04
-    if (p.externalAddress) return std::uint32_t{1000} * part.idleUa;
-    if (part.external || part.idleUa) return 0;
-#else
-    (void)part;
+    if (part.external && !p.externalAddress) return 0;
 #endif
-    return p.idleNa;
+    if (!p.idleNa) return std::uint32_t{1000} * part.idleUa;
+    return part.idleUa ? 0 : p.idleNa; // Never override a published maximum.
 }
 
 std::uint64_t maximumPullup(const LinePopulation& line) noexcept {
@@ -326,44 +324,44 @@ bool admitsTarget(const Profile& p, const LineEnvelope& e, const OperatingWindow
 bool linePower(const Transport& port, const Profile* copying, const CopyRequirement* raw) noexcept {
     if (!port.envelope->population) return true;
     const auto& line = *port.envelope->population;
-    if (port.supply && (port.supply->maximumMv > line.maximumMv ||
-                        port.supply->minimumMv > port.supply->maximumMv)) return false;
-    if (!port.circuit) return !copying && !raw;
-    const auto& c = *port.circuit;
-    if (!matches(c.line, port.line) || c.envelopeId != port.envelope->id || c.speed != port.envelope->speed ||
-        c.pullupMilliOhm != maximumPullup(line) || c.sourceMinMv > c.sourceMaxMv ||
-        c.sourceMinMv < std::uint64_t{line.minimumMv} + c.droopMv ||
-        std::uint64_t{c.sourceMaxMv} + c.overshootMv > line.maximumMv) return false;
+    const auto& supply = port.supply;
+    if (supply && (supply->speed != port.envelope->speed || supply->maximumMv > line.maximumMv ||
+                   supply->minimumMv > supply->maximumMv || (!port.switched && supply->activationUs.value_or(0))))
+        return false;
+    if (!port.circuit && !supply) return !copying && !raw;
 
     // A circuit must cover at least one possible programmer and all
     // remaining inputs. A raw copy lacking an exact target must cover
     // the worst peer set. Round up once, after subtracting one input.
     std::uint64_t idleNa{};
     std::uint32_t largest{}, smallest{UINT32_MAX};
-#if OWE_DS28E04
     std::uint32_t selected{};
-#endif
     for (std::size_t i = 0; i < line.size; ++i) {
         const auto part = line.parts[i];
         const auto& p = *lookup(part.id);
         const auto current = inputNa(p, part);
         idleNa += std::uint64_t{current} * part.count;
-#if OWE_DS28E04
         if (&p == copying) selected = current;
-#endif
         if (!p.copy) continue;
         if (current > largest) largest = current;
         if (current < smallest) smallest = current;
     }
-#if OWE_DS28E04
+    const auto idleUa = (idleNa + 999) / 1000;
+    if (!port.circuit) return !copying && !raw && idleUa <= supply->availableUa;
+
+    const auto& c = *port.circuit;
+    const auto peak = std::uint64_t{c.sourceMaxMv} + c.overshootMv;
+    if (!matches(c.line, port.line) || c.envelopeId != port.envelope->id || c.speed != port.envelope->speed ||
+        c.switched != port.switched || c.pullupMilliOhm != maximumPullup(line) ||
+        c.sourceMinMv > c.sourceMaxMv || c.sourceMinMv < std::uint64_t{line.minimumMv} + c.droopMv ||
+        peak > line.maximumMv || peak > c.ceilingMv || c.floorMv > c.sourceMaxMv ||
+        (supply && (supply->minimumMv > c.sourceMaxMv || supply->minimumMv < c.floorMv ||
+                    supply->maximumMv > c.ceilingMv))) return false;
+
     const auto target = copying ? selected : (raw ? smallest : largest);
-#else
-    const auto target = copying ? copying->idleNa : (raw ? smallest : largest);
-#endif
     if (largest && c.peerUa < (idleNa - target + 999) / 1000) return false;
     const auto* need = copying ? &*copying->copy : raw;
     if (need && (!line.insertionControlled || !largest)) return false;
-    const auto idleUa = (idleNa + 999) / 1000;
     const auto activeUa = std::uint64_t{c.peerUa} + (need ? need->loadUa : 0u);
     const auto load = std::uint64_t{c.chargingUa} + c.boardUa + (idleUa > activeUa ? idleUa : activeUa);
     return load <= line.availableUa && load <= c.sourceUa && (!port.supply || load <= port.supply->availableUa);

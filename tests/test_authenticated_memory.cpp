@@ -113,6 +113,7 @@ struct Rig {
         member = {id, 1};
         if (enabled) line.population = &population;
         if (id == romOnly) {
+            member.idleUa = 8; // Synthetic owner upper bound.
             population.pullupOhm = 1500;
             circuit.pullupMilliOhm = 1500000;
         }

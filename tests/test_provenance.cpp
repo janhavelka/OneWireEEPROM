@@ -50,7 +50,9 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     line.startupUs = 15000;
     line.slot = {86000, 86000};
     const bool ti = proposed.manufacturer == Manufacturer::TexasInstruments;
-    const LinePart parts[]{{prior.id, 1}, {proposed.id, 1}};
+    LinePart parts[]{{prior.id, 1}, {proposed.id, 1}};
+    if (!prior.idleNa) parts[0].idleUa = 8;
+    if (!proposed.idleNa) parts[1].idleUa = 8;
     const LinePopulation population{parts, prior.id == proposed.id ? 1u : 2u, 4800, 5250, 0, 70,
                                     2500, 500, 10000, 1700, true, true, true};
     line.population = &population;

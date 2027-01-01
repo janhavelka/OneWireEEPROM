@@ -12,7 +12,7 @@ constexpr Profile ds2432 = [] {
     Profile p{ProfileId::Ds2432, Manufacturer::MaximIntegrated, 12, 0x33,
               128, 32, 8, 0, 8, true};
     p.commands.completion = 0;
-    p.idleNa = 5000;
+    // IL is typical only (DC table p. 14). Require an owner bound.
     p.timing = fitsDs2432;
     p.requiresPopulation = true;
     p.sinkMa = 4; // VOL at 0.4 V in the DC table.

@@ -124,7 +124,7 @@ Status interval(const Transport& t, CopyRequirement need, std::uint32_t& duratio
     // Only the typed memory path can substitute a profile proof. Raw calls
     // retain the 2.8 V minimum even if handed a copy of an admitted plan.
     if (!t.supply || !t.circuit || !need.loadUa || !need.holdUs ||
-        (need.floorMv < 2800 && !(memory && need.residualProof)) ||
+        (need.floorMv < 2800 && !(clientSelection.optional && memory && need.residualProof)) ||
         need.ceilingMv > 5250 || need.floorMv > need.ceilingMv) return power;
     const auto& s = *t.supply;
     if (s.speed != need.speed || s.availableUa < need.loadUa || s.minimumMv < need.floorMv ||

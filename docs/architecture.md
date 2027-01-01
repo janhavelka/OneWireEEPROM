@@ -616,6 +616,12 @@ A typed copy excludes exactly one input of the selected type from
 peer current. A raw copy must cover the largest peer load among all
 writable targets. Both require controlled insertion, and the total
 current must fit the line, circuit and backend guarantees.
+For profiles without an applicable input maximum, multiply the reviewed
+`LinePart::idleUa` by the position count. A declared supply must cover
+idle load even without a programming circuit. When a circuit is present,
+the loaded supply range must fit its floor and ceiling, the loaded
+minimum cannot exceed the source maximum, and the source peak must
+respect both ceilings. The switch mode must agree with the transport.
 
 ### Programming admission
 

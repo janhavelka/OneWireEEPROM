@@ -320,7 +320,7 @@ struct Profile {
     std::optional<std::uint8_t> erasedByte{}; ///< No guaranteed factory blank value for either part.
     bool readImplemented{};      ///< Compiled memory read path.
     bool writeImplemented{};     ///< Compiled memory programming path.
-    std::uint32_t idleNa{};      ///< Maximum idle input current in nanoamps, before summing peers.
+    std::uint32_t idleNa{};      ///< Guaranteed maximum per input in nA. Zero requires LinePart::idleUa.
     bool (*timing)(const LineEnvelope&) noexcept{}; ///< Additional board and waveform conditions.
     bool (*supplyTable)(const struct OperatingWindow&) noexcept{}; ///< Disjoint tables require a declared line.
     bool (*residual)(const CopyCircuit&) noexcept{}; ///< Proof for a table-defined programming floor.

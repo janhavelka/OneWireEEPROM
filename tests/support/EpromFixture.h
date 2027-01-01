@@ -155,7 +155,7 @@ struct Fixture {
     explicit Fixture(const Part& p, bool initialize = true) : chip(p, wire.devices[0]) {
         port.maxTxBytes = port.maxRxBytes = 9;
         port.callbackUs = 6000;
-        member = {p.id, 1};
+        member = {p.id, 1, 8}; // Synthetic owner upper bound.
         population.minimumMv = p.floor;
         if (p.enabled) line.population = &population;
         port.envelope = &line;

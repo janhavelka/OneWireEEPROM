@@ -491,7 +491,7 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
     if (plan.copy) {
         if (!port->circuit || (port->switched && !plan.copy->offsetUs)) return power;
         if (!linePower(*port, &profile)) return power;
-        if (profile.residual) {
+        if (clientSelection.optional && profile.residual) {
             if (!profile.residual(*port->circuit)) return power;
             plan.copy->floorMv = port->circuit->floorMv;
             plan.copy->residualProof = true;
