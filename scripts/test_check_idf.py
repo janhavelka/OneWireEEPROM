@@ -133,12 +133,13 @@ class Artifacts(unittest.TestCase):
 
             def check():
                 providers(sources, archive("main", ["main", "entry"]), root, "absent",
-                          {"FREERTOS_HZ": 1000}, sdk)
+                          {"FREERTOS_HZ": 1000}, sdk, build=build)
 
             check()
             # Only packed library headers, the SDK and the generated settings may enter an owned unit.
             for name, valid in (("sdk/gpio.h", True), ("OneWireEEPROM/include/OneWireEEPROM/Version.h", True),
                                 ("OneWireEEPROM/src/OneWireEEPROM/Version.h", False),
+                                ("config/OneWireEEPROM/Version.h", False),
                                 ("outside/OneWireEEPROM/Version.h", False), ("sdkconfig.h", False)):
                 path = build / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +151,14 @@ class Artifacts(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, "IDF_HEADER.*" + path.as_posix()):
                             check()
+            # A record cannot move its own directory to approve another configuration.
+            other = build / "outside"
+            header.write_text(original, encoding="utf-8")
+            sources[0]["directory"] = str(other)
+            with self.assertRaisesRegex(ValueError, "IDF_DIRECTORY.*main.cpp"):
+                check()
+            sources[0]["directory"] = str(build)
+            check()
             for key in ("__OPTIMIZE__", "ONEWIRE_TEST_ABSENT", "main", "CONFIG_FREERTOS_HZ"):
                 header.write_text(original + f"#undef/**/{key}\n", encoding="utf-8")
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "MACRO.*" + key):
@@ -178,9 +187,36 @@ class Artifacts(unittest.TestCase):
         build = root.parent / "output"
         others = [dict(file=str(path), directory=str(build), command="gcc -O2") for path in
                   (sdk / "main.c", build / "project_elf_src_esp32s3.c", build / "x509_crt_bundle.S")]
-        library = f"LOAD {sdk.as_posix()}/libphy.a\nLOAD esp-idf/mbedtls/mbedtls/library/libmbedtls.a\n"
-        self.assertTrue(providers(sources + others, link + library, root, "optin", sdk=sdk))
+        script = "CMakeFiles/owe_client.elf.dir/project_elf_src_esp32s3.c.obj"
+        library = (f"LOAD {script}\nLOAD {sdk.as_posix()}/libphy.a\n"
+                   "LOAD esp-idf/mbedtls/mbedtls/library/libmbedtls.a\n")
+        placed = [dict(entry, directory=str(build)) for entry in sources]
+
+        def check(entries=(), extra="", target="esp32s3"):
+            return providers([*placed, *others, *entries], link + library + extra, root, "optin",
+                             {"IDF_TARGET": target}, sdk, build=build)
+
+        self.assertTrue(check())
         self.assertEqual(len(verify.call_args.args[0]), len(sources))
+        self.assertEqual(verify.call_args.args[5], (build.resolve() / "config/sdkconfig.h",))
+        # Generated names count only in the reviewed build and for its target.
+        for path in (build / "project_elf_src_esp32unknown.c", build / "project_elf_src_esp32s2.c",
+                     build / "sub/x509_crt_bundle.S"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDF_SOURCE.*" + path.name):
+                check([dict(others[0], file=str(path))])
+        with self.assertRaisesRegex(ValueError, "IDF_SOURCE.*project_elf_src_esp32s3"):
+            check(target="esp32s2")
+        for path in ("project_elf_src_esp32s3.c", "x509_crt_bundle.S"):
+            moved = root.parent / "unrelated" / path
+            with self.subTest(path=moved), self.assertRaisesRegex(ValueError, "IDF_DIRECTORY.*" + path):
+                check([dict(others[0], file=str(moved), directory=str(moved.parent))])
+        for extra, name in (("LOAD outside/Master.cpp.obj\n", "outside/Master.cpp.obj"),
+                            ("LOAD outside/other.o\n", "outside/other.o"),
+                            (f"LOAD {script.replace('s3', 's2')}\n", "esp32s2"),
+                            (archive("other", ["src/Master"]), "src/Master.cpp.obj"),
+                            (archive("other", ["Master"]).replace(".cpp", ".cc"), "Master.cc.obj")):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "IDF_MAP.*" + name):
+                check(extra=extra)
         for path in (root.parent / "outside/Console.cpp", root.parent / "outside/extra.c", build / "Console.cpp",
                      root / "examples/common/Console.cpp", sdk.parent / "sdk2/main.c"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDF_SOURCE.*" + path.name):
