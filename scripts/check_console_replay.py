@@ -5,7 +5,32 @@ import argparse
 from pathlib import Path
 import subprocess
 
-from hil_protocol import correlated
+from hil_plan import fixture
+from hil_protocol import correlated, negotiate
+
+# Protocol 1 expectations in registry order, independent of the compiled library.
+# Only ordinary operations are advertised for DS2430A. DS2432 is ROM-only.
+OPTIONAL_PROFILES = {
+    "DS24B33A": [6, 0, 11, 512, 32],
+    "DS28E07": [8, 0, 7, 128, 8],
+    "DS2433": [9, 0, 3, 512, 32],
+    "DS2430A": [10, 0, 11, 32, 32],
+    "DS28EC20": [11, 0, 15, 2560, 32],
+    "DS28EC20A": [12, 0, 15, 2560, 32],
+    "DS28E04": [13, 0, 15, 512, 32],
+    "DS28E05": [14, 1, 15, 112, 2],
+    "TMF0008": [16, 0, 7, 960, 32],
+    "TMF0020": [17, 0, 7, 2560, 32],
+    "TMF0064": [18, 0, 7, 8096, 32],
+    "DS2502": [19, 0, 7, 128, 32],
+    "DS2505": [20, 0, 7, 2048, 32],
+    "DS2506": [21, 0, 7, 8192, 32],
+    "DS28E54": [22, 0, 15, 128, 8],
+    "DS2432": [23, 0, 0, 128, 8],
+    "GX2431": [24, 0, 7, 128, 8],
+    "GXE00": [25, 0, 3, 32, 32],
+    "GX2505": [28, 0, 7, 2048, 32],
+}
 
 
 def run(executable, lines, *args):
@@ -55,10 +80,12 @@ def check(executable, optional=()):
     rows = records(transcript, list(range(1, 12)))
     if rows[1]["version"] != "0.1.0-dev.1" or rows[1]["source"] != "1" * 40:
         raise ValueError("wrong injected build identity")
-    if (rows[1]["ports"] != [[0, 1, 0, 15], [1, 1, 0, 15]] or
-            [tuple(profile[:2]) for profile in rows[1]["profiles"]] !=
-            [(number, 1 if number == 14 else 0) for number in (1, 2, 3, 4, *optional)]):
-        raise ValueError("unexpected compiled profile or route capabilities")
+    expected = fixture()
+    by_id = {row[0]: row for row in OPTIONAL_PROFILES.values()}
+    if any(number not in by_id for number in optional):
+        raise ValueError("unknown optional profile")
+    expected["profiles"].extend(by_id[number] for number in optional)
+    negotiate(rows[1], expected)
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
     if (rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or

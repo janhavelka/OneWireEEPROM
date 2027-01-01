@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <string_view>
 
 bool rejectsOppositeDS2430A(onewireeeprom::Bus&, onewireeeprom::Driver&,
                      onewireeeprom::BusConfig, onewireeeprom::Config);
@@ -95,7 +96,7 @@ struct Chip {
     Page eeprom{}, scratch{};
     Register persistent{}, temporary{original};
     std::uint8_t status{0xff};
-    bool wrongKey{}, damage{};
+    bool wrongKey{}, damage{}, readOnly{};
     unsigned opcode{}, argument{}, incoming{}, copies{}, locks{};
     std::array<unsigned, 16> commands{};
     std::size_t count{};
@@ -106,6 +107,7 @@ struct Chip {
         if (released) incoming |= mask;
         if (index == 7) {
             opcode = incoming;
+            if (readOnly) CHECK(opcode == 0x66 || opcode == 0xc3 || opcode == 0xf0);
             if (count < commands.size()) commands[count] = opcode;
             ++count;
             if (opcode == 0xf0) scratch = eeprom;
@@ -184,6 +186,7 @@ struct Fixture {
     MemoryStorage storage{&value, 1, scratch.data(), scratch.size(), &unit, 1};
 
     explicit Fixture(MemoryOp op = MemoryOp::Edit, PortMode mode = PortMode::Blocks) {
+        chip.readOnly = op != MemoryOp::Edit && op != MemoryOp::CopyAndLock;
         circuit.edge = {500, 1000};
         circuit.timerErrorUs = 1;
         circuit.releaseUs = 10014;
@@ -721,13 +724,16 @@ void lockEvidence() {
 #endif
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool readOnly = argc == 2 && std::string_view(argv[1]) == "--read-only";
+    if (argc != 1 && !readOnly) return 2;
     selection();
 #if ONEWIRE_EEPROM_PROFILE_DS2430A
-    facts();
     reads();
     registerReads();
     captures();
+    if (readOnly) return failures != 0;
+    facts();
     edits();
     irreversible();
     faults(MemoryOp::Edit);

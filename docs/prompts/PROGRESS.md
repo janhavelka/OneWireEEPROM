@@ -83,7 +83,7 @@ simulation only.
 | [51](51_authenticated-memory.md) | Separate DS2432 and DS28E54 memory and authentication capabilities | COMPLETE [report](../reports/prompt_51.md) |
 | [52](52_gx2431d.md) | Implement a revision-specific GXCAS GX2431 profile | COMPLETE [report](../reports/prompt_52.md) |
 | [53](53_gxcas-candidates.md) | Evaluate GXE00, GX28E07, GX28EC20 and GX2505 independently | COMPLETE [report](../reports/prompt_53.md) |
-| [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | NOT_STARTED |
+| [64](64_profile-integration.md) | Integrate each selected optional profile into consumers | PARTIAL [report](../reports/prompt_64.md) |
 | [65](65_overdrive-integration.md) | Integrate overdrive by exact profile and backend | NOT_STARTED |
 | [54](54_audit-extensions.md) | Audit optional profiles and unresolved capabilities | NOT_STARTED |
 | [55](55_bench-protocol.md) | Prepare the electrical qualification procedure | COMPLETE [report](../reports/prompt_55.md) |

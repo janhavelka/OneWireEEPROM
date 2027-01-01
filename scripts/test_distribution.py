@@ -2,6 +2,7 @@
 """Verify distribution fixtures using disposable local Git commits."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 import check_package
 
+from check_console_replay import OPTIONAL_PROFILES
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
                            check_distribution_text, check_source_layout, copy_members,
                            drop_platformio_overrides, git, prepare_client, verify_archive)
@@ -22,7 +24,7 @@ from generate_version import HEADER, REVISION, check_version, read_version, upda
 from hil_campaign import execute
 from hil_io import Native
 from hil_plan import fixture
-from hil_protocol import decode, exact, terminal
+from hil_protocol import Stop, decode, exact, negotiate, terminal
 
 PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
            if name.startswith("src/") and name.endswith(".cpp")}
@@ -393,7 +395,7 @@ def one_provider(build, target="packed_client"):
         raise RuntimeError(f"expected one portable archive in {build}: {loads}")
 
 
-def verify_console(base, pack, version, revision, other):
+def build_console(base, pack, version, revision, parts=None):
     """Use only the extracted example, core and matching fake behind the test harness."""
     harness = base / "harness"
     copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
@@ -401,16 +403,29 @@ def verify_console(base, pack, version, revision, other):
     client, support = pack / "client", pack / "TestSupport"
     core, build = client / "OneWireEEPROM", base / "build"
     common = core / "examples/common"
+    extra = [client / "main.cpp", support / "tests/support/FakeBus.cpp", support / "tests/fake_client.cpp",
+             harness / "console_host.cpp", common / "Job.cpp", common / "Console.cpp", common / "Protocol.cpp"]
+    options = []
+    required = ["packed_client", "packed_fake_client"]
+    if parts is not None:
+        files = ("test_ds2430a.cpp", "profile_mismatch.cpp")
+        copy_members(ROOT / "tests", harness, files)
+        extra.extend(harness / name for name in files)
+        options = [*profile_flags(parts), f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(parts)}",
+                   f"-DONEWIRE_TEST_CAPTURE_PATH={harness}"]
+        required.append("packed_capture")
     configure(client, build, f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
               f"-DONEWIRE_TEST_EXPECTED_VERSION={version}", f"-DONEWIRE_TEST_SUPPORT_PATH={support}",
-              f"-DONEWIRE_TEST_CONSOLE_PATH={harness}")
-    compile_inventory(build, core, SOURCES,
-                      (client / "main.cpp", support / "tests/support/FakeBus.cpp", support / "tests/fake_client.cpp",
-                       harness / "console_host.cpp", common / "Job.cpp", common / "Console.cpp", common / "Protocol.cpp"))
-    build_and_test(build)
+              f"-DONEWIRE_TEST_CONSOLE_PATH={harness}", *options)
+    compile_inventory(build, core, selected_sources(parts or ()), extra)
+    build_and_test(build, required)
     one_provider(build)
     one_provider(build, "packed_console")
-    host = build / ("packed_console.exe" if os.name == "nt" else "packed_console")
+    return build / ("packed_console.exe" if os.name == "nt" else "packed_console")
+
+
+def verify_console(base, pack, version, revision, other):
+    host = build_console(base, pack, version, revision)
     plan = dict(fixture(), version=version, source=revision)
     for label, expected in (("matching", revision), ("swapped", other)):
         directory = base / label
@@ -432,6 +447,113 @@ def verify_console(base, pack, version, revision, other):
             if requests != ["1 0 1 version\n"] or len(replies) != 1:
                 raise RuntimeError("continued after source mismatch")
         print(f"PASS: {version} {revision} console {label} against {expected}", flush=True)
+
+
+def verify_profile_symbols(host, parts):
+    # Check one definition per optional source. Both EC variants share
+    # a translation unit, so distinguish their entries in the registry check.
+    anchors = {
+        "Ds24b33A.cpp": "fitsDs24b33A", "Ds28e07.cpp": "fitsDs28e07", "Ds2433.cpp": "fitsDs2433",
+        "Ds2430a.cpp": "fitsDs2430a", "Ds28ec20.cpp": "fitsEcTiming", "Ds28e04.cpp": "fitsExternalTiming",
+        "Ds28e05.cpp": "fitsSegmentTiming", "Tmf.cpp": "fitsTmfWindow", "Tmf0008.cpp": "mapTmf0008",
+        "Tmf0020.cpp": "mapTmf0020", "Tmf0064.cpp": "mapTmf0064", "Ds2502.cpp": "ds2502Map",
+        "Ds2505.cpp": "ds2505Map", "Ds2506.cpp": "ds2506Map", "Ds28e54.cpp": "fitsDs28e54",
+        "Ds2432.cpp": "fitsDs2432", "Gx2431.cpp": "fitsGx2431", "Gxe00.cpp": "fitsGxe00",
+        "Gx2505.cpp": "gx2505Map",
+    }
+    if anchors.keys() != PIO_SOURCES - SOURCES:
+        raise RuntimeError("missing optional implementation symbol check")
+    symbols = command("nm", "-C", "--defined-only", str(host))
+    selected = selected_sources(parts)
+    for source, symbol in anchors.items():
+        if ("onewireeeprom::" + symbol in symbols) != (source in selected):
+            raise RuntimeError(f"{host}: unexpected link selection for {source} ({symbol})")
+    if "PulseMaster::" in symbols or "Program::run(" in symbols:
+        raise RuntimeError(f"{host}: test-only EPROM programming linked")
+
+
+def verify_profile_selection(host, parts, version, revision):
+    """Compare the complete packed handshake and exercise every operation bit passively."""
+    plan = dict(fixture(), version=version, source=revision)
+    plan["profiles"].extend(OPTIONAL_PROFILES[part] for part in parts)
+    io = Native(host)
+
+    def passive(sequence, request, status="Ok"):
+        session = 0 if sequence == 1 else plan["session"]
+        frame = f"1 {session} {sequence} {request}\n".encode("ascii")
+        (raw,), trace = io.exchange(frame, plan["timeout_us"])
+        response = terminal(raw, plan, sequence, request.split()[0])
+        exact(response, status=status, tx=0, rx=0)
+        if trace[0]:
+            raise RuntimeError(f"{request} touched the simulated bus")
+        return response
+
+    io.open(plan)
+    try:
+        negotiate(passive(1, "version"), plan)
+        response = passive(2, "profile")
+        negotiate(response, plan)
+        # Keep the original DS2431 selected. Even a compiled sibling sharing
+        # family 2Dh cannot stand in for its owner-declared exact identity.
+        exact(passive(3, "select 0 " + plan["rom"]), profile=2)
+        exact(passive(4, "help read"), commands=[["read", "dump", 5, 5, 2, "target offset length", 1]])
+        for sequence, row in enumerate(OPTIONAL_PROFILES.values(), 5):
+            profile, speed = row[:2]
+            exact(passive(sequence, f"read {profile} {speed} 1 0 1", "UnsupportedProfile"), profile=2)
+    finally:
+        io.close()
+    for part, (profile, speed, mask, capacity, unit) in OPTIONAL_PROFILES.items():
+        for bit in (1, 2, 4, 8):
+            request = dict(plan, profile=profile, speed=speed, capacity=capacity, unit=unit, operations=bit)
+            available = part in parts and bool(mask & bit)
+            try:
+                negotiate(response, request)
+            except Stop as error:
+                if str(error) != "operation unavailable" or error.outcome != "rejected" or available:
+                    raise
+            else:
+                if not available:
+                    raise RuntimeError(f"unavailable operation negotiated: {part} bit {bit}")
+
+
+def verify_packaged_speed(base, client, identity):
+    configure(client, base / "unsupported", identity, "-DONEWIRE_EEPROM_OVERDRIVE=ON",
+              expected_error="overdrive is unavailable")
+    configure(client, base / "missing-speed", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON",
+              expected_error="DS28E05 requires ONEWIRE_EEPROM_OVERDRIVE=ON")
+    configure(client, base / "unpacked-fast", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON", *FAST,
+              expected_error="DS28E05 overdrive is unavailable")
+    for flag in ("1", "ON"):
+        command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_OVERDRIVE={flag}",
+                "-I", str(client / "OneWireEEPROM/include"), str(client / "main.cpp"),
+                expected_error="ONEWIRE_EEPROM_OVERDRIVE" if flag == "ON" else "overdrive is unavailable")
+
+
+def verify_profile_matrix(base, pack, version, revision, full):
+    verify_packaged_speed(base, pack / "client", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}")
+    cases = {name: SELECTIONS[name] for name in ("ds2430a", "gxe00", "combined")}
+    if full:
+        cases = {**SELECTIONS, **{"without-" + part.lower(): tuple(p for p in PACKAGED if p != part)
+                                  for part in PACKAGED}}
+
+    def verify_case(name):
+        parts = cases[name]
+        host = build_console(base / name, pack, version, revision, parts)
+        verify_profile_symbols(host, parts)
+        verify_profile_selection(host, parts, version, revision)
+        print(f"PASS: packed {name} selection, capture client and passive negotiation", flush=True)
+
+    # Each separate build uses two compiler processes and reads the same immutable pack.
+    with ThreadPoolExecutor(max_workers=min(6, max(1, (os.cpu_count() or 1) // 2))) as pool:
+        list(pool.map(verify_case, cases))
+
+    # A same-family source and an unlisted copy must not replace the selected implementation.
+    dirty = base / "dirty"
+    shutil.copytree(pack / "client", dirty)
+    (dirty / "OneWireEEPROM/src/Ds2430a.cpp").rename(dirty / "OneWireEEPROM/src/unlisted.cpp")
+    configure(dirty, base / "missing", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
+              "-DONEWIRE_EEPROM_PROFILE_DS2430A=ON", "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,10",
+              expected_error="Ds2430a.cpp")
 
 
 def verify_conflicts(base, pack, other, revision):
@@ -501,16 +623,7 @@ def verify_clients(base, first, second, version):
               expected_error="selection mismatch")
     configure(b, base / "same-provider-twice", identity, f"-DONEWIRE_TEST_SECOND_SOURCE={b / 'OneWireEEPROM'}",
               expected_error="already has a provider")
-    configure(b, base / "unsupported", identity, "-DONEWIRE_EEPROM_OVERDRIVE=ON",
-              expected_error="overdrive is unavailable")
-    configure(b, base / "missing-speed", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON",
-              expected_error="DS28E05 requires ONEWIRE_EEPROM_OVERDRIVE=ON")
-    configure(b, base / "unpacked-fast", identity, "-DONEWIRE_EEPROM_PROFILE_DS28E05=ON", *FAST,
-              expected_error="DS28E05 overdrive is unavailable")
-    for flag in ("1", "ON"):
-        command("g++", "-std=c++17", "-fsyntax-only", f"-DONEWIRE_EEPROM_OVERDRIVE={flag}",
-                "-I", str(b / "OneWireEEPROM/include"), str(b / "main.cpp"),
-                expected_error="ONEWIRE_EEPROM_OVERDRIVE" if flag == "ON" else "overdrive is unavailable")
+    verify_packaged_speed(base, b, identity)
 
     copied = base / "copied-client"
     copy_members(ROOT / "tests/package_client", copied, CLIENT_FILES)
@@ -859,10 +972,13 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures-only", action="store_true", help="generate two archives for downstream review")
     parser.add_argument("--candidate-pack", type=Path, help="also exercise the owner and console from HEAD archives")
+    parser.add_argument("--profile-matrix", type=Path, help="only check standard selections from a verified HEAD pack")
     parser.add_argument("--pio-cache", type=Path, help="local cache containing pinned native and SCons packages")
     parser.add_argument("--pio-worktree", action="store_true",
                         help="build a detached local Git checkout instead of a lib_deps clone")
     args = parser.parse_args()
+    if args.profile_matrix and (args.fixtures_only or args.candidate_pack or args.pio_cache):
+        parser.error("--profile-matrix takes only the output and pack directories")
     if args.fixtures_only and args.candidate_pack:
         parser.error("--candidate-pack requires the full client suite")
     if args.pio_worktree and not args.pio_cache:
@@ -870,6 +986,10 @@ def main():
     base = args.output.resolve()
     try:
         base.mkdir(parents=True)
+        if args.profile_matrix:
+            pack = args.profile_matrix.resolve()
+            verify_profile_matrix(base, pack, read_version(ROOT)["version"], candidate_revision(ROOT, pack), full=True)
+            return
         check_versions(base / "versions")
         repo, first, second, version = repack_fixture(base)
         if not args.fixtures_only:
@@ -884,6 +1004,7 @@ def main():
                 verify_conflicts(base / "candidate", pack, base / "a", head)
                 verify_owner(base / "owner-head", pack, base / "a", version, head)
                 verify_console(base / "console-head", pack, version, head, first)
+                verify_profile_matrix(base / "profiles", pack, version, head, full=False)
             verify_source_list(base)
             verify_idf_registration(base)
             if os.name == "nt":

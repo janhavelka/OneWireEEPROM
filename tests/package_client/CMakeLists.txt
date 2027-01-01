@@ -10,6 +10,7 @@ set(ONEWIRE_TEST_EXPECTED_SELECTION "standard:1,2,3,4" CACHE STRING "Required pr
 set(ONEWIRE_TEST_SECOND_SOURCE "" CACHE PATH "Second provider fixture")
 set(ONEWIRE_TEST_SUPPORT_PATH "" CACHE PATH "Extracted test support archive")
 set(ONEWIRE_TEST_CONSOLE_PATH "" CACHE PATH "Isolated host harness for the packed console")
+set(ONEWIRE_TEST_CAPTURE_PATH "" CACHE PATH "Isolated DS2430A read-only client")
 
 enable_testing()
 if(ONEWIRE_TEST_MODE STREQUAL "absent")
@@ -60,6 +61,9 @@ foreach(pair IN ITEMS "6:DS24B33A" "8:DS28E07" "9:DS2433" "10:DS2430A"
     list(GET fields 1 part)
     if(ONEWIRE_TEST_EXPECTED_SELECTION MATCHES ",${id}(,|$)")
         target_compile_definitions(packed_client PRIVATE ONEWIRE_TEST_EXPECT_${part}=1)
+        if(NOT part STREQUAL "DS2430A")
+            list(APPEND other_profiles ONEWIRE_EEPROM_PROFILE_${part}=1)
+        endif()
     endif()
 endforeach()
 if(ONEWIRE_TEST_MODE STREQUAL "composed")
@@ -95,6 +99,20 @@ if(ONEWIRE_TEST_SUPPORT_PATH)
             endif()
             add_test(NAME packed_${suite} COMMAND packed_${suite})
         endforeach()
+    endif()
+    if(ONEWIRE_TEST_CAPTURE_PATH)
+        # Only the mismatch object omits the provider's interface definitions.
+        add_library(opposite_capture OBJECT "${ONEWIRE_TEST_CAPTURE_PATH}/profile_mismatch.cpp")
+        target_compile_features(opposite_capture PRIVATE cxx_std_17)
+        target_include_directories(opposite_capture PRIVATE OneWireEEPROM/include)
+        target_compile_definitions(opposite_capture PRIVATE ${other_profiles}
+            rejectsOpposite=rejectsOppositeDS2430A
+            ONEWIRE_EEPROM_PROFILE_DS2430A=$<NOT:$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS2430A}>>)
+        add_executable(packed_capture "${ONEWIRE_TEST_CAPTURE_PATH}/test_ds2430a.cpp")
+        target_link_libraries(packed_capture PRIVATE packed_fake opposite_capture)
+        target_compile_definitions(packed_capture PRIVATE
+            ONEWIRE_TEST_EXPECT_DS2430A=$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS2430A}>)
+        add_test(NAME packed_capture COMMAND packed_capture --read-only)
     endif()
     if(ONEWIRE_TEST_CONSOLE_PATH)
         set(common "${CMAKE_CURRENT_SOURCE_DIR}/OneWireEEPROM/examples/common")

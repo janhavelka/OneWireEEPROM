@@ -105,6 +105,26 @@ must complete a simulated soak and replay. Changing only the expected
 revision must stop the runner at the passive version request. Keep the
 generated campaign records outside Git.
 
+To check every packaged standard-speed selection, start with a verified
+HEAD pack and run the following command outside the output tree.
+
+~~~sh
+python scripts/test_distribution.py /fresh/output --profile-matrix /path/to/pack
+~~~
+
+This mode uses GCC, GNU nm and the extracted archives. It needs no
+fixture commits. It builds the default, each addition alone, all additions
+together and each single omission. The regular `--candidate-pack` suite
+includes the DS2430A, GXE00 and combined cases. Both modes also reject
+a missing DS2430A source and the checkout-only overdrive configurations.
+
+For each build, compare compiler inputs, linked symbols, registry, both
+passive handshakes and the runner's operation masks. Check wrong target
+requests with the simulator callback counter. The separate `packed_capture`
+client runs the DS2430A read-only cases when selected and refusal cases
+otherwise. The harness stays outside both archives. These checks cover
+selection and simulated reads. They do not qualify a firmware route.
+
 `--pio-cache /local/core` runs the PlatformIO Git-reference client
 with cached Native 1.2.1 and SCons 4.40801.0. It uses `git+file` with a
 full commit pin. If local Git transport is unavailable, adding
