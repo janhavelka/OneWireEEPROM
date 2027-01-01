@@ -500,6 +500,36 @@ void cancellation() {
         CHECK(f.chip.bytes[14] == 14 && f.chip.bytes[15] == 0x8e && f.chip.bytes[16] == 0x8e && f.chip.bytes[17] == 17);
     }
     CHECK(previous == 2 && withdrawn); // Some cancellations withdraw an unused arm.
+
+    // A backend can report the cancellation itself, with the failed byte.
+    static BlockReader whole;
+    static bool shorten;
+    Fixture cut;
+    whole = cut.port.readBlock;
+    cut.port.readBlock = [](void* context, const Dispatch& request, std::uint8_t* bytes, std::size_t length) {
+        auto reply = whole(context, request, bytes, length);
+        if (length != 16 || !shorten) return reply;
+        shorten = false;
+        reply.status = Status::Error(Err::Cancelled, "Cancelled by backend");
+        reply.index = length - 1;
+        return reply;
+    };
+    CHECK(cut.bind().ok() && cut.driver.bind(cut.bus, config).ok());
+    TransportBounds start{};
+    CHECK(cut.driver.estimateCheck(false, false, start).ok() && cut.driver.initialize(cut.job(start)).status().ok());
+    cut.q.source.binding = cut.bus.binding();
+    cut.q.operation = MemoryOp::Read;
+    cut.q.span = {0, 16};
+    std::uint8_t bytes[16]{};
+    const auto read = [&] {
+        return cut.driver.read(cut.job(cut.plan().bounds), cut.q, {cut.q.source, cut.q.operation, data},
+                               {bytes, sizeof bytes}).result.transfer;
+    };
+    shorten = true;
+    const auto partial = read();
+    CHECK(partial.status().is(Err::Cancelled) && partial.phase == ProtocolPhase::Read && partial.index == 15);
+    CHECK(partial.cleanup && partial.cleanup->ok() && !cut.port.master(cut.port.context).lease);
+    CHECK(!shorten && read().status().ok());
     // A lost source or a failed switch after the same cancellation keeps the
     // first cause, withdraws the last comparison and holds the reservation.
     for (auto later : {Fault::Fail, Fault::Replace}) {

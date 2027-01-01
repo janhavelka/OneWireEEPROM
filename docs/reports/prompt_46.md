@@ -106,6 +106,8 @@ after the second trigger and at the cutoff. Each run releases the bus,
 keeps every finished pair verified and lets the next edit continue.
 A failed switch or a lost connection after the cancellation still keeps
 the reservation. `recovery` covers any other bus failure.
+A callback that reports the cancellation with the failed byte also
+releases the bus and keeps that byte position.
 
 `limits` and `controls` now test the supply, write-zero, recovery and
 fast-only limits and all seven page permissions one by one. Removing any

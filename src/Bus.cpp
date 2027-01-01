@@ -262,10 +262,12 @@ Transfer Session::finishSession(Status primary) noexcept {
             // Cancellation alone leaves the line idle and the source intact.
             // Park with every other live check, then report the cancellation.
             const auto phase = cancelled ? held.phase : call.request_.phase;
+            const auto index = held.index;
             if (cancelled) {
                 primary = held.primary;
                 held.primary = {};
             }
+            held.index.reset(); // A failed byte contradicts the cleared status.
             call.plan_.copy.reset();
             call.completing_ = true;
             if (!changeSpeed(WireSpeed::Standard, call.request_.envelope).ok()) {
@@ -277,6 +279,7 @@ Transfer Session::finishSession(Status primary) noexcept {
                 }
             }
             call.completing_ = false;
+            held.index = index;
             call.request_.phase = phase;
         }
 #endif
