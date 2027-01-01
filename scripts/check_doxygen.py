@@ -94,7 +94,7 @@ BUS = {
 }
 PROFILE = {
     "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
-                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Ds28ec20 Ds28ec20A Ds28e04 Tmf0008 Tmf0020 Tmf0064 Ds2502 Ds2505 Ds2506 Ds28e54 Ds2432 Gx2431"),
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Ds28ec20 Ds28ec20A Ds28e04 Tmf0008 Tmf0020 Tmf0064 Ds2502 Ds2505 Ds2506 Ds28e54 Ds2432 Gx2431 Gxe00 Gx2505"),
     "Identity": "profile provenance",
     "Manufacturer": "MaximIntegrated AnalogDevices TexasInstruments Gxcas",
     "AddressOrder": "Ta1Ta2 Single",

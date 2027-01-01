@@ -364,12 +364,7 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
 
 // F0 and A5 carry TA1/TA2 unless the selected protocol uses one address byte.
 constexpr std::size_t readHeaderBytes(const Profile& profile) noexcept {
-#ifdef OWE_DS2430A
-    if (profile.commands.addressOrder == AddressOrder::Single) return 2;
-#else
-    (void)profile;
-#endif
-    return 3;
+    return clientSelection.optional && profile.commands.addressOrder == AddressOrder::Single ? 2 : 3;
 }
 
 

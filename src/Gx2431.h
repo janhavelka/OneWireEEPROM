@@ -15,7 +15,7 @@ constexpr Profile gx2431 = [] {
               {ReadEffect::Preserve, CopyOrigin::None, FrameCrc::Inverted16, 7, 0x58}};
     p.readImplemented = p.pairedReads = true;
     p.lastUserByteLocks = true; // Table 1 marks 0087h, but not 0086h, with an asterisk.
-    p.minimumSlotNs = 60000;
+    // pp. 22-23: tSLOT 60 us excludes tREC 5 us. The default floor covers their sum.
     p.timing = fitsGx2431;
     p.minimumC = -55;
     p.maximumC = 125;

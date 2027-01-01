@@ -27,6 +27,8 @@ have host simulation coverage only.
 | [DS28E54 pp. 3-5, 11](https://www.analog.com/media/en/technical-documentation/data-sheets/ds28e54.pdf#page=3) | 2800-5250 | -40 to 85 | 2 ms | 20 max, IO at VPUP, p. 3 | Continuous, 1.2 mA for 10 ms |
 | [DS2432 pp. 7, 14-15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2432.pdf#page=14) | 2800-5250 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 14 | ROM only, no memory commands |
 | [GX2431 V7.3 pp. 21-23](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf#page=21) | 2500-5500 | -55 to 125 | 2 ms policy | Owner bound required, 1 max only at 70 C under notes 6-7 | Disabled pending GXCAS clarification |
+| [GXE00 V2.0 pp. 19, 22-23](https://doc.chipmall.com/datasheet/rev_2503080505_gxcas-gxe00_c50598354.pdf#page=22) | 2800-5250 | -40 to 85 | Reviewed settling time | 15 max, DATA at VPUP, p. 22 | Read only, no copy or lock |
+| [GX2505 V2.0 pp. 19-24](https://cdn.semikey.com/upload/pdfs/35/ce/35cea9ab91da2951abe9b85aea1de186.pdf#page=23) | 3000-6000 | -40 to 85 | 2 ms policy | 5 typical, load to ground, p. 23 | Read only, no programming pulse |
 
 Before inventory, point `LineEnvelope::population` at a `LinePopulation`
 with one `LinePart{ProfileId, count}` per distinct exact profile. Include
@@ -42,7 +44,7 @@ digital activity and memory access. Each limit applies within the listed
 temperature and supply band. DS2505 has a 2.8-6 V DC table, but the
 read policy below requires at least 3 V.
 
-For DS2433, DS2432, DS2502, DS2505 and DS2506 the maximum column is
+For DS2433, DS2432, DS2502, DS2505, DS2506 and GX2505 the maximum column is
 empty. See also [ADI's DS2433 migration note, item 4](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html).
 Whenever `Profile::idleNa` is zero, supply `LinePart::idleUa` as a
 reviewed positive upper bound per position, rounded up to whole uA.
@@ -57,8 +59,8 @@ current and pull-up with tolerance. The whole line must fit each part's
 table and the selected `OperatingWindow`. For example, an EC and TI pair
 at low voltage needs 3135-3460 mV and 0 to 70 C. The standard line check
 uses 300-2200 ohms including tolerance. An exclusively add-only line
-allows up to 5 kOhm under the short-line policy. For DS2502/5/6,
-DS2432 and GX2431, at the highest rail and smallest resistance, the current at
+allows up to 5 kOhm under the short-line policy. For DS2502/5/6, DS2432 and
+all GXCAS parts, at the highest rail and smallest resistance, the current at
 400 mV low must stay within the 4 mA test point. A 500 ohm TI line
 cannot meet this condition in either TI band. The copy circuit must give the
 same maximum resistance rounded up to milliohms. Include overshoot and
@@ -535,3 +537,34 @@ visit limit BufferTooSmall. These three content errors leave raw reads
 available when transport and cleanup succeed. Keep the trace with the
 same result, source and generation. Discard failed snapshots.
 Host simulation only.
+
+## Optional GXCAS reads
+
+Declare the part, package and applicable document from owner records.
+Pass `clientSelection` to both binds and declare every position in
+`LinePopulation`. Use only standard speed. A shared family byte gives
+no evidence of manufacturer. The following limits come from distributor
+copies of the GXCAS sheets. Host tests establish simulated behavior only.
+
+- **GXE00** (ID 25, April 2023 V2.0, family 14h). Use `Driver::read`
+  with `{RegionKind::Ordinary, {0, 32}}`. A raw F0 reloads the entire
+  scratchpad, even for one byte. Discard prior staging. There is no
+  data CRC. For `Corroborate` grant the full page and supply 64 workspace
+  bytes for two independent reads. Reads stop before wrap. Use the
+  narrower p. 22 supply table, slots of at least 65,360 ns including
+  error (15.3 kbit/s), and more than 5 us recovery with multiple
+  positions on a passive line. Verify settling before traffic.
+  Leave `idleUa` zero. The separate application register, lock and
+  EEPROM programming are unavailable. V2.1 requires its own review.
+- **GX2505** (ID 28, July 2022 V2.0, family 0Bh). Use the
+  [add-only read calls](#optional-add-only-memory) with 64 pages,
+  status bytes 000-007h, 020-027h, 040-047h and links 100-13Fh.
+  Partial F0 uses two independent reads. Terminal F0 and each aligned
+  AA page check an inverted CRC-16. A5 checks header and link together,
+  then the complete page separately. Only `readTmex` follows links.
+  Supply a reviewed positive `idleUa`. Allow 480 us reset high or more,
+  slots below 120 us and write-one lows below 15 us. Below 3 V even
+  the first byte can be wrong (p. 24 note 2). No low-voltage workaround.
+  Never apply DS2505 programming voltage. The GXCAS sheet reports
+  +8.0 V as the absolute maximum on any pin. Neither part has a
+  programming route.

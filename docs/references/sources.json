@@ -220,6 +220,23 @@
       "use": "Source acquisition for an additional candidate; obtain full protocol before a driver profile"
     },
     {
+      "id": "GXE00-V20",
+      "type": "manufacturer_datasheet_distributor_hosted",
+      "title": "GXE00",
+      "edition": "V2.0, April 2023, Chinese, 27 pages",
+      "url": "https://doc.chipmall.com/datasheet/rev_2503080505_gxcas-gxe00_c50598354.pdf",
+      "use": "Ordinary F0 only. Family and map pp. 3-5, Fig. 6 pp. 7-9, timing and example pp. 15-23. No V2.1 inference or redistribution permission.",
+      "provenance": "GXCAS sheet via Chipmall. Web text inspected 2027-01-01. No local PDF digest."
+    },
+    {
+      "id": "GXE00-INITIAL",
+      "type": "manufacturer_datasheet_distributor_hosted",
+      "title": "GXE00",
+      "edition": "Initial release 30 September 2021, 19 pages",
+      "url": "https://datasheet4u.com/pdf/1579121/GXE00.pdf",
+      "use": "Comparison only. Note 19 p. 17 gives a copy timing origin absent from April 2023 V2.0. No transfer across editions or redistribution permission."
+    },
+    {
       "id": "GX28E07",
       "type": "manufacturer_datasheet_extract",
       "title": "GX28E07",
@@ -250,7 +267,7 @@
       "title": "GX2505",
       "edition": "V2.0, July 2022, 33 pages",
       "url": "https://cdn.semikey.com/upload/pdfs/35/ce/35cea9ab91da2951abe9b85aea1de186.pdf",
-      "use": "Hazard review only. Family p. 4, program pulse pp. 18–19, electrical table and temperature pp. 23–24. No authenticated cumulative limit.",
+      "use": "Read evidence pp. 4-12, 18-24, including first-byte restriction in note 2. Programming hazard review only. No authenticated cumulative limit or redistribution permission.",
       "sha256": "38d842134ea58aee01ce9074654ecc3b8863069606c2e219a2e4aadad39c6852",
       "provenance": "Distributor download verified 2026-12-18 against the previously recorded GX2505-V20-FULL digest. Manufacturer authentication remains open."
     },

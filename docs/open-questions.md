@@ -39,6 +39,9 @@ cannot settle a missing guarantee.
 | OWE-Q021 | Stage 42, DS28E07 Rev 7 pp. 2–4, note 20 | Obtain a standard-speed tREHMAX from ADI. Page 2 lists 1.3 µs in the typical column and gives no maximum. Withhold standard-speed copy |
 | OWE-Q022 | Stages 3, 9 and 45, DS24B33 Rev 6 pp. 2–3 vs 14 | ADI corrected legacy-rate threshold and applicable timing rows for 4.5 V vs 4.75 V. Disable legacy shortcuts, retain only full-range rows |
 | OWE-Q023 | Stages 31, 32, 57, 58, 64 and 65, DS24B33 Rev 6 p. 4 notes 18–19, DS2431 Rev 16 p. 4 notes 19–20 and the other zero origins in the [power table](prompts/SILICON.md#programming-power) | ADI's longest permitted time from release of the last E/S slot until IO must hold VPUPMIN where the offset is zero. An owner decision that names a limit and its basis can also close it. Withhold every switched-assist copy with a zero or unstated offset on hardware, including original DS24B33 at both speeds and DS2431 in overdrive |
+| OWE-Q053A | Stage 53, GXE00 April 2023 V2.0 pp. 7-9, 21-23 and V2.1 extract | Obtain GXCAS confirmation of the validation-key timing reference for EEPROM and permanent copy, plus complete V2.1 command and electrical tables. No copies, application or lock route. No transfer of the earlier note 19 |
+| OWE-Q053B | Stage 53, GX28E07 V6.3 | Obtain the complete GXCAS revision with family, register and reserved map, control semantics, command and CRC diagrams, startup, timing, load and copy bounds. No profile |
+| OWE-Q053C | Stage 53, GX28EC20 V1.5 | Obtain the complete GXCAS revision with family, page and block map, status and protection semantics, read and scratchpad CRC coverage, supply tables, timing, load and copy conditions. No profile |
 
 No blanket TEDS certification, universal reader compatibility, maximum cable length
 or guaranteed transaction latency is established by this repository.

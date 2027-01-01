@@ -86,6 +86,12 @@ int main(int argc, char** argv) {
 #ifndef ONEWIRE_TEST_EXPECT_GX2431
 #define ONEWIRE_TEST_EXPECT_GX2431 0
 #endif
+#ifndef ONEWIRE_TEST_EXPECT_GXE00
+#define ONEWIRE_TEST_EXPECT_GXE00 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_GX2505
+#define ONEWIRE_TEST_EXPECT_GX2505 0
+#endif
     constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
     constexpr RomId smallRom{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
@@ -108,7 +114,9 @@ int main(int argc, char** argv) {
         {ProfileId::Ds2506, ONEWIRE_TEST_EXPECT_DS2506, {0x0f,1,2,3,4,5,6,0xc2}, 8192, false},
         {ProfileId::Ds28e54, ONEWIRE_TEST_EXPECT_DS28E54, rowRom, 128, true},
         {ProfileId::Ds2432, ONEWIRE_TEST_EXPECT_DS2432, {0x33, 1, 2, 3, 4, 5, 6, 0xd3}, 128, false, false},
-        {ProfileId::Gx2431, ONEWIRE_TEST_EXPECT_GX2431, rowRom, 128, false}};
+        {ProfileId::Gx2431, ONEWIRE_TEST_EXPECT_GX2431, rowRom, 128, false},
+        {ProfileId::Gxe00, ONEWIRE_TEST_EXPECT_GXE00, smallRom, 32, false},
+        {ProfileId::Gx2505, ONEWIRE_TEST_EXPECT_GX2505, {0x0b,1,2,3,4,5,6,0x36}, 2048, false}};
     ProfileId selected[4 + sizeof(parts) / sizeof(*parts)]{defaults[0], defaults[1], defaults[2], defaults[3]};
     std::size_t count = 4;
     std::uint32_t mask{};

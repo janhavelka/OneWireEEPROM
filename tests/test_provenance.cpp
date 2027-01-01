@@ -14,14 +14,17 @@ int failures{};
 } } while (false)
 } // namespace
 #include "Ds28ec20Chip.h"
+#include "GxcasProvenance.h"
 
 namespace {
 // The registry supplies the pairs. Only a new wire model needs another row.
-enum class Model { Row, Page, Block };
+enum class Model { Row, Page, Block, Single, Stream };
 constexpr struct { RomId rom; Model model; } devices[]{
     {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, Model::Row},
     {{0x23, 1, 2, 3, 4, 5, 6, 0x28}, Model::Page},
-    {{0x43, 1, 2, 3, 4, 5, 6, 0x00}, Model::Block}
+    {{0x43, 1, 2, 3, 4, 5, 6, 0x00}, Model::Block},
+    {{0x14, 1, 2, 3, 4, 5, 6, 0x8f}, Model::Single},
+    {{0x0b, 1, 2, 3, 4, 5, 6, 0x36}, Model::Stream}
 };
 
 void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model model, bool fresh) {
@@ -36,6 +39,8 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     CopyScript script{};
     Ds24b33Image page{};
     Chip block;
+    CorrectionChip correction{model == Model::Single, proposed.id == ProfileId::Ds2430a};
+    const bool limited = model == Model::Single || model == Model::Stream;
     auto port = bridge.port(0);
     auto circuit = syntheticCircuit(port.line);
     circuit.switched = false;
@@ -44,7 +49,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     circuit.sourceMinMv = 4800;
     circuit.sourceMaxMv = 5250;
     // With a 4 mA row device, allow both VOL at 5.25 V and copy headroom at 4.8 V.
-    const auto pullup = prior.sinkMa || proposed.sinkMa ? 1230u : 500u;
+    const auto pullup = limited ? 1500u : prior.sinkMa || proposed.sinkMa ? 1230u : 500u;
     circuit.pullupMilliOhm = pullup * 1010;
     circuit.edge = {500, 1000};
     circuit.releaseUs = 12514;
@@ -70,6 +75,11 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
         device.ds24b33 = &page;
         break;
     case Model::Block:
+        break;
+    case Model::Single:
+    case Model::Stream:
+        device.context = &correction;
+        device.selectedSlot = CorrectionChip::slot;
         break;
     }
     // The TI read control uses only the identical first addressed A5 page.
@@ -137,7 +147,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     if (!fresh) CHECK(bridge.trace.total == before);
     const auto r = read();
     const auto w = write();
-    const auto copies = script.copies + page.copies + block.copies;
+    const auto copies = script.copies + page.copies + block.copies + correction.copies;
     std::printf("%u -> %u fresh=%d begin=%s read=%s write=%s callbacks=%zu copies=%zu wear=%zu\n",
                 unsigned(prior.id), unsigned(proposed.id), fresh, toString(second.code),
                 toString(r.status().code), toString(w.status().code), bridge.trace.total - before, copies, w.wear());

@@ -198,6 +198,28 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS2432 == 0 || ONEWIRE_EEPROM_PROFILE_DS243
 static_assert(ONEWIRE_EEPROM_PROFILE_GX2431 == 0 || ONEWIRE_EEPROM_PROFILE_GX2431 == 1,
               "Select GX2431 with 0 or 1");
 #endif
+#ifdef ONEWIRE_EEPROM_CONFIG_GXE00
+#ifndef ONEWIRE_EEPROM_PROFILE_GXE00
+#define ONEWIRE_EEPROM_PROFILE_GXE00 ONEWIRE_EEPROM_CONFIG_GXE00
+#elif ONEWIRE_EEPROM_PROFILE_GXE00 != ONEWIRE_EEPROM_CONFIG_GXE00
+#error "Conflicting GXE00 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_GXE00
+static_assert(ONEWIRE_EEPROM_PROFILE_GXE00 == 0 || ONEWIRE_EEPROM_PROFILE_GXE00 == 1,
+              "Select GXE00 with 0 or 1");
+#endif
+#ifdef ONEWIRE_EEPROM_CONFIG_GX2505
+#ifndef ONEWIRE_EEPROM_PROFILE_GX2505
+#define ONEWIRE_EEPROM_PROFILE_GX2505 ONEWIRE_EEPROM_CONFIG_GX2505
+#elif ONEWIRE_EEPROM_PROFILE_GX2505 != ONEWIRE_EEPROM_CONFIG_GX2505
+#error "Conflicting GX2505 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_GX2505
+static_assert(ONEWIRE_EEPROM_PROFILE_GX2505 == 0 || ONEWIRE_EEPROM_PROFILE_GX2505 == 1,
+              "Select GX2505 with 0 or 1");
+#endif
 
 #ifdef ONEWIRE_EEPROM_OVERDRIVE
 static_assert(ONEWIRE_EEPROM_OVERDRIVE == 0, "OneWireEEPROM overdrive is unavailable");
@@ -229,7 +251,9 @@ enum class ProfileId : std::uint8_t {
     Ds2506 = 21,           ///< Optional DS2506 062100, reads only.
     Ds28e54 = 22,          ///< Optional ADI DS28E54 Rev 2, legacy area only.
     Ds2432 = 23,           ///< Optional Maxim DS2432, September 2012, ROM only.
-    Gx2431 = 24            ///< Optional GXCAS GX2431 V7.3, standard reads only.
+    Gx2431 = 24,           ///< Optional GXCAS GX2431 V7.3, standard reads only.
+    Gxe00 = 25,            ///< GXCAS GXE00 V2.0, April 2023, ordinary reads only.
+    Gx2505 = 28            ///< GXCAS GX2505 V2.0, July 2022, reads only.
 };
 
 /// Owner evidence for one ROM. Retire the binding when the record changes.
@@ -265,7 +289,7 @@ enum class ReadEffect : std::uint8_t {
     Preserve,                    ///< Leaves target address, flags and scratchpad intact.
     OverwriteTargetAndScratchpad, ///< Masks address to nine bits, replaces TA and loads pages while reading.
     OverwriteTarget,             ///< DS2433 replaces TA, leaves E/S unchanged. Retire staging.
-    ReloadScratchpad,            ///< DS2430A reloads all ordinary bytes on F0.
+    ReloadScratchpad,            ///< DS2430A or GXE00 reloads all ordinary bytes on F0.
     InvalidateCopy,              ///< Retire staging on read. TI also forbids Copy until restaged.
     BadSequence                  ///< F0 and A5 set internal BS until a new Write Scratchpad address.
 };
@@ -306,7 +330,8 @@ struct Profile {
     ProfileId id{};              ///< Exact part and revision class.
     Manufacturer manufacturer{}; ///< Source manufacturer.
     /// Data sheet revision. Zero for DS2433 and initial TI sheets, 1 for TI A,
-    /// year suffix for DS2430A, DS28E04-100, DS2432 and add-only parts, 73 for GXCAS V7.3.
+    /// year suffix for DS2430A, DS28E04-100, DS2432 and add-only parts,
+    /// 73 for GX2431 V7.3, 2 for GXE00 and GX2505 V2.0.
     std::uint8_t documentRevision{};
     std::uint8_t family{};       ///< Necessary ROM consistency check only.
     std::size_t capacity{};      ///< Ordinary data bytes, excluding controls.
@@ -431,6 +456,12 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_GX2431) && ONEWIRE_EEPROM_PROFILE_GX2431
     value.optional |= std::uint32_t{1} << 16;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_GXE00) && ONEWIRE_EEPROM_PROFILE_GXE00
+    value.optional |= std::uint32_t{1} << 17;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_GX2505) && ONEWIRE_EEPROM_PROFILE_GX2505
+    value.optional |= std::uint32_t{1} << 20;
 #endif
     return value;
 }();

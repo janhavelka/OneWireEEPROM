@@ -11,6 +11,8 @@
 #include "Ds28e54.h"
 #include "Ds2432.h"
 #include "Gx2431.h"
+#include "Gxe00.h"
+#include "Gx2505.h"
 #include "Ds28ec20.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
@@ -121,6 +123,12 @@ constexpr CompiledPart parts[]{
 #if defined(ONEWIRE_EEPROM_PROFILE_GX2431) && ONEWIRE_EEPROM_PROFILE_GX2431
     {&gx2431, 1, WireSpeed::Standard},
 #endif
+#if ONEWIRE_EEPROM_PROFILE_GXE00
+    {&gxe00, 1, WireSpeed::Standard},
+#endif
+#if ONEWIRE_EEPROM_PROFILE_GX2505
+    {&gx2505, 1, WireSpeed::Standard},
+#endif
 };
 
 constexpr const Profile* lookup(ProfileId id) noexcept {
@@ -152,9 +160,6 @@ constexpr bool selectionAgrees() noexcept {
             const auto id = part.variants[i].id;
             // Keep the shared read paths in Memory.cpp available to any new
             // profile that requires them, even when it is selected alone.
-#ifndef OWE_DS2430A
-            if (part.variants[i].commands.addressOrder == AddressOrder::Single) return false;
-#endif
 #if !defined(OWE_TMF) && !OWE_DS28EC20
             if (part.variants[i].commands.memoryCrc == FrameCrc::Inverted16) return false;
 #endif

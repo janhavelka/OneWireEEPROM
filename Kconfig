@@ -64,4 +64,12 @@ config ONEWIRE_EEPROM_PROFILE_GX2431
     bool "GXCAS GX2431 V7.3 standard-speed reads"
     default n
 
+config ONEWIRE_EEPROM_PROFILE_GXE00
+    bool "GXCAS GXE00 V2.0 standard-speed EEPROM reads"
+    default n
+
+config ONEWIRE_EEPROM_PROFILE_GX2505
+    bool "GXCAS GX2505 V2.0 standard-speed EPROM reads"
+    default n
+
 endmenu

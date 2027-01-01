@@ -1930,6 +1930,8 @@ if __name__ == "__main__":
     parser.add_argument("--ds28e54", action="store_true")
     parser.add_argument("--ds2432", action="store_true")
     parser.add_argument("--gx2431", action="store_true")
+    parser.add_argument("--gxe00", action="store_true")
+    parser.add_argument("--gx2505", action="store_true")
     args = parser.parse_args()
     from hil_plan import PROFILES
     if args.ds24b33a:
@@ -1966,5 +1968,9 @@ if __name__ == "__main__":
         PROFILES.append([23, 0, 0, 128, 8])
     if args.gx2431:
         PROFILES.append([24, 0, 7, 128, 8])
+    if args.gxe00:
+        PROFILES.append([25, 0, 3, 32, 32])
+    if args.gx2505:
+        PROFILES.append([28, 0, 7, 2048, 32])
     EXE = args.executable.resolve()
     unittest.main(argv=[sys.argv[0], "Parser" if args.fuzz else "Campaign"])

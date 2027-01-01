@@ -522,7 +522,7 @@ int main(int argc, char** argv) {
                                 ProfileId::Ds28ec20, ProfileId::Ds28ec20A, ProfileId::Ds28e04,
                                 ProfileId::Tmf0008, ProfileId::Tmf0020, ProfileId::Tmf0064,
                                 ProfileId::Ds2502, ProfileId::Ds2505, ProfileId::Ds2506,
-                                ProfileId::Ds28e54, ProfileId::Ds2432, ProfileId::Gx2431};
+                                ProfileId::Ds28e54, ProfileId::Ds2432, ProfileId::Gx2431, ProfileId::Gxe00, ProfileId::Gx2505};
     CHECK(argc == 1 + int(std::size(parts)));
     ProfileId ids[4 + std::size(parts)]{ProfileId::Ds2431A1, ProfileId::Ds2431A2Plus,
                                        ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};

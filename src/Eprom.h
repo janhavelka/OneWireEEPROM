@@ -2,7 +2,7 @@
 #pragma once
 #include "OneWireEEPROM/Profile.h"
 
-#if ONEWIRE_EEPROM_PROFILE_DS2502 || ONEWIRE_EEPROM_PROFILE_DS2505 || ONEWIRE_EEPROM_PROFILE_DS2506
+#if ONEWIRE_EEPROM_PROFILE_DS2502 || ONEWIRE_EEPROM_PROFILE_DS2505 || ONEWIRE_EEPROM_PROFILE_DS2506 || ONEWIRE_EEPROM_PROFILE_GX2505
 #define OWE_EPROM 1
 namespace onewireeeprom {
 
@@ -12,8 +12,9 @@ inline bool fitsEprom(const LineEnvelope& e) noexcept;
 // The byte programming buffer is outside this read-only interface.
 constexpr Profile epromFacts(ProfileId id, std::uint8_t revision, std::uint8_t family,
                              std::size_t capacity, std::uint32_t minimumMv,
-                             FrameCrc crc, const EpromMap& map) noexcept {
-    Profile p{id, Manufacturer::MaximIntegrated, revision, family,
+                             FrameCrc crc, const EpromMap& map,
+                             Manufacturer maker = Manufacturer::MaximIntegrated) noexcept {
+    Profile p{id, maker, revision, family,
               capacity, 32, 0, 0, 32, true, {ReadEffect::Preserve, CopyOrigin::None}};
     p.commands.memoryCrc = crc;
     p.commands.completion = 0;

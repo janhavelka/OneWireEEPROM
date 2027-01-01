@@ -34,7 +34,9 @@ struct Part {
 constexpr Part parts[]{
     {ProfileId::Ds2502, ONEWIRE_EEPROM_PROFILE_DS2502, {9,1,2,3,4,5,6,0x4c}, 4, 2800, 0xed},
     {ProfileId::Ds2505, ONEWIRE_EEPROM_PROFILE_DS2505, {11,1,2,3,4,5,6,0x36}, 64, 3000, 0xb59e},
-    {ProfileId::Ds2506, ONEWIRE_EEPROM_PROFILE_DS2506, {15,1,2,3,4,5,6,0xc2}, 256, 2800, 0xb594}
+    {ProfileId::Ds2506, ONEWIRE_EEPROM_PROFILE_DS2506, {15,1,2,3,4,5,6,0xc2}, 256, 2800, 0xb594},
+    // GXCAS V2.0 July 2022 pp. 4-12, 21-24. Last A5 E0 07 FF -> 9E B5.
+    {ProfileId::Gx2505, ONEWIRE_EEPROM_PROFILE_GX2505, {11,1,2,3,4,5,6,0x36}, 64, 3000, 0xb59e}
 };
 
 enum class Damage { None, Header, StatusHeader, Payload, Status, Continuation, Conflict, Drift, Remove };

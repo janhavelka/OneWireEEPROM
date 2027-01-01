@@ -9,7 +9,7 @@ bool rejectsOppositeDS2506(Bus&, Driver&, BusConfig, Config);
 namespace {
 void admission(const Part& p) {
     Fixture f(p, false);
-    CHECK(static_cast<unsigned>(p.id) == (p.small() ? 19u : p.pages == 64 ? 20u : 21u));
+    CHECK(static_cast<unsigned>(p.id) == (p.id == ProfileId::Gx2505 ? 28u : p.small() ? 19u : p.pages == 64 ? 20u : 21u));
     CHECK(clientSelection.matches());
     for (auto reject : {rejectsOppositeDS2502, rejectsOppositeDS2505, rejectsOppositeDS2506})
         CHECK(reject(f.bus, f.driver, {f.port, &f.slot, 1}, f.config));

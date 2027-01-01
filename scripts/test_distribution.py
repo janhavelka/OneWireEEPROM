@@ -33,7 +33,8 @@ PARTS = {"DS24B33A": (6, "Ds24b33A.cpp"), "DS28E07": (8, "Ds28e07.cpp"),
          "DS28E04": (13, "Ds28e04.cpp"),
          "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp"),
          "DS2502": (19, "Ds2502.cpp"), "DS2505": (20, "Ds2505.cpp"), "DS2506": (21, "Ds2506.cpp"),
-         "DS28E54": (22, "Ds28e54.cpp"), "DS2432": (23, "Ds2432.cpp"), "GX2431": (24, "Gx2431.cpp")}
+         "DS28E54": (22, "Ds28e54.cpp"), "DS2432": (23, "Ds2432.cpp"), "GX2431": (24, "Gx2431.cpp"),
+         "GXE00": (25, "Gxe00.cpp"), "GX2505": (28, "Gx2505.cpp")}
 TMF = {"TMF0008", "TMF0020", "TMF0064"}  # Share one more source.
 SOURCES = PIO_SOURCES - {"Tmf.cpp", *(name for _, name in PARTS.values())}
 # Baseline, each part alone and every part together.

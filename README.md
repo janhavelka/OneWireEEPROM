@@ -248,6 +248,8 @@ part and provenance. A shared family byte cannot select a profile.
 | `ONEWIRE_EEPROM_PROFILE_DS28E54` | [`Ds28e54`](docs/optional-profiles.md#optional-ds28e54) (22) | Paired legacy reads, control inspection, verified ordinary edits and separate user-byte edits with continuous power |
 | `ONEWIRE_EEPROM_PROFILE_DS2432` | [`Ds2432`](docs/optional-profiles.md#optional-ds2432) (23) | ROM identification only |
 | `ONEWIRE_EEPROM_PROFILE_GX2431` | [`Gx2431`](docs/optional-profiles.md#optional-gx2431) (24) | GXCAS V7.3 paired data and control reads |
+| `ONEWIRE_EEPROM_PROFILE_GXE00` | [`Gxe00`](docs/optional-profiles.md#optional-gxcas-reads) (25) | V2.0 April 2023 ordinary EEPROM reads |
+| `ONEWIRE_EEPROM_PROFILE_GX2505` | [`Gx2505`](docs/optional-profiles.md#optional-gxcas-reads) (28) | V2.0 July 2022 physical data, status and TMEX reads |
 
 See [optional profiles](docs/optional-profiles.md) for supply and startup
 limits, storage sizes, grants and unsupported operations. Use `planMemory`

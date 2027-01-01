@@ -33,7 +33,10 @@ does not grant this repository permission to redistribute them under MIT.
 | GX2431, including GX2431D | [GXCAS V7.3, distributor-hosted original](https://atta.szlcsc.com/upload/public/pdf/source/20260312/2CC4646DCC0C6C9D54242D62C8219CCC.pdf) | Complete 29-page manufacturer document; current V7.4 public download is abbreviated; see the [compatibility review](gx2431-compatibility.md) |
 
 GXCAS's [memory catalogue](https://www.gxcas.com/en/prolist.html?cid=21) also lists
-GXE00, GX28E07, GX28EC20 and GX2505. They remain source-acquisition candidates.
+GXE00, GX28E07, GX28EC20 and GX2505. Only the
+[April 2023 GXE00 V2.0](https://doc.chipmall.com/datasheet/rev_2503080505_gxcas-gxe00_c50598354.pdf)
+[source:GXE00-V20] and July 2022 GX2505 V2.0 below supply
+[read profiles](optional-profiles.md#optional-gxcas-reads).
 The public [GXE00 V2.1](https://www.gxcas.com/uploads/files/202509/GXE00_datasheet_V2.1_20250919171913.pdf),
 [GX28E07 V6.3](https://www.gxcas.com/uploads/files/202509/GX28E07_datasheet_V6.3_20250919172537.pdf)
 and [GX28EC20 V1.5](https://www.gxcas.com/uploads/files/202509/GX28EC20_datasheet_V1.5_20250919172917.pdf)

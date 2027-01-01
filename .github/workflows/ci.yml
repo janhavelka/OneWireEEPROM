@@ -298,7 +298,7 @@ jobs:
           python3 scripts/check_console_replay.py ./build-ds2430a-ON/console_host --profile 8 --profile 10
       - name: Test DS28EC20, DS28E04-100 and TI FRAM profile selections
         run: |
-          for config in DS28EC20 DS28EC20A ec-both DS28E04 TMF0008 TMF0020 TMF0064 combined all-nine all-ten all DS2502 DS2505 DS2506 eprom DS28E54 DS2432 GX2431; do
+          for config in DS28EC20 DS28EC20A ec-both DS28E04 TMF0008 TMF0020 TMF0064 combined all-nine all-ten all DS2502 DS2505 DS2506 eprom DS28E54 DS2432 GX2431 GXE00 GX2505; do
             case "$config" in
               DS28EC20) parts=(DS28EC20); ids=(11) ;;
               DS28EC20A) parts=(DS28EC20A); ids=(12) ;;
@@ -308,8 +308,8 @@ jobs:
                         ids=(6 8 9 10 11 12 16 17 18) ;;
               all-ten) parts=(DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 TMF0008 TMF0020 TMF0064)
                        ids=(6 8 9 10 11 12 13 16 17 18) ;;
-              all) parts=(DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 TMF0008 TMF0020 TMF0064 DS2502 DS2505 DS2506 DS28E54 DS2432 GX2431)
-                   ids=(6 8 9 10 11 12 13 16 17 18 19 20 21 22 23 24) ;;
+              all) parts=(DS24B33A DS28E07 DS2433 DS2430A DS28EC20 DS28EC20A DS28E04 TMF0008 TMF0020 TMF0064 DS2502 DS2505 DS2506 DS28E54 DS2432 GX2431 GXE00 GX2505)
+                   ids=(6 8 9 10 11 12 13 16 17 18 19 20 21 22 23 24 25 28) ;;
               DS2502) parts=(DS2502); ids=(19) ;;
               DS2505) parts=(DS2505); ids=(20) ;;
               DS2506) parts=(DS2506); ids=(21) ;;
@@ -320,6 +320,8 @@ jobs:
               DS28E54) parts=(DS28E54); ids=(22) ;;
               DS2432) parts=(DS2432); ids=(23) ;;
               GX2431) parts=(GX2431); ids=(24) ;;
+              GXE00) parts=(GXE00); ids=(25) ;;
+              GX2505) parts=(GX2505); ids=(28) ;;
               combined) parts=(TMF0008 TMF0020 TMF0064); ids=(16 17 18) ;;
             esac
             flags=()
