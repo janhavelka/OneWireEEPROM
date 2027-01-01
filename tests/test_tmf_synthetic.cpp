@@ -80,7 +80,7 @@ void edit(const Part& p) {
     CHECK(skip.status().ok() && skip.skipped == 1 && !skip.wear() && c.copies == 1);
 }
 
-void preflight(const Part& p) {
+void preflight(const Part& p, bool wider) {
     Writer f(p, true);
     const auto grant = f.grant;
     for (unsigned i = 0; i < 4; ++i) {
@@ -102,6 +102,7 @@ void preflight(const Part& p) {
         CHECK(!f.chip.stages && !f.chip.pages);
     }
     f.chip.bytes[p.controls + p.blocks - 1] = 0;
+    if (wider) f.grant.protectionScope.blocks = {0, p.size}; // Same exact lock.
     const auto w = f.run();
     CHECK(w.status().ok() && w.wear() == 2 && w.verified == 2 && f.chip.copies == 2);
     CHECK(f.records[0].physical.offset + 32 == f.records[1].physical.offset);
@@ -221,7 +222,8 @@ int main() {
     for (const auto& p : parts) {
         if (!p.enabled) continue;
         edit(p);
-        preflight(p);
+        preflight(p, false);
+        preflight(p, true);
         stale(p);
         faults(p);
         disturbance(p);

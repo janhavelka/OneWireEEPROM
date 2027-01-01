@@ -50,6 +50,12 @@ int main(int argc, char** argv) {
 #ifndef ONEWIRE_TEST_EXPECT_DS2430A
 #define ONEWIRE_TEST_EXPECT_DS2430A 0
 #endif
+#ifndef ONEWIRE_TEST_EXPECT_DS28EC20
+#define ONEWIRE_TEST_EXPECT_DS28EC20 0
+#endif
+#ifndef ONEWIRE_TEST_EXPECT_DS28EC20A
+#define ONEWIRE_TEST_EXPECT_DS28EC20A 0
+#endif
 #ifndef ONEWIRE_TEST_EXPECT_TMF0008
 #define ONEWIRE_TEST_EXPECT_TMF0008 0
 #endif
@@ -62,19 +68,27 @@ int main(int argc, char** argv) {
     constexpr RomId rowRom{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
     constexpr RomId pageRom{0x23, 1, 2, 3, 4, 5, 6, 0x28};
     constexpr RomId smallRom{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
-    constexpr RomId tmf0020Rom{0x43, 1, 2, 3, 4, 5, 6, 0x00};
+    constexpr RomId blockRom{0x43, 1, 2, 3, 4, 5, 6, 0x00};
     constexpr RomId tmf0064Rom{0xc3, 1, 2, 3, 4, 5, 6, 0x97};
     constexpr struct { ProfileId id; bool enabled; RomId rom; std::size_t capacity; bool edit; } parts[]{
         {ProfileId::Ds28e07, ONEWIRE_TEST_EXPECT_DS28E07, rowRom, 128, false},
         {ProfileId::Ds2433, ONEWIRE_TEST_EXPECT_DS2433, pageRom, 512, false},
         {ProfileId::Ds24b33A, ONEWIRE_TEST_EXPECT_DS24B33A, pageRom, 512, true},
         {ProfileId::Ds2430a, ONEWIRE_TEST_EXPECT_DS2430A, smallRom, 32, true},
+        {ProfileId::Ds28ec20, ONEWIRE_TEST_EXPECT_DS28EC20, blockRom, 2560, true},
+        {ProfileId::Ds28ec20A, ONEWIRE_TEST_EXPECT_DS28EC20A, blockRom, 2560, true},
         {ProfileId::Tmf0008, ONEWIRE_TEST_EXPECT_TMF0008, pageRom, 960, false},
-        {ProfileId::Tmf0020, ONEWIRE_TEST_EXPECT_TMF0020, tmf0020Rom, 2560, false},
+        {ProfileId::Tmf0020, ONEWIRE_TEST_EXPECT_TMF0020, blockRom, 2560, false},
         {ProfileId::Tmf0064, ONEWIRE_TEST_EXPECT_TMF0064, tmf0064Rom, 8096, false}};
     ProfileId selected[4 + sizeof(parts) / sizeof(*parts)]{defaults[0], defaults[1], defaults[2], defaults[3]};
     std::size_t count = 4;
-    for (const auto& part : parts) if (part.enabled) selected[count++] = part.id;
+    std::uint32_t mask{};
+    for (const auto& part : parts) if (part.enabled) {
+        selected[count++] = part.id;
+        const auto bit = part.id == ProfileId::Ds24b33A ? 31u : static_cast<unsigned>(part.id) - 8u;
+        mask |= std::uint32_t{1} << bit;
+    }
+    if (expected.optional != mask) return 1;
     if (!expected.matches() || matchesSelection(defaults, 4, WireSpeed::Standard) != (count == 4) ||
         !matchesSelection(selected, count, WireSpeed::Standard) ||
         matchesSelection(defaults, 3, WireSpeed::Standard) ||
@@ -112,6 +126,10 @@ int main(int argc, char** argv) {
         if (!entry || entry->count != 1 || entry->variants != p || p->capacity != item.capacity ||
             !supportsOperation(*p, MemoryOp::Read) || !supportsOperation(*p, MemoryOp::Corroborate) ||
             supportsOperation(*p, MemoryOp::Recover) || supportsOperation(*p, MemoryOp::Edit) != item.edit) return 1;
+        const bool ec = item.id == ProfileId::Ds28ec20 || item.id == ProfileId::Ds28ec20A;
+        if (supportsOperation(*p, MemoryOp::ProtectBlock) != ec ||
+            (ec && (p->unitBytes != 32 || !supportsOperation(*p, MemoryOp::ReadControls) ||
+                    supportsOperation(*p, MemoryOp::ProtectPage)))) return 1;
         for (auto op : {MemoryOp::ReadLock, MemoryOp::ReadApplication, MemoryOp::Capture, MemoryOp::CopyAndLock})
             if (supportsOperation(*p, op) != (item.id == ProfileId::Ds2430a)) return 1;
     }

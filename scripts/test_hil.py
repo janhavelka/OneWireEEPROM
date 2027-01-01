@@ -1918,6 +1918,8 @@ if __name__ == "__main__":
     parser.add_argument("--ds2433", action="store_true")
     parser.add_argument("--ds24b33a", action="store_true")
     parser.add_argument("--ds2430a", action="store_true")
+    parser.add_argument("--ds28ec20", action="store_true")
+    parser.add_argument("--ds28ec20a", action="store_true")
     parser.add_argument("--tmf0008", action="store_true")
     parser.add_argument("--tmf0020", action="store_true")
     parser.add_argument("--tmf0064", action="store_true")
@@ -1933,6 +1935,10 @@ if __name__ == "__main__":
     if args.ds2430a:
         # The console reports only ordinary DS2430A operations.
         PROFILES.append([10, 0, 11, 32, 32])
+    if args.ds28ec20:
+        PROFILES.append([11, 0, 15, 2560, 32])
+    if args.ds28ec20a:
+        PROFILES.append([12, 0, 15, 2560, 32])
     if args.tmf0008:
         PROFILES.append([16, 0, 7, 960, 32])
     if args.tmf0020:

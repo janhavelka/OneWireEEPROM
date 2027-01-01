@@ -123,8 +123,8 @@ CMake and root ESP-IDF registration use
 The default translation units in `src/` are `Bus.cpp`, `Crc.cpp`,
 `Driver.cpp`, `Memory.cpp`, `Profile.cpp`, `RomId.cpp`, `Search.cpp`,
 `Transport.cpp`, `Types.cpp` and `Version.cpp`.
-Set any of these options to `ON` before including the list. Each adds its
-source and appends its ID to `onewireeeprom_selection` in table order.
+Set any of these options to `ON` before including the list. Each appends
+its ID to `onewireeeprom_selection` in table order. Shared sources compile once.
 
 | Option | Source | ID |
 | --- | --- | --- |
@@ -132,6 +132,8 @@ source and appends its ID to `onewireeeprom_selection` in table order.
 | `ONEWIRE_EEPROM_PROFILE_DS2433` | `Ds2433.cpp` | 9 |
 | `ONEWIRE_EEPROM_PROFILE_DS24B33A` | `Ds24b33A.cpp` | 6 |
 | `ONEWIRE_EEPROM_PROFILE_DS2430A` | `Ds2430a.cpp` | 10 |
+| `ONEWIRE_EEPROM_PROFILE_DS28EC20` | `Ds28ec20.cpp` | 11 |
+| `ONEWIRE_EEPROM_PROFILE_DS28EC20A` | `Ds28ec20.cpp` | 12 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0008` | `Tmf.cpp`, `Tmf0008.cpp` | 16 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0020` | `Tmf.cpp`, `Tmf0020.cpp` | 17 |
 | `ONEWIRE_EEPROM_PROFILE_TMF0064` | `Tmf.cpp`, `Tmf0064.cpp` | 18 |

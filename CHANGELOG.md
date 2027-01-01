@@ -12,6 +12,11 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add separate default-off DS28EC20 and DS28EC20A Rev 10 standard-speed
+  profiles with fresh addressed A5 page CRCs, register inspection and
+  verified full-page edits across protection blocks.
+- Add explicit permanent block write protection, bus-wide startup and
+  insertion checks and synthetic fault coverage. No hardware qualification.
 - Add `checkControlReply` and `checkOwner` for owners that acquire the bus
   directly. The example owners now reject malformed callback replies and
   stop before channel selection when authority is lost. They keep a

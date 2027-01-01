@@ -14,7 +14,7 @@ for original DS2431 A1 and A2+ at standard speed. The
 [page writes](architecture.md#original-ds24b33-writes) and
 [interrupted copy recovery](device-profile-contract.md#interrupted-copy-recovery)
 have native tests at standard speed with a simulated continuous supply.
-The [optional family 23 profiles](../README.md#optional-512-byte-eeproms)
+The [optional family 23 profiles](optional-profiles.md#optional-512-byte-eeproms)
 add DS2433 reads and DS24B33A reads and verified continuous-power edits
 on the host. D036 remains original-only.
 Exact identification remains an owner responsibility.

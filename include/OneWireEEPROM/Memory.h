@@ -29,7 +29,7 @@ enum class Boundary : std::uint8_t {
     Page,        ///< Logical page.
     Scratchpad,  ///< Staging boundary.
     Programming, ///< Whole physical exposure under driver policy.
-    Protection   ///< TI data block governed by a single protection control byte.
+    Protection   ///< Ordinary data block governed by a single protection control byte.
 };
 
 /// One step. Coordinates are absolute chip bytes, even for partitions.
@@ -61,7 +61,7 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 /// Intent determines acquisition counts, collateral effects and copy limits.
 enum class MemoryOp : std::uint8_t {
     Read,          ///< Raw read on original parts. TI requires a CRC per whole page.
-    Corroborate,   ///< Two independent reads per unit or one TI page with first-frame CRC.
+    Corroborate,   ///< Two reads per unit or a fresh addressed page CRC on TI and DS28EC20/A.
     ReadControls,  ///< Two independent acquisitions of defined controls.
     Edit,          ///< Ordinary data, with whole-unit preservation and verification.
     Prepare,       ///< DS2431 program an entire page to FFh, including equal rows.
@@ -74,7 +74,8 @@ enum class MemoryOp : std::uint8_t {
     ReadLock,      ///< DS2430A lock status pair.
     ReadApplication, ///< DS2430A complete register with lock evidence.
     Capture,       ///< DS2430A register and lock plus separately granted corroborated EEPROM.
-    CopyAndLock    ///< DS2430A irreversible application register and lock only.
+    CopyAndLock,   ///< DS2430A irreversible application register and lock only.
+    ProtectBlock   ///< Permanently set one DS28EC20 block control to 55h.
 };
 
 /// @param profile Immutable exact record from the compiled registry.
@@ -170,6 +171,18 @@ enum class Protection : std::uint8_t {
     Locked        ///< Final copy lock observed.
 };
 
+/// Paired DS28EC20 register page. Inspect fields only after status succeeds.
+struct BlockControls {
+    MemoryRead read{}; ///< Physical counts, source and cleanup for both F0 reads.
+    std::array<std::uint8_t, 32> raw{}; ///< Bytes 0A00h through 0A1Fh in address order.
+    std::array<Protection, 10> blocks{}; ///< Open, Protected or Emulated per eight-page block.
+    bool blockLock{}; ///< Copy protection on write-protected blocks only.
+    bool registerLock{}; ///< Copy protection on the entire register page.
+
+    /// @return Failure on missing or inconsistent paired evidence.
+    Status status() const noexcept;
+};
+
 /// Meaning of DS2431 or DS28E07 bytes 0086h and 0087h, independent of the copy lock.
 enum class UserField : std::uint8_t {
     Unknown,        ///< Factory byte outside the documented patterns.
@@ -225,10 +238,10 @@ struct MemoryRequest {
     std::uint32_t gapUs{}; ///< Maximum owner work between D036 attempts, zero otherwise.
 };
 
-/// Separate TI preflight scope. No permission to change protection.
+/// Physical block scope, independent of the page and control grants.
 struct BlockScope {
     Range blocks{}; ///< Whole touched ordinary blocks, including the final short block.
-    Range lock{};   ///< Independent memory block lock byte in status memory.
+    Range lock{};   ///< TI block lock byte. Empty when the register page covers the locks.
 };
 
 /// Passive worst case. A successful calculation does not enable I/O.
@@ -250,7 +263,7 @@ struct MemoryPlan {
     TransportBounds bounds{};     ///< Complete job, including all copies, gaps and cleanup.
     RegionKind regionKind{};      ///< Requested address space of physical, extent and risk.
     std::size_t recoveryBytes{};  ///< D036 record, sequence (including mismatch), permit and continuity counter.
-    BlockScope protectionScope{}; ///< TI edit, in addition to block control bytes in additional.
+    BlockScope protectionScope{}; ///< Blocks and any separate lock byte required for preflight.
 };
 
 /// @param request Binding, partition and intent. Serialize with rebinding.
@@ -267,7 +280,7 @@ struct MemoryGrant {
     Region allowed{};      ///< Authorized physical bytes, including all exposed neighbors.
     std::optional<Region> additional{}; ///< Separate authority for the full related extent.
     std::size_t copies{};   ///< Maximum copies permitted in this request, including repeats.
-    BlockScope protectionScope{}; ///< Exact TI blocks and lock read authorized for this edit.
+    BlockScope protectionScope{}; ///< Cover all touched blocks and the exact lock. ProtectBlock needs one exact block.
 };
 
 /// A proposed copy under the same grant and lease.
@@ -395,13 +408,19 @@ struct ProtectionPermit {
 
     MemoryGrant grant{}; ///< Exact operation and source. Limit allowed to plan.extent and budget all copies.
     std::uint64_t generation{}; ///< Master generation for the owner's control history.
-    std::array<std::uint8_t, 8> expected{}; ///< Known controls including factory and user fields.
+    std::array<std::uint8_t, 8> expected{}; ///< DS2431 controls. ProtectBlock uses MemoryStorage::expected.
     bool authorized{}; ///< Owner explicitly approves this exact effect and input.
     const std::uint64_t* pageRevision{}; ///< D027 live owner counter shared across all writers.
 
 private:
     friend struct Driver;
     bool spent_{};
+};
+
+/// Permanent write protection of one DS28EC20 block.
+struct BlockProtection {
+    MemoryRequest request{}; ///< ProtectBlock on exactly one byte at 0A00h through 0A09h.
+    bool permanent{}; ///< Explicitly accept loss of ordinary writes to all eight pages.
 };
 
 /// Permanently protect one page. No protected-page refresh API.

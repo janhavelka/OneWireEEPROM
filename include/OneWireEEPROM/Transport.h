@@ -87,6 +87,11 @@ struct LineEnvelope {
     std::uint32_t presenceEndNs{}; ///< Latest end from reset rise, including overlapping participants.
 
     std::optional<TmfLine> tmf{}; ///< Required even for inventory on a declared TMF route.
+    /// DS28EC20 population on this route, including unselected and silent peers.
+    std::uint16_t ds28ec20Count{};  ///< Original parts within the reviewed population.
+    std::uint16_t ds28ec20ACount{}; ///< A parts, each with a separate initial charging load.
+    bool startupLoadReviewed{};    ///< Charging, recovery and pull-up bounds reviewed for this population.
+    bool insertionControlled{};    ///< Insertion excluded or electrically isolated throughout copies.
 
     /// @return Internal consistency of the derived bounds. The owner validates their provenance.
     bool valid() const noexcept;

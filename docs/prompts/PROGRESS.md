@@ -66,7 +66,7 @@ under D052.
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | PARTIAL [report](../reports/prompt_40.md) |
 | [41](41_family-23-eeprom.md) | Distinguish DS2433 and DS24B33A from original DS24B33 | PARTIAL [report](../reports/prompt_41.md) |
 | [42](42_ds28e07.md) | Implement DS28E07 data and protection rules | COMPLETE [report](../reports/prompt_42.md) |
-| [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | NOT_STARTED |
+| [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | PARTIAL [report](../reports/prompt_43.md) |
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
 | [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | COMPLETE [report](../reports/prompt_45.md) |
 | [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |

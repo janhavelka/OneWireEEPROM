@@ -141,8 +141,9 @@ struct Session {
     WireStamp stamp() const noexcept;
     Transfer progress() const noexcept { return call.result_; }
     bool sourceLost() const noexcept { return call.sourceLost_; }
-    Status acquireRead(const Profile& profile, MemoryRead& read, Range extent, std::uint8_t* bytes) noexcept;
-    // Supply two disjoint, preflighted images of extent.length bytes.
+    Status acquireRead(const Profile& profile, MemoryRead& read, Range extent, std::uint8_t* bytes,
+                       bool evidence = false) noexcept;
+    // Paired reads require two disjoint images. A5 uses only the first.
     // Keep an optional expected image intact for the caller's comparison.
     Status readEvidence(const Profile& profile, MemoryRead& read, Range extent,
                         std::uint8_t* first, std::uint8_t* second,
@@ -226,7 +227,8 @@ private:
     Status requireSelection(const Selection& selection) noexcept;
     Status readPayload(Selection selection, const std::uint8_t* header, std::size_t length,
                        Range extent, std::uint8_t* bytes) noexcept;
-    Status readFrame(const Profile& profile, Selection& selection, Range extent, std::uint8_t* bytes) noexcept;
+    Status readFrame(const Profile& profile, Selection& selection, Range extent, std::uint8_t* bytes,
+                     bool pageCrc = false) noexcept;
     Status readPreimage(const Profile& profile, const MemorySource& source, Range unit,
                         std::uint8_t* image, std::uint8_t* comparison, const std::uint8_t* expected) noexcept;
     Status verifyUnit(const Profile& profile, const MemorySource& source, UnitResult& record,
@@ -241,7 +243,7 @@ private:
     Status preparedImage(const PreparedEdit<Width, Capacity, Controls>& prepared, Range unit,
                          const std::uint8_t*& intended) noexcept;
     Status receiveScratchpad(Selection selection, std::uint8_t* bytes, std::size_t count) noexcept;
-    Status receiveScratchpadCrc(Selection selection, std::uint16_t raw, const char* error) noexcept;
+    Status receiveCrc(Selection selection, std::uint16_t raw, const char* error, bool staging = true) noexcept;
     Status writeScratchpad(RomId rom, Range span, const std::uint8_t* intended,
                            Selection& selection, std::size_t& accepted) noexcept;
     Status readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,

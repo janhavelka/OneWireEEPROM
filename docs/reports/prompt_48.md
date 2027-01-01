@@ -32,9 +32,10 @@ standard-speed host reads and control inspection only.
 
 - D031, D037. Each part's `src/TmfNNNN.h` and corresponding source
   supply its profile and map from pp. 8–12, Tables 6-1 and 6-2.
+  `src/TmfProfile.h` shares timing and command facts with the test registry.
   Use `ProfileId::Tmf0008`, `Tmf0020` or `Tmf0064` from provenance.
   Each has its own default-off option and bit in `clientSelection`.
-  [Build and read instructions](../../README.md#optional-ti-sdq-fram)
+  [Build and read instructions](../optional-profiles.md#optional-ti-sdq-fram)
   cover both binds. Rebuild all users for appended fields.
 - D033. Each pp. 4–6, 26–27. `fitsTmf` in `src/Tmf.cpp` checks the
   standard reset and slot limits and `LineEnvelope::tmf`. Require a
@@ -62,10 +63,10 @@ standard-speed host reads and control inspection only.
   `tests/synthetic/Tmf.h` gives only the native test registry a
   hypothetical 100 µA load. The 1 ms maximum tPROG is specified by
   design and not production tested (p. 6).
-- D008, D034. For synthetic edits `planTmfEdit` reports full page risk,
-  separate `BlockScope` and block controls. `checkScope` checks those
-  grants. `checkTmfControls` reads the control and lock spans twice
-  before any preimage. 55h prevents changes, AAh selects emulation
+- D008, D034. For synthetic edits `footprint` reports full page risk,
+  separate `BlockScope` and block controls. `checkScope` requires coverage
+  of the planned blocks and the exact separate lock byte. `checkTmfControls`
+  reads the control and lock spans twice before any preimage. 55h prevents changes, AAh selects emulation
   and a 55h or AAh block lock prevents protected refresh. No refresh.
   `Driver::runWrite` and `Session::writeRange` reuse `readPreimages`,
   `writeUnit`, `stageAndCopy`, `recordAttempt` and `verifyUnit`.
@@ -125,9 +126,9 @@ All five examples passed separately with resolved paths.
   using a disposable copy for mutations. `python -B scripts/test_check_arduino.py`
   passed 12 offline checker tests. No SDK or archive build.
 - `git diff --check` passed. `python scripts/check_repository.py` and
-  `python scripts/check_promptset.py` fail with `REPORT_UNEXPECTED`
-  for 48 pending the lead's two shared rows. Both passed in a disposable
-  copy with just the proposed index and progress entries added.
+  `python scripts/check_promptset.py` originally failed with `REPORT_UNEXPECTED`
+  for 48 before the shared rows were added. Both passed in a disposable
+  copy with the proposed entries and again in the joined working tree.
 
 ## Review
 
@@ -135,8 +136,8 @@ Reread prompt 48 against this diff. A fresh independent read-only review
 of sources, registry, build and test changes found two issues. With no
 TI option `LineEnvelope::valid` now rejects declared TI populations
 before inventory. `selection` tests this via `Bus::bind`. The host-runner
-fixture now requires `tmf`, checks its omission and counts 51 baseline
-tests. No review finding authorizes hardware operation.
+fixture required `tmf`, checked its omission and counted 51 baseline
+tests at that revision. No review finding authorizes hardware operation.
 
 The first mixed host run failed in `idf_transport`, `arduino_basic` and
 `arduino_multi`. GPIO admission assumed that every compiled part was
@@ -148,7 +149,7 @@ passed after the fix. That trace does not enable TI overdrive.
 
 ## Next action
 
-The lead owns Git, record integration and acceptance. Retest the
+The lead owns Git and acceptance. Retest the
 merged selection and packed clients. Hand off to 54 and 64 after
 acceptance. Keep fast mode for 65. No physical or interoperability
 evidence. CI deferred under D052. WSL, PlatformIO, ESP-IDF and
@@ -164,7 +165,7 @@ Doxygen NOT RUN.
   "evidence": [
     {"reference": "Clean Windows default and four TI Release builds, 259 host tests, five replays, ROM examples and installed clients", "result": "PASS"},
     {"reference": "Windows mixed registry and trace suite, 54 tests on the development diff", "result": "PASS"},
-    {"reference": "Working tree repository and promptset checks pending shared rows for 48", "result": "FAIL"},
+    {"reference": "Original repository and promptset checks before the shared rows for 48", "result": "FAIL"},
     {"reference": "Disposable repository and promptset checks with the two proposed rows", "result": "PASS"}
   ],
   "scope": {

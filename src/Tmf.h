@@ -33,7 +33,6 @@ TmfMap mapTmf0064() noexcept;
 TmfMap tmfMap(ProfileId id) noexcept;
 bool fitsTmf(const LineEnvelope& e) noexcept;
 Range tmfStatusSpace(ProfileId id, std::size_t address) noexcept;
-Status planTmfEdit(const MemoryRequest& request, MemoryPlan& plan) noexcept;
 Status checkTmfControls(const MemoryPlan& plan, const MemorySource& source,
                         Session& session, std::uint8_t* scratch) noexcept;
 } // namespace onewireeeprom

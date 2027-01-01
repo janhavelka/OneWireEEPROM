@@ -5,6 +5,7 @@
 #include "Session.h"
 #include "Ds2430a.h"
 #include "Tmf.h"
+#include "Ds28ec20.h"
 #include <algorithm>
 
 namespace onewireeeprom {
@@ -46,6 +47,10 @@ constexpr auto power = Status::Error(Err::PowerUnavailable, "Unproved programmin
 constexpr auto timeout = Status::Error(Err::Timeout, "Insufficient staging budget");
 constexpr Range registers{0x80, 8};
 
+constexpr Range controlUnit(const Profile& profile) noexcept {
+    return blockControls(profile) ? ecRegisters : registers;
+}
+
 bool contains(Range outer, Range inner) noexcept {
     if (inner.offset < outer.offset) return false;
     const auto offset = inner.offset - outer.offset;
@@ -64,13 +69,14 @@ bool supportsOperation(const Profile& profile, MemoryOp operation) noexcept {
     case MemoryOp::ReadApplication:
     case MemoryOp::Capture:
     case MemoryOp::CopyAndLock: return profile.id == ProfileId::Ds2430a;
+    case MemoryOp::ProtectBlock: return blockControls(profile) && profile.writeImplemented;
     case MemoryOp::Recover: return profile.writeImplemented && profile.id == ProfileId::Ds24b33;
     case MemoryOp::Prepare:
     case MemoryOp::Activate:
     case MemoryOp::ProtectPage:
     case MemoryOp::LockCopies:
     case MemoryOp::EditUser:
-    case MemoryOp::EditEmulated: return profile.writeImplemented && profile.controls && !isTmf(profile);
+    case MemoryOp::EditEmulated: return profile.writeImplemented && profile.controls && !isTmf(profile) && !blockControls(profile);
     }
     return false;
 }
@@ -80,7 +86,7 @@ Status checkRange(const Profile& profile, Region region, std::size_t offset,
     if (!knownProfile(profile)) return unsupported;
     Range space{0, profile.capacity};
     if (region.kind == RegionKind::Control && profile.controls) {
-        space = registers;
+        space = controlUnit(profile);
 #ifdef OWE_TMF
         if (isTmf(profile)) space = tmfStatusSpace(profile.id, region.physical.offset);
 #endif
@@ -119,10 +125,13 @@ Status nextUnit(const Profile& profile, Region region, std::size_t offset,
 #endif
     std::size_t width{};
     switch (boundary) {
-    case Boundary::Page: width = region.kind == RegionKind::Control ? registers.length : profile.pageBytes; break;
+    case Boundary::Page: width = region.kind == RegionKind::Control ? controlUnit(profile).length : profile.pageBytes; break;
     case Boundary::Scratchpad: width = profile.scratchpadBytes; break;
     case Boundary::Programming: width = profile.unitBytes; break;
     case Boundary::Protection:
+#if OWE_DS28EC20
+        if (blockControls(profile) && region.kind == RegionKind::Ordinary) width = ecBlockBytes;
+#endif
 #ifdef OWE_TMF
         if (isTmf(profile)) width = tmfMap(profile.id).blockBytes;
 #endif
@@ -153,6 +162,15 @@ Status checkWindow(const Transport& port, const Profile& profile, OperatingWindo
         w.minimumC > w.maximumC || w.minimumC < profile.minimumC || w.maximumC > profile.maximumC ||
         w.minimumMv > w.maximumMv || w.minimumMv < profile.minimumMv || w.maximumMv > profile.maximumMv)
         return unsupported;
+#if OWE_DS28EC20
+    if (blockControls(profile)) {
+        // A backend checks waveforms against all compiled profiles. Only
+        // binding or accessing a particular target requires its presence.
+        const auto& line = *port.envelope;
+        const auto count = profile.id == ProfileId::Ds28ec20 ? line.ds28ec20Count : line.ds28ec20ACount;
+        if (!count || !fitsEcWindow(w)) return unsupported;
+    }
+#endif
     return Status::Ok();
 }
 
@@ -188,6 +206,23 @@ constexpr bool pageProtocol(ProfileId id) noexcept {
     return id == ProfileId::Ds24b33;
 }
 
+constexpr bool hasBlockControls(const Profile& profile) noexcept {
+    return isTmf(profile) || blockControls(profile);
+}
+
+// DS28EC20/A allow a raw F0 slice. TI always requires addressed A5
+// evidence for data. Status and register reads use paired F0 frames.
+constexpr bool usesPageCrc(const Profile& profile, MemoryOp operation = MemoryOp::Corroborate) noexcept {
+#if defined(OWE_TMF) || OWE_DS28EC20
+    return profile.commands.memoryCrc == FrameCrc::Inverted16 &&
+           (operation != MemoryOp::Read || isTmf(profile));
+#else
+    (void)profile;
+    (void)operation;
+    return false;
+#endif
+}
+
 Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     const auto& profile = *plan.profile;
     const auto part = request.region;
@@ -215,10 +250,12 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
             return unsupported;
     }
 #endif
-    const bool pageControl = op == MemoryOp::Activate || op == MemoryOp::ProtectPage;
+    const bool blockChange = op == MemoryOp::ProtectBlock;
+    if (blockChange && !blockControls(profile)) return unsupported;
+    const bool pageControl = op == MemoryOp::Activate || op == MemoryOp::ProtectPage || blockChange;
     const bool control = op == MemoryOp::ReadControls || pageControl ||
                          op == MemoryOp::LockCopies || op == MemoryOp::EditUser;
-    if (control != (part.kind == RegionKind::Control) || op > MemoryOp::EditEmulated ||
+    if (control != (part.kind == RegionKind::Control) || (op > MemoryOp::EditEmulated && !blockChange) ||
         ((op == MemoryOp::Prepare || op == MemoryOp::EditEmulated) && !profile.controls) ||
         (op == MemoryOp::Recover && profile.id != ProfileId::Ds24b33)) {
         // Report a known whole page even though D036 is original-only.
@@ -230,10 +267,12 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
 
     plan.extent = plan.physical;
     const auto start = plan.physical.offset;
-    if (op == MemoryOp::ReadControls && span.length != registers.length) return invalid;
-    if (pageControl && (span.length != 1 || start - registers.offset >=
-                        profile.capacity / profile.pageBytes)) return invalid;
+    const auto admin = controlUnit(profile);
+    if (op == MemoryOp::ReadControls && span.length != admin.length) return invalid;
+    if (pageControl && (span.length != 1 || start - admin.offset >=
+                        (blockControls(profile) ? 10 : profile.capacity / profile.pageBytes))) return invalid;
     if (op == MemoryOp::LockCopies && (span.length != 1 || start != 0x84)) return invalid;
+    if (blockControls(profile) && op == MemoryOp::EditUser) return unsupported;
     if (op == MemoryOp::EditUser && (!span.length || start < 0x86)) return invalid;
     if (op == MemoryOp::EditEmulated &&
         (!span.length || span.length > profile.pageBytes - start % profile.pageBytes)) return invalid;
@@ -244,7 +283,7 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
     if (!first.ok()) return first;
     plan.risk = Range{};
     if (!span.length) return Status::Ok();
-    if (!isTmf(profile) && (op == MemoryOp::Read || op == MemoryOp::ReadControls)) {
+    if (op == MemoryOp::ReadControls || (op == MemoryOp::Read && !usesPageCrc(profile, op))) {
         plan.acquisitions = op == MemoryOp::Read ? 1u : 2u;
         if (plan.acquisitions == 2) plan.workspaceBytes = span.length;
         return Status::Ok();
@@ -260,16 +299,10 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
         extent.length += unit.physical.length;
     }
     const auto units = extent.length / profile.unitBytes;
-#ifdef OWE_TMF
-    if (isTmf(profile) && (op == MemoryOp::Read || op == MemoryOp::Corroborate)) {
-        plan.acquisitions = units;
-        plan.workspaceBytes = profile.pageBytes;
-        return contains(part.physical, extent) ? Status::Ok() : denied;
-    }
-#endif
-    if (op == MemoryOp::Corroborate) {
-        plan.acquisitions = 2 * units;
-        plan.workspaceBytes = 2 * profile.unitBytes;
+    if (op == MemoryOp::Read || op == MemoryOp::Corroborate) {
+        const auto frames = usesPageCrc(profile, op) ? 1u : 2u;
+        plan.acquisitions = frames * units;
+        plan.workspaceBytes = frames * profile.unitBytes;
         return contains(part.physical, extent) ? Status::Ok() : denied;
     }
 
@@ -280,15 +313,40 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
         plan.recoveryBytes = sizeof(InterruptedPage) + sizeof(PageRecovery) + sizeof(RecoveryPermit) +
                              sizeof(std::uint64_t); // Live owner continuity counter.
     plan.copy = profile.copy;
-#ifdef OWE_TMF
-    if (isTmf(profile)) {
-        const auto status = planTmfEdit(request, plan);
+#if defined(OWE_TMF) || OWE_DS28EC20
+    if (hasBlockControls(profile) && !control) {
+        // Count full blocks in chip coordinates, including a short final TI block.
+        Unit firstBlock{}, lastBlock{};
+        auto status = nextUnit(profile, part, span.offset, span.length, Boundary::Protection, firstBlock);
+        if (status.ok())
+            status = nextUnit(profile, part, span.offset + span.length - 1, 1, Boundary::Protection, lastBlock);
         if (!status.ok()) return status;
-        if (!contains(part.physical, extent)) return denied;
-        return plan.copy ? Status::Ok() : unsupported;
-    }
+        const auto begin = firstBlock.physical.offset;
+        const auto end = lastBlock.physical.offset + lastBlock.physical.length;
+        plan.protectionScope.blocks = {begin, end - begin};
+#ifdef OWE_TMF
+        if (isTmf(profile)) {
+            const auto map = tmfMap(profile.id);
+            plan.protectionScope.lock = {map.lock, 1};
+            plan.additional = Region{RegionKind::Control, {map.controls.offset + begin / map.blockBytes,
+                                     1 + (lastBlock.physical.offset - begin) / map.blockBytes}};
+            // Both status pairs reuse the comparison pages.
+            plan.acquisitions = 4 + 2 * plan.copies;
+            plan.workspaceBytes = extent.length + 2 * profile.pageBytes;
+            if (!contains(part.physical, extent)) return denied;
+            return plan.copy ? Status::Ok() : unsupported;
+        }
 #endif
-    // Keep collateral permission changes distinct from bytes programmed.
+        plan.additional = Region{RegionKind::Control, admin};
+    } else
+#endif
+#if OWE_DS28EC20
+    if (blockControls(profile) && pageControl) {
+        const auto block = start - admin.offset;
+        plan.protectionScope.blocks = {block * ecBlockBytes, ecBlockBytes};
+        plan.additional = Region{RegionKind::Ordinary, plan.protectionScope.blocks};
+    } else
+#endif
     if (pageControl) {
         const auto page = (start - registers.offset) * profile.pageBytes;
         plan.additional = Region{RegionKind::Ordinary, {page, profile.pageBytes}};
@@ -296,8 +354,9 @@ Status footprint(const MemoryRequest& request, MemoryPlan& plan) noexcept {
         plan.additional = Region{RegionKind::Control, registers};
     }
 
-    const auto extra = plan.additional && op != MemoryOp::ProtectPage ? plan.additional->physical.length : 0;
-    plan.acquisitions = 4 * plan.copies + (extra ? 2 : 0);
+    const auto extra = plan.additional && op != MemoryOp::ProtectPage && !blockChange
+                           ? plan.additional->physical.length : 0;
+    plan.acquisitions = (usesPageCrc(profile) && !control ? 2 : 4) * plan.copies + (extra ? 2 : 0);
     // Retain every preimage once. Reuse the comparison buffers for
     // staging, TA/E/S, CRC and verification. Recovery reuses the page.
     plan.workspaceBytes = extent.length + extra + std::max(extra, profile.unitBytes) + profile.unitBytes + 5;
@@ -333,6 +392,8 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
         return 2 * pass.commands + match + tx(headerBytes) + blocks;
     };
 
+    const bool pageCrc = plan.regionKind == RegionKind::Ordinary &&
+                         usesPageCrc(*plan.profile, request.operation);
     // The largest current profile has 253 pages.
     // Count wire callbacks before applying the backend time multiplier.
     TransportPlan call{};
@@ -352,15 +413,10 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
         }
     } else
 #endif
-#ifdef OWE_TMF
-    if (isTmf(*plan.profile) && !plan.copies && plan.regionKind == RegionKind::Ordinary) {
-        call.commands = static_cast<std::uint32_t>(plan.acquisitions) * (read(32) + rx(2));
-    } else
-#endif
     if (!plan.copies) {
-        const auto bytes = request.operation == MemoryOp::Corroborate
+        const auto bytes = pageCrc || request.operation == MemoryOp::Corroborate
                                ? plan.profile->unitBytes : plan.extent.length;
-        call.commands = static_cast<std::uint32_t>(plan.acquisitions) * read(bytes);
+        call.commands = static_cast<std::uint32_t>(plan.acquisitions) * (read(bytes) + (pageCrc ? rx(2) : 0u));
     } else {
         const auto width = plan.profile->unitBytes;
         const auto crc = plan.profile->commands.scratchpadCrc == FrameCrc::Inverted16;
@@ -375,16 +431,13 @@ Status budgetMemory(const Transport& port, const MemoryRequest& request, MemoryP
         call.calls = request.operation == MemoryOp::Recover ? 2u : 1u;
         call.gapUs = request.gapUs;
         const auto units = static_cast<std::uint32_t>(plan.copies / call.calls);
+        const auto evidence = pageCrc ? read(width) + rx(2) : 2u * read(width);
+        // Only TI reinspects TA, AA, E/S and the echo after completion.
+        call.commands = units * (2u * evidence + stage + inspect + copy);
 #ifdef OWE_TMF
-        if (isTmf(*plan.profile)) {
-            // A5 carries a separate CRC. Reinspect the complete scratchpad
-            // after alternating completion to confirm AA, E/S and TA.
-            call.commands = units * (2u * (read(width) + rx(2)) + stage + 2u * inspect + copy)
-                          + 2u * read(1);
-        } else
+        if (isTmf(*plan.profile)) call.commands += units * inspect + 2u * read(1);
 #endif
-        call.commands = units * (4u * read(width) + stage + inspect + copy);
-        if (plan.additional && request.operation != MemoryOp::ProtectPage)
+        if (plan.additional && request.operation != MemoryOp::ProtectPage && request.operation != MemoryOp::ProtectBlock)
             call.commands += 2u * read(plan.additional->physical.length);
     }
     plan.commandsPerCall = call.commands;
@@ -427,7 +480,12 @@ Status planMemory(const MemoryRequest& request, MemoryPlan& plan,
             if (port->circuit->pullupMilliOhm != 500000 + (tolerance + 1) / 2) return power;
         }
 #endif
-        plan.copy->floorMv = w.minimumMv;
+#if OWE_DS28EC20
+        if (!fitsEcPower(*port, w)) return power;
+#endif
+        // The EC tables specify VPUP, not a loaded chip floor. Retain the
+        // independent circuit floor and the transport's lower bound.
+        plan.copy->floorMv = blockControls(profile) ? port->circuit->floorMv : w.minimumMv;
         plan.copy->ceilingMv = w.maximumMv;
     }
     return budgetMemory(*port, request, plan);
@@ -444,12 +502,15 @@ Status checkScope(const MemoryRequest& request, const MemoryPlan& plan, const Me
     if (plan.additional && (!grant.additional ||
         !covers(*plan.profile, *grant.additional, *plan.additional))) return denied;
 
-#ifdef OWE_TMF
-    if (isTmf(*plan.profile) && plan.copies) {
-        const auto& need = plan.protectionScope;
+#if defined(OWE_TMF) || OWE_DS28EC20
+    const auto& need = plan.protectionScope;
+    if (need.blocks.length) {
         const auto& have = grant.protectionScope;
-        if (need.blocks.offset != have.blocks.offset || need.blocks.length != have.blocks.length ||
+        if (!contains({0, plan.profile->capacity}, have.blocks) || !contains(have.blocks, need.blocks) ||
             need.lock.offset != have.lock.offset || need.lock.length != have.lock.length) return denied;
+        if (request.operation == MemoryOp::ProtectBlock &&
+            (have.blocks.length != need.blocks.length || grant.allowed.physical.length != plan.extent.length ||
+             grant.additional->physical.length != plan.additional->physical.length)) return denied;
     }
 #endif
     if (trigger) {
@@ -529,10 +590,11 @@ Status checkStorage(const MemoryRequest& request, const MemoryPlan& plan, Memory
                     const Provision* provision = nullptr, bool omitPayload = false, Buffer output = {}) noexcept {
     const auto op = request.operation;
     const auto payload = omitPayload || op == MemoryOp::Prepare || op == MemoryOp::Activate ||
-                         op == MemoryOp::ProtectPage || op == MemoryOp::LockCopies ? 0 : request.span.length;
+                         op == MemoryOp::ProtectPage || op == MemoryOp::ProtectBlock || op == MemoryOp::LockCopies ? 0 : request.span.length;
     if (!payload && request.span.length && storage.payloadBytes) return invalid;
     const bool expected = storage.expected || storage.expectedBytes || op == MemoryOp::Recover;
-    if (expected && op != MemoryOp::Edit && op != MemoryOp::EditEmulated && op != MemoryOp::Recover)
+    if (op == MemoryOp::ProtectBlock && storage.expectedBytes != ecRegisters.length) return invalid;
+    if (expected && op != MemoryOp::ProtectBlock && op != MemoryOp::Edit && op != MemoryOp::EditEmulated && op != MemoryOp::Recover)
         return invalid;
     if (storage.payloadBytes < payload || storage.workspaceBytes < plan.workspaceBytes ||
         storage.count < plan.records || (expected && storage.expectedBytes < plan.risk->length))
@@ -600,13 +662,11 @@ Status checkPreparation(const MemoryRequest& activation, const Preparation& prep
 // Fig. 7b in DS2431 Rev 16, original DS24B33 Rev 6 and DS28E07 Rev 7.
 // One addressed frame, TA1 first. Never mask a caller address.
 Status Session::readFrame(const Profile& profile, Selection& selection, Range extent,
-                          std::uint8_t* bytes) noexcept {
-    const bool pageCrc = isTmf(profile) && extent.offset < profile.capacity;
+                          std::uint8_t* bytes, bool pageCrc) noexcept {
     if (profile.commands.readEffect != ReadEffect::Preserve) {
-        // DS2433 replaces TA but leaves E/S alone. Both DS24B33 variants
-        // also load pages. DS2430A reloads its entire scratchpad. TI section
-        // 6.3.4 invalidates Copy on either memory command. Retire every
-        // prior staging token before dispatch,
+        // DS2433 changes TA, DS24B33/A also load pages, DS2430A reloads
+        // the entire scratchpad. TI invalidates Copy and DS28EC20/A sets
+        // internal BS even with an unchanged echo. Retire staging
         // even if the transfer fails. Only this read keeps the live Match.
         const auto live = requireSelection(selection);
         if (!live.ok()) return live;
@@ -618,16 +678,12 @@ Status Session::readFrame(const Profile& profile, Selection& selection, Range ex
                                static_cast<std::uint8_t>(extent.offset >> 8)};
     const auto length = profile.commands.addressOrder == AddressOrder::Single ? 2u : sizeof header;
     auto status = readPayload(selection, header, length, extent, bytes);
-#ifdef OWE_TMF
+#if defined(OWE_TMF) || OWE_DS28EC20
+    // TI first pass and ADI Rev 10 p. 25. Never credit a data-only
+    // continuation. Each page starts a new command and address.
     if (status.ok() && pageCrc) {
-        // TI pp. 16, 21. End this first frame after the inverted CRC.
-        const auto raw = crc16(bytes, extent.length, crc16(header, sizeof header));
-        std::uint8_t wire[]{static_cast<std::uint8_t>(raw), static_cast<std::uint8_t>(raw >> 8)};
-        status = transferSelected(selection, nullptr, wire, sizeof wire);
-        if (!status.ok()) return status;
-        const auto crc = static_cast<std::uint16_t>(~raw);
-        if (wire[0] != static_cast<std::uint8_t>(crc) || wire[1] != (crc >> 8))
-            return call.fail(Status::Error(Err::Crc, "Extended Read Memory CRC"));
+        const auto raw = crc16(bytes, extent.length, crc16(header, length));
+        return receiveCrc(selection, raw, "Extended Read Memory CRC", false);
     }
 #endif
     return status;
@@ -658,28 +714,29 @@ Status Session::readPayload(Selection selection, const std::uint8_t* header, std
 // Each call starts and consumes its own participation evidence. Every
 // callback checks the same lease, generations and live ROM assurance.
 Status Session::acquireRead(const Profile& profile, MemoryRead& read, Range extent,
-                            std::uint8_t* bytes) noexcept {
+                            std::uint8_t* bytes, bool evidence) noexcept {
     read.origin = ReadOrigin::Unknown;
     if (resolveProfile(read.source.identity, read.source.rom) != &profile || !profile.readImplemented)
         return call.fail(unsupported);
     if (!bytes || !extent.length) return call.fail(invalid);
-    // Check internal physical extents too. Legacy controls need the
-    // complete row, while TI status fields must stay inside one defined span.
-    const bool controls = profile.controls && extent.offset == registers.offset &&
-                          extent.length == registers.length;
+    // TI status reads may cover a defined span. Other controls require
+    // the complete register unit. Never use A5 in either control space.
+    const auto admin = controlUnit(profile);
+    const bool ordinary = extent.offset < profile.capacity;
+    const bool pageCrc = ordinary && usesPageCrc(profile, evidence ? MemoryOp::Corroborate : MemoryOp::Read);
+    if (pageCrc && (extent.length != profile.pageBytes || extent.offset % profile.pageBytes))
+        return call.fail(invalid);
 #ifdef OWE_TMF
-    if (isTmf(profile)) {
-        if (extent.offset < profile.capacity) {
-            if (extent.length != profile.pageBytes || extent.offset % profile.pageBytes)
-                return call.fail(invalid);
-        } else if (!contains(tmfStatusSpace(profile.id, extent.offset), extent)) return call.fail(outside);
+    if (isTmf(profile) && !ordinary) {
+        if (!contains(tmfStatusSpace(profile.id, extent.offset), extent)) return call.fail(outside);
     } else
 #endif
-    if (!controls && !contains({0, profile.capacity}, extent)) return call.fail(outside);
+    if (!(profile.controls && extent.offset == admin.offset && extent.length == admin.length) &&
+        !contains({0, profile.capacity}, extent)) return call.fail(outside);
     Selection selection{};
     auto status = checkTarget(read.source.rom);
     if (status.ok()) status = selectRom(read.source.rom, selection);
-    if (status.ok()) status = readFrame(profile, selection, extent, bytes);
+    if (status.ok()) status = readFrame(profile, selection, extent, bytes, pageCrc);
     if (status.ok()) status = confirmTarget(selection);
     if (status.ok()) {
         read.origin = ReadOrigin::Targeted;
@@ -694,7 +751,7 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     // D034 requires independently addressed whole units. A DS2431
     // activation may additionally require its complete 32-byte page.
     if (!knownProfile(profile)) return call.fail(unsupported);
-    const bool pageCrc = isTmf(profile) && extent.offset < profile.capacity;
+    const bool pageCrc = usesPageCrc(profile) && extent.offset < profile.capacity;
     const bool statusFields = isTmf(profile) && !pageCrc;
     if (!extent.length || (!statusFields && ((extent.length != profile.unitBytes &&
         extent.length != profile.pageBytes) || extent.offset % extent.length))) return call.fail(invalid);
@@ -712,7 +769,7 @@ Status Session::readEvidence(const Profile& profile, MemoryRead& read, Range ext
     // Without a reference only the second frame has a comparison seed.
     if (expected) primeComparison(first, expected, extent.length);
     else std::fill_n(first, extent.length, std::uint8_t{0xa5});
-    status = acquireRead(profile, read, extent, first);
+    status = acquireRead(profile, read, extent, first, true);
     if (!status.ok() || pageCrc) return status;
     // A reused comparison buffer cannot stand in for another response.
     primeComparison(second, first, extent.length);
@@ -736,11 +793,11 @@ struct ReadSink {
 
 namespace {
 Status readRange(Session& session, const MemoryPlan& plan, ReadBuffer buffer, MemoryRead& read,
-                 ReadSink* sink) noexcept {
+                 ReadSink* sink, MemoryOp operation) noexcept {
     auto& result = read.result;
     const bool controls = plan.regionKind == RegionKind::Control;
-    const bool pageCrc = isTmf(*plan.profile) && !controls;
-    const bool checked = plan.acquisitions > 1 || pageCrc;
+    const bool pageCrc = !controls && usesPageCrc(*plan.profile, operation);
+    const bool checked = operation != MemoryOp::Read || pageCrc;
     auto unit = plan.first;
     while (result.validPrefix < result.requested) {
         const auto done = result.validPrefix;
@@ -964,7 +1021,7 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     // Empty plans have no control-row grant or staging sequence.
     if (!request.span.length) return call.fail(invalid);
     const auto entry = stamp();
-    if (plan.profile->controls && !isTmf(*plan.profile)) {
+    if (plan.profile->controls && (!hasBlockControls(*plan.profile) || provision)) {
         status = checkHistory(request, plan, history, entry.generation);
         if (!status.ok()) return call.fail(status);
     }
@@ -987,6 +1044,24 @@ Status Session::readPreimages(const MemoryRequest& request, const MemoryPlan& pl
     if (isTmf(*plan.profile)) {
         status = checkTmfControls(plan, source, *this, comparison);
         if (!status.ok()) return call.fail(status);
+    } else
+#endif
+#if OWE_DS28EC20
+    if (blockControls(*plan.profile)) {
+        const bool control = plan.regionKind == RegionKind::Control;
+        auto* raw = control ? storage.workspace : comparison;
+        comparison = raw + ecRegisters.length;
+        // Check the entire pair before any data staging, even for an
+        // equal skip or when only the last block is closed.
+        status = readPreimage(*plan.profile, source, ecRegisters, raw, comparison,
+                              control ? storage.expected : nullptr);
+        if (status.ok()) {
+            call.request_.phase = ProtocolPhase::Compare;
+            status = checkEcControls(plan, raw);
+        }
+        if (control) storage.records[0].compare = status;
+        if (!status.ok()) return call.fail(status);
+        if (control) return status;
     } else
 #endif
     if (plan.profile->controls) {
@@ -1093,11 +1168,13 @@ Status Session::receiveScratchpad(Selection selection, std::uint8_t* bytes, std:
     return status;
 }
 
-Status Session::receiveScratchpadCrc(Selection selection, std::uint16_t raw, const char* error) noexcept {
+Status Session::receiveCrc(Selection selection, std::uint16_t raw, const char* error, bool staging) noexcept {
     // Both wire bytes must replace their initial values, even for a 00 00 CRC.
     std::uint8_t wire[]{static_cast<std::uint8_t>(raw), static_cast<std::uint8_t>(raw >> 8)};
-    const auto status = receiveScratchpad(selection, wire, sizeof wire);
+    const auto status = staging ? receiveScratchpad(selection, wire, sizeof wire)
+                                : transferSelected(selection, nullptr, wire, sizeof wire);
     if (!status.ok()) return status;
+    if (!staging) call.request_.phase = ProtocolPhase::Read;
     const auto inverted = static_cast<std::uint16_t>(~raw);
     if (wire[0] != static_cast<std::uint8_t>(inverted) || wire[1] != (inverted >> 8))
         return call.fail(Status::Error(Err::Crc, error));
@@ -1120,7 +1197,7 @@ Status Session::writeScratchpad(RomId rom, Range span, const std::uint8_t* inten
     }
     if (!status.ok()) return status;
     const auto sent = crc16(intended, span.length, crc16(write, sizeof write));
-    return receiveScratchpadCrc(selection, sent, "Write Scratchpad CRC");
+    return receiveCrc(selection, sent, "Write Scratchpad CRC");
 }
 
 Status Session::readScratchpadHeader(Selection& selection, Range span, std::uint8_t expectedStatus,
@@ -1145,7 +1222,7 @@ Status Session::verifyScratchpad(Selection selection, const std::array<std::uint
     auto status = receiveScratchpad(selection, echoed.data(), echoed.size());
     if (status.ok() && readCrc) {
         const auto raw = crc16(echoed.data(), echoed.size(), *readCrc);
-        status = receiveScratchpadCrc(selection, raw, "Read Scratchpad CRC");
+        status = receiveCrc(selection, raw, "Read Scratchpad CRC");
     }
     if (!status.ok()) return status;
     if (!std::equal(echoed.begin(), echoed.end(), intended))
@@ -1182,7 +1259,7 @@ Status Session::stageUnit(const Profile& profile, RomId rom, Range page, const s
     // bytes. Even a one-byte write at 31 gets a CRC. Here we require
     // the complete aligned page. Require E=31, PF=AA=0 and bit 6=0.
     const auto frame = scratchpadFrame(profile, page);
-    if (!(pageProtocol(profile.id) || (isTmf(profile) && profile.writeImplemented)) ||
+    if (!(pageProtocol(profile.id) || (hasBlockControls(profile) && profile.writeImplemented)) ||
         !frame || !frame->fullUnit ||
         frame->writeCrc != FrameCrc::Inverted16) return call.fail(invalid);
     Selection selection{};
@@ -1190,13 +1267,10 @@ Status Session::stageUnit(const Profile& profile, RomId rom, Range page, const s
     auto status = writeScratchpad(rom, page, intended, selection, accepted);
     if (status.ok()) status = readScratchpadHeader(selection, page, frame->endingOffset, fields);
     if (!status.ok()) return status;
-#ifdef OWE_TMF
-    if (isTmf(profile)) {
+    if (profile.commands.scratchpadCrc == FrameCrc::Inverted16) {
         const auto header = crc16(fields.data(), fields.size(), crc16(&readScratchpad, 1));
         return verifyScratchpad(selection, fields, intended, staged, header);
     }
-#endif
-    // Original DS24B33 Read Scratchpad has no CRC. Stop at the last data byte.
     return verifyScratchpad(selection, fields, intended, staged, std::nullopt);
 }
 
@@ -1249,7 +1323,7 @@ Status Session::stageAndCopy(const MemoryRequest& request, const MemoryPlan& pla
         status = stageDs2430a(request.source.rom, lock, intended, selection, record.stagedBytes);
     } else
 #endif
-    if (pageProtocol(plan.profile->id) || isTmf(*plan.profile)) {
+    if (pageProtocol(plan.profile->id) || hasBlockControls(*plan.profile)) {
         StagedPage staged{};
         status = stageUnit(*plan.profile, request.source.rom, unit, intended, staged, record.stagedBytes);
         if (status.ok()) status = takeStagedPage(staged, unit, selection, fields);
@@ -1357,7 +1431,7 @@ Status Session::writeUnit(const MemoryRequest& request, const MemoryPlan& plan,
     // DS2431 can reuse the spent control row. Page edits use separate
     // storage to keep the readback away from later preimages and arm IDs.
     std::array<std::uint8_t, 32> page{};
-    auto* actual = plan.profile->controls && !isTmf(*plan.profile) ? scratch - row.length : page.data();
+    auto* actual = plan.profile->controls && !hasBlockControls(*plan.profile) ? scratch - row.length : page.data();
     status = verifyUnit(*plan.profile, request.source, record, intended, actual, scratch);
     if (status.ok() && provision && provision->output)
         std::copy_n(actual, row.length, provision->output->verified.data() + (row.offset - plan.extent.offset));
@@ -1409,7 +1483,7 @@ Status Session::writeRange(const MemoryRequest& request, const MemoryPlan& plan,
     // this never reaches a preimage that writeUnit still needs.
     call.armIds_ = storage.workspace;
     const auto extra = !plan.profile->controls || isTmf(*plan.profile) ? 0 :
-                       plan.regionKind == RegionKind::Ordinary ? registers.length :
+                       plan.regionKind == RegionKind::Ordinary ? controlUnit(*plan.profile).length :
                        request.operation == MemoryOp::Activate ? plan.additional->physical.length : 0;
     auto* scratch = storage.workspace + plan.extent.length + extra;
     constexpr Row erased{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -1701,6 +1775,12 @@ ProtectionResult Driver::permanentlyProtectPage(BusRequest job, const PageProtec
     return runWrite(job, change.request, permit.grant, nullptr, storage, &op);
 }
 
+ProtectionResult Driver::permanentlyProtectBlock(BusRequest job, const BlockProtection& change,
+                                                  ProtectionPermit& permit, MemoryStorage storage) noexcept {
+    Provision op{permit, MemoryOp::ProtectBlock, change.permanent, 0x55};
+    return runWrite(job, change.request, permit.grant, nullptr, storage, &op);
+}
+
 ProtectionResult Driver::permanentlyLockCopies(BusRequest job, const CopyLock& change,
                                                 ProtectionPermit& permit, MemoryStorage storage) noexcept {
     Provision op{permit, MemoryOp::LockCopies, change.finalized, change.code, change.refreshPages};
@@ -1762,7 +1842,8 @@ ProtectionResult Driver::runWrite(BusRequest job, const MemoryRequest& request, 
         result.refreshPages = protectedPages(controls.expected);
     }
     const auto operation = provision ? provision->operation : MemoryOp::Edit;
-    const bool needsHistory = plan.profile && plan.profile->controls && !isTmf(*plan.profile);
+    const bool needsHistory = plan.profile && plan.profile->controls &&
+                              (!hasBlockControls(*plan.profile) || operation == MemoryOp::ProtectBlock);
     if (status.ok() && (request.operation != operation || needsHistory != (history != nullptr)))
         status = unsupported;
     if (status.ok() && once) status = checkSingleUnit(*plan.profile, request.region, request.span);
@@ -1850,6 +1931,19 @@ Ds2430aRead Driver::inspectDs2430a(BusRequest, const MemoryRequest& request, con
 
 ApplicationResult Driver::copyAndLock(BusRequest, const MemoryRequest& request, ApplicationPermit&) noexcept {
     return {{request.span, {}, {unsupported}}};
+}
+#endif
+
+#if !OWE_DS28EC20
+Status BlockControls::status() const noexcept { return unsupported; }
+
+BlockControls Driver::readBlockControls(BusRequest, const MemoryRequest& request, const MemoryGrant&,
+                                         std::array<std::uint8_t, 32>&) noexcept {
+    BlockControls view{};
+    view.read.source = request.source;
+    view.read.result.requested = request.span.length;
+    view.read.result.transfer.primary = unsupported;
+    return view;
 }
 #endif
 
@@ -1964,7 +2058,8 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     const bool ti = plan.profile && isTmf(*plan.profile);
     const bool appropriate = request.operation == MemoryOp::ReadControls ? controls != ti && !sink && !once :
         !controls && (request.operation == MemoryOp::Read || request.operation == MemoryOp::Corroborate);
-    if (status.ok() && !appropriate) status = unsupported;
+    if (status.ok() && (!appropriate || (controls && buffer.capacity != controlUnit(*plan.profile).length)))
+        status = unsupported;
     const bool compare = sink && sink->mismatch;
     const bool checksum = sink && sink->checksum;
     if (status.ok() && (compare || checksum) && request.operation != MemoryOp::Corroborate) status = unsupported;
@@ -1993,7 +2088,7 @@ MemoryRead Driver::runRead(BusRequest job, const MemoryRequest& request, const M
     const auto entry = session.stamp();
     read.generation = entry.generation;
     if (status.ok() && !isCurrent(read.source, read.generation)) status = stale;
-    if (status.ok()) status = readRange(session, plan, buffer, read, sink);
+    if (status.ok()) status = readRange(session, plan, buffer, read, sink, request.operation);
     result.transfer = session.finishSession(status);
     session.track(settings_, entry);
 

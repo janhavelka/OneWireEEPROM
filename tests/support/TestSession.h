@@ -9,6 +9,7 @@ namespace onewireeeprom {
 struct BusTest : Session {
     using Session::transferBlock;
     using Session::readFrame;
+    using Session::stageUnit;
     using Session::readPreimage;
     using Session::verifyUnit;
     static void exhaust(Bus& bus) { bus.epoch_ = UINT64_MAX - 1; }

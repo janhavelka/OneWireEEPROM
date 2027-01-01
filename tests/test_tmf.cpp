@@ -25,7 +25,7 @@ void selection(const Part& p) {
     CHECK(rejectsOppositeTMF0020(f.bus, f.driver, {f.port, &f.slot, 1}, f.config));
     CHECK(rejectsOppositeTMF0064(f.bus, f.driver, {f.port, &f.slot, 1}, f.config));
     auto mismatch = clientSelection;
-    mismatch.optional ^= 1u << (static_cast<unsigned>(p.id) - 8);
+    mismatch.optional ^= std::uint32_t{1} << (static_cast<unsigned>(p.id) - 8);
     CHECK(!mismatch.matches());
     CHECK(f.bus.bind({f.port, &f.slot, 1, false, mismatch}).is(Err::UnsupportedProfile));
     f.config.selection = mismatch;

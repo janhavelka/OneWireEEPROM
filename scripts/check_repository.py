@@ -67,6 +67,7 @@ REQUIRED = (
     "tests/test_search_conformance.cpp",
     "tests/test_family23.cpp", "tests/test_ds2433_synthetic.cpp", "tests/synthetic23/Ds2433.h",
     "tests/support/Family23Cases.h",
+    "tests/test_ds28ec20.cpp", "docs/optional-profiles.md",
     "tests/test_tmf.cpp", "tests/test_tmf_synthetic.cpp", "tests/synthetic/Tmf.h", "tests/support/TmfFixture.h",
     "tests/profile_mismatch.cpp", "tests/test_ds28e07.cpp", "tests/test_ds28e07_synthetic.cpp", "tests/synthetic/Ds28e07.h",
     "tests/test_ds2430a.cpp",
@@ -203,7 +204,7 @@ def check_master_mapping(root):
 
 
 def check_safety_guidance(root):
-    """Keep the shipped DS2431 warnings with the entry points they cover."""
+    """Keep the shipped protection warnings with the entry points they cover."""
     guide = "docs/irreversible-operations.md"
     header = "include/OneWireEEPROM/Driver.h"
     text = " ".join(prose((root / guide).read_text(encoding="utf-8")).split())
@@ -212,7 +213,7 @@ def check_safety_guidance(root):
                     "Never replay an uncertain operation.", "A connector indicator is optional."):
         require("PROTECTION_GUIDE", warning in text, f"{guide}: missing {warning}")
     for method in ("permanentlyProtectPage", "permanentlyActivateEmulation", "permanentlyLockCopies",
-                   "editEmulated"):
+                   "editEmulated", "permanentlyProtectBlock"):
         require("PROTECTION_GUIDE", f"`{method}`" in text, f"{guide}: missing {method}")
         comments = api.partition(f"ProtectionResult {method}(")
         doc = comments[0].rsplit(";", 1)[-1]

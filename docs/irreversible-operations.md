@@ -5,6 +5,31 @@ Never replay an uncertain operation. Keep these calls out of startup,
 discovery, routine writes, recovery and unattended command handlers.
 No real part, supply or board is qualified here.
 
+## DS28EC20 block protection
+
+**Permanent, simulation only.** For either exact Rev 10 variant,
+[`permanentlyProtectBlock`](../include/OneWireEEPROM/Driver.h) sets
+one block control to 55h. This removes ordinary write access to 256 bytes.
+See [ADI Rev 10, pp. 9–12 and 17](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=9)
+[source:DS28EC20]. The whole 32-byte register page is exposed to copying.
+
+1. Use `readBlockControls` with `ReadControls` on 0A00h–0A1Fh. Require
+   success before using the paired raw image, ten permissions or either
+   lock. Keep the same source, nonzero content revision and generation.
+2. For block i (0–9) use `ProtectBlock` at offset i of that control
+   region, length one. Grant exactly the register page, the additional
+   ordinary region starting at 256 × i of length 256, one copy and
+   `protectionScope = {{256 * i, 256}, {}}`. Set `BlockProtection::permanent` and authorize
+   a fresh `ProtectionPermit`. Supply the 32 expected bytes in
+   `MemoryStorage::expected`, with no payload.
+3. Check both the write result and cleanup. An equal skip incurs no
+   copy. A changed image, EPROM mode or either lock prevents a new
+   setting. Never retry an uncertain copy. Reinspect the entire page
+   and reassess the affected permissions before any new decision.
+
+No register lock, block copy lock, EPROM conversion, protected refresh
+or general register writing is exposed.
+
 ## DS2431
 
 Use only the original DS2431, known A1 or A2+ package marking, standard

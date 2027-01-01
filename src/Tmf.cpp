@@ -46,27 +46,6 @@ Range tmfStatusSpace(ProfileId id, std::size_t address) noexcept {
     return map.controls;
 }
 
-Status planTmfEdit(const MemoryRequest& request, MemoryPlan& plan) noexcept {
-    const auto& p = *plan.profile;
-    const auto map = tmfMap(p.id);
-    const auto span = request.span;
-    Unit first{}, last{};
-    auto status = nextUnit(p, request.region, span.offset, span.length, Boundary::Protection, first);
-    if (status.ok())
-        status = nextUnit(p, request.region, span.offset + span.length - 1, 1, Boundary::Protection, last);
-    if (!status.ok()) return status;
-    const auto start = first.physical.offset;
-    const auto blocks = last.physical.offset + last.physical.length - start;
-    plan.protectionScope = {{start, blocks}, {map.lock, 1}};
-    plan.additional = Region{RegionKind::Control, {map.controls.offset + start / map.blockBytes,
-                            1 + (last.physical.offset - start) / map.blockBytes}};
-    // Two pairs of F0 frames, then a fresh A5 preimage and readback
-    // per page. Reuse two pages of scratch for the paired status reads.
-    plan.acquisitions = 4 + 2 * plan.copies;
-    plan.workspaceBytes = plan.extent.length + 2 * p.pageBytes;
-    return Status::Ok();
-}
-
 Status checkTmfControls(const MemoryPlan& plan, const MemorySource& source,
                         Session& session, std::uint8_t* scratch) noexcept {
     MemoryRead evidence{};

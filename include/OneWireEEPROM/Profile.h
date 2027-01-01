@@ -55,6 +55,30 @@ static_assert(ONEWIRE_EEPROM_PROFILE_DS2430A == 0 || ONEWIRE_EEPROM_PROFILE_DS24
               "Select DS2430A with 0 or 1");
 #endif
 
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28EC20
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28EC20
+#define ONEWIRE_EEPROM_PROFILE_DS28EC20 ONEWIRE_EEPROM_CONFIG_DS28EC20
+#elif ONEWIRE_EEPROM_PROFILE_DS28EC20 != ONEWIRE_EEPROM_CONFIG_DS28EC20
+#error "Conflicting DS28EC20 profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28EC20
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28EC20 == 0 || ONEWIRE_EEPROM_PROFILE_DS28EC20 == 1,
+              "Select DS28EC20 with 0 or 1");
+#endif
+
+#ifdef ONEWIRE_EEPROM_CONFIG_DS28EC20A
+#ifndef ONEWIRE_EEPROM_PROFILE_DS28EC20A
+#define ONEWIRE_EEPROM_PROFILE_DS28EC20A ONEWIRE_EEPROM_CONFIG_DS28EC20A
+#elif ONEWIRE_EEPROM_PROFILE_DS28EC20A != ONEWIRE_EEPROM_CONFIG_DS28EC20A
+#error "Conflicting DS28EC20A profile selection"
+#endif
+#endif
+#ifdef ONEWIRE_EEPROM_PROFILE_DS28EC20A
+static_assert(ONEWIRE_EEPROM_PROFILE_DS28EC20A == 0 || ONEWIRE_EEPROM_PROFILE_DS28EC20A == 1,
+              "Select DS28EC20A with 0 or 1");
+#endif
+
 #ifdef ONEWIRE_EEPROM_CONFIG_TMF0008
 #ifndef ONEWIRE_EEPROM_PROFILE_TMF0008
 #define ONEWIRE_EEPROM_PROFILE_TMF0008 ONEWIRE_EEPROM_CONFIG_TMF0008
@@ -110,6 +134,8 @@ enum class ProfileId : std::uint8_t {
     Ds28e07 = 8,           ///< Optional ADI DS28E07, Rev 7. Standard reads only.
     Ds2433 = 9,            ///< Optional Maxim DS2433, October 2010. Reads only.
     Ds2430a = 10,          ///< Optional ADI DS2430A, March 2026. Standard only.
+    Ds28ec20 = 11,         ///< ADI DS28EC20 Rev 10, original.
+    Ds28ec20A = 12,        ///< ADI DS28EC20A Rev 10, separate startup load.
     Tmf0008 = 16,          ///< Optional TI TMF0008, SLVSIV3.
     Tmf0020 = 17,          ///< Optional TI TMF0020, SLVSJQ4.
     Tmf0064 = 18           ///< Optional TI TMF0064, SLVSJQ6A.
@@ -124,7 +150,7 @@ struct Identity {
 /// Manufacturer as listed on the applicable data sheet.
 enum class Manufacturer : std::uint8_t {
     MaximIntegrated, ///< DS2431 Rev 16 or DS2433 10/10.
-    AnalogDevices,   ///< DS24B33 and A Rev 6, DS28E07 Rev 7 or DS2430A.
+    AnalogDevices,   ///< DS24B33 and A Rev 6, DS28E07 Rev 7, DS2430A or DS28EC20/A.
     TexasInstruments ///< TI SDQ FRAM.
 };
 
@@ -146,7 +172,8 @@ enum class ReadEffect : std::uint8_t {
     OverwriteTargetAndScratchpad, ///< Masks address to nine bits, replaces TA and loads pages while reading.
     OverwriteTarget,             ///< DS2433 replaces TA, leaves E/S unchanged. Retire staging.
     ReloadScratchpad,            ///< DS2430A reloads all ordinary bytes on F0.
-    InvalidateCopy               ///< TI forbids Copy after either memory read until restaged.
+    InvalidateCopy,              ///< TI forbids Copy after either memory read until restaged.
+    BadSequence                  ///< F0 and A5 set internal BS until a new Write Scratchpad address.
 };
 
 /// Programming clock reference at the device.
@@ -166,7 +193,7 @@ struct MemoryCommands {
     std::uint8_t endingMask{}; ///< E/S bits holding the last complete byte offset.
     std::uint8_t fixedZeroMask{}; ///< E/S reserved bits required clear.
     AddressOrder addressOrder{AddressOrder::Ta1Ta2}; ///< Both original parts transmit TA1 first.
-    FrameCrc memoryCrc{};     ///< Ordinary read integrity field. TI uses A5, status F0 has none.
+    FrameCrc memoryCrc{};     ///< Page evidence CRC. TI also requires it for Read. F0 has none.
     FrameCrc copyCrc{};       ///< Copy Scratchpad integrity field.
     std::uint8_t completion{0xaa}; ///< First alternating byte, or zero when no completion is sent.
 };
@@ -192,7 +219,7 @@ struct Profile {
     std::uint32_t startupUs{2000}; ///< Exclude power-up presence, allow additional charging time.
     std::int16_t minimumC{-40};  ///< Lower operating temperature in degrees Celsius.
     std::int16_t maximumC{85};   ///< Upper operating temperature in degrees Celsius.
-    std::uint32_t minimumMv{2800}; ///< Minimum voltage at the part.
+    std::uint32_t minimumMv{2800}; ///< Lower bound only. DS28EC20 also requires an exact supply table.
     std::uint32_t maximumMv{5250}; ///< Maximum voltage at the part.
     std::optional<std::uint8_t> erasedByte{}; ///< No guaranteed factory blank value for either part.
     bool readImplemented{};      ///< Compiled memory read path.
@@ -237,7 +264,7 @@ struct ProfileSelection {
 static constexpr ProfileSelection clientSelection = [] {
     ProfileSelection value{};
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
-    value.optional |= 1u << 0;
+    value.optional |= std::uint32_t{1} << 0;
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2433) && ONEWIRE_EEPROM_PROFILE_DS2433
     value.optional |= std::uint32_t{1} << 1;
@@ -247,6 +274,12 @@ static constexpr ProfileSelection clientSelection = [] {
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
     value.optional |= std::uint32_t{1} << 2;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20) && ONEWIRE_EEPROM_PROFILE_DS28EC20
+    value.optional |= std::uint32_t{1} << 3;
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20A) && ONEWIRE_EEPROM_PROFILE_DS28EC20A
+    value.optional |= std::uint32_t{1} << 4;
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     value.optional |= std::uint32_t{1} << 8;
@@ -277,7 +310,7 @@ bool knownProfile(const Profile& profile) noexcept;
 /// temperature, backend, provenance and owner checks remain separate.
 bool fitsProfile(const Profile& profile, const LineEnvelope& envelope) noexcept;
 
-/// Ordinary data only. Silicon may copy a shorter span than the driver stages.
+/// Data or one complete DS28EC20 control page. Silicon may accept shorter spans.
 struct ScratchpadFrame {
     std::uint8_t endingOffset{}; ///< Last staged offset. No E/S byte on a single-address part.
     FrameCrc writeCrc{};         ///< Write Scratchpad covers TA and transmitted bytes if present.
@@ -285,7 +318,7 @@ struct ScratchpadFrame {
 };
 
 /// @param profile Record from resolveProfile.
-/// @param physical Proposed staging span in ordinary chip coordinates.
+/// @param physical Proposed staging span in physical chip coordinates.
 /// @return Wire evidence for a legal silicon copy range or empty for an
 /// invalid range. A CRC alone cannot satisfy full-page staging.
 std::optional<ScratchpadFrame> scratchpadFrame(const Profile& profile, Range physical) noexcept;

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # when adding a consumer file. Never derive it from a dirty working tree.
 CONSUMER_FILES = {
     "CHANGELOG.md", "CMakeLists.txt", "LICENSE", "README.md", "SECURITY.md", "library.json",
-    "examples/README.md", "examples/host/rom_crc.cpp", "docs/irreversible-operations.md",
+    "examples/README.md", "examples/host/rom_crc.cpp", "docs/irreversible-operations.md", "docs/optional-profiles.md",
     "examples/common/Job.h", "examples/common/Job.cpp", "examples/common/Console.h",
     "examples/common/Console.cpp", "examples/common/Protocol.cpp",
     "examples/owner/Port.h", "examples/owner/Reader.h", "examples/owner/Reader.cpp",
@@ -59,7 +59,8 @@ CONSUMER_FILES = {
     "src/Ds24b33A.cpp", "src/Ds24b33A.h",
     "include/OneWireEEPROM/Profile.h", "src/Profile.cpp", "Kconfig", "src/Ds28e07.h", "src/Ds28e07.cpp",
     "include/OneWireEEPROM/Ds2430a.h", "src/Ds2430a.h", "src/Ds2430a.cpp",
-    "src/Tmf.h", "src/Tmf.cpp", "src/Tmf0008.h", "src/Tmf0008.cpp",
+    "src/Ds28ec20.h", "src/Ds28ec20.cpp",
+    "src/Tmf.h", "src/Tmf.cpp", "src/TmfProfile.h", "src/Tmf0008.h", "src/Tmf0008.cpp",
     "src/Tmf0020.h", "src/Tmf0020.cpp", "src/Tmf0064.h", "src/Tmf0064.cpp",
     "include/OneWireEEPROM/Memory.h", "include/OneWireEEPROM/MemoryHelpers.h", "src/Memory.cpp",
     "include/OneWireEEPROM/Config.h", "include/OneWireEEPROM/Driver.h", "src/Driver.cpp",
@@ -137,9 +138,10 @@ def check_source_layout(root, package):
     # Pin the complete mapping too, including validation and the omission guard.
     optional = [("DS28E07", 8, "src/Ds28e07.cpp"), ("DS2433", 9, "src/Ds2433.cpp"),
                 ("DS24B33A", 6, "src/Ds24b33A.cpp"), ("DS2430A", 10, "src/Ds2430a.cpp"),
+                ("DS28EC20", 11, "src/Ds28ec20.cpp"), ("DS28EC20A", 12, "src/Ds28ec20.cpp"),
                 ("TMF0008", 16, "src/Tmf0008.cpp"), ("TMF0020", 17, "src/Tmf0020.cpp"),
                 ("TMF0064", 18, "src/Tmf0064.cpp")]
-    additions = [path for _, _, path in optional] + ["src/Tmf.cpp"]
+    additions = sorted({path for _, _, path in optional} | {"src/Tmf.cpp"})
     baseline = [name for name in source_files if name not in additions]
     registrations = [f"_onewireeeprom_profile({part} {number} {path})" for part, number, path in optional]
     expected_cmake = '''
@@ -163,7 +165,9 @@ macro(_onewireeeprom_profile name id source)
         message(FATAL_ERROR "Invalid ${name} profile selection")
     endif()
     if(ONEWIRE_EEPROM_PROFILE_${name})
-        list(APPEND onewireeeprom_sources ${source})
+        if(NOT "${source}" IN_LIST onewireeeprom_sources)
+            list(APPEND onewireeeprom_sources ${source})
+        endif()
         string(APPEND onewireeeprom_selection ",${id}")
         list(APPEND onewireeeprom_definitions ONEWIRE_EEPROM_CONFIG_${name}=1)
         if(NOT CMAKE_SCRIPT_MODE_FILE)

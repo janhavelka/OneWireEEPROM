@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "Session.h"
 #include "Tmf.h"
+#include "Ds28ec20.h"
 
 #include <algorithm>
 #include <cstring>
@@ -225,6 +226,14 @@ bool LineEnvelope::valid() const noexcept {
 #else
     if (tmf) return false;
 #endif
+    // Includes discovery and peer traffic before any Driver is bound.
+    if (ds28ec20Count || ds28ec20ACount) {
+#if OWE_DS28EC20
+        if (!startupLoadReviewed || !fitsEcTiming(*this)) return false;
+#else
+        return false;
+#endif
+    }
 #ifdef OWE_OVERDRIVE_TRACE
     if (speed == WireSpeed::Overdrive) return validFastEnvelope(*this);
 #endif

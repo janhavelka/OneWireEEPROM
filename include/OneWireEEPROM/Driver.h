@@ -86,7 +86,7 @@ struct Driver {
     Status checkAccess(const MemoryRequest& request, const MemoryGrant& grant) const noexcept;
     /// @param job Original deadline, reservation and limits sized by planMemory.
     /// @param request Ordinary span on a compiled readable profile. Read by default.
-    /// Corroborate acquires each full row or page twice, except on TI parts.
+    /// Corroborate uses a fresh A5 CRC per DS28EC20/A or TI page and paired reads elsewhere.
     /// TI Read and Corroborate require full-page authority and CRC workspace.
     /// TI ReadControls uses this entry for a contiguous defined status span.
     /// DS2433 reads replace TA. DS24B33/A can also overwrite the scratchpad, even on interruption.
@@ -162,8 +162,8 @@ struct Driver {
     WriteResult write(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                       const ControlCheck& history, MemoryStorage storage) noexcept;
     /// @param job Whole-operation reservation and deadline.
-    /// @param request Ordinary Edit on DS24B33, enabled DS24B33A or DS2430A at standard speed.
-    /// @param grant Current permission for every exposed page and possible copy.
+    /// @param request Standard Edit on DS24B33/A, DS2430A or DS28EC20/A.
+    /// @param grant Cover every page and copy. DS28EC20/A also requires protectionScope and the register page.
     /// @param storage Disjoint immutable payload, scratch and records sized by planMemory.
     /// Optional expected bytes cover every whole page in address order.
     /// @return Caller progress and whole-page effects. An equal page costs no copy.
@@ -174,7 +174,7 @@ struct Driver {
     /// @param request Ordinary Edit covering the complete range.
     /// @param grant Authority for all exposed units and any control read.
     /// @param storage Scratch, optional expected image and records from planMemory. Supply the immutable payload as well.
-    /// @param history DS2431 control history. Pass null for DS24B33/A.
+    /// @param history DS2431 control history. Pass null for all other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult update(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                        MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -191,7 +191,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for DS24B33/A.
+    /// @param history DS2431 control history. Pass null for all other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult writeByte(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                           std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -203,7 +203,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired byte.
     /// @param storage Scratch, optional expected image and records from planMemory. Leave the payload empty.
-    /// @param history DS2431 control history. Pass null for DS24B33/A.
+    /// @param history DS2431 control history. Pass null for all other parts.
     /// @return Verified edit including equal skips, copy attempts and readback results.
     WriteResult fill(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
                      std::uint8_t value, MemoryStorage storage, const ControlCheck* history = nullptr) noexcept;
@@ -217,7 +217,7 @@ struct Driver {
     /// @param grant Authority for all exposed units and any control read.
     /// @param value Desired scalar.
     /// @param storage Scratch, optional expected image and records from planMemory. Payload fields are replaced.
-    /// @param history DS2431 control history. Pass null for DS24B33/A.
+    /// @param history DS2431 control history. Pass null for all other parts.
     /// @return Verified edit or passive refusal for an unsupported representation or width.
     template<ByteOrder Order, class T>
     WriteResult writeValue(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
@@ -322,6 +322,20 @@ struct Driver {
     /// @return Permanent register and lock evidence, independent of ordinary EEPROM.
     ApplicationResult copyAndLock(BusRequest job, const MemoryRequest& request, ApplicationPermit& permit) noexcept;
 
+    /// @param job Original deadline and limits for both F0 reads.
+    /// @param request ReadControls covering DS28EC20 registers 0A00h through 0A1Fh.
+    /// @param grant Current read permission for the entire register page.
+    /// @param workspace Writable comparison buffer disjoint from inputs until return.
+    /// @return Paired controls and lock state. No copy permission.
+    BlockControls readBlockControls(BusRequest job, const MemoryRequest& request, const MemoryGrant& grant,
+                                     std::array<std::uint8_t, 32>& workspace) noexcept;
+    /// @param job Whole-operation reservation and deadline.
+    /// @param change Permanent 55h protection of one DS28EC20 block.
+    /// @param permit One-shot approval for the register page and exactly one block.
+    /// @param storage One record, scratch and the expected 32 register bytes. No payload.
+    /// @return Register page risk and affected block. Never replay after uncertainty.
+    ProtectionResult permanentlyProtectBlock(BusRequest job, const BlockProtection& change,
+                                              ProtectionPermit& permit, MemoryStorage storage) noexcept;
     /// @return Drop this claim and cache. Retry after an active session ends.
     Status end() noexcept;
 

@@ -29,6 +29,7 @@ PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
 # Independent inventory of optional parts in registry order.
 PARTS = {"DS28E07": (8, "Ds28e07.cpp"), "DS2433": (9, "Ds2433.cpp"),
          "DS24B33A": (6, "Ds24b33A.cpp"), "DS2430A": (10, "Ds2430a.cpp"),
+         "DS28EC20": (11, "Ds28ec20.cpp"), "DS28EC20A": (12, "Ds28ec20.cpp"),
          "TMF0008": (16, "Tmf0008.cpp"), "TMF0020": (17, "Tmf0020.cpp"), "TMF0064": (18, "Tmf0064.cpp")}
 TMF = {"TMF0008", "TMF0020", "TMF0064"}  # Share one more source.
 SOURCES = PIO_SOURCES - {"Tmf.cpp", *(name for _, name in PARTS.values())}
@@ -247,6 +248,8 @@ def verify_source_guards(repo):
                     original.replace(b"DS2433 9", b"DS2433 6"),
                     original.replace(b"DS24B33A 6", b"DS24B33A 9"),
                     original.replace(b"src/Ds28e07.cpp", b"src/Bus.cpp"),
+                    original.replace(b"DS28EC20 11", b"DS28EC20 12"),
+                    original.replace(b"DS28EC20A 12 src/Ds28ec20.cpp", b"DS28EC20A 12 src/Ds28e07.cpp"),
                     original.replace(b"DS2430A 10", b"DS2430A 8"),
                     original.replace(b"src/Ds2430a.cpp", b"src/Bus.cpp"),
                     original.replace(b'string(APPEND onewireeeprom_selection ",${id}")', b""),
@@ -594,6 +597,9 @@ def verify_install(base, build, revision, version):
     if "-" in version:
         configure(installed, base / "no-promotion", *options, f"-DCMAKE_PREFIX_PATH={moved}",
                   f"-DONEWIRE_TEST_EXACT_VERSION={version.split('-')[0]}", expected_error="requested version")
+    for part in PARTS:
+        configure(installed, base / ("installed-conflict-" + part), *options, f"-DCMAKE_PREFIX_PATH={moved}",
+                  f"-DONEWIRE_EEPROM_PROFILE_{part}=ON", expected_error=f"Conflicting {part} profile")
     # Each sibling calls find_package in its own directory scope. A local
     # imported target would let the second one choose another archive.
     siblings = base / "siblings"
@@ -687,6 +693,11 @@ function(discover)
     if(NOT registered STREQUAL EXPECTED)
         message(FATAL_ERROR "component discovery failed: ${registered}")
     endif()
+    foreach(source IN LISTS onewireeeprom_sources)
+        if(NOT IS_ABSOLUTE "${source}" OR NOT EXISTS "${source}")
+            message(FATAL_ERROR "component path missing: ${source}")
+        endif()
+    endforeach()
 endfunction()
 discover()
 ''', encoding="utf-8")

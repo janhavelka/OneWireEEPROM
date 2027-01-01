@@ -9,12 +9,14 @@ constexpr auto part = ProfileId::Ds28e07;
 constexpr bool selected = ONEWIRE_EEPROM_PROFILE_DS28E07;
 
 void selection() {
-    ProfileId ids[11]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
+    ProfileId ids[13]{a1, a2, ProfileId::Ds2431Unmarked, ProfileId::Ds24b33};
     std::size_t n = 4;
     if (selected) ids[n++] = part;
     if (ONEWIRE_EEPROM_PROFILE_DS2433) ids[n++] = ProfileId::Ds2433;
     if (ONEWIRE_EEPROM_PROFILE_DS24B33A) ids[n++] = ProfileId::Ds24b33A;
     if (ONEWIRE_EEPROM_PROFILE_DS2430A) ids[n++] = ProfileId::Ds2430a;
+    if (ONEWIRE_EEPROM_PROFILE_DS28EC20) ids[n++] = ProfileId::Ds28ec20;
+    if (ONEWIRE_EEPROM_PROFILE_DS28EC20A) ids[n++] = ProfileId::Ds28ec20A;
     if (ONEWIRE_EEPROM_PROFILE_TMF0008) ids[n++] = ProfileId::Tmf0008;
     if (ONEWIRE_EEPROM_PROFILE_TMF0020) ids[n++] = ProfileId::Tmf0020;
     if (ONEWIRE_EEPROM_PROFILE_TMF0064) ids[n++] = ProfileId::Tmf0064;

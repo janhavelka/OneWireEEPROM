@@ -3,6 +3,7 @@
 #include "OneWireEEPROM/Memory.h"
 #include <iterator>
 #include "Tmf.h"
+#include "Ds28ec20.h"
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
 #include "Ds28e07.h"
 #endif
@@ -48,6 +49,12 @@ constexpr Profile rows[]{
     ds2431(ProfileId::Ds2431Unmarked, std::nullopt)
 };
 constexpr Profile pages[]{ds24b33()};
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20) && ONEWIRE_EEPROM_PROFILE_DS28EC20
+constexpr Profile ec20 = ecFacts(ProfileId::Ds28ec20);
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20A) && ONEWIRE_EEPROM_PROFILE_DS28EC20A
+constexpr Profile ec20A = ecFacts(ProfileId::Ds28ec20A);
+#endif
 constexpr CompiledPart parts[]{
     {rows, std::size(rows), WireSpeed::Standard},
     {pages, std::size(pages), WireSpeed::Standard},
@@ -62,6 +69,12 @@ constexpr CompiledPart parts[]{
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_DS2430A) && ONEWIRE_EEPROM_PROFILE_DS2430A
     {&ds2430a, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20) && ONEWIRE_EEPROM_PROFILE_DS28EC20
+    {&ec20, 1, WireSpeed::Standard},
+#endif
+#if defined(ONEWIRE_EEPROM_PROFILE_DS28EC20A) && ONEWIRE_EEPROM_PROFILE_DS28EC20A
+    {&ec20A, 1, WireSpeed::Standard},
 #endif
 #if defined(ONEWIRE_EEPROM_PROFILE_TMF0008) && ONEWIRE_EEPROM_PROFILE_TMF0008
     {&tmf0008, 1, WireSpeed::Standard},
@@ -163,6 +176,9 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
 #ifdef OWE_TMF
     if (profile.manufacturer == Manufacturer::TexasInstruments) return fitsTmf(e);
 #endif
+#if OWE_DS28EC20
+    if (blockControls(profile)) return fitsEcTiming(e);
+#endif
     switch (profile.id) {
 #if defined(ONEWIRE_EEPROM_PROFILE_DS28E07) && ONEWIRE_EEPROM_PROFILE_DS28E07
     case ProfileId::Ds28e07: return fitsDs28e07(e);
@@ -192,6 +208,8 @@ bool fitsProfile(const Profile& profile, const LineEnvelope& e) noexcept {
 std::optional<ScratchpadFrame> scratchpadFrame(const Profile& profile, Range physical) noexcept {
     Unit unit{};
     const Region data{RegionKind::Ordinary, {0, profile.capacity}};
+    if (blockControls(profile) && physical.offset == ecRegisters.offset && physical.length == ecRegisters.length)
+        return knownProfile(profile) ? std::optional<ScratchpadFrame>{{31, FrameCrc::Inverted16, true}} : std::nullopt;
     if (!nextUnit(profile, data, physical.offset, physical.length, Boundary::Scratchpad, unit).ok() ||
         unit.slice.length != physical.length || physical.length < profile.minimumCopyBytes)
         return {};

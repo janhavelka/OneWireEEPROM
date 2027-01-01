@@ -296,10 +296,15 @@ jobs:
           done
           python3 scripts/check_console_replay.py ./build-ds2430a-OFF/console_host --profile 10
           python3 scripts/check_console_replay.py ./build-ds2430a-ON/console_host --profile 8 --profile 10
-      - name: Test TI FRAM profiles individually and together
+      - name: Test DS28EC20 and TI FRAM profile selections
         run: |
-          for config in TMF0008 TMF0020 TMF0064 combined; do
+          for config in DS28EC20 DS28EC20A ec-both TMF0008 TMF0020 TMF0064 combined all-nine; do
             case "$config" in
+              DS28EC20) parts=(DS28EC20); ids=(11) ;;
+              DS28EC20A) parts=(DS28EC20A); ids=(12) ;;
+              ec-both) parts=(DS28EC20 DS28EC20A); ids=(11 12) ;;
+              all-nine) parts=(DS28E07 DS2433 DS24B33A DS2430A DS28EC20 DS28EC20A TMF0008 TMF0020 TMF0064)
+                        ids=(8 9 6 10 11 12 16 17 18) ;;
               TMF0008) parts=(TMF0008); ids=(16) ;;
               TMF0020) parts=(TMF0020); ids=(17) ;;
               TMF0064) parts=(TMF0064); ids=(18) ;;

@@ -54,7 +54,7 @@ TRANSPORT = {
     "TmfLine": "pullupOhm tolerancePpm cablePf noAddedCapacitor startupVerified",
     "LineEnvelope": ("line id speed apu tickUs startupUs riseNs recoveryNs beforeResetNs resetHighNs "
                      "singleTiming resetLow presenceDelay presenceWidth presenceSample writeZero "
-                     "writeOne readLow readSample slot presenceEndNs tmf valid"),
+                     "writeOne readLow readSample slot presenceEndNs tmf ds28ec20Count ds28ec20ACount startupLoadReviewed insertionControlled valid"),
     "MasterState": "identity generation lease route speed apu assist reserved invalidate",
     "Triplet": "first complement direction",
     "Reply": ("status phase count copy sample bits heldUs index idleNs beforeResetNs resetHighNs resetLow "
@@ -91,12 +91,12 @@ BUS = {
 }
 PROFILE = {
     "ProfileId": ("Unknown Ds2431A1 Ds2431A2Plus Ds2431Unmarked Ds24b33 Ds2431Automotive "
-                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Tmf0008 Tmf0020 Tmf0064"),
+                  "Ds24b33A Ds24b33Unresolved Ds28e07 Ds2433 Ds2430a Ds28ec20 Ds28ec20A Tmf0008 Tmf0020 Tmf0064"),
     "Identity": "profile provenance",
     "Manufacturer": "MaximIntegrated AnalogDevices TexasInstruments",
     "AddressOrder": "Ta1Ta2 Single",
     "FrameCrc": "None Inverted16",
-    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad InvalidateCopy",
+    "ReadEffect": "Preserve OverwriteTargetAndScratchpad OverwriteTarget ReloadScratchpad InvalidateCopy BadSequence",
     "CopyOrigin": "LastEsRise LastEsRisePlusReh LastLowZero LastKeyRisePlusReh AuthorizationEnd",
     "MemoryCommands": ("readEffect origin scratchpadCrc endingMask fixedZeroMask addressOrder memoryCrc "
                        "copyCrc completion"),
@@ -112,7 +112,7 @@ MEMORY = {
     "Region": "kind physical",
     "Boundary": "Page Scratchpad Programming Protection",
     "Unit": "physical alignment slice",
-    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated ReadLock ReadApplication Capture CopyAndLock",
+    "MemoryOp": "Read Corroborate ReadControls Edit Prepare Activate Recover ProtectPage LockCopies EditUser EditEmulated ReadLock ReadApplication Capture CopyAndLock ProtectBlock",
     "OperatingWindow": "envelopeId participant minimumMv maximumMv minimumC maximumC",
     "MemorySource": "binding route connection rom identity window content",
     "ReadBuffer": "data capacity workspace workspaceBytes",
@@ -124,6 +124,8 @@ MEMORY = {
     "Protection": "Unknown NoControls Open Protected Emulated Locked",
     "UserField": "Unknown UserBytes ManufacturerId",
     "ControlCheck": "source generation expected ordinary",
+    "BlockControls": "read raw blocks blockLock registerLock status",
+    "BlockProtection": "request permanent",
     "ControlRead": "read raw pages copyLocked field userWritable ordinary editStatus status refreshPossible",
     "ControlObservation": "source region state",
     "MemoryRequest": "source operation region span borrowed gapUs",
@@ -158,7 +160,7 @@ DRIVER = {
     "SettingsSnapshot": ("available config epoch configuration connection generation initialized present state "
                          "lastStatus lastError consecutiveFailures totalFailures totalSuccess totalAbsences "
                          "lastOkUs lastErrorUs"),
-    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write write recoverPage readControls end "
+    "Driver": ("Driver Driver operator= bind estimateCheck initialize begin probe recover checkAccess read write write recoverPage readControls readBlockControls permanentlyProtectBlock end "
                "prepareEmulation permanentlyActivateEmulation permanentlyProtectPage permanentlyLockCopies editUserBytes editEmulated "
                "readOnce readByte readValue verify verifyOnce crc32 update writeVerify writeOnce writeByte updateByte "
                "fill fillVerify writeValue readLock readApplication captureDs2430a copyAndLock "
