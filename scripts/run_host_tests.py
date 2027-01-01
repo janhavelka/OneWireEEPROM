@@ -52,7 +52,7 @@ def run_suites(build, config, suite="host"):
                                                         ("PROFILE_DS28E07", "ds28e07_synthetic"))
                               if option in enabled)
             if enabled & {"PROFILE_DS2502", "PROFILE_DS2505", "PROFILE_DS2506", "PROFILE_GX2505"}:
-                required += ("redirection_fuzz",)
+                required += ("redirection_fuzz", "eprom_program")
             if enabled & {"PROFILE_TMF0008", "PROFILE_TMF0020", "PROFILE_TMF0064"}:
                 required += ("tmf_synthetic",)
         if suite != "host":

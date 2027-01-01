@@ -772,6 +772,7 @@ Status FakeBus::execute(Event& e, const Dispatch& d,
     const auto op = e.op;
     const bool stalled = e.fault == Fault::Stall;
     if (!d.lease || d.line.master != this || d.line.channel != e.channel) return invalid;
+    if (inhibited) return unsafe;
     // A low observed on the powered line invalidates the guarantee even
     // if a later callback finds it high. Never interrupt the timer.
     if (triggered_ && e.shorted && state_.lease == d.lease && matches(state_.reserved, d.line))

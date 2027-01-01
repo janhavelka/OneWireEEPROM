@@ -255,3 +255,47 @@ permitted documentation (full DS2432 sheet or DS28E54 Security
 User’s Guide). Treat an interrupted external provisioning operation
 as unresolved until independently reconciled. The [synthetic tests](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_authenticated_memory.cpp)
 exercise refusal, preservation, verification and interrupted legacy copies.
+
+## Add-only EPROM programming is simulation-only
+
+The installed driver offers physical reads only for these parts, with
+optional TMEX interpretation. No master, timed EEPROM copy assist,
+console command or build option supplies programming voltage. This
+includes the DS2480B candidate. The following limits explain the
+refusals in the [host tests](https://github.com/janhavelka/OneWireEEPROM/blob/main/tests/test_eprom_program.cpp).
+They confer no hardware permission.
+
+| Source | Data, status and redirection | Programming disposition |
+| --- | --- | --- |
+| [DS2502 Rev 3/15](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2502.pdf) [source:DS2502] pp. 5–6, 10–13, 17, 20–22 | Four 32-byte pages. Status 00h low bits 0–3 permanently protect the corresponding physical pages when cleared. Preserve the upper TMEX usage bits. Links occupy 01–04h. Refuse reserved 05–06h and factory 07h. | Simulation only. Width 480–5000 µs. Note 12 limits the sum at each physical address to 5000 µs. |
+| [DS2505 071107](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2505.pdf) [source:DS2505] pp. 5–7, 12–14, 18–19, 21, 23–24 | 64 pages. Eight bytes each of active-low page locks, independent link locks and usage at 000h, 020h and 040h. Links 100–13Fh. | Disabled under Q019 and Q020. ADI gives a 480 µs minimum. Maximum pulse width and cumulative exposure are missing. |
+| [DS2506 062100](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2506.pdf) [source:DS2506] pp. 4–7, 12–13, 20, 22, 24–25 | 256 pages. The three bitmaps at the same origins are each 32 bytes. Links 100–1FFh. Usage grants no permission. | Disabled under Q020. The 480 µs minimum supplies neither maximum. Require both bounds from ADI for this part. |
+| [GX2505 V2.0 extract](https://www.gxcas.com/uploads/files/202509/GX2505_datasheet_V2.0_20250919172433.pdf) [source:GX2505] p. 1 and July 2022 V2.0 distributor copy [source:GX2505-V20-MIRROR] pp. 4–6, 16, 18–19, 21, 23–24 | Reported 64 pages, separate eight-byte page locks, link locks and usage at 000h, 020h and 040h, links 100–13Fh. | Disabled under Q019. The reported 7–8 V range conflicts with 12 V diagram labels. Require an authenticated full GXCAS sheet, resolved waveform and both exposure limits. Never share a voltage path with DS2505 despite family 0Bh. |
+
+For the ADI editions above, the programming envelope is 11.5–12 V,
+at least 10 mA available at the device and −40 to +50 °C. Both edges
+must fit 0.5–5 µs. The diagrams require both delays strictly above
+5 µs even though the tables list 5 µs. Apply uncertainty against admission.
+`limits` and `refusals` check these gates independently. The simulation
+requires a dedicated, isolated single participant. Unknown loads,
+uncontrolled insertion, source ambiguity and speed writes are refused.
+
+Under D035, data, page locks and redirection have separate grants.
+Physical bytes can only lose ones. A link is a software convention
+with FFh terminal and other values encoding the complemented page.
+`statusMap` limits the DS2502 model to one page lock or a first link to
+a distinct terminal page 1–3. No chain edits or automatic usage updates.
+`preflight` checks the entire request, including protection, before any
+change. Equal bytes use no exposure.
+
+The caller retains worst-case time by physical device, data or status
+space and address. A pending reservation survives simulated restart.
+Only proven non-dispatch releases it. Lost history or an unbounded
+duration bars further programming. `interruptions`, `restart` and
+`wireFaults` check the debit, quarantine and verified prefix.
+`mismatch` compares the verify byte with fresh CRC-checked physical
+data and controls, independent of redirection or stream advancement.
+A lost required one permanently excludes correction. Contradictions
+and uncertain outcomes require reconciliation. Only a confirmed missing
+clear can receive one separately authorized correction at the original
+byte within its remaining budget. The failed record stands.

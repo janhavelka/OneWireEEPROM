@@ -201,6 +201,7 @@ public:
     Wire wires[2]{};
     Trace trace{};
     Injection faults[8]{};
+    bool inhibited{}; // External test interlock across both channels, including recovery.
     // Let a callback and its two closing clock samples finish, then
     // simulate a caller stall before the next dispatch.
     struct Pause {

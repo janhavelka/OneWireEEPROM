@@ -44,6 +44,7 @@ enum class Change { None, PriorLink, PriorLock, Link, Lock, Data, NextLink, Next
 struct Chip {
     const Part& part;
     Responder& device;
+    const std::array<std::uint8_t, 128>* smallImage{};
     std::array<std::uint8_t, 512> status{};
     std::array<std::uint8_t, 8192 + 8> frame{};
     unsigned count{}, streams{}, pages{}, statuses{}, lastAddress{}, headerCrc{}, dataCrc{};
@@ -119,6 +120,8 @@ struct Chip {
         for (unsigned i = 0; i < n; ++i)
             frame[begin+i] = aa ? status[a+i] : static_cast<std::uint8_t>((a+i) % 32);
         if (!aa && page && page + 1 < part.pages) frame[begin] = static_cast<std::uint8_t>(page);
+        if (!aa && part.small() && smallImage)
+            std::copy_n(smallImage->data() + a, n, frame.data() + begin);
         if (!aa && pages == 3 && change == Change::Data) frame[begin] = 0;
         if (!aa && pages == 3 && change == Change::Swap) std::swap(frame[begin+30], frame[begin+31]);
         if (!aa && pages == 3 && change == Change::EarlySwap) std::swap(frame[begin], frame[begin+2]);

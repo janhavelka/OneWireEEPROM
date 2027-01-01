@@ -70,6 +70,7 @@ REQUIRED = (
     "tests/test_ds28ec20.cpp", "docs/optional-profiles.md",
     "tests/test_ds28e04.cpp",
     "tests/test_eprom.cpp", "tests/support/EpromFixture.h",
+    "tests/test_eprom_program.cpp", "tests/support/EpromPulse.h", "tests/support/EpromProgram.h",
     "tests/test_tmf.cpp", "tests/test_tmf_synthetic.cpp", "tests/synthetic/Tmf.h", "tests/support/TmfFixture.h",
     "tests/profile_mismatch.cpp", "tests/test_ds28e07.cpp", "tests/test_ds28e07_synthetic.cpp", "tests/synthetic/Ds28e07.h",
     "tests/test_ds2430a.cpp", "tests/test_authenticated_memory.cpp", "tests/test_gxcas.cpp", "tests/test_gx2431.cpp",
