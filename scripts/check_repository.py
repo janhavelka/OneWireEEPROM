@@ -100,6 +100,7 @@ REQUIRED = (
     "tests/test_arduino.cpp",
     "tests/support/ArduinoRegisters.h",
     "docs/reports/arduino-32.csv",
+    "docs/reports/images-36.csv",
     "docs/esp-idf.md", "backends/esp32/idf/include/OneWireIdf.h", "backends/esp32/idf/Master.cpp",
     "backends/esp32/idf/Gpio.cpp", "backends/esp32/idf/CMakeLists.txt", "backends/esp32/idf/Sources.cmake",
     "examples/esp_idf/CMakeLists.txt", "examples/esp_idf/sdkconfig.defaults", "examples/esp_idf/main/Board.h",

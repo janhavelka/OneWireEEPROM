@@ -14,10 +14,12 @@ profiles on the host at `efe2458` on 2027-01-01.
 
 ESP-IDF links at `fde20b8` replace earlier runs that masked component
 discovery failures. Arduino links passed at `2c77ef9`. The image ledgers
-cover 48 and 20 links respectively. Reviews 36 and 37 still need
-independent rebuilds and shell revision swaps. No backend
-rows are accepted. Hardware qualification remains open and hosted
-development CI is deferred under D052.
+cover 48 and 20 links respectively. On 2027-01-01 reviews
+[36](../reports/prompt_36.md) and [37](../reports/prompt_37.md) accepted
+56 and 16 read rows after a second build series. All 12 programming
+rows stay rejected without D023 power measurements. Hardware
+qualification remains open and hosted development CI is deferred
+under D052.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
@@ -57,8 +59,8 @@ development CI is deferred under D052.
 | [33](33_bench-runner.md) | Implement a reproducible host runner and trace replay | COMPLETE [report](../reports/prompt_33.md) |
 | [34](34_audit-software.md) | Review public API consistency and host evidence | COMPLETE [report](../reports/prompt_34.md) |
 | [35](35_consumer-handoff.md) | Document the reviewed memory interface for firmware and TEDS | COMPLETE [report](../reports/prompt_35.md) |
-| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | PARTIAL [report](../reports/prompt_36.md) |
-| [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | PARTIAL [report](../reports/prompt_37.md) |
+| [36](36_audit-idf.md) | Review ESP-IDF callback timing and shutdown | COMPLETE [report](../reports/prompt_36.md) |
+| [37](37_audit-arduino.md) | Review Arduino adapter parity and resource lifetimes | COMPLETE [report](../reports/prompt_37.md) |
 | [38](38_ci-foundation.md) | Run the first two profile CI matrix | NOT_STARTED |
 | [39](39_baseline-review.md) | Audit readiness of the initial memory driver | COMPLETE [report](../reports/prompt_39.md) |
 | [40](40_ds2430a.md) | Implement DS2430A EEPROM and application register access | NOT_STARTED |

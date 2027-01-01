@@ -3,12 +3,73 @@
 | Field | Value |
 | --- | --- |
 | Stage | 36 |
-| Status | PARTIAL |
+| Status | COMPLETE |
 | Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `audit-idf` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
+
+### Independent review accepted on 2027-01-01
+
+**Partial product verdict.** Accept all 56 standard-speed read rows from
+[31](prompt_31.md) on host and image evidence. Reject all eight programming
+rows. The [D023](../decisions.md#p1-engineering-decisions) board PFET,
+timed final slot, independent hold clock and autonomous cutoff have no
+measurement. No row permits a bench session. Grants stay with
+[the owner](../verification.md#bench-authorization).
+
+**A, source and requirements.** Session A accepted the source and its
+repairs at `b4bd0e9`. No backend file changed since. To carry this to
+the images, compiled both revisions with the recorded 6.1.1 S3 and P4
+commands. `Transport`, `Search`, `Crc`, `RomId`, `Types`, `Master` and
+`Gpio` objects are identical in loaded code and data. `Bus`, `Driver`,
+`Memory` and `Profile` changed for static profile selection, which a
+separate reviewer accepted in [42](prompt_42.md) at `fde20b8`.
+`Version` holds the revision text.
+
+**B, implementation and consumer.** A fresh session derived its checks from
+the packed archives at `fde20b8` and `2c77ef9`. All target inputs, fake
+chips and serial lines were simulated. `app_main` ran the packed adapter,
+console and one core on the host.
+
+- Soak and observe plans on a row and a shared line gave 31 replies each,
+  31 calls each to `findCommand` and `emitResult`, six heap samples and
+  no copy command. Fields match the native engine apart from identity,
+  ports, heap pool and timing.
+- Expecting the other revision at the same version stopped after the
+  first `version` exchange with no pulse, grant or heap call, in both
+  directions. Overflow, framing and parity errors, one second without
+  TX room, missing telemetry or heap, a cut reply, a lost grant,
+  a changed connection and a failed shutdown gave no false success.
+- Recomputed the callback, delay, tick and lease bounds below for 160,
+  240, 320 and 400 MHz. SDK locks and the system timer have no numeric
+  bound in their sources. Keep them outside wire windows under the
+  [integration conditions](../esp-idf.md).
+
+**Findings, all in build evidence and fixed.** `scripts/check_idf.py`
+accepted a changed library header outside the package, a console source
+or archive from another directory (`abd3823`), then a library header under
+`config`, generated sources of another build or target, a direct object
+and a second archive with a path prefix (`118efe9`). A missing heap sample
+stopped the runner with `TypeError` instead of a reason (`abd3823`). Each
+has a regression test and an accepted retest. The fixed check passed
+125 retained builds (structure) and 27 complete builds (headers).
+No supplied image used a wrong input.
+
+**Images.** A second series from a clean clone, a new archive and new build
+folders repeated all 48 builds at `2c77ef9`. The [comparison](images-36.csv)
+assigns every differing byte to the revision text, the ELF digest,
+the checksum or the image digest. Loaded sections, segments and symbols
+are equal. Only debug paths differ in the two S3 `custom` maps. Under
+[D050](../prompts/VERIFICATION.md#ci-ownership) the `2c77ef9` package with
+only the `fde20b8` revision header reproduced ELF, map, image and
+configuration of the default example on all seven SDK and target pairs.
+B recomputed all digests and repeated the comparison independently.
+
+Later commits change the example console and export two existing driver
+checks. Build and compare a new series on the final candidate before
+any firmware claim.
 
 ### Integrated checks on 2026-12-31
 
@@ -215,6 +276,10 @@ relative to `components`. See the [integration conditions](../esp-idf.md).
 
 ## Review
 
+Two independent scopes accepted this stage on 2027-01-01. See
+[the accepted review](#independent-review-accepted-on-2027-01-01) for
+scopes, findings and retests. The entries below are earlier reviews.
+
 Full prompt rechecked on 2026-12-31 against the integrated tree.
 The source reviewer accepted the deadline and rollback repairs at
 `b4bd0e9`. The independent implementation reviewer found that impossible
@@ -323,10 +388,10 @@ behavior traps. Linux runtime sanitizer checks remain open.
 
 ## Next action
 
-Independently rebuild the recorded matrix and compare
-images under D050. Repeat the controlled loss and shutdown tests and
-stage 29 matching and swapped fixtures through the IDF UART shell.
-Decide each operation separately.
+Measure the D023 programming power path before any programming row.
+Repeat the image series and comparison on the final candidate.
+Use the accepted read rows in [56](../prompts/56_hil-observation.md) only
+with an owner grant.
 
 ## Evidence record
 
@@ -337,53 +402,27 @@ Decide each operation separately.
     "31": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
     "33": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2027-01-01 reviewer B, packed app_main soaks, revision swaps, faults and lifetime controls at fde20b8 and 2c77ef9, simulated", "result": "PASS"},
+    {"reference": "images-36.csv, 48 ESP-IDF pairs fde20b8 against 2c77ef9, no unexplained byte", "result": "PASS"},
+    {"reference": "D050 default builds with the fde20b8 revision header on seven SDK and target pairs", "result": "PASS"},
+    {"reference": "scripts/check_idf.py findings fixed at abd3823 and 118efe9, test_check_idf 13 tests, 125 structure and 27 header replays", "result": "PASS"},
+    {"reference": "Source review at b4bd0e9 carried by identical transport and backend objects, selection changes reviewed in 42", "result": "PASS"},
     {"reference": "2026-12-31 integrated review at 2c77ef9, fde20b8 IDF matrix and current native transport tests", "result": "PASS"},
-    {"reference": "Independent matrix and firmware shell swaps", "result": "BLOCKED"},
     {"reference": "b4bd0e9 host checks, idf_transport, master_conformance and runner regressions", "result": "PASS"},
-    {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent IDF matrix with identity replay", "result": "BLOCKED"},
     {"reference": "2026-12-31 subsequent 6.0.1 P4 compiler probe, 16 owned macro dumps", "result": "PASS"},
-    {"reference": "Repaired 6.0.1 and 6.1.1 matrices and reviewer retests", "result": "NOT RUN"},
     {"reference": "2026-12-31 review of 4b87adc, shared setup rollback and compiler evidence in stage 37", "result": "FAIL"},
     {"reference": "Stage 37 third repair, shared host regressions and retained compiler probes on the diff from 4b87adc", "result": "PASS"},
-    {"reference": "2026-12-31 reopening under stage 37, repeat the checks in Next action", "result": "BLOCKED"},
-    {
-      "reference": "Local package at 665eb92 and offline consumer extraction with PlatformIO 6.1.19",
-      "result": "PASS"
-    },
-    {
-      "reference": "Interrupted tree at 665eb92 and follow-up on 82c52cf, retired owner clocks and telemetry. Failed teardown hint reproduced at ad53756",
-      "result": "FAIL"
-    },
-    {
-      "reference": "Concurrent source and consumer passes, diagnostic follow-up and dispositions in Review",
-      "result": "PASS"
-    },
-    {
-      "reference": "build/z36/pack.log, distribution.log and packed34.log, offline archives and isolated consumers at 68a4f6d",
-      "result": "PASS"
-    },
-    {
-      "reference": "build/z36/replay-final.log and lifetime_all.log, controlled app_main on 68a4f6d and host runner c9c24b4",
-      "result": "PASS"
-    },
-    {
-      "reference": "idf-36.csv, build/z36/matrix.log, collect.log and controls.log. 48 target builds, 14 repeat pairs and 154 negative controls",
-      "result": "PASS"
-    },
-    {
-      "reference": "build/z36/host-final-release.log, host-analysis.log and host-trap.log, 45 host checks per configuration",
-      "result": "PASS"
-    },
-    {
-      "reference": "Physical PFET, timing under load, autonomous cutoff and final slot for programming",
-      "result": "BLOCKED"
-    },
-    {
-      "reference": "Hosted checks deferred under OWE-D052 and live operation",
-      "result": "NOT RUN"
-    }
+    {"reference": "Local package at 665eb92 and offline consumer extraction with PlatformIO 6.1.19", "result": "PASS"},
+    {"reference": "Interrupted tree at 665eb92 and follow-up on 82c52cf, retired owner clocks and telemetry. Failed teardown hint reproduced at ad53756", "result": "FAIL"},
+    {"reference": "Concurrent source and consumer passes, diagnostic follow-up and dispositions in Review", "result": "PASS"},
+    {"reference": "build/z36/pack.log, distribution.log and packed34.log, offline archives and isolated consumers at 68a4f6d", "result": "PASS"},
+    {"reference": "build/z36/replay-final.log and lifetime_all.log, controlled app_main on 68a4f6d and host runner c9c24b4", "result": "PASS"},
+    {"reference": "idf-36.csv, build/z36/matrix.log, collect.log and controls.log. 48 target builds, 14 repeat pairs and 154 negative controls", "result": "PASS"},
+    {"reference": "build/z36/host-final-release.log, host-analysis.log and host-trap.log, 45 host checks per configuration", "result": "PASS"},
+    {"reference": "Physical PFET, timing under load, autonomous cutoff and final slot for programming", "result": "BLOCKED"},
+    {"reference": "Hosted checks deferred under OWE-D052 and live operation", "result": "NOT RUN"}
   ],
   "scope": {
     "31:idf601-s3-default/ds2431.a1/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
@@ -451,9 +490,66 @@ Decide each operation separately.
     "31:idf611-s31-pm/ds2431.unmarked/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9",
     "31:idf611-s31-pm/ds24b33/standard/read": "fde20b89178c012c05b583103718d0aa09af58c9"
   },
-  "accepted": [],
+  "accepted": [
+    "31:idf601-s3-default/ds2431.a1/standard/read",
+    "31:idf601-s3-default/ds2431.a2plus/standard/read",
+    "31:idf601-s3-default/ds2431.unmarked/standard/read",
+    "31:idf601-s3-default/ds24b33/standard/read",
+    "31:idf601-s3-pm/ds2431.a1/standard/read",
+    "31:idf601-s3-pm/ds2431.a2plus/standard/read",
+    "31:idf601-s3-pm/ds2431.unmarked/standard/read",
+    "31:idf601-s3-pm/ds24b33/standard/read",
+    "31:idf601-s2-default/ds2431.a1/standard/read",
+    "31:idf601-s2-default/ds2431.a2plus/standard/read",
+    "31:idf601-s2-default/ds2431.unmarked/standard/read",
+    "31:idf601-s2-default/ds24b33/standard/read",
+    "31:idf601-s2-pm/ds2431.a1/standard/read",
+    "31:idf601-s2-pm/ds2431.a2plus/standard/read",
+    "31:idf601-s2-pm/ds2431.unmarked/standard/read",
+    "31:idf601-s2-pm/ds24b33/standard/read",
+    "31:idf601-p4-default/ds2431.a1/standard/read",
+    "31:idf601-p4-default/ds2431.a2plus/standard/read",
+    "31:idf601-p4-default/ds2431.unmarked/standard/read",
+    "31:idf601-p4-default/ds24b33/standard/read",
+    "31:idf601-p4-pm/ds2431.a1/standard/read",
+    "31:idf601-p4-pm/ds2431.a2plus/standard/read",
+    "31:idf601-p4-pm/ds2431.unmarked/standard/read",
+    "31:idf601-p4-pm/ds24b33/standard/read",
+    "31:idf611-s3-default/ds2431.a1/standard/read",
+    "31:idf611-s3-default/ds2431.a2plus/standard/read",
+    "31:idf611-s3-default/ds2431.unmarked/standard/read",
+    "31:idf611-s3-default/ds24b33/standard/read",
+    "31:idf611-s3-pm/ds2431.a1/standard/read",
+    "31:idf611-s3-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s3-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s3-pm/ds24b33/standard/read",
+    "31:idf611-s2-default/ds2431.a1/standard/read",
+    "31:idf611-s2-default/ds2431.a2plus/standard/read",
+    "31:idf611-s2-default/ds2431.unmarked/standard/read",
+    "31:idf611-s2-default/ds24b33/standard/read",
+    "31:idf611-s2-pm/ds2431.a1/standard/read",
+    "31:idf611-s2-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s2-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s2-pm/ds24b33/standard/read",
+    "31:idf611-p4-default/ds2431.a1/standard/read",
+    "31:idf611-p4-default/ds2431.a2plus/standard/read",
+    "31:idf611-p4-default/ds2431.unmarked/standard/read",
+    "31:idf611-p4-default/ds24b33/standard/read",
+    "31:idf611-p4-pm/ds2431.a1/standard/read",
+    "31:idf611-p4-pm/ds2431.a2plus/standard/read",
+    "31:idf611-p4-pm/ds2431.unmarked/standard/read",
+    "31:idf611-p4-pm/ds24b33/standard/read",
+    "31:idf611-s31-default/ds2431.a1/standard/read",
+    "31:idf611-s31-default/ds2431.a2plus/standard/read",
+    "31:idf611-s31-default/ds2431.unmarked/standard/read",
+    "31:idf611-s31-default/ds24b33/standard/read",
+    "31:idf611-s31-pm/ds2431.a1/standard/read",
+    "31:idf611-s31-pm/ds2431.a2plus/standard/read",
+    "31:idf611-s31-pm/ds2431.unmarked/standard/read",
+    "31:idf611-s31-pm/ds24b33/standard/read"
+  ],
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

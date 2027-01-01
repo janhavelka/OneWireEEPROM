@@ -3,12 +3,64 @@
 | Field | Value |
 | --- | --- |
 | Stage | 37 |
-| Status | PARTIAL |
+| Status | COMPLETE |
 | Revision | 2c77ef9917e35a75dc36f2195a11adfbd123790b |
 | Outputs | `audit-arduino` |
-| Checks | BLOCKED |
+| Checks | PASS |
 
 ## Evidence
+
+### Independent review accepted on 2027-01-01
+
+**Partial product verdict.** Accept all 16 standard-speed read rows from
+[32](prompt_32.md) on host and image evidence. Reject the four S3
+programming rows without [D023](../decisions.md#p1-engineering-decisions)
+power measurements. No row permits a bench session.
+
+**A, source and requirements.** Session A accepted the source and its
+repairs at `b4bd0e9`. No backend file changed since. To carry this to
+the images, compiled both revisions with the recorded 6.1.1 S3 and P4
+commands. `Transport`, `Search`, `Crc`, `RomId`, `Types`, `Master` and
+`Gpio` objects are identical in loaded code and data. `Bus`, `Driver`,
+`Memory` and `Profile` changed for static profile selection, which a
+separate reviewer accepted in [42](prompt_42.md) at `fde20b8`.
+`Version` holds the revision text.
+
+**B, implementation and consumer.** A fresh session ran the packed `basic`
+and `multi` sketches through `beginShell` and `pollShell` with simulated
+chips and serial lines, at `fde20b8` and `2c77ef9`.
+
+- `basic` covered a row and `multi` a row, a shared line and an independent
+  page, each as soak and observe with 31 replies. Results match the native
+  engine apart from identity, ports, heap pool and timing. Neither sent
+  a copy command.
+- Expecting the other revision at the same version stopped both sketches
+  before any pulse, grant or heap call. Serial faults, one second without
+  TX room, missing telemetry, a lost grant, a changed connection and a
+  failed shutdown gave no false success. All nine maintenance commands
+  were refused.
+- Arduino 3.3.11 `loop` also calls `yieldIfNecessary` on S2. After 2 s it
+  requests up to five more ticks between turns. This delay is outside the
+  wire window and adds to the service budget.
+- The structural controls refused a second archive member, a wrong
+  adapter, a missing `Master`, outside headers and sources, changed pins
+  and a cycle window outside IRAM on both boards.
+
+B had no finding in the Arduino adapter or its checks. Its shared findings in
+the ESP-IDF check and the runner are in [36](prompt_36.md#independent-review-accepted-on-2027-01-01).
+
+**Images.** A second series from a clean clone and a new archive repeated all
+20 links at `2c77ef9`. The [comparison](images-36.csv) assigns every
+differing byte to the ELF digest, the checksum, the image digest or the
+`__TIME__` text in the core's `chip-debug-report.cpp`. Loaded sections,
+segments and symbols are equal. `.debug_str` grew by one byte because
+the work folder name is one character longer. Alignment turns this into
+eight bytes in the two S3 `basic` ELF files. B recomputed all digests and
+repeated the comparison independently.
+
+Later commits change the example console and export two existing driver
+checks. Build and compare a new series on the final candidate before
+any firmware claim.
 
 ### Integrated checks on 2026-12-31
 
@@ -160,6 +212,10 @@ archive skipped the Git object fixture. The ledger checks above ran
 in the shared checkout with Git history.
 
 ## Review
+
+Two independent scopes accepted this stage on 2027-01-01. See
+[the accepted review](#independent-review-accepted-on-2027-01-01) for
+scopes, findings and retests. The entries below are earlier reviews.
 
 Full prompt rechecked on 2026-12-31 against the integrated tree.
 The source reviewer accepted the deadline and rollback repairs at
@@ -420,10 +476,10 @@ Foundation checks remain disabled until stage 67 under D052.
 
 ## Next action
 
-Independently rebuild the recorded matrix and compare
-images under D050. Repeat the controlled loss and shutdown tests and
-stage 29 matching and swapped fixtures through basic and multi.
-Decide each operation separately.
+Measure the D023 programming power path before any programming row.
+Repeat the image series and comparison on the final candidate.
+Use the accepted read rows in [56](../prompts/56_hil-observation.md) only
+with an owner grant.
 
 ## Evidence record
 
@@ -434,53 +490,26 @@ Decide each operation separately.
     "32": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
     "33": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "reopened": "2026-12-31",
+  "reopened": null,
   "evidence": [
+    {"reference": "2027-01-01 reviewer B, packed basic and multi soaks, revision swaps, faults and lifetime controls at fde20b8 and 2c77ef9, simulated", "result": "PASS"},
+    {"reference": "images-36.csv, 20 Arduino pairs at 2c77ef9, no unexplained byte", "result": "PASS"},
+    {"reference": "Source review at b4bd0e9 carried by identical transport and backend objects, selection changes reviewed in 42", "result": "PASS"},
     {"reference": "2026-12-31 integrated review at 2c77ef9, Arduino matrix and controlled host adapter suite", "result": "PASS"},
-    {"reference": "Independent matrix and firmware shell swaps", "result": "BLOCKED"},
     {"reference": "b4bd0e9 host checks, arduino_basic and arduino_multi, master_conformance and runner regressions", "result": "PASS"},
-    {"reference": "2026-12-31 open at b4bd0e9. Implementation confirmation and independent Arduino matrix with identity replay", "result": "BLOCKED"},
     {"reference": "Both reviews of 4b87adc and pre-repair regressions D1 and C1-C4", "result": "FAIL"},
     {"reference": "Lead on 4b87adc, clean CTest 48/48, package 79 and 12, promptset 282", "result": "PASS"},
     {"reference": "Third repair on 4b87adc, 48 host tests, three focused targets in both modes, 23 checker tests and retained compiler probes", "result": "PASS"},
     {"reference": "Local test_check_promptset.py after third repair, 282 checks passed then fixture cleanup exited 1 with WinError 5", "result": "FAIL"},
-    {"reference": "Fresh matrices and independent retests after third repair", "result": "NOT RUN"},
-    {
-      "reference": "Independent scopes A and B on a8e28f4 and pre-repair regressions for tick selection, optimization, framing, reconnect and final loss",
-      "result": "FAIL"
-    },
-    {
-      "reference": "Local SDK header controls and scripts/test_check_arduino.py and scripts/test_check_idf.py on the repair",
-      "result": "PASS"
-    },
-    {
-      "reference": "Windows grant fixture trace count 4 instead of 5 with binary stdin before CRLF setup handling",
-      "result": "FAIL"
-    },
-    {
-      "reference": "Strict Release and Debug host suites 45/45 each, fake replay and ROM example on the repair",
-      "result": "PASS"
-    },
-    {
-      "reference": "Both independent retests of B1, B2 and B4 through B6 on e3cfe15",
-      "result": "PASS"
-    },
-    {
-      "reference": "A1n/B7, B8 and B9 compiler and configuration controls before the second repair",
-      "result": "FAIL"
-    },
-    {
-      "reference": "db31d35 plus checker and regression changes, Arduino and IDF controls, Release 48/48, replay and individual final counters",
-      "result": "PASS"
-    },
-    {
-      "reference": "At the db31d35 checkpoint, exact packages, SDK links, object and image comparison, Linux sanitizers and independent retests of the second repair",
-      "result": "NOT RUN"
-    },
-    {
-      "reference": "D052 deferred remote CI and separate physical qualification",
-      "result": "NOT RUN"
-    }
+    {"reference": "Independent scopes A and B on a8e28f4 and pre-repair regressions for tick selection, optimization, framing, reconnect and final loss", "result": "FAIL"},
+    {"reference": "Local SDK header controls and scripts/test_check_arduino.py and scripts/test_check_idf.py on the repair", "result": "PASS"},
+    {"reference": "Windows grant fixture trace count 4 instead of 5 with binary stdin before CRLF setup handling", "result": "FAIL"},
+    {"reference": "Strict Release and Debug host suites 45/45 each, fake replay and ROM example on the repair", "result": "PASS"},
+    {"reference": "Both independent retests of B1, B2 and B4 through B6 on e3cfe15", "result": "PASS"},
+    {"reference": "A1n/B7, B8 and B9 compiler and configuration controls before the second repair", "result": "FAIL"},
+    {"reference": "db31d35 plus checker and regression changes, Arduino and IDF controls, Release 48/48, replay and individual final counters", "result": "PASS"},
+    {"reference": "At the db31d35 checkpoint, exact packages, SDK links, object and image comparison, Linux sanitizers and independent retests of the second repair", "result": "NOT RUN"},
+    {"reference": "D052 deferred remote CI and separate physical qualification", "result": "NOT RUN"}
   ],
   "scope": {
     "32:arduino-s3-basic/ds2431.a1/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
@@ -504,9 +533,26 @@ Decide each operation separately.
     "32:arduino-s2-multi/ds2431.unmarked/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b",
     "32:arduino-s2-multi/ds24b33/standard/read": "2c77ef9917e35a75dc36f2195a11adfbd123790b"
   },
-  "accepted": [],
+  "accepted": [
+    "32:arduino-s3-basic/ds2431.a1/standard/read",
+    "32:arduino-s3-basic/ds2431.a2plus/standard/read",
+    "32:arduino-s3-basic/ds2431.unmarked/standard/read",
+    "32:arduino-s3-basic/ds24b33/standard/read",
+    "32:arduino-s3-multi/ds2431.a1/standard/read",
+    "32:arduino-s3-multi/ds2431.a2plus/standard/read",
+    "32:arduino-s3-multi/ds2431.unmarked/standard/read",
+    "32:arduino-s3-multi/ds24b33/standard/read",
+    "32:arduino-s2-basic/ds2431.a1/standard/read",
+    "32:arduino-s2-basic/ds2431.a2plus/standard/read",
+    "32:arduino-s2-basic/ds2431.unmarked/standard/read",
+    "32:arduino-s2-basic/ds24b33/standard/read",
+    "32:arduino-s2-multi/ds2431.a1/standard/read",
+    "32:arduino-s2-multi/ds2431.a2plus/standard/read",
+    "32:arduino-s2-multi/ds2431.unmarked/standard/read",
+    "32:arduino-s2-multi/ds24b33/standard/read"
+  ],
   "archive": null,
   "ci": {},
-  "verdict": null
+  "verdict": "partial"
 }
 ~~~

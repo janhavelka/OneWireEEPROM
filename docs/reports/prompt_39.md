@@ -16,6 +16,10 @@ revision. Withhold release readiness. Neither firmware review accepts a
 row yet, CI is deferred under D052 and no bench or independent reader
 result is available.
 
+Later on 2027-01-01 [36](prompt_36.md) and [37](prompt_37.md) accepted
+56 and 16 read rows at their producer revisions. The programming rows
+stay rejected. The statements below keep the state at this review.
+
 ### Claim matrix
 
 Standard speed, [DS2431 Rev 16 and original DS24B33 Rev 6](../first-profile-evidence.md#source-and-applicability).
