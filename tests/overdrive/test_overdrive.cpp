@@ -170,6 +170,16 @@ void admission() {
     CHECK(estimate(counted.port, {}, bounds).ok());
     const OverdriveRequest partial{counted.line, Entry::Match, target};
     CHECK(planTransition(counted.port, partial, false, work, bounds).is(Err::StaleBinding));
+#if ONEWIRE_EEPROM_PROFILE_DS28E05
+    // The library already switches and parks a line declared for DS28E05.
+    LinePart direct{ProfileId::Ds28e05, 1};
+    const LinePopulation owned{&direct, 1, 3300, 3300, -40, 85, 800, 1000, 0, 0, true, true, true};
+    Fixture declared(true);
+    declared.line.fast.population = &owned;
+    CHECK(declared.bus.end().ok() && declared.bus.bind({declared.port, nullptr, 0, false, clientSelection}).ok());
+    CHECK(declared.run(Entry::Direct).status().is(Err::UnsupportedProfile));
+    CHECK(declared.run(Entry::Recover).status().is(Err::UnsupportedProfile) && !declared.trace.total);
+#endif
     Fixture only(true);
     CHECK(only.run().status().is(Err::UnsupportedProfile));
     CHECK(only.run(Entry::Skip, true).status().is(Err::UnsupportedProfile) && !only.trace.total);

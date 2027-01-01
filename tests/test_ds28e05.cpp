@@ -106,13 +106,21 @@ struct Chip {
 
 // Check the complete release sequence even outside FakeBus's retained window.
 struct Monitor {
-    unsigned speed{}, tail{}, final{}, holds{}, aborts{};
-    std::size_t echo{}, lastFinal{}, lastArm{};
+    unsigned speed{}, tail{}, final{}, holds{}, aborts{}, withdrawn{};
+    std::size_t echo{}, lastFinal{}, lastArm{}, lastSpeed{};
     static void event(void* context, const Event& e) {
         auto& m = *static_cast<Monitor*>(context);
-        if (e.op == Op::Speed) ++m.speed;
+        if (e.op == Op::Speed) {
+            ++m.speed;
+            m.lastSpeed = e.sequence;
+        }
         if (e.fault == Fault::BridgeReset) {
             CHECK(m.tail == 2 && e.op == Op::Read && e.leaseBefore);
+            return;
+        }
+        if (m.tail == 11 && e.op == Op::Disarm) {
+            ++m.withdrawn;
+            m.tail = 0;
             return;
         }
         if (m.tail == 3 && e.op == Op::Reset) {
@@ -170,6 +178,9 @@ struct Fixture {
     MemoryGrant grant{};
     std::uint8_t input[112]{};
     std::uint8_t work[592]{};
+    OwnerQuery live{port.owner};
+    void* record{port.ownerContext};
+    std::size_t queries{}, cancelAt{};
     UnitResult records[56]{};
 
     explicit Fixture(bool start = true, Power power = Power::Continuous) : bridge(time, upstream, power) {
@@ -195,6 +206,12 @@ struct Fixture {
         wire.devices[0].selectedSlot = Chip::slot;
         for (unsigned i = 0; i < 112; ++i) chip.bytes[i] = static_cast<std::uint8_t>(i);
         std::copy(rom.begin(), rom.end(), chip.bytes + 120);
+        port.ownerContext = this;
+        port.owner = [](void* context) {
+            auto& f = *static_cast<Fixture*>(context);
+            if (++f.queries == f.cancelAt) f.wire.owner.cancelled = true;
+            return f.live(f.record);
+        };
         bridge.trace.observer = &monitor;
         bridge.trace.observe = Monitor::event;
         if (!start) return;
@@ -206,6 +223,7 @@ struct Fixture {
         CHECK(monitor.speed == 2);
         bridge.trace.total = bridge.trace.size = 0;
         monitor = {};
+        queries = 0;
         q = {{bus.binding(), port.line, 1, rom, config.identity, config.window, 1}, MemoryOp::Edit, data, {1, 1}};
         grant = {q.source, q.operation, data, admin, 56, {{0, 112}, {}}};
         std::fill_n(input, 112, std::uint8_t{0x8e});
@@ -230,6 +248,39 @@ struct Fixture {
         return driver.readDs28e05Admin(job(plan().bounds), q, {q.source, q.operation, admin}, second);
     }
 };
+
+// Every line limit on its own, with the rest of the declaration valid.
+void limits() {
+    const auto* p = resolveProfile(config.identity, rom);
+    const auto fits = [p](auto change) {
+        Fixture f(false);
+        change(f.line, f.population);
+        return fitsProfile(*p, f.line);
+    };
+    CHECK(fits([](auto&, auto&) {}));
+    CHECK(fits([](auto& e, auto&) { e.writeZero = {8000, 16000}; e.slot = {24000, 24000}; }));
+    CHECK(!fits([](auto& e, auto&) { e.writeZero.minNs = 7999; }));
+    CHECK(!fits([](auto& e, auto&) { e.writeZero.maxNs = 16001; e.slot = {24000, 24000}; }));
+    CHECK(!fits([](auto&, auto& line) { line.minimumMv = 3299; }));
+    CHECK(!fits([](auto&, auto& line) { line.maximumMv = 3301; }));
+    // Rev 3 p. 3 note 3. Several chips on a passive line need more than 5 us.
+    CHECK(fits([](auto& e, auto&) { e.recoveryNs = 5000; }));
+    CHECK(!fits([](auto& e, auto&) { e.recoveryNs = 4999; }));
+    const auto two = [](std::uint32_t recovery) {
+        return [recovery](auto& e, auto& line) {
+            static constexpr LinePart pair{id, 2};
+            line.parts = &pair;
+            e.recoveryNs = recovery;
+        };
+    };
+    CHECK(fits(two(5001)) && !fits(two(5000)));
+    // A dedicated fast line admits no standard-speed part.
+    Fixture f(false);
+    const auto* other = resolveProfile({ProfileId::Ds2431A2Plus, 1}, {0x2d, 1, 2, 3, 4, 5, 6, 0x57});
+    CHECK(other && fitsProfile(*p, f.line) && !fitsProfile(*other, f.line));
+    f.population.parts = f.parts + 1;
+    CHECK(!fitsPopulation(f.line));
+}
 
 void segment() {
     for (auto offset : {1u, 15u, 16u, 111u}) {
@@ -414,6 +465,76 @@ void faults() {
     CHECK(missing.uncertain && missing.uncertain->length == 2 && idle.chip.reads == 4);
 }
 
+// docs/architecture.md, write contract 3. Cancellation alone finishes the
+// current pair, parks the controller and never needs recovery.
+void cancellation() {
+    Fixture control;
+    control.q.span = {15, 2};
+    CHECK(control.edit().status().ok() && control.chip.reads == 10);
+    unsigned previous{}, withdrawn{};
+    // At every owner check in turn, then after the second trigger and hold.
+    for (std::size_t i = 1; i <= control.queries + 2; ++i) {
+        Fixture f;
+        f.q.span = {15, 2};
+        const auto trigger = control.monitor.lastFinal;
+        if (i <= control.queries) f.cancelAt = i;
+        else f.bridge.faults[0] = i % 2 ? Injection{trigger, Fault::Cancel} :
+                                          Injection{trigger + 1, Fault::CancelAtCutoff};
+        const auto r = f.edit();
+        const auto done = f.monitor.final;
+        CHECK(r.status().is(Err::Cancelled));
+        CHECK(!r.transfer.cleanup || r.transfer.cleanup->ok());
+        CHECK(!r.uncertain && r.verified == done && r.wear() == done && r.confirmedCopies == done);
+        CHECK(f.monitor.holds == done && f.chip.releases == done && f.chip.completions == done);
+        CHECK(f.monitor.speed == 2 || (!f.monitor.speed && !f.chip.reads));
+        const auto state = f.port.master(f.port.context);
+        CHECK(!state.lease && state.assist == Assist::Off && state.speed == WireSpeed::Standard);
+        CHECK(done >= previous && done <= 2 && (done < 2 || f.chip.reads == 10));
+        previous = done;
+        withdrawn += f.monitor.withdrawn;
+        CHECK(!f.monitor.withdrawn || r.transfer.phase == ProtocolPhase::Copy);
+        f.wire.owner.cancelled = false;
+        f.monitor = {};
+        const auto rest = f.edit();
+        CHECK(rest.status().ok() && rest.wear() == 2 - done && rest.skipped == done);
+        CHECK(f.chip.bytes[14] == 14 && f.chip.bytes[15] == 0x8e && f.chip.bytes[16] == 0x8e && f.chip.bytes[17] == 17);
+    }
+    CHECK(previous == 2 && withdrawn); // Some cancellations withdraw an unused arm.
+    // A lost source or a failed switch after the same cancellation keeps the
+    // first cause, withdraws the last comparison and holds the reservation.
+    for (auto later : {Fault::Fail, Fault::Replace}) {
+        Fixture f;
+        f.q.span = {15, 2};
+        f.bridge.faults[0] = {control.monitor.lastFinal, Fault::Cancel};
+        f.bridge.faults[1] = {control.monitor.lastSpeed, later};
+        const auto r = f.edit();
+        CHECK(r.status().is(Err::Cancelled) && r.transfer.cleanup && !r.transfer.cleanup->ok());
+        CHECK(r.verified == 1 && r.wear() == 2 && r.uncertain);
+        CHECK(r.uncertain->offset == 16 && r.uncertain->length == 2);
+        CHECK(f.port.master(f.port.context).lease);
+    }
+}
+
+// Any other bus failure leaves the controller fast and reserved.
+void recovery() {
+    Fixture f;
+    f.q.span = {15, 2};
+    f.bridge.faults[0] = {20, Fault::Fail};
+    const auto failed = f.edit();
+    CHECK(!failed.status().ok() && !failed.wear() && !f.chip.programs);
+    CHECK(failed.transfer.cleanup && !failed.transfer.cleanup->ok());
+    CHECK(f.port.master(f.port.context).lease && f.monitor.speed == 1);
+    const auto before = f.bridge.trace.total;
+    CHECK(!f.edit().status().ok() && f.bridge.trace.total == before);
+    TransportBounds bounds{};
+    CHECK(f.driver.estimateCheck(true, false, bounds).ok());
+    CHECK(f.driver.recover(f.job(bounds)).status().ok() && f.monitor.speed == 3);
+    const auto state = f.port.master(f.port.context);
+    CHECK(!state.lease && state.speed == WireSpeed::Standard);
+    const auto r = f.edit();
+    CHECK(r.status().ok() && r.verified == 2 && r.wear() == 2);
+}
+
 ProtectionResult protect(Fixture& f, std::uint8_t page, bool filler = false, bool fakeCode = false) {
     const bool lock = page == 7;
     const auto op = lock ? MemoryOp::LockCopies : MemoryOp::ProtectPage;
@@ -459,12 +580,20 @@ void controls() {
     CHECK(f.inspect().field == UserField::Unknown);
     a[8] ^= 1;
     CHECK(f.inspect().read.status().is(Err::ConflictingReads));
-    for (auto value : {0xa0, 0x50}) {
-        Fixture g;
-        g.q.span = {15, 2};
-        g.chip.bytes[112] = static_cast<std::uint8_t>(value);
-        CHECK(g.edit().status().is(Err::Protected) && g.chip.reads == 2 && !g.chip.programs);
+    for (auto page = 0u; page < 7; ++page) {
+        for (auto value : {1u, 5u, 10u, 15u}) {
+            Fixture g;
+            g.q.span = {page * 16 + 3, 1};
+            g.chip.bytes[112 + page / 2] = static_cast<std::uint8_t>(value << (4 * (page % 2)));
+            CHECK(g.edit().status().is(Err::Protected) && g.chip.reads == 2 && !g.chip.programs);
+            g.q.span.offset = (page + 1) % 7 * 16 + 3;
+            CHECK(g.edit().status().ok() && g.chip.programs == 1);
+        }
     }
+    Fixture both;
+    both.q.span = {15, 2};
+    both.chip.bytes[112] = 0x50; // Page 1 closes the second pair only.
+    CHECK(both.edit().status().is(Err::Protected) && both.chip.reads == 2 && !both.chip.programs);
     Fixture g;
     auto* c = g.chip.bytes + 112;
     c[0] = 0xa2;
@@ -488,9 +617,12 @@ void controls() {
 int main() {
     selection();
 #if ONEWIRE_EEPROM_PROFILE_DS28E05
+    limits();
     segment();
     admission();
     faults();
+    cancellation();
+    recovery();
     controls();
 #endif
 }

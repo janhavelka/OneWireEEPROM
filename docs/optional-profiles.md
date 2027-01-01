@@ -624,8 +624,10 @@ Use `ProfileId::Ds28e05` with exact provenance. Each reservation enters
 overdrive before the first reset and parks the controller without emitting
 a standard reset. Both changes advance the master generation. Use fresh
 settings for the next operation. Reinitialize after a separate bus search
-or passive probe, which also changes the master generation. A failed
-transition requires recovery. Never replay an uncertain segment.
+or passive probe, which also changes the master generation. Cancellation
+finishes the current pair, parks the controller and releases the bus.
+Any other bus failure or a failed transition keeps the reservation and
+requires `Driver::recover`. Never replay an uncertain segment.
 
 - **Data** (Rev 3 pp. 6-10). Use ordinary region `{0,112}`. Read Memory
   sends F0h, a seven-bit address and zero. Corroboration uses two fresh

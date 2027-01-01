@@ -23,6 +23,8 @@ Status planTransition(const Transport& port, const OverdriveRequest& request, bo
     if (port.envelope != line.initial() || line.fast.id != port.envelope->id ||
         line.fast.apu != port.envelope->apu ||
         line.fast.population != port.envelope->population) return stale;
+    // A declared dedicated line is switched and parked by each library session.
+    if (!dual && line.fast.population) return unsupported;
     if (!recovery) {
         if (dual ? request.entry != Entry::Match && request.entry != Entry::Skip
                  : request.entry != Entry::Direct) return unsupported;

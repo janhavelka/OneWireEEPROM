@@ -73,7 +73,7 @@ revision and target verification remain open.
 | [43](43_ds28ec20.md) | Implement DS28EC20 and DS28EC20A block protection and extended reads | PARTIAL [report](../reports/prompt_43.md) |
 | [44](44_audit-conventional.md) | Audit conventional EEPROM extensions against the original profiles | NOT_STARTED |
 | [45](45_overdrive.md) | Implement bounded overdrive entry and recovery | COMPLETE [report](../reports/prompt_45.md) |
-| [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | NOT_STARTED |
+| [46](46_ds28e05.md) | Implement DS28E05 overdrive segment programming | PARTIAL [report](../reports/prompt_46.md) |
 | [47](47_ds28e04-100.md) | Handle DS28E04-100 address inputs and isolate PIO commands | PARTIAL [report](../reports/prompt_47.md) |
 | [48](48_tmf-fram.md) | Add TI TMF0008, TMF0020 and TMF0064 FRAM profiles | PARTIAL [report](../reports/prompt_48.md) |
 | [49](49_eprom-read.md) | Read DS2502, DS2505 and DS2506 data and redirection maps | PARTIAL [report](../reports/prompt_49.md) |

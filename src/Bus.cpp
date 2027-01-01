@@ -231,7 +231,8 @@ Status Session::openSession(Bus& bus, BusRequest request, TransportPlan plan,
         directGeneration_ = call.generation_;
         call.plan_.commands += 2; // Included in estimateJob, including on recovery.
         const auto entered = changeSpeed(line->speed, line);
-        if (!entered.ok()) call.unsafe_ = true;
+        // The passive state check in finish() covers a cancelled entry.
+        if (!entered.ok() && !entered.is(Err::Cancelled)) call.unsafe_ = true;
         return entered;
     }
 #endif
@@ -253,18 +254,29 @@ Transfer Session::finishSession(Status primary) noexcept {
     if (!started_ || call.busy_) return {busy};
     if (bus_) {
 #if ONEWIRE_EEPROM_PROFILE_DS28E05
-        if (directGeneration_ && !call.unsafe_ && call.result_.status().ok()) {
+        auto& held = call.result_;
+        const bool cancelled = held.primary.is(Err::Cancelled);
+        if (directGeneration_ && !call.unsafe_ && call.speed_ == WireSpeed::Overdrive &&
+            (held.status().ok() || cancelled)) {
             // No standard reset. A failed switch retains the reservation.
-            const auto phase = call.request_.phase;
+            // Cancellation alone leaves the line idle and the source intact.
+            // Park with every other live check, then report the cancellation.
+            const auto phase = cancelled ? held.phase : call.request_.phase;
+            if (cancelled) {
+                primary = held.primary;
+                held.primary = {};
+            }
             call.plan_.copy.reset();
+            call.completing_ = true;
             if (!changeSpeed(WireSpeed::Standard, call.request_.envelope).ok()) {
                 call.unsafe_ = true;
                 if (!primary.ok()) {
-                    call.result_.cleanup = call.result_.primary;
-                    call.result_.primary = primary;
-                    call.result_.phase = phase;
+                    held.cleanup = held.primary;
+                    held.primary = primary;
+                    held.phase = phase;
                 }
             }
+            call.completing_ = false;
             call.request_.phase = phase;
         }
 #endif
