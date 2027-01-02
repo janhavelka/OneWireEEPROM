@@ -29,8 +29,10 @@ simulation only.
 
 On 2027-01-02 [64](../reports/prompt_64.md) added DS28EC20 and DS28EC20A
 reads and block control queries to the simulated console and runner.
-Eight optional fixtures check exact owner identities in families 14h,
-23h, 2Dh and 43h. Other profiles, operations and firmware routes remain open.
+The package at `3f9f06a` passed 38 standard selections and a separate
+EC pair build. Eight optional fixtures check exact owner identities in
+families 14h, 23h, 2Dh and 43h. Other profiles, operations and firmware
+routes remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

@@ -4,19 +4,18 @@
 | --- | --- |
 | Stage | 64 |
 | Status | PARTIAL |
-| Revision | 50c2f266ba5c792fe7455833b2a2fd2f4e14bad6 |
+| Revision | 3f9f06ada9d6d0f0f5b96540407aecf756e1c45e |
 | Outputs | `profile-integration` |
 | Checks | PASS |
 
 ## Evidence
 
-2027-01-02. The revision above delivered the family 2Dh host changes and
-identifies the inspected package. DS2430A rows retain `e05c65d`,
-GXE00 retains `fb00948` and family 23h retains `b5eb10b`. The four
-family 43h rows use the inspected base provisionally pending the
-runner commit. Read, controls and lock-status
-rows cover standard speed on simulated port 1. Application-read and capture cover the
-extracted DS2430A read-only client only.
+2027-01-02. The revision above delivered the DS28EC20 and DS28EC20A
+host changes and identifies the inspected package. DS2430A retains
+`e05c65d`, GXE00 retains `fb00948`, family 23h retains `b5eb10b` and
+family 2Dh retains `50c2f26`. Read, controls and lock-status rows cover
+standard speed on simulated port 1. Application-read and capture cover
+the extracted DS2430A read-only client only.
 
 ### Inputs
 
@@ -44,8 +43,8 @@ extracted DS2430A read-only client only.
 
 All selected rows below use `ab221eea5a40080a7cb396c786ad1683eeaff411`.
 They are producer inputs. The package matrix checks protocol 1 masks
-across the registry. The working harness adds family 43h to the
-previously packed 14h, 23h and 2Dh observations.
+across the registry. Packed console observations cover families 14h,
+23h, 2Dh and 43h.
 ID 14 requires the [45](prompt_45.md) simulator
 through 46. Stage 50 supplies only a DS2502 simulation isolation check.
 GX28E07 and GX28EC20 remain unavailable under [53](prompt_53.md).
@@ -496,6 +495,29 @@ The supplied 63-test wrapper receipt names `b5eb10b` plus its diff.
 - NOT RUN. Hosted checks under OWE-D052. No ESP-IDF or Arduino target
   build, hardware, independent interoperability, acceptance or publication.
 
+### Seventh checkpoint results
+
+2027-01-02. Verified `3f9f06a` on Windows with the sixth checkpoint tools.
+The supplied 63-test wrapper receipt names `50c2f26` plus its diff.
+
+- PASS. `python scripts/check_package.py P --candidate 3f9f06ada9d6d0f0f5b96540407aecf756e1c45e`
+  with PlatformIO 6.1.19 produced 126 consumer and 13 support members.
+  `python scripts/test_distribution.py OUT --profile-matrix P` passed
+  38 standard selections, 266 CTest executions including the two-region
+  `packed_capture --read-only`, five speed refusals and eight missing-source
+  refusals. Both EC options separately required `Ds28ec20.cpp`.
+- PASS. Each EC variant ran observations and replay in 19 selections,
+  including 17 with both enabled. The extracted console rejected sibling
+  substitutions including TMF0020. Also ran `build_console`,
+  `verify_profile_symbols` and `verify_profile_selection` separately for
+  `standard:1,2,3,4,11,12`. All seven tests and replay passed.
+- PASS. Compared each `profile_mismatch.cpp` command with the library
+  configuration exposed to `main.cpp` in `compile_commands.json`. All
+  266 matrix objects and seven extra pair objects inverted only their
+  named option.
+- NOT RUN. Hosted checks under OWE-D052, target builds, hardware,
+  independent interoperability, acceptance and publication.
+
 ## Review
 
 First checkpoint. Reread prompt 64 and checked the package and test diff. Passive
@@ -587,11 +609,24 @@ covered the stage from `8ea0c7d` through `50c2f26` plus the working diff.
   microsecond discrepancy and zero-traffic refusals on both EC variants.
   The original DS24B33 retained paired stress. No further finding.
 
+Seventh checkpoint. Two parallel read-only reviews covered the integrated
+changes from `8ea0c7d` through `3f9f06a`. The provenance review confirmed
+the producer links. Only four consumer revisions changed. The package
+review found that `unavailable` in `tests/test_ds28ec20.cpp` uses absent
+IDs, so its driver rejection alone cannot isolate a selection mismatch.
+
+Rechecked both enabled IDs with a temporary copy of the pair harness.
+In `Fixture` before the normal driver bind, passed its valid configuration
+to `rejectsOppositeDS28EC20` and `rejectsOppositeDS28EC20A` using the
+pair build's mismatch objects and extracted libraries. Both inversions
+rejected bus and driver binds. The matching driver bind succeeded.
+The trace stayed empty throughout for both IDs. This extra probe is
+outside the registered suite.
+
 ## Next action
 
-Continue 64 b. Bind the four provisional family 43h rows to the implementing
-commit and repeat the packed matrix with the new console. Next check
-the TMF0020 sibling and the other TI FRAM profiles against [48](prompt_48.md).
+Continue 64 b. Check the TMF0020 sibling and the other TI FRAM profiles
+against [48](prompt_48.md).
 Preserve each status layout and check the last partial window.
 DS24B33A programming still needs its own consumer checks. Keep OTP, changes to locks, secrets and EPROM pulses
 outside the console.
@@ -673,6 +708,10 @@ Keep switched assists subject to Q023 and fast routing with 65.
     {
       "reference": "50c2f26 plus diff, DS28EC20 and DS28EC20A bounded reads and paired control inspection",
       "result": "PASS"
+    },
+    {
+      "reference": "3f9f06a verified package, 38 selections plus EC pair, compiled observations and replay",
+      "result": "PASS"
     }
   ],
   "scope": {
@@ -687,10 +726,10 @@ Keep switched assists subject to Q023 and fast routing with 65.
     "64:ds28e07.rev7/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
     "64:gx2431d.v73/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
     "64:gx2431d.v73/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
-    "64:ds28ec20.rev10/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
-    "64:ds28ec20.rev10/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
-    "64:ds28ec20a.rev10/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
-    "64:ds28ec20a.rev10/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6"
+    "64:ds28ec20.rev10/read": "3f9f06ada9d6d0f0f5b96540407aecf756e1c45e",
+    "64:ds28ec20.rev10/controls": "3f9f06ada9d6d0f0f5b96540407aecf756e1c45e",
+    "64:ds28ec20a.rev10/read": "3f9f06ada9d6d0f0f5b96540407aecf756e1c45e",
+    "64:ds28ec20a.rev10/controls": "3f9f06ada9d6d0f0f5b96540407aecf756e1c45e"
   },
   "uses": {
     "64:ds2430a.rev326/read": {
