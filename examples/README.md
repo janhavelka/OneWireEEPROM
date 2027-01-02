@@ -17,6 +17,8 @@ defines the frame, capabilities and owner callbacks.
 Append one `--profile` argument per enabled optional ID in registry order.
 For example, a build with only DS24B33A and DS2433 added needs
 `--profile 6 --profile 9`. DS2430A and GXE00 use IDs 10 and 25.
+For DS28E07 and GX2431D together use `--profile 8 --profile 24`. Both
+support read-only `protection` and `lock` queries in the simulation.
 Replay checks each of these fixtures separately on simulated port 1,
 including refusal of another part from the same family on the same ROM.
 See the [offline runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)

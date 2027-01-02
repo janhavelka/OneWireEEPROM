@@ -11,7 +11,8 @@ PAGE = "2301020304050628"
 ORIGINALS = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
 PROFILES = ORIGINALS.copy()  # The checkout test appends its configured options.
 FAMILY14_ROM = "140102030405068f"
-OBSERVATION_FIXTURES = {6: "ds24b33a", 9: "ds2433", 10: "ds2430a", 25: "gxe00"}
+OBSERVATION_FIXTURES = {6: "ds24b33a", 8: "ds28e07", 9: "ds2433", 10: "ds2430a",
+                        24: "gx2431", 25: "gxe00"}
 MAX_STORAGE = 64 << 20
 SWEEP_US = (100000000, 110000000, 120000000)
 
@@ -48,7 +49,12 @@ def fixture(name="row"):
         profile = OPTIONAL_PROFILES[name.upper()]
         plan.update(fixture=name, profile=profile[0], mode="observe")
         plan["ports"][1][3] = 3
-        if name in ("ds2433", "ds24b33a"):
+        if name in ("ds28e07", "gx2431"):
+            mask = 0xa5 if name == "ds28e07" else 0x5a
+            plan.update(rom=ROW, inventory=[ROW], capacity=128, unit=8, read=[0, 128], operations=6,
+                        baseline=bytes(i ^ mask for i in range(128)).hex())
+            plan["ports"][1][3] = 7
+        elif name in ("ds2433", "ds24b33a"):
             # Distinct page data expose an omitted high address byte.
             plan.update(inventory=[ROW, PAGE],
                         baseline=bytes((i % 32) ^ (i // 32) ^ 1 for i in range(512)).hex())
@@ -212,7 +218,7 @@ def validate_plan(p):
         admit(OBSERVATION_FIXTURES.get(p["profile"]) == p["fixture"], "wrong observation fixture")
         expected = fixture(p["fixture"])
         admit(all(p[k] == expected[k] for k in ("fixture", "profile", "rom", "inventory", "ports",
-              "port", "framework", "endpoint", "setup", "mode", "operations", "baseline")),
+              "port", "framework", "endpoint", "setup", "grant", "mode", "operations", "baseline")),
               "native observation only")
         selected = ORIGINALS + [row for row in OPTIONAL_PROFILES.values() if row in p["profiles"]]
     else:
@@ -247,7 +253,7 @@ def validate_plan(p):
     # Each mixed job also needs a separately acknowledged probe step. Bound
     # the last, possibly shorter slot before starting even an observation row.
     mixed = sum(job["command"] == "stress_mix" for job in jobs)
-    bound = 20 + 11 * len(jobs) + mixed
+    bound = 20 + 11 * len(jobs) + mixed + (2 if p["profile"] in (8, 24) else 0)
     slot = min(cadence, duration - (samples - 1) * cadence)
     soak = p["mode"] == "soak"
     if soak:

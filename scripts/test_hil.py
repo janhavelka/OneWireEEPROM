@@ -21,7 +21,7 @@ from hil_io import digest
 from hil_campaign import EXIT, Runner, execute
 from hil_io import FakeClock, Journal, Live, Native, sync
 from hil_plan import IDENTITY, OPTIONAL_PROFILES, PROFILES, TARGET, fixture
-from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, minimum_wire_us,
+from hil_protocol import (CHANGES, EMPTY, FRAME, MAX_ID, Stop, decode, encode, exact, minimum_wire_us,
                           negotiate, terminal)
 
 TIMEOUT = 2500000
@@ -394,6 +394,107 @@ class Campaign(unittest.TestCase):
         script = deepcopy(original)
         script.row("read")["trace"][-1][1] = 1
         self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
+
+    def test_family2d_plans(self):
+        for name, sibling in (("ds28e07", "gx2431"), ("gx2431", "ds28e07")):
+            p, other = fixture(name), fixture(sibling)
+            with self.subTest(name=name):
+                self.assertEqual(p["rom"], fixture()["rom"])
+                self.assertEqual(execute(p)["outcome"], "complete")
+                self.assertEqual(execute(p, worksheet={})["outcome"], "rejected")
+                self.assertEqual(execute(p, bench={})["outcome"], "rejected")
+                for key, value in (("profile", 2), ("profile", other["profile"]), ("fixture", sibling),
+                                   ("baseline", other["baseline"]), ("framework", "arduino"),
+                                   ("endpoint", "serial"), ("port", 0), ("grant", "replaced"),
+                                   ("speed", 1), ("mode", "program"), ("operations", 2), ("operations", 14),
+                                   ("profiles", CLI_PROFILES), ("ports", fixture()["ports"]),
+                                   ("maintenance", programming()["maintenance"])):
+                    self.rejected(dict(p, **{key: value}))
+
+    def test_family2d_observations(self):
+        for name, sibling in (("ds28e07", "gx2431"), ("gx2431", "ds28e07")):
+            p, other = fixture(name), fixture(sibling)
+            with self.subTest(name=name):
+                if OPTIONAL_PROFILES[name.upper()] not in PROFILES:
+                    self.rejected(dict(p, profiles=PROFILES))
+                    continue
+                result = self.run_plan(p)
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                self.assertTrue(all(not any(trace[4:7]) for trace in self.io.traces))
+                original = Script(self.directory)
+                offsets = [base for base in range(0, 128, 8) for _ in range(2)]
+                self.assertEqual(original.row("read")["trace"],
+                                 [4355, 64, 4096, 96, 0, 0, 0, 0, 32, p["rom"], 0, 2, [], "", offsets])
+                for command in ("protection", "lock"):
+                    self.assertEqual(self.io.frames.count(f"{command} {p['profile']} 0 1"), 1)
+                    self.assertEqual(original.row(command)["trace"],
+                                     [275, 4, 256, 6, 0, 0, 0, 0, 2, p["rom"], 0, 2, [], "", [128, 128]])
+                for command, changes in (("read", dict(data=other["baseline"])),
+                                         ("read", dict(profile=2)), ("lock", dict(profile=other["profile"])),
+                                         ("protection", dict(copy_locked=int(name == "gx2431"))),
+                                         ("lock", dict(protection=[2] * 4)), ("lock", dict(application_locked=1)),
+                                         ("protection", dict(acquisitions=1)), ("lock", dict(data="00" * 8)),
+                                         ("lock", dict(cleanup=["Transport", -7]))):
+                    script = deepcopy(original)
+                    script.change(command, **changes)
+                    self.run_plan(p, Synthetic(script), "inconclusive")
+                script = deepcopy(original)
+                script.row("protection")["trace"][-1][1] = 120
+                self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
+
+    def test_failed_controls(self):
+        for name in ("ds28e07", "gx2431", "ds2430a"):
+            if OPTIONAL_PROFILES[name.upper()] not in PROFILES:
+                continue
+            p = fixture(name)
+            with self.subTest(name=name):
+                original = self.recording(p)
+                script = deepcopy(original)
+                script.change("lock", status="Transport")
+                self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"],
+                                 "decoded failed control")
+                refused = deepcopy(original)
+                row = refused.row("lock")
+                r = decode(row["raw"][0].encode())
+                for field in ("copy_locked", "protection", "application_locked"):
+                    r.pop(field, None)
+                r.update(EMPTY)
+                r.update(status="StaleBinding", primary=["StaleBinding", 0])
+                row["raw"][0] = encode(r).decode() + "\n"
+                self.run_plan(p, Synthetic(refused), "inconclusive")  # Still has traffic.
+                row["trace"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, [], "", []]
+                self.run_plan(p, Synthetic(refused), "failed")
+                # Unlock failed after a complete pair. Preserve the control
+                # row prefix, but never a decoded result or application byte.
+                script = deepcopy(original)
+                row = script.row("lock")
+                r = decode(row["raw"][0].encode())
+                r.update(status="BufferTooSmall", cleanup=["BufferTooSmall", -17])
+                if name == "ds2430a":
+                    r.update(application_locked=None, bytes=0, corroborated_bytes=0)
+                else:
+                    del r["protection"]
+                    r.update(copy_locked=None)
+                row["raw"][0] = encode(r).decode() + "\n"
+                self.run_plan(p, Synthetic(script), "inconclusive")  # Missing quarantine.
+                row["trace"][0] = 276
+                self.run_plan(p, Synthetic(script), "failed")
+                for changes in (dict(acquisitions=1), dict(rx=0), dict(elapsed_us=1), dict(cleanup=None),
+                                dict(elapsed_us=TIMEOUT + 1), dict(cleanup=["BufferTooSmall", 999])):
+                    damaged = deepcopy(script)
+                    damaged.change("lock", **changes)
+                    self.run_plan(p, Synthetic(damaged), "inconclusive")
+                row["trace"][8] = 1
+                self.run_plan(p, Synthetic(script), "inconclusive")
+                if name != "ds2430a":
+                    r.update(status="ConflictingReads", primary=["ConflictingReads", 0],
+                             phase="Compare", index=0, cleanup=["Ok", 0], failed=[128, 8],
+                             bytes=0, corroborated_bytes=0)
+                    row["raw"][0] = encode(r).decode() + "\n"
+                    row["trace"][8] = 2
+                    self.run_plan(p, Synthetic(script), "inconclusive")  # No quarantine on comparison.
+                    row["trace"][0] = 275
+                    self.run_plan(p, Synthetic(script), "failed")
 
     def test_family23_plans(self):
         page = fixture("page")

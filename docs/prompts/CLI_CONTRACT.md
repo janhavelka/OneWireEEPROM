@@ -236,6 +236,12 @@ A failed lookup for `select` or `discover` reports an unresolved route
   only status frames with successful target checks on both sides.
   The one-byte lock range starts at zero in its own region. No register
   bytes, lock changes or DS2431 `copy_locked` field accompany this query.
+  For IDs 8 and 24, both `lock` and `protection` use ReadControls.
+  Each reports `copy_locked` (0 or 1) and four `protection` values in
+  page order (2 open, 3 protected, 4 emulated). A failed control read
+  reports null for `copy_locked` and omits the page values. A cleanup
+  error after a corroborated pair preserves the eight-byte count and
+  both acquisitions. Neither query publishes the raw bytes.
 - `status` names the first error. `primary`, `cleanup`, `release`,
   `edit_status` and `restore_status` are `[status,detail]` or null.
   `phase` and `index` retain the first failing transfer position.

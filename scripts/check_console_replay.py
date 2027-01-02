@@ -37,18 +37,21 @@ def check_observations(executable, selection):
 def check_owner(executable, selection, fixture_name):
     plan = fixture(fixture_name)
     profile = plan["profile"]
-    family = (4, 6, 9) if profile in (4, 6, 9) else (10, 25)
+    family = next(ids for ids in ((1, 2, 3, 8, 24), (4, 6, 9), (10, 25)) if profile in ids)
     eligible = {4: ("read", "update"), 10: ("read", "lock")}.get(profile, ("read",))
-    refused = [f"read {profile} 1 1 0 1", f"read {profile} 0 2 0 1", f"protection {profile} 0 1"]
+    if profile in (8, 24):
+        eligible = ("read", "protection", "lock")
+    refused = [f"read {profile} 1 1 0 1", f"read {profile} 0 2 0 1"]
     for sibling in family:
         if sibling != profile:
             refused.append(f"read {sibling} 0 1 0 1")
         if sibling != profile or "update" not in eligible:
             refused.append(f"update {sibling} 0 1 19 1 1 1")
-        if sibling != profile or "lock" not in eligible:
-            refused.append(f"lock {sibling} 0 1")
-    if profile == 10:
-        refused.extend(("lock 10 1 1", "lock 10 0 2"))
+        for query in ("protection", "lock"):
+            if sibling != profile or query not in eligible:
+                refused.append(f"{query} {sibling} 0 1")
+            else:
+                refused.extend((f"{query} {profile} 1 1", f"{query} {profile} 0 2"))
     plan.update({key: selection[key] for key in ("version", "source", "profiles")})
     io = Native(executable)
     io.open(plan)

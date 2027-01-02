@@ -46,16 +46,32 @@ below. Substitute its template name for `page` in the four Python commands.
 | Template | Extra CMake option | Owner selection on simulated port 1 |
 | --- | --- | --- |
 | `ds24b33a` | `-DONEWIRE_EEPROM_PROFILE_DS24B33A=ON` | ID 6 with a DS2431 A2+ peer |
+| `ds28e07` | `-DONEWIRE_EEPROM_PROFILE_DS28E07=ON` | ID 8 alone |
 | `ds2433` | `-DONEWIRE_EEPROM_PROFILE_DS2433=ON` | ID 9 with a DS2431 A2+ peer |
 | `ds2430a` | `-DONEWIRE_EEPROM_PROFILE_DS2430A=ON` | ID 10 alone |
+| `gx2431` | `-DONEWIRE_EEPROM_PROFILE_GX2431=ON` | ID 24 alone, GX2431D V7.3 |
 | `gxe00` | `-DONEWIRE_EEPROM_PROFILE_GXE00=ON` | ID 25 with a DS2431 A2+ peer |
 
 Each template expects one additional profile. For a combined build, include
 every compiled profile in registry order in `profiles`. The runner checks
 the exact rows before discovery. The owner selects the exact part before
 startup. Fixtures in the same family deliberately use the same synthetic
-ROM. All four plans require `observe` and reject worksheets, programming
-authority and live endpoints. None supplies a firmware route.
+ROM. All six plans require `observe` and the `synthetic-observe` grant.
+They reject worksheets, programming authority and live endpoints.
+None supplies a firmware route.
+
+The `ds28e07` and `gx2431` plans share the ROM used by `row`. Each reads
+128 ordinary bytes in pairs of eight-byte rows. Both `protection` and
+`lock` separately read 0080h through 0087h twice. The fixture checks
+for a set copy lock on ID 8 and a clear copy lock on ID 24. Page modes
+also differ. Neither query exposes raw register bytes or changes the part.
+A clear copy lock grants no write authority.
+
+On these native control queries and the DS2430A lock query, a passive
+refusal needs zero callbacks. A complete pair needs 275 callbacks.
+The simulated buffer error at unlock adds a quarantine callback.
+The runner treats contradictory results, partial traces and unverified
+cleanup failures as inconclusive.
 
 The `ds2433` and `ds24b33a` plans share the ROM used by `page`. On port 1,
 each reads 16 pages twice with F0h and a two-byte address. Page data

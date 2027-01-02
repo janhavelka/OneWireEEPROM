@@ -2,7 +2,9 @@
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
 #include "TestLine.h"
+#ifndef ONEWIRE_TEST_PACKED
 #include "TestSession.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -297,7 +299,7 @@ void overdriveRecovery() {
     CHECK(!accepts(fast, review, e));
 }
 
-#if ONEWIRE_EEPROM_PROFILE_GX2431
+#if ONEWIRE_EEPROM_PROFILE_GX2431 && !defined(ONEWIRE_TEST_PACKED)
 void syntheticStaging(const Profile& p) {
     // Exercise only the private transport fixture. Stop at returned
     // authorization fields, never request a power interval or send 55h.
@@ -375,7 +377,7 @@ int main() {
     registers();
     refusals(2700);
     refusals(3300);
-#if ONEWIRE_EEPROM_PROFILE_GX2431
+#if ONEWIRE_EEPROM_PROFILE_GX2431 && !defined(ONEWIRE_TEST_PACKED)
     syntheticStaging(*p);
 #endif
 }

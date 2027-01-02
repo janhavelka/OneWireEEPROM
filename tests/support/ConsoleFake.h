@@ -35,7 +35,10 @@ struct ConsoleFake {
     ClaimSlot claims[2][2]{};
     Bus buses[2]{};
     Driver drivers[3]{};
-    ReadImage row{};
+    ReadImage row{}, optionalImage{};
+    // Single synthetic participant. GX2431 requires an explicit idle-current bound.
+    LinePart rowPart{secondProfile, 1};
+    LinePopulation rowPopulation{&rowPart, 1, 3300, 3300, 0, 70, 2000, 1000, 0, 0, true, true, true};
     CopyScript script{};
     Ds24b33Image pages[2]{};
     // As in PageLine, the DS2433 position has a synthetic 8 uA bound.
@@ -69,6 +72,10 @@ struct ConsoleFake {
     demo::XferStats stats{1};
     demo::Console console;
 
+    static bool optionalRow(ProfileId part) {
+        return part == ProfileId::Ds28e07 || part == ProfileId::Gx2431;
+    }
+
     static bool optionalPage(ProfileId part) {
         return part == ProfileId::Ds2433 || part == ProfileId::Ds24b33A;
     }
@@ -77,7 +84,7 @@ struct ConsoleFake {
                          const char* revision = "1111111111111111111111111111111111111111",
                          const char* buildVersion = "0.1.0-dev.1")
         : secondProfile(part), second(time, upstream,
-              (optionalPage(part) || part == ProfileId::Gxe00) ? Power::HostOnly : Power::Continuous),
+              (optionalRow(part) || optionalPage(part) || part == ProfileId::Gxe00) ? Power::HostOnly : Power::Continuous),
           console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
@@ -98,6 +105,17 @@ struct ConsoleFake {
             ds2430a.readOnly = true;
             ds2430a.attach(device, ConsoleFamily14);
             secondOperations = 3u | (1u << static_cast<unsigned>(MemoryOp::ReadLock));
+        } else if (optionalRow(part)) {
+            const bool gx = part == ProfileId::Gx2431;
+            if (gx) rowPart.idleUa = 2;
+            device = {ConsoleRow, true};
+            device.image = &optionalImage;
+            for (std::size_t n = 0; n < optionalImage.bytes.size(); ++n)
+                optionalImage.bytes[n] = static_cast<std::uint8_t>(n ^ (gx ? 0x5a : 0xa5));
+            // GX's last user byte is frozen even though copy protection is clear.
+            if (gx) optionalImage.controls = {0, 0x55, 0xaa, 0xff, 0, 0x55, 0xde, 0xaa};
+            else optionalImage.controls = {0xaa, 0, 0xff, 0x55, 0x55, 0xaa, 0x12, 0x34};
+            secondOperations = 7;
         } else if (optionalPage(part)) {
             attachFamily23(second.wires[0], pages[1], part, ConsolePage, ConsoleRow);
             if (part == ProfileId::Ds2433) pageParts[0].idleUa = 8;
@@ -133,8 +151,13 @@ struct ConsoleFake {
             const auto rom = port ? device.rom : n ? ConsolePage : ConsoleRow;
             // The same synthetic ROM on the other port has a separate owner record.
             const auto record = profile == ProfileId::Ds2433 ? 99u : profile == ProfileId::Ds24b33A ? 100u : 19u;
-            const auto bound = drivers[n].bind(buses[port], {rom, {profile, record},
-                {lines[port].id, profile, 2800, 5250, -40, 85}, true, 3, clientSelection});
+            Config config{rom, {profile, record}, {lines[port].id, profile, 2800, 5250, -40, 85},
+                          true, 3, clientSelection};
+            if (optionalRow(profile)) {
+                config.identity.provenance = profile == ProfileId::Ds28e07 ? 101u : 102u;
+                config.window = {lines[port].id, profile, 3300, 3300, 0, 70};
+            }
+            const auto bound = drivers[n].bind(buses[port], config);
             if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
         }
@@ -146,6 +169,11 @@ struct ConsoleFake {
     void setLine(std::size_t n) {
         if (n && secondProfile == ProfileId::Gxe00) {
             lines[n] = gxe00.line(ports[n]);
+            return;
+        }
+        if (n && optionalRow(secondProfile)) {
+            lines[n] = searchLine(ports[n]);
+            lines[n].population = &rowPopulation;
             return;
         }
         if (n && optionalPage(secondProfile)) {

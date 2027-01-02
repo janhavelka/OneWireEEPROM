@@ -239,12 +239,12 @@ class Runner:
             exact(r, **self.binding)
         else:
             exact(r, **{k: None if k == "rom" else 0 for k in TARGET})
-        check(r["elapsed_us"] <= timeout and r["elapsed_us"] <= self.timeout, "device deadline", "failed")
         if self.native:
             check(event["received"] - event["submitted"] >= r["elapsed_us"] + 1000,
                   "inconsistent simulated duration")
         else:
             check(r["elapsed_us"] <= elapsed + allowance(elapsed), "inconsistent device duration")
+        check(r["elapsed_us"] <= timeout and r["elapsed_us"] <= self.timeout, "device deadline", "failed")
         self.timing.append([r["sequence"], command, elapsed, r["elapsed_us"]])
         if self.operations is not None and (r["tx"] or r["rx"]):
             self.operations.append(dict(sequence=r["sequence"], command=command,
@@ -268,7 +268,9 @@ class Runner:
             # Range planning fails before Job::start can acquire or roll back a lease.
             exact(r, status=refusal, **dict(EMPTY, primary=[refusal, 0]))
         elif r["status"] != "Ok":
-            if step and r["status"] == "StalePreimage":
+            if command in ("lock", "protection"):
+                self.check_failed_control(r, trace, elapsed)
+            elif step and r["status"] == "StalePreimage":
                 offsets = edit_result(r, step, self.width)
                 self.check_timing(r, elapsed, len(offsets), scans)
                 if self.native:
@@ -280,7 +282,15 @@ class Runner:
                 except Stop as error:
                     raise Stop(f"terminal {r['status']} ({error})") from error
             raise Stop("terminal " + r["status"], "inconclusive" if self.pending else "failed")
-        elif command == "lock":
+        elif command in ("protection", "lock") and self.p["profile"] in (8, 24):
+            # Two independent F0 80 00 acquisitions. Neither query returns raw control bytes.
+            locked, pages = (1, [4, 2, 2, 3]) if self.p["profile"] == 8 else (0, [2, 3, 4, 2])
+            exact(r, **dict(EMPTY, requested=[128, 8], exposed=[128, 8], tx=28, rx=16, cleanup=OK,
+                            reads=1, acquisitions=2, bytes=8, corroborated_bytes=8,
+                            elapsed_us=r["elapsed_us"], copy_locked=locked, protection=pages))
+            pairs = [128]
+            self.health += 1
+        elif command == "lock" and self.p["profile"] == 10:
             # Only the unlocked DS2430A fixture. Two 66 00 reads, no C3 or F0.
             exact(r, **dict(EMPTY, requested=[0, 1], exposed=[0, 1], tx=26, rx=2, cleanup=OK,
                             reads=1, acquisitions=2, bytes=1, corroborated_bytes=1,
@@ -303,9 +313,8 @@ class Runner:
                 self.health += 1
         else:
             exact(r, **EMPTY)
-        if self.native and command == "lock":
-            check(encode(trace) == encode([275, 4, 256, 6, 0, 0, 0, 0, 2, self.p["rom"], 0, 2,
-                                           [["lock", 0, 0], ["lock", 0, 0]], "", []]), "lock trace")
+        if self.native and command in ("lock", "protection"):
+            self.check_control_trace(trace)
         elif self.native:
             check_trace(trace, self.p, pairs, scans, step if changed else None, recovery)
         else:
@@ -344,6 +353,43 @@ class Runner:
         self.log.record(dict(resolved=r["sequence"], debits=dict(debits), confirmed=r["confirmed"],
                              status=r["status"]))
         self.debits, self.pending = debits, None
+
+    def check_control_trace(self, trace, *, quarantined=False):
+        application = self.p["profile"] == 10
+        effects = [["lock", 0, 0], ["lock", 0, 0]] if application else []
+        # An unlock error adds the quarantine callback after the two acquisitions.
+        expected = [276 if quarantined else 275, 4, 256, 6, 0, 0, 0, 0, 2, self.p["rom"], 0, 2,
+                    effects, "", [] if application else [128, 128]]
+        check(encode(trace) == encode(expected), "lock trace" if application else "physical trace")
+
+    def check_failed_control(self, r, trace, elapsed):
+        # Only native observation fixtures issue these queries. A partial
+        # trace cannot establish the pair or a passive pre-dispatch refusal.
+        application = self.p["profile"] == 10
+        region = [0, 1] if application else [128, 8]
+        field = "application_locked" if application else "copy_locked"
+        check("protection" not in r and r.get(field) is None, "decoded failed control")
+        if not r["reads"]:
+            span = region if r["requested"] is not None else None
+            check(field not in r and r["status"] in ("UnsupportedProfile", "StaleBinding", "Protected",
+                                                      "Busy", "Timeout", "InvalidArgument"),
+                  "unexpected control refusal")
+            exact(r, **dict(EMPTY, primary=[r["status"], 0], requested=span, exposed=span))
+            check_trace(trace, self.p)
+            return
+        expected = dict(EMPTY, requested=region, exposed=region, reads=1, acquisitions=2,
+                        tx=26 if application else 28, rx=2 * region[1], elapsed_us=r["elapsed_us"])
+        expected[field] = None
+        if not application and r["status"] == "ConflictingReads":
+            expected.update(primary=["ConflictingReads", 0], cleanup=OK, phase="Compare", index=0, failed=region)
+        else:
+            # Only the tested BackendFull fault has a verified unlock trace.
+            count = 0 if application else 8
+            expected.update(status="BufferTooSmall", cleanup=["BufferTooSmall", -17],
+                            bytes=count, corroborated_bytes=count)
+        exact(r, **expected)
+        self.check_control_trace(trace, quarantined=r["status"] == "BufferTooSmall")
+        self.check_timing(r, elapsed, 1)
 
     def check_failed_job(self, r, elapsed, span, step):
         # stepJob records each dispatch, including a possible final failure.
@@ -622,7 +668,9 @@ class Runner:
         self.diagnostics(startup=not self.selected)
         self.command(f"discover {self.p['port']}")
         self.select()
-        if self.p["profile"] == 10:
+        if self.p["profile"] in (8, 24):
+            self.command(f"protection {self.target}")
+        if self.p["profile"] in (8, 10, 24):
             self.command(f"lock {self.target}")
         self.read()
         self.read("selftest")

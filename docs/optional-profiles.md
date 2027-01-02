@@ -134,6 +134,8 @@ from owner records and use a reviewed 3.0 to 5.25 V standard-speed window.
 Use the same ordinary read and control inspection calls as for DS2431.
 The four 32-byte pages end at 007Fh. Corroboration reads each complete
 eight-byte row twice. Inspect 0080h through 0087h separately.
+The native [`ds28e07` plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+checks both queries and ordinary reads with a simulated owner for ID 8.
 
 [ADI Rev 7](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28E07.pdf)
 pp. 8 and 13 conflict with Fig. 7b. A reserved read at 00FFh returns
@@ -458,6 +460,10 @@ The [V7.4 extract, pp. 1 and 31](https://www.gxcas.com/uploads/files/202509/GX24
 lists GX2431D-T&R in a 4 × 4 mm DFN-6 at 0.95 mm pitch with ground
 on pin 1 and DQ on pin 2. Review that footprint separately from DS2431Q.
 The extract cannot establish V7.3 applicability to a supplied lot.
+Use the [`gx2431` plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+for simulated reads and control inspection on ID 24. The fixture has
+copy protection clear and a frozen last user byte. The console reports
+copy protection and four page modes only.
 
 Declare every position and supply `LinePart::idleUa`. Verify startup,
 rail and signal margins for that population. At standard speed include

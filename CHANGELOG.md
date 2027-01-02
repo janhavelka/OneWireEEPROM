@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add DS28E07 and GX2431D read and control observations to the native
+  console fixtures, offline runner and extracted package tests. Check
+  same-ROM substitutions and withhold decoded results on failure.
 - Add simulated DS2433 and DS24B33A read observations and replay.
   Check same-ROM substitutions against the original DS24B33 and test
   both optional profiles from an extracted package.
