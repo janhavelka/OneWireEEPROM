@@ -8,7 +8,7 @@ from secrets import token_hex
 from hil_bench import actions, synthetic_grants
 from hil_capture import capture_one, captures, check_sheet, load_test
 from hil_io import Evidence, Journal, Live, Native, NativeReplyError, digest, frozen_call, read_json, revision
-from hil_plan import SWEEP_US, admit, validate_plan
+from hil_plan import FAMILY14_FIXTURES, SWEEP_US, admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
                           encode, exact, extent, failure, minimum_wire_us, negotiate, read_pair_tx, read_result, uint, wire_counts,
@@ -464,7 +464,7 @@ class Runner:
             self.check_health(r)
             exact(r, bound=1, initialized=1, observed_present=1, rom_crc_valid=1,
                   geometry=[len(self.image), 32, self.width], family=int(p["rom"][:2], 16),
-                  serial=p["rom"][2:14], startup_us=0 if p["profile"] == 10 else 2000,
+                  serial=p["rom"][2:14], startup_us=0 if p["profile"] in FAMILY14_FIXTURES else 2000,
                   copy_hold_us=COPY_HOLD_US[p["profile"]])
         counters, console = r["telemetry"], r["console"]
         check(len(counters) == 8 and len(console) == 9 and uint(r["counter_epoch"], minimum=1)
@@ -671,7 +671,7 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
         admit(not require_live or mode == "live", "live execution required")
         p = decode(encode(plan))
         baseline, jobs = validate_plan(p)
-        if p["profile"] == 10:
+        if p["profile"] in FAMILY14_FIXTURES:
             admit(mode != "live" and worksheet is None and bench is None, "native observation only")
         if mode == "live":
             claim(session, transport, p, worksheet, bench)

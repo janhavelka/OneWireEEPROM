@@ -19,20 +19,27 @@ int main(int argc, char** argv) {
     const Command* fixturePlan{};
     std::uint64_t sequence{};
     const bool campaign = argc >= 2 && std::string_view(argv[1]) == "--campaign";
-    const bool ds2430a = campaign && argc == 3 && std::string_view(argv[2]) == "ds2430a";
+    using onewireeeprom::ProfileId;
+    auto part = ProfileId::Ds24b33;
+    if (campaign && argc == 3) {
+        const std::string_view name(argv[2]);
+        if (name == "ds2430a") part = ProfileId::Ds2430a;
+        else if (name == "gxe00") part = ProfileId::Gxe00;
+        else return 2;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--plain") style = Style::Plain;
     else if (argc == 2 && std::string_view(argv[1]) == "--ansi") style = Style::Ansi;
     else if (argc == 4 && std::string_view(argv[1]) == "--fake-plan") {
         fixturePlan = findCommand(argv[2]);
         if (!fixturePlan || fixturePlan->risk != Risk::Maintenance || !number(argv[3], sequence)) return 2;
-    } else if (argc != 1 && !(campaign && argc == 2) && !ds2430a) return 2;
+    } else if (argc != 1 && !(campaign && (argc == 2 || argc == 3))) return 2;
 #ifdef _WIN32
     if (style == Style::Machine && _setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
 #endif
 #ifdef ONEWIRE_TEST_PACKED
-    onewireeeprom::test::CampaignFake fixture(style, ds2430a, onewireeeprom::sourceRevision(), onewireeeprom::version());
+    onewireeeprom::test::CampaignFake fixture(style, part, onewireeeprom::sourceRevision(), onewireeeprom::version());
 #else
-    onewireeeprom::test::CampaignFake fixture(style, ds2430a);
+    onewireeeprom::test::CampaignFake fixture(style, part);
 #endif
     if (campaign) fixture.startCampaign();
     if (!fixture.ready) return 1;

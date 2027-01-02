@@ -4,16 +4,18 @@
 | --- | --- |
 | Stage | 64 |
 | Status | PARTIAL |
-| Revision | 8629b6ec817a703049e985e1190055738164cb48 |
+| Revision | e05c65dc9b835405a627dc07916fc831d755b84f |
 | Outputs | `profile-integration` |
 | Checks | PASS |
 
 ## Evidence
 
-2027-01-02. The revision above identifies the inspected base for the
-DS2430A host diff. Its two provisional scope rows use that base pending
-the runner commit. They cover standard speed on native fake port 1 only.
-The [package checkpoint](#package-checks) landed in that base.
+2027-01-02. The revision above delivered the DS2430A host changes and
+identifies the inspected package. Its read and lock-status rows cover
+standard speed on native fake port 1. Application-read and capture cover
+the extracted read-only client only. The new GXE00 read row uses the
+inspected base provisionally pending the runner commit. It also covers
+native fake port 1 only.
 
 ### Inputs
 
@@ -26,7 +28,8 @@ The [package checkpoint](#package-checks) landed in that base.
   Later additions extended the inventories and fixtures. Compared the
   [joined acceptance](prompt_40.md#acceptance) recorded in `f3e8916`
   with the first checkpoint. Since `ab221ee` the base added the package
-  harness and read-only test mode. The production paths were unchanged.
+  harness and read-only test mode, then the DS2430A changes below.
+  The GXE00 driver, timing predicate and registry match the producer.
 - Checked the [comparison pins](../prompts/SOURCE_MAP.md#consumer-comparison)
   from local commit objects only. Read TEDS `b4ef8dc` files `64_hil-class-one.md`,
   `68_multi-node-adapter.md` and `72_legacy-register-adapter.md` for owner
@@ -39,8 +42,9 @@ The [package checkpoint](#package-checks) landed in that base.
   for manufacturer documents.
 
 All selected rows below use `ab221eea5a40080a7cb396c786ad1683eeaff411`.
-They are producer inputs. Only the protocol 1 capability bits are compared
-by the package matrix. ID 14 requires the [45](prompt_45.md) simulator
+They are producer inputs. The package matrix checks protocol 1 masks
+across the registry and exercises the two family 14h fixtures below.
+ID 14 requires the [45](prompt_45.md) simulator
 through 46. Stage 50 supplies only a DS2502 simulation isolation check.
 GX28E07 and GX28EC20 remain unavailable under [53](prompt_53.md).
 
@@ -102,8 +106,37 @@ firmware source or electrical assumption supplies a route.
   and 26 TX bytes. Status returns two bytes, EEPROM returns 64.
   No live endpoint, worksheet, maintenance grant or inferred part.
   `scripts/test_hil.py` rejects malformed plans and altered evidence.
-  `check_console_replay.check_ds2430a` exercises both the checkout
+  `check_console_replay.check_family14` exercises both the checkout
   and the packed test path in `test_distribution.verify_profile_selection`.
+
+### GXE00 observation
+
+Rechecked the [April 2023 GXE00 V2.0 sheet, pp. 1, 3, 7-8, Fig. 6 and pp. 22-23](https://doc.chipmall.com/datasheet/rev_2503080505_gxcas-gxe00_c50598354.pdf#page=7)
+through the distributor copy. The 14h ROM and one-byte address do not
+establish compatibility with DS2430A. Use the existing [53](prompt_53.md)
+ID 25 entry. The 15.3 kbit/s limit gives the producer's 65,360 ns slot
+floor. No programming, application register, lock or V2.1 claim.
+
+- Extracted the slot responder and two-device population from
+  `tests/test_gxcas.cpp` into `tests/support/Gxe00Page.h`. Its F0h
+  data are A0h through BFh. It rejects a second address byte or wrap.
+  `ConsoleFake::setLine` retains the GXE00 and DS2431 A2+ population
+  and 6 microseconds of recovery on reconfiguration. The transport is host-only.
+  The two family 14h owners bind the same synthetic ROM independently.
+- `console_host --campaign gxe00` uses the existing console read job.
+  `CampaignFake` records both offsets. The `gxe00` plan in
+  `scripts/hil_plan.py` requires port and profile masks of 3, two ROMs
+  and observation only. `hil_campaign.execute` excludes live, bench and
+  worksheet use. The runner compares a pair against four searches,
+  256 triplets, six resets, two matches, 26 TX and 64 RX bytes, 275
+  callbacks and zero effects. The minimum for 1,488 slots plus six
+  mixed-line resets is 103,015 microseconds rounded down in `hil_protocol.py`.
+- `gxe00Observation` in `tests/test_console.cpp` exercises a final-byte
+  request, invalid span, revoked authority, sibling and route mismatch,
+  unsupported commands and failure during acquisition. The runner tests
+  reject wrong inventory, profile, mask and mode, and detect altered
+  replies and addresses. Checkout and extracted replay check help and
+  refusal without traffic in both directions, including both IDs enabled.
 
 ### Package checks
 
@@ -192,6 +225,40 @@ The archives identify the base. The external harness includes this diff.
 - NOT RUN. Hosted checks under OWE-D052, target builds, physical
   campaigns, independent interoperability and publication.
 
+### Third checkpoint results
+
+2027-01-02, same Windows tools. Checked `e05c65d` and the working diff.
+The supplied 63-test native wrapper receipt is for `8629b6e` only.
+
+- PASS. PlatformIO 6.1.19 CLI validation via
+  `python scripts/check_package.py P --candidate e05c65dc9b835405a627dc07916fc831d755b84f`.
+  Consumer (126 members) and support (13) identify the same revision.
+  Repeated `python scripts/test_distribution.py OUT --profile-matrix P`
+  with the original harness and with the new external fixtures. Each
+  run covered the first checkpoint's 38 selections and 114 CTest cases
+  including `packed_capture --read-only`. The final harness passed
+  both family 14h replays where selected, opposite ID and speed
+  refusals, linked symbol checks and separate missing-source rejections
+  for `Ds2430a.cpp` and `Gxe00.cpp`.
+- PASS. Working-copy pack after the guide edits, same member counts,
+  identity `unverified`. Ninja Release direct `packed_client` with
+  `standard:1,2,3,4,25` and `rom_crc_example` passed. The candidate
+  above predates the guide edits.
+- PASS. Same three strict Ninja Release selections and flags as the
+  second checkpoint. Each passed `console`, `console_fuzz`, `ds2430a`,
+  `gxcas`, `runner_fuzz`, `runner` (133/133) and checkout replay. Rebuilt
+  and reran the console cases and replay after review. The ID 25
+  `hil.py` template, dry run, native and replay passed with 292 bytes
+  observed and no live result. The first ID 10 runner attempt read the
+  report index during its revision update. After aligning the report and
+  index, both single-option suites passed with those files held steady.
+- PASS. Matched 60 operation rows across the 12 alternative reports to
+  the input revisions and checked all five single-producer bindings.
+  Rechecked the local comparison commits and the three TEDS inputs above.
+  Repository, whitespace and prompt eligibility checks passed.
+- NOT RUN. Hosted checks under OWE-D052. No target build, physical
+  qualification, independent interoperability, acceptance or publication.
+
 ## Review
 
 First checkpoint. Reread prompt 64 and checked the package and test diff. Passive
@@ -220,12 +287,23 @@ ending normalization. All three reruns passed with the same runner
 digest before and after the series (`ce9e58d634de`).
 Phase c review and committed acceptance remain open.
 
+Third checkpoint. Reread prompt 64. Two fresh parallel read-only reviews
+inspected the stage from `8ea0c7d` through `e05c65d` plus the working diff.
+The C++ review found incomplete failure assertions. An instrumented
+replay confirmed that a conflicting pair reports 26 TX, 64 RX and two
+acquisitions, while replacement before the closing check reports 12 TX,
+32 RX and zero acquisitions. Tests now require those counts, zero valid
+bytes and null data and CRC in both cases. The Python review found that
+passive refusals could carry unexpected fields unnoticed. Reproduced
+with a fabricated lock value. Replay now requires the exact target and
+an empty refusal result, and rejected the injected field. Added a dirty
+GXE00 package check alongside DS2430A. No production change was needed.
+
 ## Next action
 
-Continue 64 b. Repack the committed candidate, rerun the selection
-matrix including `packed_capture` and update the two provisional row
-revisions. Next integrate GXE00 reads with the explicit population
-and same-family substitution checks in both directions. Keep OTP,
+Continue 64 b. Update the provisional GXE00 row to the implementing
+commit and repack it. Next compare family 23h reads on DS2433,
+DS24B33A and the original DS24B33 with exact owner records. Keep OTP,
 changes to locks, secrets and EPROM pulses outside the console.
 Compare literal traces per operation, finish
 native selection coverage and bind each delivered row to its producer.
@@ -273,11 +351,22 @@ Keep switched assists subject to Q023 and fast routing with 65.
     {
       "reference": "DS2430A host observation and lock status on 8629b6e plus diff, CLI replay, layout and Doxygen",
       "result": "PASS"
+    },
+    {
+      "reference": "e05c65d extracted package, two-region client and 38 selections with both family 14h owners",
+      "result": "PASS"
+    },
+    {
+      "reference": "GXE00 native read, refusal and replay on e05c65d plus diff, three strict checkout selections",
+      "result": "PASS"
     }
   ],
   "scope": {
-    "64:ds2430a.rev326/read": "8629b6ec817a703049e985e1190055738164cb48",
-    "64:ds2430a.rev326/lock-status": "8629b6ec817a703049e985e1190055738164cb48"
+    "64:ds2430a.rev326/read": "e05c65dc9b835405a627dc07916fc831d755b84f",
+    "64:ds2430a.rev326/lock-status": "e05c65dc9b835405a627dc07916fc831d755b84f",
+    "64:ds2430a.rev326/application-read": "e05c65dc9b835405a627dc07916fc831d755b84f",
+    "64:ds2430a.rev326/capture": "e05c65dc9b835405a627dc07916fc831d755b84f",
+    "64:gxe00.v20/read": "e05c65dc9b835405a627dc07916fc831d755b84f"
   },
   "uses": {
     "64:ds2430a.rev326/read": {
@@ -285,6 +374,15 @@ Keep switched assists subject to Q023 and fast routing with 65.
     },
     "64:ds2430a.rev326/lock-status": {
       "40:ds2430a.rev326/lock-status": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds2430a.rev326/application-read": {
+      "40:ds2430a.rev326/application-read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds2430a.rev326/capture": {
+      "40:ds2430a.rev326/capture": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:gxe00.v20/read": {
+      "53:gxe00.v20/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
     }
   },
   "archive": null,

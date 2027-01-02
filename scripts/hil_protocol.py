@@ -16,7 +16,7 @@ ROUTE = ("port", "backend", "speed", "connection", "configuration", "master")
 TARGET = (*ROUTE, "epoch", "profile", "rom")
 LIMITS = ("max_line", "max_job_bytes", "limit", "max_units", "ports", "profiles")
 # Minimum uninterrupted holds in the standard-speed registry, by exact profile.
-COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 10: 10000}
+COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 10: 10000, 25: None}
 
 
 class Stop(ValueError):
@@ -193,7 +193,7 @@ def extent(offset, size, width):
 
 def read_pair_tx(profile):
     # Each bracketed F0 read has two searches, Match ROM and one or two address bytes.
-    return 26 if profile == 10 else 28
+    return 26 if profile in (10, 25) else 28
 
 
 def read_result(r, command, image, width, offset, length, rounds=1, *, profile=None):
@@ -285,14 +285,16 @@ def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False)
     resets, slots = wire_intervals(tx + rx, pairs, scans, changed)
     mixed = len({rom[:2] for rom in plan["inventory"]}) > 1
     reset = 480 + (480 if mixed else 60 + 240 + 5)
+    # GXE00 V2.0 pp. 22-23, 15.3 kbit/s. Round down only after summing slots.
+    slot_ns = 65360 if plan["profile"] == 25 else 65000
     if callbacks:
         # TransportCall::command covers each reset and ordinary slot. The
         # powered callback can return before the rising edge, and complete
         # can run after the hold. Exclude that slot and all autonomous time.
         # Whole-us counters can lose <1 us per interval. Budget the worst
         # case of bit callbacks, including software search triplets.
-        return (reset - 1) * resets + (65 - 1) * (slots - changed)
-    duration = reset * resets + 65 * slots
+        return (reset - 1) * resets + (slot_ns - 1000) * (slots - changed) // 1000
+    duration = reset * resets + slot_ns * slots // 1000
     if changed:
         # The hold can overlap the tail of the final E/S slot (MSB zero).
         # Count only minimum low (rounded down) and programming offset there.

@@ -116,14 +116,15 @@ This mode uses GCC, GNU nm and the extracted archives. It needs no
 fixture commits. It builds the default, each addition alone, all additions
 together and each single omission. The regular `--candidate-pack` suite
 includes the DS2430A, GXE00 and combined cases. Both modes also reject
-a missing DS2430A source and the checkout-only overdrive configurations.
+a missing DS2430A or GXE00 source and checkout-only overdrive configurations.
 
 For each build, compare compiler inputs, linked symbols, registry, both
 passive handshakes and the runner's operation masks. Check wrong target
 requests with the simulator callback counter. The separate `packed_capture`
 client runs the DS2430A read-only cases when selected and refusal cases
-otherwise. With ID 10 selected, replay also exercises the simulated
-read and lock queries and rejects GXE00 substitution on the same ROM.
+otherwise. For each enabled family 14h profile, replay checks simulated
+reads and rejects substitution of the other ID on the same ROM before
+traffic. Only the DS2430A fixture offers the read-only lock query.
 The harness stays outside both archives. These checks cover
 selection and simulated reads. They do not qualify a firmware route.
 

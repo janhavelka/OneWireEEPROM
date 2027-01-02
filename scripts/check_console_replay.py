@@ -9,7 +9,7 @@ from check_promptset import workspace
 from hil_campaign import execute
 from hil_io import Native
 from hil_plan import OPTIONAL_PROFILES, fixture
-from hil_protocol import correlated, exact, negotiate, terminal
+from hil_protocol import BASE_FIELDS, EMPTY, TARGET, correlated, exact, negotiate, terminal
 
 
 def run(executable, lines, *args):
@@ -26,17 +26,21 @@ def records(transcript, sequences):
     return {seq: correlated(line, identity, seq) for line, seq in zip(lines, sequences)}
 
 
-def check_ds2430a(executable, selection):
+def check_family14(executable, selection, fixture_name):
     """Run the same independent owner and protocol checks on checkout and extracted builds."""
-    plan = fixture("ds2430a")
+    plan = fixture(fixture_name)
+    profile = plan["profile"]
+    sibling = 25 if profile == 10 else 10
+    eligible = ("read", "lock") if profile == 10 else ("read",)
+    refused = (f"read {sibling} 0 1 0 1", f"lock {sibling} 0 1", f"read {profile} 1 1 0 1",
+               f"read {profile} 0 2 0 1", f"protection {profile} 0 1", f"update {profile} 0 1 19 1 1 1")
+    refused += ("lock 10 1 1", "lock 10 0 2") if profile == 10 else ("lock 25 0 1",)
     plan.update({key: selection[key] for key in ("version", "source", "profiles")})
     io = Native(executable)
     io.open(plan)
     try:
         for sequence, line in enumerate(("version", "select 1 " + plan["rom"], "help lock", "help read",
-                                         "help protection", "help update", "read 25 0 1 0 1", "lock 25 0 1",
-                                         "lock 10 1 1", "lock 10 0 2", "protection 10 0 1",
-                                         "update 10 0 1 19 1 1 1"), 1):
+                                         "help protection", "help update", *refused), 1):
             frame = f"1 {int(sequence != 1)} {sequence} {line}\n".encode("ascii")
             (raw,), trace = io.exchange(frame, plan["timeout_us"])
             command = line.split()[0]
@@ -50,10 +54,14 @@ def check_ds2430a(executable, selection):
             elif command == "help":
                 (entry,) = row["commands"]
                 name = line.split()[1]
-                if entry[0] != name or entry[-1] != int(name in ("read", "lock")):
-                    raise ValueError(f"wrong DS2430A eligibility for {name}")
+                if entry[0] != name or entry[-1] != int(name in eligible):
+                    raise ValueError(f"wrong {fixture_name} eligibility for {name}")
             else:
-                exact(row, profile=10, rom=plan["rom"])
+                exact(row, **{key: plan[key] for key in TARGET})
+                if not ok:
+                    if row.keys() != BASE_FIELDS:
+                        raise ValueError(f"unexpected fields on refused {line}")
+                    exact(row, **dict(EMPTY, primary=["UnsupportedProfile", 0]))
     finally:
         io.close()
     with workspace(executable.parent) as temp:
@@ -103,7 +111,9 @@ def check(executable, optional=()):
     expected["profiles"].extend(by_id[number] for number in optional)
     negotiate(rows[1], expected)
     if 10 in optional:
-        check_ds2430a(executable, expected)
+        check_family14(executable, expected, "ds2430a")
+    if 25 in optional:
+        check_family14(executable, expected, "gxe00")
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
     if (rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or

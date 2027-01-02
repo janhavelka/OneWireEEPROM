@@ -4,6 +4,7 @@
 #include "Console.h"
 #include "Ds2430aChip.h"
 #include "FakeBus.h"
+#include "Gxe00Page.h"
 #include "TestLine.h"
 
 #include <algorithm>
@@ -14,7 +15,7 @@ namespace onewireeeprom::test {
 namespace demo = onewireeeprom::example;
 inline constexpr RomId ConsoleRow{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 inline constexpr RomId ConsolePage{0x23, 1, 2, 3, 4, 5, 6, 0x28};
-inline constexpr RomId ConsoleDs2430a{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
+inline constexpr RomId ConsoleFamily14{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
 inline constexpr ProfileId ConsoleProfile = ProfileId::Ds2431A2Plus;
 inline constexpr std::array<std::uint8_t, 8> ConsoleControls{255,255,255,255,255,0x55,0x12,0x34};
 inline constexpr Region ConsoleControlRegion{RegionKind::Control, {128, 8}};
@@ -25,7 +26,8 @@ struct ConsoleFake {
     Time time{};
     Upstream upstream{};
     FakeBus first{time, upstream, Power::Continuous};
-    FakeBus second{time, upstream, Power::Continuous};
+    const ProfileId secondProfile;
+    FakeBus second;
     Transport ports[2]{first.port(0), second.port(0)};
     CopyCircuit circuits[2]{syntheticCircuit(ports[0].line), syntheticCircuit(ports[1].line)};
     LineEnvelope lines[2]{};
@@ -36,6 +38,7 @@ struct ConsoleFake {
     CopyScript script{};
     Ds24b33Image pages[2]{};
     Ds2430aChip ds2430a{};
+    Gxe00Page gxe00{second.wires[0]};
     unsigned secondOperations{15};
     std::array<demo::JobUnit, 9> privateSteps{};
     std::size_t privateCount{};
@@ -61,10 +64,11 @@ struct ConsoleFake {
     demo::XferStats stats{1};
     demo::Console console;
 
-    explicit ConsoleFake(demo::Style style = demo::Style::Machine, bool useDs2430a = false,
+    explicit ConsoleFake(demo::Style style = demo::Style::Machine, ProfileId part = ProfileId::Ds24b33,
                          const char* revision = "1111111111111111111111111111111111111111",
                          const char* buildVersion = "0.1.0-dev.1")
-        : console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
+        : secondProfile(part), second(time, upstream, part == ProfileId::Gxe00 ? Power::HostOnly : Power::Continuous),
+          console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
         for (std::size_t n = 0; n < row.bytes.size(); ++n) row.bytes[n] = static_cast<std::uint8_t>(n);
@@ -77,14 +81,17 @@ struct ConsoleFake {
         first.wires[0].devices[1] = {ConsolePage, true};
         first.wires[0].devices[1].ds24b33 = &pages[0];
         auto& device = second.wires[0].devices[0];
-        if (useDs2430a) {
+        if (part == ProfileId::Gxe00) {
+            gxe00.attach(ConsoleFamily14, ConsoleRow);
+            secondOperations = 3;
+        } else if (part == ProfileId::Ds2430a) {
             ds2430a.readOnly = true;
-            ds2430a.attach(device, ConsoleDs2430a);
+            ds2430a.attach(device, ConsoleFamily14);
             secondOperations = 3u | (1u << static_cast<unsigned>(MemoryOp::ReadLock));
-        } else {
+        } else if (part == ProfileId::Ds24b33) {
             device = {ConsolePage, true};
             device.ds24b33 = &pages[1];
-        }
+        } else return;
         ready = true;
         for (std::size_t n = 0; n < 2; ++n) {
             auto& circuit = circuits[n];
@@ -95,10 +102,9 @@ struct ConsoleFake {
             circuit.sourceMaxMv = 5250;
             circuit.edge = {500, 1000};
             circuit.releaseUs = 10012;
-            lines[n] = copyLine(circuit, true, 1000, 5001);
+            setLine(n);
             ports[n].envelope = &lines[n];
-            ports[n].circuit = &circuit;
-            ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
+
             ports[n].maxTxBytes = ports[n].maxRxBytes = 32;
             ports[n].callbackUs = callbackMaxUs;
             const auto bound = buses[n].bind({ports[n], claims[n], 2, false, clientSelection});
@@ -109,14 +115,26 @@ struct ConsoleFake {
         }
         for (std::size_t n = 0; n < 3; ++n) {
             const auto port = n == 2 ? 1u : 0u;
-            const auto part = port && useDs2430a ? ProfileId::Ds2430a : n ? ProfileId::Ds24b33 : ConsoleProfile;
+            const auto profile = port ? secondProfile : n ? ProfileId::Ds24b33 : ConsoleProfile;
             const auto rom = port ? device.rom : n ? ConsolePage : ConsoleRow;
-            const auto bound = drivers[n].bind(buses[port], {rom, {part, 19},
-                {lines[port].id, part, 2800, 5250, -40, 85}, true, 3, clientSelection});
+            const auto bound = drivers[n].bind(buses[port], {rom, {profile, 19},
+                {lines[port].id, profile, 2800, 5250, -40, 85}, true, 3, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
         }
         console.setRxObservable(true);
+    }
+
+    bool family14() const { return secondProfile == ProfileId::Ds2430a || secondProfile == ProfileId::Gxe00; }
+
+    void setLine(std::size_t n) {
+        if (n && secondProfile == ProfileId::Gxe00) {
+            lines[n] = gxe00.line(ports[n]);
+            return;
+        }
+        lines[n] = copyLine(circuits[n], true, 1000, 5001);
+        ports[n].circuit = &circuits[n];
+        ports[n].supply = CopySupply{2500, 2800, 5250, 0, 10006};
     }
 
     FakeBus& bridge(std::size_t n) { return n ? second : first; }
@@ -244,7 +262,7 @@ struct ConsoleFake {
     void observeEvent(const Event& e) {
         if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) count(1);
         if (e.op == Op::Read && (previousMode == Wire::Mode::ReadMemory ||
-            (ds2430a.readOnly && previousMode == Wire::Mode::Selected))) count(2);
+            (family14() && previousMode == Wire::Mode::Selected))) count(2);
         previousMode = e.mode;
         if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) {
             count(3);
@@ -338,7 +356,7 @@ private:
         ++owner.configuration;
         f.ports[port].line.configuration = owner.configuration;
         f.circuits[port].line = f.ports[port].line;
-        f.lines[port] = copyLine(f.circuits[port], true, 1000, 5001);
+        f.setLine(port);
         auto result = f.buses[port].bind({f.ports[port], f.claims[port], 2, false, clientSelection});
         for (auto i = firstDriver; i < end && result.ok(); ++i) {
             auto config = configurations[i - firstDriver];

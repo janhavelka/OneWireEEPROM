@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import check_package
 
-from check_console_replay import check_ds2430a
+from check_console_replay import check_family14
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
                            check_distribution_text, check_source_layout, copy_members,
                            drop_platformio_overrides, git, prepare_client, verify_archive)
@@ -400,7 +400,7 @@ def build_console(base, pack, version, revision, parts=None):
     harness = base / "harness"
     copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
                                           "support/CampaignFake.h", "support/CrossProfileCases.h",
-                                          "support/Ds2430aChip.h"))
+                                          "support/Ds2430aChip.h", "support/Gxe00Page.h"))
     client, support = pack / "client", pack / "TestSupport"
     core, build = client / "OneWireEEPROM", base / "build"
     common = core / "examples/common"
@@ -503,8 +503,9 @@ def verify_profile_selection(host, parts, version, revision):
             exact(passive(sequence, f"read {profile} {speed} 1 0 1", "UnsupportedProfile"), profile=2)
     finally:
         io.close()
-    if "DS2430A" in parts:
-        check_ds2430a(host, plan)
+    for part in ("DS2430A", "GXE00"):
+        if part in parts:
+            check_family14(host, plan, part.lower())
     for part, (profile, speed, mask, capacity, unit) in OPTIONAL_PROFILES.items():
         for bit in (1, 2, 4, 8, 2048):
             request = dict(plan, profile=profile, speed=speed, capacity=capacity, unit=unit, operations=bit)
@@ -551,12 +552,14 @@ def verify_profile_matrix(base, pack, version, revision, full):
         list(pool.map(verify_case, cases))
 
     # A same-family source and an unlisted copy must not replace the selected implementation.
-    dirty = base / "dirty"
-    shutil.copytree(pack / "client", dirty)
-    (dirty / "OneWireEEPROM/src/Ds2430a.cpp").rename(dirty / "OneWireEEPROM/src/unlisted.cpp")
-    configure(dirty, base / "missing", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
-              "-DONEWIRE_EEPROM_PROFILE_DS2430A=ON", "-DONEWIRE_TEST_EXPECTED_SELECTION=standard:1,2,3,4,10",
-              expected_error="Ds2430a.cpp")
+    for part in ("DS2430A", "GXE00"):
+        source = PARTS[part][1]
+        dirty = base / ("dirty-" + part.lower())
+        shutil.copytree(pack / "client", dirty)
+        (dirty / "OneWireEEPROM/src" / source).rename(dirty / "OneWireEEPROM/src/unlisted.cpp")
+        configure(dirty, base / ("missing-" + part.lower()), f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
+                  *profile_flags((part,)), f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids((part,))}",
+                  expected_error=source)
 
 
 def verify_conflicts(base, pack, other, revision):

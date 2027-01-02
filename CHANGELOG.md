@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Exercise read-only GXE00 observations in the simulated console and
+  offline runner. Check that DS2430A and GXE00 refuse each other's IDs
+  even with the same ROM.
 - Add simulated DS2430A EEPROM reads and read-only application lock status
   to the console and offline runner. Rebuild clients with the library for
   the appended `Ds2430aRead::lockAcquisitions` count.

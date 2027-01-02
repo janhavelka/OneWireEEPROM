@@ -59,7 +59,7 @@ struct Harness {
     ConsoleFake f{};
     Transcript text;
     std::uint64_t seq{};
-    explicit Harness(bool ds2430a = false) : f(Style::Machine, ds2430a) { CHECK(f.ready && !f.wireCalls()); }
+    explicit Harness(ProfileId part = ProfileId::Ds24b33) : f(Style::Machine, part) { CHECK(f.ready && !f.wireCalls()); }
     void input(std::string_view line) {
         for (char c : line) f.console.feed(static_cast<std::uint8_t>(c), f.time.caller);
     }
@@ -260,7 +260,7 @@ void diagnostics() {
 
 void ds2430aObservation() {
 #if ONEWIRE_EEPROM_PROFILE_DS2430A
-    Harness h(true);
+    Harness h(ProfileId::Ds2430a);
     h.start();
     h.command("select 1 140102030405068f");
     CHECK(h.has("\"profile\":10") && h.has("\"status\":\"Ok\""));
@@ -335,6 +335,56 @@ void ds2430aObservation() {
     h.start();
     h.command("select 1 140102030405068f");
     CHECK(h.has("InvalidArgument") && !h.f.wireCalls());
+#endif
+}
+
+void gxe00Observation() {
+#if ONEWIRE_EEPROM_PROFILE_GXE00
+    for (unsigned fault = 0; fault < 3; ++fault) {
+        Harness h(ProfileId::Gxe00);
+        h.start();
+        h.command("select 1 140102030405068f");
+        CHECK(h.has("\"profile\":25") && h.has("\"status\":\"Ok\""));
+        h.command("timeout 19999");
+        CHECK(h.has("\"status\":\"Ok\""));
+        h.command("select 1 140102030405068f");
+        h.command("init");
+        CHECK(h.has("\"status\":\"Ok\""));
+        const auto before = h.f.wireCalls();
+        h.command("help lock");
+        CHECK(h.has("\"lock\",\"lock_info security-locked\",3,3,2,\"target\",0"));
+        for (auto line : {"lock 10 0 1", "read 10 0 1 0 1", "lock_info 25 0 1", "security-locked 25 0 1",
+                          "read 25 1 1 0 1", "read 25 0 2 0 1", "protection 25 0 1", "write 25 0 1 19 1 1 1"}) {
+            h.command(line);
+            CHECK(h.has("\"status\":\"UnsupportedProfile\""));
+        }
+        h.command("read 25 0 1 31 2");
+        CHECK(h.has("OutOfRange"));
+        h.f.live = false;
+        h.command("read 25 0 1 0 1");
+        CHECK(h.has("\"status\":\"Protected\"") && h.f.wireCalls() == before);
+        h.f.live = true;
+        auto& page = h.f.gxe00;
+        page.corrupt = fault == 1;
+        page.replace = fault == 2;
+        h.command("read 25 0 1 31 1");
+        const auto read = h.seq;
+        h.finish();
+        CHECK(page.header == 0xf0 && !h.f.retained(1) && !h.f.second.powered());
+        if (fault) {
+            CHECK(h.has(page.replace ? "\"status\":\"StaleBinding\"" : "\"status\":\"ConflictingReads\""));
+            CHECK(h.has(page.replace ? "\"tx\":12,\"rx\":32" : "\"tx\":26,\"rx\":64"));
+            CHECK(h.has(page.replace ? "\"bytes\":0,\"acquisitions\":0" : "\"bytes\":0,\"acquisitions\":2"));
+            CHECK(h.has("\"raw_bytes\":0,\"corroborated_bytes\":0") && h.has("\"data\":null") &&
+                  h.has("\"crc32\":null"));
+            CHECK(page.frames == (page.replace ? 1u : 2u));
+        } else {
+            CHECK(page.frames == 2 && page.received == 256);
+            CHECK(h.has("\"data\":\"bf\"") && h.has("\"tx\":26,\"rx\":64") &&
+                  h.has("\"exposed\":[0,32]") && h.has("\"acquisitions\":2"));
+            h.take(read);
+        }
+    }
 #endif
 }
 
@@ -1312,7 +1362,7 @@ void fuzz() {
     h.command("write 2 0 1 19 1 1 1 extra"); CHECK(h.has("InvalidArgument"));
     h.command("write 2 0 1 19 1 1 1");
     CHECK(h.has("Protected") && h.f.wireCalls() == traffic && !h.f.script.copies);
-    ConsoleFake alternate(Style::Machine, false, "2222222222222222222222222222222222222222");
+    ConsoleFake alternate(Style::Machine, ProfileId::Ds24b33, "2222222222222222222222222222222222222222");
     Transcript frame;
     for (char b : std::string_view("1 0 1 version\n"))
         alternate.console.feed(static_cast<std::uint8_t>(b), 0);
@@ -1331,6 +1381,7 @@ int main(int argc, char** argv) {
         extraDiagnostics();
         diagnostics();
         ds2430aObservation();
+        gxe00Observation();
         disabledMode();
         pacing();
         pausedAuthority();

@@ -27,9 +27,9 @@ joined commit `ab221ee`. The
 builds. Programming of optional parts and the bench campaign ran in
 simulation only.
 
-On 2027-01-02 [64](../reports/prompt_64.md) added DS2430A EEPROM reads
-and application lock status to the simulated console and runner. The
-new package matrix, other operations and firmware routes remain open.
+On 2027-01-02 [64](../reports/prompt_64.md) checked DS2430A and GXE00
+reads in the simulated console, runner and extracted package. Only DS2430A
+has a lock query. Other profiles, operations and firmware routes remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 
+from hil_plan import FAMILY14_FIXTURES
 from hil_protocol import FRAME, Stop, check, decode, encode, uint
 
 RECORD = 131072
@@ -230,8 +231,8 @@ class Native:
             check(image_digest(binary) == self.expected_image, "console digest", "rejected")
             source = binary
         args = [str(source), "--campaign"]
-        if plan["profile"] == 10:
-            args.append("ds2430a")
+        if plan["profile"] in FAMILY14_FIXTURES:
+            args.append(FAMILY14_FIXTURES[plan["profile"]])
         self.process = subprocess.Popen(args,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.thread = threading.Thread(target=self._read, daemon=True)

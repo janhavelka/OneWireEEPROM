@@ -10,7 +10,8 @@ ROW = "2d01020304050657"
 PAGE = "2301020304050628"
 ORIGINALS = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
 PROFILES = ORIGINALS.copy()  # The checkout test appends its configured options.
-DS2430A = "140102030405068f"
+FAMILY14_ROM = "140102030405068f"
+FAMILY14_FIXTURES = {10: "ds2430a", 25: "gxe00"}
 MAX_STORAGE = 64 << 20
 SWEEP_US = (100000000, 110000000, 120000000)
 
@@ -42,13 +43,17 @@ OPTIONAL_PROFILES = {
 
 def fixture(name="row"):
     """Public synthetic identities only. Nothing here grants physical permission."""
-    if name == "ds2430a":
+    if name in FAMILY14_FIXTURES.values():
         plan = fixture("page")
-        plan.update(fixture=name, profile=10, rom=DS2430A, inventory=[DS2430A], capacity=32,
-                    read=[0, 32], baseline=bytes(range(32)).hex(), operations=2050, mode="observe")
-        plan["ports"][1][3] = 2051
-        if OPTIONAL_PROFILES["DS2430A"] not in plan["profiles"]:
-            plan["profiles"].append(OPTIONAL_PROFILES["DS2430A"][:])
+        profile = OPTIONAL_PROFILES[name.upper()]
+        gx = name == "gxe00"
+        plan.update(fixture=name, profile=profile[0], rom=FAMILY14_ROM, capacity=32, read=[0, 32],
+                    inventory=[FAMILY14_ROM, ROW] if gx else [FAMILY14_ROM],
+                    baseline=bytes(range(0xa0, 0xc0) if gx else range(32)).hex(),
+                    operations=2 if gx else 2050, mode="observe")
+        plan["ports"][1][3] = 3 if gx else 2051
+        if profile not in plan["profiles"]:
+            plan["profiles"].append(profile[:])
             plan["profiles"].sort()
         return plan
     page = name in ("page", "shared")
@@ -193,13 +198,14 @@ def validate_plan(p):
               all(isinstance(row, list) and len(row) == width and all(uint(n) for n in row) for row in values)
               and len({row[0] for row in values}) == len(values), "selection")
     capacity, width = p["capacity"], p["unit"]
-    if p["profile"] == 10 or p["fixture"] == "ds2430a":
+    if p["profile"] in FAMILY14_FIXTURES or p["fixture"] in FAMILY14_FIXTURES.values():
         # A separate synthetic owner replaces port 1. Never admit a live
         # endpoint, another family-14h device or a programming plan here.
-        expected = fixture("ds2430a")
+        admit(FAMILY14_FIXTURES.get(p["profile"]) == p["fixture"], "wrong family-14h fixture")
+        expected = fixture(p["fixture"])
         admit(all(p[k] == expected[k] for k in ("fixture", "profile", "rom", "inventory", "ports",
               "port", "framework", "endpoint", "setup", "mode", "operations", "baseline")),
-              "DS2430A native observation only")
+              "family-14h native observation only")
         selected = ORIGINALS + [row for row in OPTIONAL_PROFILES.values() if row in p["profiles"]]
     else:
         admit(p["profile"] in (1, 2, 3, 4), "unsupported campaign target")
@@ -220,7 +226,7 @@ def validate_plan(p):
                 crc = (crc >> 1) ^ (0x8c if crc & 1 else 0)
         admit(len(value) == 8 and not crc and value[0], "ROM CRC")
     # Family can rule out a selection. It cannot establish the exact part.
-    family = {4: "23", 10: "14"}.get(p["profile"], "2d")
+    family = {4: "23", 10: "14", 25: "14"}.get(p["profile"], "2d")
     admit(p["rom"][:2] == family, "profile family mismatch")
     baseline = binary(p["baseline"], capacity)
     admit(len(baseline) == capacity, "incomplete reference")

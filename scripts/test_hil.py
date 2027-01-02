@@ -361,6 +361,40 @@ class Campaign(unittest.TestCase):
         script.row("lock")["trace"][12][1][2] = 1  # Wrong validation key.
         self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "lock trace")
 
+    def test_gxe00_plan(self):
+        p = fixture("gxe00")
+        ds = fixture("ds2430a")
+        for key, value in (("profile", 10), ("fixture", "ds2430a"), ("framework", "arduino"),
+                           ("endpoint", "serial"), ("inventory", [p["rom"]]), ("baseline", ds["baseline"]),
+                           ("ports", ds["ports"]), ("speed", 1), ("mode", "program"), ("operations", 2050),
+                           ("profiles", CLI_PROFILES), ("maintenance", programming()["maintenance"])):
+            self.rejected(dict(p, **{key: value}))
+        self.assertEqual(execute(p)["outcome"], "complete")
+        self.assertEqual(execute(p, worksheet={})["outcome"], "rejected")
+        # Six resets at 960 us plus 1488 slots at 65360 ns, rounded down.
+        self.assertEqual(minimum_wire_us(p, 26, 64, 1), 103015)
+
+    def test_gxe00_observation(self):
+        if OPTIONAL_PROFILES["GXE00"] not in PROFILES:
+            self.rejected(dict(fixture("gxe00"), profiles=PROFILES))
+            return
+        p = fixture("gxe00")
+        result = self.run_plan(p)
+        self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+        self.assertFalse(any(frame.startswith("lock ") for frame in self.io.frames))
+        self.assertTrue(all(not any(trace[4:7]) for trace in self.io.traces))
+        original = Script(self.directory)
+        self.assertEqual(original.row("read")["trace"],
+                         [275, 4, 256, 6, 0, 0, 0, 0, 2, p["rom"], 0, 2, [], "", [0, 0]])
+        for changes in (dict(profile=10), dict(data=fixture("ds2430a")["baseline"]),
+                        dict(tx=28), dict(acquisitions=1)):
+            script = deepcopy(original)
+            script.change("read", **changes)
+            self.run_plan(p, Synthetic(script), "inconclusive")
+        script = deepcopy(original)
+        script.row("read")["trace"][-1][1] = 1
+        self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
+
     def test_program_timeout_sweep(self):
         for name in ("row", "page", "shared"):
             p = timeout_program(name)

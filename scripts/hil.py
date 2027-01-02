@@ -96,7 +96,7 @@ def main(argv=None, *, owner=None):
     modes.add_argument("--plan", action="store_true", help="list case dependencies and report paths")
     modes.add_argument("--check-software", action="store_true",
                        help="also exit 2 if the offline handoff is pending")
-    modes.add_argument("--template", choices=("row", "page", "shared", "ds2430a"))
+    modes.add_argument("--template", choices=("row", "page", "shared", "ds2430a", "gxe00"))
     modes.add_argument("--dry-run", type=Path, metavar="PLAN")
     modes.add_argument("--native", type=Path, metavar="PLAN")
     modes.add_argument("--replay", type=Path, metavar="PLAN")

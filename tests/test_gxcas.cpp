@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "EpromFixture.h"
+#include "Gxe00Page.h"
 
 bool rejectsOppositeGXE00(Bus&, Driver&, BusConfig, Config);
 bool rejectsOppositeGX2505(Bus&, Driver&, BusConfig, Config);
@@ -12,48 +13,18 @@ constexpr RomId largeRom{0x0b,1,2,3,4,5,6,0x36};
 constexpr RomId peer{0x2d,1,2,3,4,5,6,0x57};
 static_assert(unsigned(eeprom) == 25 && unsigned(eprom) == 28);
 
-// GXE00 V2.0 pp. 7-8, 21. F0, one address byte, data LSB first.
-// A second address byte, a wrap or a stray application command fails.
-struct Page {
-    Wire& wire;
-    unsigned header{}, frames{}, received{};
-    bool corrupt{}, replace{};
-    static bool slot(void* context, unsigned bit, bool high) {
-        auto& self = *static_cast<Page*>(context);
-        if (!bit) self.header = self.received = 0;
-        if (bit < 16) {
-            if (high) self.header |= 1u << bit;
-            if (bit == 15) {
-                CHECK((self.header & 255) == 0xf0);
-                ++self.frames;
-            }
-            return high;
-        }
-        const auto address = (self.header >> 8) + (bit - 16) / 8;
-        CHECK(high && address < 32);
-        ++self.received;
-        if (self.replace && bit == 23) ++self.wire.owner.connection;
-        const bool flip = self.corrupt && self.frames == 2 && bit == 16;
-        return bool((0xa0u + address) & (1u << (bit % 8))) != flip;
-    }
-};
-
 void ordinary(bool corrupt, bool replace) {
     Time time;
     Upstream upstream;
     FakeBus bridge(time, upstream);
     auto& wire = bridge.wires[0];
-    Page page{wire};
-    wire.devices[0] = {smallRom, true};
-    wire.devices[0].context = &page;
-    wire.devices[0].selectedSlot = Page::slot;
-    wire.devices[1] = {peer, true};
+    Gxe00Page page{wire};
+    page.attach(smallRom, peer);
     wire.owner.exclusiveRom = smallRom;
     auto port = bridge.port(0);
-    auto line = searchLine(port);
-    LinePart members[]{{eeprom, 1}, {ProfileId::Ds2431A2Plus, 1}};
-    LinePopulation pop{members, 2, 2800, 5250, -40, 85, 22, 1500, 0, 0, true, true, true};
-    line.recoveryNs = line.beforeResetNs = 6000;
+    auto line = page.line(port);
+    auto& members = page.members;
+    auto& pop = page.population;
     port.envelope = &line;
     port.callbackUs = 50000;
     ClaimSlot slot;
@@ -64,7 +35,6 @@ void ordinary(bool corrupt, bool replace) {
     CHECK(bool(p) == bool(ONEWIRE_EEPROM_PROFILE_GXE00));
     CHECK(bool(clientSelection.optional & (1u << 17)) == bool(p));
     CHECK(!resolveProfile({eeprom, 0}, smallRom) && !resolveProfile(config.identity, largeRom));
-    line.population = &pop;
     if (!p) {
         CHECK(!bus.bind({port, &slot, 1, false, clientSelection}).ok());
         line.population = nullptr;

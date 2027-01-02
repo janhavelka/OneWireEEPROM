@@ -594,6 +594,9 @@ copies of the GXCAS sheets. Host tests establish simulated behavior only.
   positions on a passive line. Verify settling before traffic.
   Leave `idleUa` zero. The separate application register, lock and
   EEPROM programming are unavailable. V2.1 requires its own review.
+  The native `gxe00` [observation plan](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+  checks a paired read on a simulated line with a DS2431 A2+ peer.
+  No firmware route is provided.
 - **GX2505** (ID 28, July 2022 V2.0, family 0Bh). Use the
   [add-only read calls](#optional-add-only-memory) with 64 pages,
   status bytes 000-007h, 020-027h, 040-047h and links 100-13Fh.
