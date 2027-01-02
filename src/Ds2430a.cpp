@@ -122,6 +122,7 @@ Status Session::readDs2430a(const Profile& profile, Ds2430aRead& result, bool ap
         if (status.ok()) status = selectRom(rom, selection);
         if (status.ok()) status = readPayload(selection, header, sizeof header, {0, part.requested}, data);
         if (status.ok()) status = confirmTarget(selection);
+        if (status.ok() && opcode == 0x66) ++result.lockAcquisitions;
         if (status.ok() && opcode == 0x66 && *data != 0xff && *data != 0xfc) {
             call.request_.phase = ProtocolPhase::Read;
             status = call.fail(Status::Error(Err::Protocol, "Undocumented DS2430A status", *data));

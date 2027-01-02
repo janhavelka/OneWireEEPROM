@@ -27,6 +27,10 @@ joined commit `ab221ee`. The
 builds. Programming of optional parts and the bench campaign ran in
 simulation only.
 
+On 2027-01-02 [64](../reports/prompt_64.md) added DS2430A EEPROM reads
+and application lock status to the simulated console and runner. The
+new package matrix, other operations and firmware routes remain open.
+
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |
 | [1](1_ecosystem-core-audit.md) | Compare memory APIs and single-wire ownership | COMPLETE [report](../reports/prompt_1.md) |

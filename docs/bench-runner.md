@@ -32,13 +32,27 @@ Save the template as ASCII or UTF-8 without a BOM. Windows PowerShell 5
 users can pipe it to `Set-Content -Encoding ascii build/page.json`.
 Only pass a trusted, locally built fake to `--console`. The process
 accepts test-owner setup separately from [protocol 1](prompts/CLI_CONTRACT.md).
-The three synthetic fixtures share the compiled registry.
+The three baseline fixtures share the default compiled registry.
 
 | Template | Public ID | Selection |
 | --- | --- | --- |
 | `row` | R1 | DS2431 A2+ on simulated port 0 with another responder |
 | `shared` | P2 | Original DS24B33 on that same wire |
 | `page` | P1 | Original DS24B33 on the independent port 1 |
+
+For DS2430A, use a fresh build with `-DONEWIRE_EEPROM_PROFILE_DS2430A=ON`
+in addition to the options above. Substitute `ds2430a` for `page` in the
+four Python commands. This template expects only ID 10 beyond the defaults.
+For a combined build, include every compiled profile in registry order in
+`profiles`. The runner checks the exact rows before discovery.
+
+The `ds2430a` plan uses `observe` only. It replaces the simulated device
+on port 1 with a 32-byte EEPROM and an unlocked application register.
+The [lock query](prompts/CLI_CONTRACT.md#protocol-1-grammar) checks
+two 66h/00h frames. Each EEPROM pair sends F0h with a one-byte address
+twice. Both pairs require 26 transmitted bytes including ROM selection.
+The native trace checks the key, offsets, target and absence of copies.
+This fixture has no worksheet, firmware, programming or live route.
 
 A completed dry run, simulation or replay exits 0 with `live_pass` false.
 `--require-live` rejects all three. Exit 2 means rejected, 3 a failed

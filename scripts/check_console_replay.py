@@ -5,32 +5,11 @@ import argparse
 from pathlib import Path
 import subprocess
 
-from hil_plan import fixture
-from hil_protocol import correlated, negotiate
-
-# Protocol 1 expectations in registry order, independent of the compiled library.
-# Only ordinary operations are advertised for DS2430A. DS2432 is ROM-only.
-OPTIONAL_PROFILES = {
-    "DS24B33A": [6, 0, 11, 512, 32],
-    "DS28E07": [8, 0, 7, 128, 8],
-    "DS2433": [9, 0, 3, 512, 32],
-    "DS2430A": [10, 0, 11, 32, 32],
-    "DS28EC20": [11, 0, 15, 2560, 32],
-    "DS28EC20A": [12, 0, 15, 2560, 32],
-    "DS28E04": [13, 0, 15, 512, 32],
-    "DS28E05": [14, 1, 15, 112, 2],
-    "TMF0008": [16, 0, 7, 960, 32],
-    "TMF0020": [17, 0, 7, 2560, 32],
-    "TMF0064": [18, 0, 7, 8096, 32],
-    "DS2502": [19, 0, 7, 128, 32],
-    "DS2505": [20, 0, 7, 2048, 32],
-    "DS2506": [21, 0, 7, 8192, 32],
-    "DS28E54": [22, 0, 15, 128, 8],
-    "DS2432": [23, 0, 0, 128, 8],
-    "GX2431": [24, 0, 7, 128, 8],
-    "GXE00": [25, 0, 3, 32, 32],
-    "GX2505": [28, 0, 7, 2048, 32],
-}
+from check_promptset import workspace
+from hil_campaign import execute
+from hil_io import Native
+from hil_plan import OPTIONAL_PROFILES, fixture
+from hil_protocol import correlated, exact, negotiate, terminal
 
 
 def run(executable, lines, *args):
@@ -45,6 +24,43 @@ def records(transcript, sequences):
         raise ValueError("incomplete terminal record")
     identity = dict(build="native-fake", version="0.1.0-dev.1", source="1" * 40, boot=21, session=1)
     return {seq: correlated(line, identity, seq) for line, seq in zip(lines, sequences)}
+
+
+def check_ds2430a(executable, selection):
+    """Run the same independent owner and protocol checks on checkout and extracted builds."""
+    plan = fixture("ds2430a")
+    plan.update({key: selection[key] for key in ("version", "source", "profiles")})
+    io = Native(executable)
+    io.open(plan)
+    try:
+        for sequence, line in enumerate(("version", "select 1 " + plan["rom"], "help lock", "help read",
+                                         "help protection", "help update", "read 25 0 1 0 1", "lock 25 0 1",
+                                         "lock 10 1 1", "lock 10 0 2", "protection 10 0 1",
+                                         "update 10 0 1 19 1 1 1"), 1):
+            frame = f"1 {int(sequence != 1)} {sequence} {line}\n".encode("ascii")
+            (raw,), trace = io.exchange(frame, plan["timeout_us"])
+            command = line.split()[0]
+            row = terminal(raw, plan, sequence, command)
+            ok = command in ("version", "select", "help")
+            exact(row, status="Ok" if ok else "UnsupportedProfile", tx=0, rx=0)
+            if trace[0]:
+                raise ValueError(f"{line} touched the simulated bus")
+            if command == "version":
+                negotiate(row, plan)
+            elif command == "help":
+                (entry,) = row["commands"]
+                name = line.split()[1]
+                if entry[0] != name or entry[-1] != int(name in ("read", "lock")):
+                    raise ValueError(f"wrong DS2430A eligibility for {name}")
+            else:
+                exact(row, profile=10, rom=plan["rom"])
+    finally:
+        io.close()
+    with workspace(executable.parent) as temp:
+        directory = temp / "observation"
+        result = execute(plan, directory, Native(executable))
+        exact(result, outcome="complete", live_pass=False)
+        exact(execute(plan, directory, replay=True), **dict(result, mode="replay"))
 
 
 def check(executable, optional=()):
@@ -86,6 +102,8 @@ def check(executable, optional=()):
         raise ValueError("unknown optional profile")
     expected["profiles"].extend(by_id[number] for number in optional)
     negotiate(rows[1], expected)
+    if 10 in optional:
+        check_ds2430a(executable, expected)
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
     if (rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or

@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import check_package
 
-from check_console_replay import OPTIONAL_PROFILES
+from check_console_replay import check_ds2430a
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
                            check_distribution_text, check_source_layout, copy_members,
                            drop_platformio_overrides, git, prepare_client, verify_archive)
@@ -23,7 +23,7 @@ from check_promptset import CheckError
 from generate_version import HEADER, REVISION, check_version, read_version, update
 from hil_campaign import execute
 from hil_io import Native
-from hil_plan import fixture
+from hil_plan import OPTIONAL_PROFILES, fixture
 from hil_protocol import Stop, decode, exact, negotiate, terminal
 
 PIO_SOURCES = {Path(name).name for name in CONSUMER_FILES
@@ -399,7 +399,8 @@ def build_console(base, pack, version, revision, parts=None):
     """Use only the extracted example, core and matching fake behind the test harness."""
     harness = base / "harness"
     copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
-                                          "support/CampaignFake.h", "support/CrossProfileCases.h"))
+                                          "support/CampaignFake.h", "support/CrossProfileCases.h",
+                                          "support/Ds2430aChip.h"))
     client, support = pack / "client", pack / "TestSupport"
     core, build = client / "OneWireEEPROM", base / "build"
     common = core / "examples/common"
@@ -502,10 +503,12 @@ def verify_profile_selection(host, parts, version, revision):
             exact(passive(sequence, f"read {profile} {speed} 1 0 1", "UnsupportedProfile"), profile=2)
     finally:
         io.close()
+    if "DS2430A" in parts:
+        check_ds2430a(host, plan)
     for part, (profile, speed, mask, capacity, unit) in OPTIONAL_PROFILES.items():
-        for bit in (1, 2, 4, 8):
+        for bit in (1, 2, 4, 8, 2048):
             request = dict(plan, profile=profile, speed=speed, capacity=capacity, unit=unit, operations=bit)
-            available = part in parts and bool(mask & bit)
+            available = part in parts and speed == plan["speed"] and bool(mask & plan["ports"][0][3] & bit)
             try:
                 negotiate(response, request)
             except Stop as error:

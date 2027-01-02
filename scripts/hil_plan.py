@@ -8,13 +8,49 @@ from hil_protocol import (CHANGES, COPY_HOLD_US, FRAME, IDENTITY, TARGET, Stop, 
 
 ROW = "2d01020304050657"
 PAGE = "2301020304050628"
-PROFILES = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
+ORIGINALS = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 11, 512, 32]]
+PROFILES = ORIGINALS.copy()  # The checkout test appends its configured options.
+DS2430A = "140102030405068f"
 MAX_STORAGE = 64 << 20
 SWEEP_US = (100000000, 110000000, 120000000)
 
 
+# Protocol 1 expectations in registry order, independent of the compiled library.
+# DS2432 is ROM-only.
+OPTIONAL_PROFILES = {
+    "DS24B33A": [6, 0, 11, 512, 32],
+    "DS28E07": [8, 0, 7, 128, 8],
+    "DS2433": [9, 0, 3, 512, 32],
+    "DS2430A": [10, 0, 2059, 32, 32],
+    "DS28EC20": [11, 0, 15, 2560, 32],
+    "DS28EC20A": [12, 0, 15, 2560, 32],
+    "DS28E04": [13, 0, 15, 512, 32],
+    "DS28E05": [14, 1, 15, 112, 2],
+    "TMF0008": [16, 0, 7, 960, 32],
+    "TMF0020": [17, 0, 7, 2560, 32],
+    "TMF0064": [18, 0, 7, 8096, 32],
+    "DS2502": [19, 0, 7, 128, 32],
+    "DS2505": [20, 0, 7, 2048, 32],
+    "DS2506": [21, 0, 7, 8192, 32],
+    "DS28E54": [22, 0, 15, 128, 8],
+    "DS2432": [23, 0, 0, 128, 8],
+    "GX2431": [24, 0, 7, 128, 8],
+    "GXE00": [25, 0, 3, 32, 32],
+    "GX2505": [28, 0, 7, 2048, 32],
+}
+
+
 def fixture(name="row"):
     """Public synthetic identities only. Nothing here grants physical permission."""
+    if name == "ds2430a":
+        plan = fixture("page")
+        plan.update(fixture=name, profile=10, rom=DS2430A, inventory=[DS2430A], capacity=32,
+                    read=[0, 32], baseline=bytes(range(32)).hex(), operations=2050, mode="observe")
+        plan["ports"][1][3] = 2051
+        if OPTIONAL_PROFILES["DS2430A"] not in plan["profiles"]:
+            plan["profiles"].append(OPTIONAL_PROFILES["DS2430A"][:])
+            plan["profiles"].sort()
+        return plan
     page = name in ("page", "shared")
     capacity = 512 if page else 128
     return dict(schema=1, fixture=name, endpoint="fake", setup="synthetic", framework="native",
@@ -157,7 +193,18 @@ def validate_plan(p):
               all(isinstance(row, list) and len(row) == width and all(uint(n) for n in row) for row in values)
               and len({row[0] for row in values}) == len(values), "selection")
     capacity, width = p["capacity"], p["unit"]
-    admit(p["profiles"] == PROFILES and p["operations"] & 2 and
+    if p["profile"] == 10 or p["fixture"] == "ds2430a":
+        # A separate synthetic owner replaces port 1. Never admit a live
+        # endpoint, another family-14h device or a programming plan here.
+        expected = fixture("ds2430a")
+        admit(all(p[k] == expected[k] for k in ("fixture", "profile", "rom", "inventory", "ports",
+              "port", "framework", "endpoint", "setup", "mode", "operations", "baseline")),
+              "DS2430A native observation only")
+        selected = ORIGINALS + [row for row in OPTIONAL_PROFILES.values() if row in p["profiles"]]
+    else:
+        admit(p["profile"] in (1, 2, 3, 4), "unsupported campaign target")
+        selected = PROFILES
+    admit(p["profiles"] == selected and p["operations"] & 2 and
           p["max_line"] == 192 and p["max_job_bytes"] == 512 and p["max_units"] == 64 and
           capacity <= p["limit"] <= 512 and encode(p["read"]) == encode([0, capacity]), "incomplete read selection")
     negotiate(p, p)
@@ -173,7 +220,8 @@ def validate_plan(p):
                 crc = (crc >> 1) ^ (0x8c if crc & 1 else 0)
         admit(len(value) == 8 and not crc and value[0], "ROM CRC")
     # Family can rule out a selection. It cannot establish the exact part.
-    admit(p["rom"][:2] == ("23" if p["profile"] == 4 else "2d"), "profile family mismatch")
+    family = {4: "23", 10: "14"}.get(p["profile"], "2d")
+    admit(p["rom"][:2] == family, "profile family mismatch")
     baseline = binary(p["baseline"], capacity)
     admit(len(baseline) == capacity, "incomplete reference")
     jobs = changes(p, baseline)

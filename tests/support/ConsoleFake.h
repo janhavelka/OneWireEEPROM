@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Console.h"
+#include "Ds2430aChip.h"
 #include "FakeBus.h"
 #include "TestLine.h"
 
@@ -13,6 +14,7 @@ namespace onewireeeprom::test {
 namespace demo = onewireeeprom::example;
 inline constexpr RomId ConsoleRow{0x2d, 1, 2, 3, 4, 5, 6, 0x57};
 inline constexpr RomId ConsolePage{0x23, 1, 2, 3, 4, 5, 6, 0x28};
+inline constexpr RomId ConsoleDs2430a{0x14, 1, 2, 3, 4, 5, 6, 0x8f};
 inline constexpr ProfileId ConsoleProfile = ProfileId::Ds2431A2Plus;
 inline constexpr std::array<std::uint8_t, 8> ConsoleControls{255,255,255,255,255,0x55,0x12,0x34};
 inline constexpr Region ConsoleControlRegion{RegionKind::Control, {128, 8}};
@@ -33,6 +35,8 @@ struct ConsoleFake {
     ReadImage row{};
     CopyScript script{};
     Ds24b33Image pages[2]{};
+    Ds2430aChip ds2430a{};
+    unsigned secondOperations{15};
     std::array<demo::JobUnit, 9> privateSteps{};
     std::size_t privateCount{};
     std::array<std::uint8_t, 128> backup{};
@@ -57,7 +61,7 @@ struct ConsoleFake {
     demo::XferStats stats{1};
     demo::Console console;
 
-    explicit ConsoleFake(demo::Style style = demo::Style::Machine,
+    explicit ConsoleFake(demo::Style style = demo::Style::Machine, bool useDs2430a = false,
                          const char* revision = "1111111111111111111111111111111111111111",
                          const char* buildVersion = "0.1.0-dev.1")
         : console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
@@ -72,8 +76,15 @@ struct ConsoleFake {
         first.wires[0].devices[0].script = &script;
         first.wires[0].devices[1] = {ConsolePage, true};
         first.wires[0].devices[1].ds24b33 = &pages[0];
-        second.wires[0].devices[0] = {ConsolePage, true};
-        second.wires[0].devices[0].ds24b33 = &pages[1];
+        auto& device = second.wires[0].devices[0];
+        if (useDs2430a) {
+            ds2430a.readOnly = true;
+            ds2430a.attach(device, ConsoleDs2430a);
+            secondOperations = 3u | (1u << static_cast<unsigned>(MemoryOp::ReadLock));
+        } else {
+            device = {ConsolePage, true};
+            device.ds24b33 = &pages[1];
+        }
         ready = true;
         for (std::size_t n = 0; n < 2; ++n) {
             auto& circuit = circuits[n];
@@ -97,9 +108,10 @@ struct ConsoleFake {
             bridge(n).trace.observe = traceHook;
         }
         for (std::size_t n = 0; n < 3; ++n) {
-            const auto part = n ? ProfileId::Ds24b33 : ConsoleProfile;
             const auto port = n == 2 ? 1u : 0u;
-            const auto bound = drivers[n].bind(buses[port], {n ? ConsolePage : ConsoleRow, {part, 19},
+            const auto part = port && useDs2430a ? ProfileId::Ds2430a : n ? ProfileId::Ds24b33 : ConsoleProfile;
+            const auto rom = port ? device.rom : n ? ConsolePage : ConsoleRow;
+            const auto bound = drivers[n].bind(buses[port], {rom, {part, 19},
                 {lines[port].id, part, 2800, 5250, -40, 85}, true, 3, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
@@ -117,7 +129,8 @@ struct ConsoleFake {
     bool route(std::uint32_t port, demo::Route& route) {
         if (port > 1 || !buses[port].binding().epoch) return false;
         auto& current = wire(port).owner;
-        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1, 15, {}, ports[port].callbackUs, callbackMaxUs};
+        route = {&buses[port], port, 1, speed, current.connection, current.configuration, 1,
+                 port ? secondOperations : 15u, {}, ports[port].callbackUs, callbackMaxUs};
         return true;
     }
 
@@ -129,7 +142,9 @@ struct ConsoleFake {
         target.driver = &drivers[n];
         target.source = {buses[port].binding(), ports[port].line, target.route.connection, rom,
                          snapshot.config.identity, snapshot.config.window, 27};
-        target.ordinary = partition.value_or(Region{RegionKind::Ordinary, {0, n ? 512u : 128u}});
+        const auto* profile = resolveProfile(snapshot.config.identity, rom);
+        if (!profile) return false;
+        target.ordinary = partition.value_or(Region{RegionKind::Ordinary, {0, profile->capacity}});
         return true;
     }
 
@@ -228,7 +243,8 @@ struct ConsoleFake {
     Wire::Mode previousMode{};
     void observeEvent(const Event& e) {
         if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) count(1);
-        if (e.op == Op::Read && previousMode == Wire::Mode::ReadMemory) count(2);
+        if (e.op == Op::Read && (previousMode == Wire::Mode::ReadMemory ||
+            (ds2430a.readOnly && previousMode == Wire::Mode::Selected))) count(2);
         previousMode = e.mode;
         if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) {
             count(3);

@@ -34,8 +34,10 @@ bool offers(const Route& route, MemoryOp operation) {
     return (route.operations & (1u << static_cast<unsigned>(operation))) != 0;
 }
 
-std::optional<MemoryOp> profileOperation(const Command& command) {
+std::optional<MemoryOp> profileOperation(const Command& command, const Target* target) {
     if (command.risk == Risk::Maintenance) return MemoryOp::Edit;
+    if (command.id == CommandId::Lock && target && target->source.identity.profile == ProfileId::Ds2430a)
+        return MemoryOp::ReadLock;
     if (command.id == CommandId::Protection || command.id == CommandId::Lock) return MemoryOp::ReadControls;
     if (command.topic == "read") return MemoryOp::Corroborate;
     return {};
@@ -122,7 +124,7 @@ void showHelp(Record& out, Style style, std::string_view filter, const Target* t
         for (std::size_t i = 0; i < count; ++i) {
             const auto& c = entries[i];
             if (c.topic != section || (only && only != &c)) continue;
-            const auto operation = profileOperation(c);
+            const auto operation = profileOperation(c, target);
             const bool known = target && operation;
             const bool supported = known && availableOn(*target, *operation);
             if (machine) out.add("%s[\"%s\",\"%.*s\",%u,%u,%u,\"%.*s\",%s]", first ? "" : ",",
@@ -382,7 +384,8 @@ void Console::handshake(Record& out) const {
         for (std::size_t n = 0; n < part->count; ++n) {
             const auto& profile = part->variants[n];
             unsigned mask{};
-            for (auto op : {MemoryOp::Read, MemoryOp::Corroborate, MemoryOp::Edit, MemoryOp::ReadControls})
+            for (auto op : {MemoryOp::Read, MemoryOp::Corroborate, MemoryOp::Edit,
+                            MemoryOp::ReadControls, MemoryOp::ReadLock})
                 if (supportsOperation(profile, op)) mask |= 1u << static_cast<unsigned>(op);
             out.add("%s[%u,%u,%u,%zu,%zu]", first ? "" : ",", static_cast<unsigned>(profile.id),
                     static_cast<unsigned>(part->mode), mask, profile.capacity, profile.unitBytes);
@@ -516,7 +519,7 @@ void Console::poll(std::uint32_t now, bool allowDispatch) {
 Status Console::initializeJob(Request request, const Command& command, const Arguments& args,
                               const Target& target, std::uint32_t now, Reply& reply) {
     if (!exact(target, args)) return unsupported;
-    const auto required = profileOperation(command);
+    const auto required = profileOperation(command, &target);
     if (!required || !availableOn(target, *required)) return unsupported;
     if (!target.driver->isCurrent(target.source, target.route.master)) return stale;
     JobSpec spec{};
@@ -905,17 +908,20 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
         if (!exact(reply.target, args)) { status = unsupported; break; }
         const auto* profile = resolveProfile(reply.target.source.identity, reply.target.source.rom);
         const bool crc = cmd.id == CommandId::Crc;
-        if (!availableOn(reply.target, *profileOperation(cmd))) { status = unsupported; break; }
+        const auto operation = *profileOperation(cmd, &reply.target);
+        if (!availableOn(reply.target, operation)) { status = unsupported; break; }
         std::uint64_t offset{}, length{};
         if (crc && (!number(args.values[3], offset, MaxJobBytes) ||
             !number(args.values[4], length, settings_.limit) || !length)) { status = invalid; break; }
-        if (!crc && !profile->controls) { status = unsupported; break; }
-        if (!crc && settings_.limit < 8) { status = invalid; break; }
+        const bool lock = operation == MemoryOp::ReadLock;
+        const Region control = lock ? Region{RegionKind::Lock, {0, 1}} :
+                                      Region{RegionKind::Control, {profile->capacity, 8}};
+        if (!crc && settings_.limit < control.physical.length) { status = invalid; break; }
         const auto& source = reply.target.source;
         if (!reply.target.driver->isCurrent(source, route.master)) { status = stale; break; }
-        const MemoryRequest read{source, crc ? MemoryOp::Corroborate : MemoryOp::ReadControls,
-            crc ? reply.target.ordinary : Region{RegionKind::Control, {profile->capacity, 8}},
-            crc ? Range{static_cast<std::size_t>(offset), static_cast<std::size_t>(length)} : Range{0, 8}};
+        const MemoryRequest read{source, operation, crc ? reply.target.ordinary : control,
+            crc ? Range{static_cast<std::size_t>(offset), static_cast<std::size_t>(length)} :
+                  Range{0, control.physical.length}};
         MemoryPlan plan{};
         status = planMemory(read, plan);
         if (!status.ok()) break;
@@ -931,6 +937,21 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             const auto result = reply.target.driver->crc32(call, read, permission, value, {scratch_.data(), scratch_.size()});
             capture(reply.outcome, result);
             if (result.status().ok()) reply.outcome.crc = value;
+        } else if (lock) {
+            const auto result = reply.target.driver->readLock(call, read, permission);
+            auto& outcome = reply.outcome;
+            outcome.transfer = result.transfer;
+            outcome.failed = result.lock.failed;
+            outcome.acquisitions = result.lockAcquisitions;
+            outcome.reads = 1;
+            out.add(",\"application_locked\":");
+            if (result.status().ok()) {
+                outcome.bytes = outcome.corroboratedBytes = result.lock.validPrefix;
+                out.add("%u", unsigned(result.statusByte == 0xfc));
+            } else {
+                if (outcome.transfer.status().ok()) status = result.status();
+                out.add("null");
+            }
         } else {
             std::array<std::uint8_t, 8> scratch{};
             const auto result = reply.target.driver->readControls(call, read, permission, scratch);

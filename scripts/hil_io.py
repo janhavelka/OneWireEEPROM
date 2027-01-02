@@ -229,7 +229,10 @@ class Native:
             binary.chmod(0o700)
             check(image_digest(binary) == self.expected_image, "console digest", "rejected")
             source = binary
-        self.process = subprocess.Popen([str(source), "--campaign"],
+        args = [str(source), "--campaign"]
+        if plan["profile"] == 10:
+            args.append("ds2430a")
+        self.process = subprocess.Popen(args,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()

@@ -158,7 +158,7 @@ EPROM = {
 }
 DS2430A = {
     "ApplicationOrigin": "Unknown Volatile Persistent",
-    "Ds2430aRead": "source generation transfer lock application eeprom statusByte origin bytes memory status",
+    "Ds2430aRead": "source generation transfer lock application eeprom statusByte origin bytes memory lockAcquisitions status",
     "ApplicationPermit": ("ApplicationPermit ApplicationPermit operator= grant generation revision expected "
                           "intended authorized"),
     "ApplicationResult": "write unit lock statusByte",

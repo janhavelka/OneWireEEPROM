@@ -14,6 +14,11 @@ The host uses only simulated devices. It starts without maintenance
 authority. The [console contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/CLI_CONTRACT.md)
 defines the frame, capabilities and owner callbacks.
 
+With only `ONEWIRE_EEPROM_PROFILE_DS2430A=ON` added, append `--profile 10`
+to the replay command. It also checks a separate simulated DS2430A on
+port 1. See the [offline runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+for the observation plan. The firmware shells have no DS2430A route.
+
 On a selected route, `probe 2301020304050628` checks that ROM without
 changing selection or health. The observation policy must check
 `Route::probeRom` for an explicit address. `page 127` reports the

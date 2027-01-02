@@ -11,7 +11,7 @@ from hil_io import Evidence, Journal, Live, Native, NativeReplyError, digest, fr
 from hil_plan import SWEEP_US, admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
-                          encode, exact, extent, failure, minimum_wire_us, negotiate, read_result, uint, wire_counts,
+                          encode, exact, extent, failure, minimum_wire_us, negotiate, read_pair_tx, read_result, uint, wire_counts,
                           wire_intervals)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
@@ -280,8 +280,15 @@ class Runner:
                 except Stop as error:
                     raise Stop(f"terminal {r['status']} ({error})") from error
             raise Stop("terminal " + r["status"], "inconclusive" if self.pending else "failed")
+        elif command == "lock":
+            # Only the unlocked DS2430A fixture. Two 66 00 reads, no C3 or F0.
+            exact(r, **dict(EMPTY, requested=[0, 1], exposed=[0, 1], tx=26, rx=2, cleanup=OK,
+                            reads=1, acquisitions=2, bytes=1, corroborated_bytes=1,
+                            elapsed_us=r["elapsed_us"], application_locked=0))
+            pairs = [0]
+            self.health += 1
         elif span:
-            pairs = read_result(r, command, self.image, self.width, *span)
+            pairs = read_result(r, command, self.image, self.width, *span, profile=self.p["profile"])
             self.health += r["reads"]
         elif step:
             pairs = edit_result(r, step, self.width)
@@ -296,7 +303,10 @@ class Runner:
                 self.health += 1
         else:
             exact(r, **EMPTY)
-        if self.native:
+        if self.native and command == "lock":
+            check(encode(trace) == encode([275, 4, 256, 6, 0, 0, 0, 0, 2, self.p["rom"], 0, 2,
+                                           [["lock", 0, 0], ["lock", 0, 0]], "", []]), "lock trace")
+        elif self.native:
             check_trace(trace, self.p, pairs, scans, step if changed else None, recovery)
         else:
             check(trace is None, "unexpected simulated trace")
@@ -348,7 +358,7 @@ class Runner:
             offset, length, rounds = span
             group = extent(offset, length, self.width)[1] // self.width
             limit = group * rounds
-            max_tx, max_rx = 28, 2 * self.width
+            max_tx, max_rx = read_pair_tx(self.p["profile"]), 2 * self.width
             exact(r, reads=r["steps"], edits=0, restores=0, accepted=0, completed=0, verified=0,
                   skipped=0, backup_retained=0, units=[])
         check(isinstance(rows, list) and len(rows) == r["steps"] <= limit, "invalid step count")
@@ -374,7 +384,7 @@ class Runner:
                 # acquireRead counts only fully bracketed frames, even
                 # when the subsequent comparison detects a conflict.
                 pairs += 1
-                check((tx, rx, acquisitions) == (28, 2 * self.width, 2), "invalid read counts")
+                check((tx, rx, acquisitions) == (max_tx, max_rx, 2), "invalid read counts")
         for index, key in enumerate(("tx", "rx", "acquisitions"), 2):
             check(sum(row[index] for row in rows) == r[key], "invalid step totals")
         if not step:
@@ -454,7 +464,8 @@ class Runner:
             self.check_health(r)
             exact(r, bound=1, initialized=1, observed_present=1, rom_crc_valid=1,
                   geometry=[len(self.image), 32, self.width], family=int(p["rom"][:2], 16),
-                  serial=p["rom"][2:14], startup_us=2000, copy_hold_us=COPY_HOLD_US[p["profile"]])
+                  serial=p["rom"][2:14], startup_us=0 if p["profile"] == 10 else 2000,
+                  copy_hold_us=COPY_HOLD_US[p["profile"]])
         counters, console = r["telemetry"], r["console"]
         check(len(counters) == 8 and len(console) == 9 and uint(r["counter_epoch"], minimum=1)
               and all(uint(n) for n in (*counters, *console, r["rejected_lines"])), "unobservable counters")
@@ -578,10 +589,10 @@ class Runner:
             self.read("crc")
             self.read("selftest")
             self.read("verify", len(self.image) - self.width, self.width)
-            self.read("text", self.width - 1, 2)
+            self.read("text", min(self.width - 1, len(self.image) - 2), 2)
             self.read("watch", 0, 1)
             if self.p["stress"]:
-                self.read("stress", 0, self.width * 2)
+                self.read("stress", 0, min(self.width * 2, len(self.image)))
             self.diagnostics()
 
     def procedures(self):
@@ -611,6 +622,8 @@ class Runner:
         self.diagnostics(startup=not self.selected)
         self.command(f"discover {self.p['port']}")
         self.select()
+        if self.p["profile"] == 10:
+            self.command(f"lock {self.target}")
         self.read()
         self.read("selftest")
         self.diagnostics()
@@ -658,6 +671,8 @@ def execute(plan, directory=None, transport=None, *, replay=False, require_live=
         admit(not require_live or mode == "live", "live execution required")
         p = decode(encode(plan))
         baseline, jobs = validate_plan(p)
+        if p["profile"] == 10:
+            admit(mode != "live" and worksheet is None and bench is None, "native observation only")
         if mode == "live":
             claim(session, transport, p, worksheet, bench)
         if worksheet is not None:

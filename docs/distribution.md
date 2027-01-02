@@ -122,7 +122,9 @@ For each build, compare compiler inputs, linked symbols, registry, both
 passive handshakes and the runner's operation masks. Check wrong target
 requests with the simulator callback counter. The separate `packed_capture`
 client runs the DS2430A read-only cases when selected and refusal cases
-otherwise. The harness stays outside both archives. These checks cover
+otherwise. With ID 10 selected, replay also exercises the simulated
+read and lock queries and rejects GXE00 substitution on the same ROM.
+The harness stays outside both archives. These checks cover
 selection and simulated reads. They do not qualify a firmware route.
 
 `--pio-cache /local/core` runs the PlatformIO Git-reference client

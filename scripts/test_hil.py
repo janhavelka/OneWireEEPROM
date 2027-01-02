@@ -20,7 +20,7 @@ from hil_capture import evaluate, image_digest, synthetic_samples
 from hil_io import digest
 from hil_campaign import EXIT, Runner, execute
 from hil_io import FakeClock, Journal, Live, Native, sync
-from hil_plan import IDENTITY, TARGET, fixture
+from hil_plan import IDENTITY, OPTIONAL_PROFILES, PROFILES, TARGET, fixture
 from hil_protocol import (CHANGES, FRAME, MAX_ID, Stop, decode, encode, exact, minimum_wire_us,
                           negotiate, terminal)
 
@@ -333,6 +333,33 @@ class Campaign(unittest.TestCase):
                     self.assertNotIn(private, public)
                 replay = execute(p, self.directory, replay=True)
                 self.assertEqual(replay, dict(result, mode="replay"))
+
+    def test_ds2430a_plan(self):
+        p = fixture("ds2430a")
+        for key, value in (("profile", 25), ("framework", "esp-idf"), ("endpoint", "serial"),
+                           ("speed", 1), ("mode", "program"), ("operations", 2), ("operations", 2058),
+                           ("profiles", CLI_PROFILES), ("ports", fixture()["ports"]),
+                           ("maintenance", programming()["maintenance"])):
+            self.rejected(dict(p, **{key: value}))
+        self.assertEqual(execute(p)["outcome"], "complete")
+
+    def test_ds2430a_observation(self):
+        if OPTIONAL_PROFILES["DS2430A"] not in PROFILES:
+            self.rejected(dict(fixture("ds2430a"), profiles=PROFILES))
+            return
+        p = fixture("ds2430a")
+        result = self.run_plan(p)
+        self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+        self.assertEqual(self.io.frames.count("lock 10 0 1"), 1)
+        original = Script(self.directory)
+        for command, changes in (("lock", dict(application_locked=1)), ("lock", dict(acquisitions=1)),
+                                 ("lock", dict(copy_locked=0)), ("read", dict(tx=28))):
+            script = deepcopy(original)
+            script.change(command, **changes)
+            self.run_plan(p, Synthetic(script), "inconclusive")
+        script = deepcopy(original)
+        script.row("lock")["trace"][12][1][2] = 1  # Wrong validation key.
+        self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "lock trace")
 
     def test_program_timeout_sweep(self):
         for name in ("row", "page", "shared"):
@@ -2450,8 +2477,6 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("--fuzz", action="store_true")
     parser.add_argument("--shard", type=int, nargs=2, help=argparse.SUPPRESS)
-    from check_console_replay import OPTIONAL_PROFILES
-    from hil_plan import PROFILES
     for part in OPTIONAL_PROFILES:
         parser.add_argument("--" + part.lower(), action="store_true")
     args = parser.parse_args()

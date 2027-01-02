@@ -17,4 +17,5 @@ int main() {
     std::printf("MemoryGrant %zu %zu %zu\n", sizeof(MemoryGrant), alignof(MemoryGrant),
                 offsetof(MemoryGrant, allowed));
     std::printf("CopyLock %zu %zu\n", sizeof(CopyLock), offsetof(CopyLock, code));
+    std::printf("Ds2430aRead %zu %zu\n", sizeof(Ds2430aRead), offsetof(Ds2430aRead, lockAcquisitions));
 }

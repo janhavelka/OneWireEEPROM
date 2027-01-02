@@ -228,8 +228,14 @@ A failed lookup for `select` or `discover` reports an unresolved route
   `[port,backend,speed,operations]`. Profile rows are
   `[profile,speed,operations,capacity,unit_bytes]`. Intersect the two
   operation masks, using the public `MemoryOp` bit positions for Read,
-  Corroborate, ReadControls and Edit. The mask is capability, independent
-  of session authority.
+  Corroborate, ReadControls and Edit (bits 0–3), plus ReadLock (bit 11)
+  for DS2430A. The mask is capability, independent of session authority.
+  For ID 10, `lock` requires ReadLock on that route and reports
+  `application_locked` as 0 for FFh or 1 for FCh. A failed driver call
+  reports null, even after both acquisitions if cleanup failed. Count
+  only status frames with successful target checks on both sides.
+  The one-byte lock range starts at zero in its own region. No register
+  bytes, lock changes or DS2431 `copy_locked` field accompany this query.
 - `status` names the first error. `primary`, `cleanup`, `release`,
   `edit_status` and `restore_status` are `[status,detail]` or null.
   `phase` and `index` retain the first failing transfer position.

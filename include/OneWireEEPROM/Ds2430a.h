@@ -28,6 +28,7 @@ struct Ds2430aRead {
     ApplicationOrigin origin{}; ///< Provenance of bytes, unknown on status-only reads.
     std::array<std::uint8_t, 8> bytes{}; ///< Complete application data when requested.
     std::array<std::uint8_t, 32> memory{}; ///< Complete EEPROM for a successful capture.
+    std::uint8_t lockAcquisitions{}; ///< Status reads with both target checks, even on invalid data or failed cleanup.
 
     /// @return Whole-call outcome. A default object has no observation.
     Status status() const noexcept {
@@ -40,7 +41,7 @@ struct Ds2430aRead {
         const auto expected = !application.requested ? ApplicationOrigin::Unknown :
             statusByte == 0xfc ? ApplicationOrigin::Persistent : ApplicationOrigin::Volatile;
         if ((statusByte != 0xff && statusByte != 0xfc) || origin != expected || !generation ||
-            source.identity.profile != ProfileId::Ds2430a || !paired(lock, 1) ||
+            source.identity.profile != ProfileId::Ds2430a || lockAcquisitions != 2 || !paired(lock, 1) ||
             !paired(application, application.requested || eeprom.requested ? 8u : 0u) ||
             !paired(eeprom, eeprom.requested ? 32u : 0u) ||
             transfer.rxBytes != 2 * (1 + application.requested + eeprom.requested) ||

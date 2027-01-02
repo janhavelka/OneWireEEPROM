@@ -16,7 +16,7 @@ ROUTE = ("port", "backend", "speed", "connection", "configuration", "master")
 TARGET = (*ROUTE, "epoch", "profile", "rom")
 LIMITS = ("max_line", "max_job_bytes", "limit", "max_units", "ports", "profiles")
 # Minimum uninterrupted holds in the standard-speed registry, by exact profile.
-COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000}
+COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 10: 10000}
 
 
 class Stop(ValueError):
@@ -138,6 +138,8 @@ def campaign_terminal(raw, plan, sequence, command):
             allowed.update(PROFILE_FIELDS)
     elif command == "heap":
         allowed.add("heap")
+    elif command == "lock" and plan["profile"] == 10:
+        allowed.add("application_locked")
     elif command in JOBS:
         allowed.add("rounds")
         if command == "selftest":
@@ -171,7 +173,8 @@ def negotiate(r, plan):
           and r["source"] != "0" * 40,
           "framework or source", "rejected")
     backend = 2 if framework == "arduino" else 1
-    check(all(port <= 7 and provider == backend and speed == 0 and mask <= 15
+    check(all(port <= 7 and provider == backend and speed == 0 and
+              (mask <= 15 or (framework == "native" and plan["profile"] == 10 and port == 1 and mask == 2051))
               for port, provider, speed, mask in r["ports"]), "invalid port capability", "rejected")
     # Match the entire static selection, then intersect both masks for this route.
     ports = [row for row in r["ports"] if row[:3] == [plan[k] for k in ROUTE[:3]]]
@@ -188,14 +191,20 @@ def extent(offset, size, width):
     return [start, end - start]
 
 
-def read_result(r, command, image, width, offset, length, rounds=1):
-    """Both original profiles require two bracketed F0 reads per exposed unit."""
+def read_pair_tx(profile):
+    # Each bracketed F0 read has two searches, Match ROM and one or two address bytes.
+    return 26 if profile == 10 else 28
+
+
+def read_result(r, command, image, width, offset, length, rounds=1, *, profile=None):
+    """Two bracketed F0 reads per exposed unit."""
     expected = EMPTY.copy()
     start, size = extent(offset, length, width)
     pairs = size // width * rounds
     wanted = image[offset:offset + length]
     crc = command == "crc"
-    expected.update(requested=[offset, length], exposed=[start, size], tx=28 * pairs,
+    tx = read_pair_tx(profile)
+    expected.update(requested=[offset, length], exposed=[start, size], tx=tx * pairs,
                     rx=2 * width * pairs, acquisitions=2 * pairs, reads=1 if crc else pairs,
                     bytes=length * rounds, corroborated_bytes=length * rounds,
                     elapsed_us=r["elapsed_us"])
@@ -208,7 +217,7 @@ def read_result(r, command, image, width, offset, length, rounds=1):
         steps = r["step_evidence"]
         check(isinstance(steps, list) and len(steps) == pairs, "missing steps")
         action = 2 if command == "verify" else 1
-        expected["step_evidence"] = [[action, step[1], 28, 2 * width, 2, 0] for step in steps]
+        expected["step_evidence"] = [[action, step[1], tx, 2 * width, 2, 0] for step in steps]
         if command == "read":
             expected["data"] = wanted.hex()
         if command == "text":

@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add simulated DS2430A EEPROM reads and read-only application lock status
+  to the console and offline runner. Rebuild clients with the library for
+  the appended `Ds2430aRead::lockAcquisitions` count.
 - Add optional GXCAS GX2431 V7.3 standard-speed paired reads of data and
   controls, including GX2431D with verified provenance, and standard-speed
   reads for GXE00 (April 2023 V2.0) and GX2505 (July 2022 V2.0). Each

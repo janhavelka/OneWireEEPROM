@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <OneWireEEPROM/OneWireEEPROM.h>
-#include "FakeBus.h"
+#include "support/Ds2430aChip.h"
 #include "TestLine.h"
 
 #include <algorithm>
@@ -89,68 +89,7 @@ constexpr Region lock{RegionKind::Lock, {0, 1}};
 constexpr Register original{1, 2, 3, 4, 5, 6, 7, 8};
 constexpr Register desired{3, 1, 4, 1, 5, 9, 2, 6};
 
-// ADI 19-5236 Rev 3/26 pp. 5-8, Fig. 6. Decode real slots, LSB first,
-// independently of the driver's framing. A valid key models the possible
-// effect even if the caller subsequently loses hold or release evidence.
-struct Chip {
-    Page eeprom{}, scratch{};
-    Register persistent{}, temporary{original};
-    std::uint8_t status{0xff};
-    bool wrongKey{}, damage{}, readOnly{};
-    unsigned opcode{}, argument{}, incoming{}, copies{}, locks{};
-    std::array<unsigned, 16> commands{};
-    std::size_t count{};
-
-    bool slot(unsigned index, bool released) {
-        const auto mask = 1u << (index % 8);
-        if (index % 8 == 0) incoming = 0;
-        if (released) incoming |= mask;
-        if (index == 7) {
-            opcode = incoming;
-            if (readOnly) CHECK(opcode == 0x66 || opcode == 0xc3 || opcode == 0xf0);
-            if (count < commands.size()) commands[count] = opcode;
-            ++count;
-            if (opcode == 0xf0) scratch = eeprom;
-        }
-        if (index == 15) {
-            argument = incoming;
-            if (opcode == 0x55 || opcode == 0x5a) {
-                if (wrongKey) argument ^= 1u;
-                if (argument == 0xa5 && opcode == 0x55) {
-                    ++copies;
-                    eeprom = scratch;
-                    if (damage) eeprom[17] ^= 1;
-                } else if (argument == 0xa5 && status == 0xff) {
-                    ++locks;
-                    status = 0xfc;
-                    persistent = temporary;
-                    if (damage) persistent[7] ^= 1;
-                }
-            }
-        }
-        if (index < 16) return true;
-        const auto address = argument + index / 8 - 2;
-        switch (opcode) {
-        case 0x66: return argument != 0 || (status & mask) != 0;
-        case 0xf0:
-        case 0xaa: return (scratch[address % 32] & mask) != 0;
-        case 0xc3: return ((status == 0xfc ? persistent : temporary)[address % 8] & mask) != 0;
-        case 0x0f:
-            if (index % 8 == 7) scratch[address % 32] = static_cast<std::uint8_t>(incoming);
-            break;
-        case 0x99:
-            if (status == 0xff && index % 8 == 7)
-                temporary[address % 8] = static_cast<std::uint8_t>(incoming);
-            break;
-        default: CHECK(false); // No completion slots, TA or E/S after the key.
-        }
-        return true;
-    }
-
-    bool saw(std::initializer_list<unsigned> sequence) const {
-        return count == sequence.size() && std::equal(sequence.begin(), sequence.end(), commands.begin());
-    }
-};
+using Chip = Ds2430aChip;
 
 // One targeted Search is reset, F0 and 64 triplets. One acquisition
 // brackets Match, a two-byte request and a block with two such searches.
@@ -222,12 +161,7 @@ struct Fixture {
                 return result;
             };
         }
-        for (std::size_t i = 0; i < chip.eeprom.size(); ++i) chip.eeprom[i] = static_cast<std::uint8_t>(i);
-        wire.devices[0] = {target, true};
-        wire.devices[0].context = &chip;
-        wire.devices[0].selectedSlot = [](void* context, unsigned i, bool bit) {
-            return static_cast<Chip*>(context)->slot(i, bit);
-        };
+        chip.attach(wire.devices[0], target);
         wire.devices[1] = {peer, true}; // Keeps bus-wide presence after a silent target removal.
         wire.owner.exclusiveRom = target;
         wire.pageRevision = 27;
@@ -358,7 +292,7 @@ void registerReads() {
         const auto state = f.driver.readLock(f.job(), f.request, f.grant);
         CHECK(state.status().ok() && state.statusByte == f.chip.status && f.chip.saw({0x66, 0x66}));
         CHECK(state.origin == ApplicationOrigin::Unknown && !state.application.requested && !state.eeprom.requested);
-        CHECK(state.transfer.rxBytes == 2 && state.lock.validPrefix == 1);
+        CHECK(state.transfer.rxBytes == 2 && state.lock.validPrefix == 1 && state.lockAcquisitions == 2);
         Fixture a(MemoryOp::ReadApplication);
         a.chip.status = f.chip.status;
         a.chip.persistent = desired;
@@ -381,8 +315,16 @@ void registerReads() {
         Fixture f(MemoryOp::ReadLock);
         f.chip.status = static_cast<std::uint8_t>(invalid);
         const auto result = f.driver.readLock(f.job(), f.request, f.grant);
-        CHECK(result.status().is(Err::Protocol));
+        CHECK(result.status().is(Err::Protocol) && result.lockAcquisitions == 1);
         unpublished(result);
+    }
+    for (unsigned completed = 0; completed < 2; ++completed) {
+        Fixture f(MemoryOp::ReadLock);
+        f.bridge.faults[0] = {sample + completed * frame + 1, Fault::Fail}; // Closing search reset.
+        const auto result = f.driver.readLock(f.job(), f.request, f.grant);
+        unpublished(result);
+        CHECK(result.status().is(Err::Transport) && result.lockAcquisitions == completed);
+        CHECK(result.lock.transfer.rxBytes == completed + 1);
     }
 }
 
@@ -408,7 +350,7 @@ void captures() {
         CHECK(result.application.transfer.rxBytes == 16 && result.application.validPrefix == 8);
         CHECK(result.eeprom.transfer.rxBytes == 64 && result.eeprom.validPrefix == 32);
         CHECK(result.transfer.rxBytes == 82 && result.transfer.txBytes == 6 * 13);
-        for (unsigned missing = 0; missing < 5; ++missing) {
+        for (unsigned missing = 0; missing < 6; ++missing) {
             auto incomplete = result;
             switch (missing) {
             case 0: incomplete.lock.transfer.rxBytes = 1; break;
@@ -416,6 +358,7 @@ void captures() {
             case 2: incomplete.eeprom.transfer.rxBytes = 32; break;
             case 3: incomplete.statusByte = 0xfd; break;
             case 4: incomplete.origin = ApplicationOrigin::Unknown; break;
+            case 5: incomplete.lockAcquisitions = 1; break;
             }
             CHECK(incomplete.status().is(Err::Protocol));
         }

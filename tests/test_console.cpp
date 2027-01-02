@@ -59,7 +59,7 @@ struct Harness {
     ConsoleFake f{};
     Transcript text;
     std::uint64_t seq{};
-    Harness() { CHECK(f.ready && !f.wireCalls()); }
+    explicit Harness(bool ds2430a = false) : f(Style::Machine, ds2430a) { CHECK(f.ready && !f.wireCalls()); }
     void input(std::string_view line) {
         for (char c : line) f.console.feed(static_cast<std::uint8_t>(c), f.time.caller);
     }
@@ -256,6 +256,86 @@ void diagnostics() {
     h.command("crc 4 0 1 0 512");
     CHECK(h.has("\"crc32\":\"1c613576\"") && h.has("\"connection\":2"));
     CHECK(!h.f.script.stages && !h.f.script.copies && !h.f.pages[0].copies && !h.f.pages[1].copies);
+}
+
+void ds2430aObservation() {
+#if ONEWIRE_EEPROM_PROFILE_DS2430A
+    Harness h(true);
+    h.start();
+    h.command("select 1 140102030405068f");
+    CHECK(h.has("\"profile\":10") && h.has("\"status\":\"Ok\""));
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    const auto before = h.f.wireCalls();
+    h.command("help lock");
+    CHECK(h.has("\"lock\",\"lock_info security-locked\",3,3,2,\"target\",1"));
+    h.command("help protection");
+    CHECK(h.has("\"protection\",\"protect_info\",3,3,2,\"target\",0"));
+    h.command("help update");
+    CHECK(h.has("\"target ticket connection config master\",0"));
+    for (auto line : {"lock 25 0 1", "read 25 0 1 0 1", "lock 10 1 1", "lock 10 0 2",
+                      "protection 10 0 1", "write 10 0 1 19 1 1 1"}) {
+        h.command(line);
+        CHECK(h.has("\"status\":\"UnsupportedProfile\""));
+    }
+    h.command("lock 10 0 1 1");
+    CHECK(h.has("InvalidArgument"));
+    h.command("read 10 0 1 31 2");
+    CHECK(h.has("OutOfRange"));
+    h.f.live = false;
+    for (auto line : {"security-locked 10 0 1", "read 10 0 1 0 1"}) {
+        h.command(line);
+        CHECK(h.has("\"status\":\"Protected\""));
+    }
+    CHECK(h.f.wireCalls() == before);
+    h.f.live = true;
+    auto& chip = h.f.ds2430a;
+    h.command("lock_info 10 0 1");
+    CHECK(chip.saw({0x66, 0x66}) && h.has("\"application_locked\":0") && !h.has("copy_locked"));
+    chip.status = 0xfc;
+    h.command("lock 10 0 1");
+    CHECK(h.has("\"application_locked\":1") && h.has("\"tx\":26,\"rx\":2") && h.has("\"acquisitions\":2"));
+    chip.status = 0xfe;
+    h.command("lock 10 0 1");
+    CHECK(h.has("\"status\":\"Protocol\"") && h.has("\"application_locked\":null") &&
+          h.has("\"tx\":13,\"rx\":1") && h.has("\"failed\":[0,1]") && h.has("\"bytes\":0,\"acquisitions\":1"));
+    chip.status = 0xff;
+    CHECK(!h.f.drivers[2].isInitialized() && !h.f.retained(1));
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    h.command("read 10 0 1 31 1");
+    const auto read = h.seq;
+    h.finish();
+    CHECK(h.has("\"data\":\"1f\"") && h.has("\"tx\":26,\"rx\":64") && h.has("\"exposed\":[0,32]"));
+    h.take(read);
+    CHECK(chip.saw({0x66, 0x66, 0x66, 0x66, 0x66, 0xf0, 0xf0}) && !chip.locks && !chip.copies);
+    const auto calls = h.f.wireCalls();
+    h.f.secondOperations = 3;
+    h.command("lock 10 0 1");
+    CHECK(h.has("StaleBinding"));
+    h.command("select 1 140102030405068f");
+    h.command("help lock");
+    CHECK(h.has("\"lock\",\"lock_info security-locked\",3,3,2,\"target\",0"));
+    h.command("lock 10 0 1");
+    CHECK(h.has("UnsupportedProfile") && h.f.wireCalls() == calls);
+    h.f.secondOperations = 2051;
+    h.command("select 1 140102030405068f");
+    h.f.second.faults[0] = {h.f.second.trace.total + 72, Fault::Fail}; // First closing search.
+    h.command("lock 10 0 1");
+    CHECK(h.has("\"status\":\"Transport\"") && h.has("\"application_locked\":null") &&
+          h.has("\"rx\":1") && h.has("\"bytes\":0,\"acquisitions\":0"));
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    h.f.second.faults[0] = {h.f.second.trace.total + 274, Fault::BackendFull}; // Unlock after both reads.
+    h.command("lock 10 0 1");
+    CHECK(h.has("\"cleanup\":[\"BufferTooSmall\",-17]") && h.has("\"application_locked\":null") &&
+          h.has("\"tx\":26,\"rx\":2") && h.has("\"bytes\":0,\"acquisitions\":2"));
+#else
+    Harness h;
+    h.start();
+    h.command("select 1 140102030405068f");
+    CHECK(h.has("InvalidArgument") && !h.f.wireCalls());
+#endif
 }
 
 void disabledMode() {
@@ -1232,7 +1312,7 @@ void fuzz() {
     h.command("write 2 0 1 19 1 1 1 extra"); CHECK(h.has("InvalidArgument"));
     h.command("write 2 0 1 19 1 1 1");
     CHECK(h.has("Protected") && h.f.wireCalls() == traffic && !h.f.script.copies);
-    ConsoleFake alternate(Style::Machine, "2222222222222222222222222222222222222222");
+    ConsoleFake alternate(Style::Machine, false, "2222222222222222222222222222222222222222");
     Transcript frame;
     for (char b : std::string_view("1 0 1 version\n"))
         alternate.console.feed(static_cast<std::uint8_t>(b), 0);
@@ -1250,6 +1330,7 @@ int main(int argc, char** argv) {
         frameLimit();
         extraDiagnostics();
         diagnostics();
+        ds2430aObservation();
         disabledMode();
         pacing();
         pausedAuthority();

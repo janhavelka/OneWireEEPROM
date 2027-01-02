@@ -69,6 +69,11 @@ struct CampaignFake : ConsoleFake {
                 }
                 if (event.transferred == 1 && d[0] == 0xaa) t.record("inspect");
                 if (event.transferred == 3 && d[0] == 0x55) t.record("copy", d[1] + 256u * d[2]);
+                if (event.transferred == 2 && source.port == 1 && f.ds2430a.readOnly) {
+                    if (d[0] == 0x66) t.record("lock", d[1]);
+                    else if (d[0] == 0xf0 && t.count < t.offsets.size()) t.offsets[t.count++] = d[1];
+                    else t.mixed = true;
+                }
                 if (event.transferred == 3 && d[0] == 0xf0) {
                     if (t.count < t.offsets.size()) t.offsets[t.count++] = d[1] + 256u * d[2];
                     else t.mixed = true;
@@ -112,7 +117,7 @@ struct CampaignFake : ConsoleFake {
     }
 
     bool configure(std::string_view line) {
-        if (line.empty() || line.back() != '\n') return false;
+        if (ds2430a.readOnly || line.empty() || line.back() != '\n') return false;
         line.remove_suffix(1);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         demo::Arguments args{};

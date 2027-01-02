@@ -182,6 +182,13 @@ menu or PlatformIO `build_flags = -DONEWIRE_EEPROM_PROFILE_DS2430A=1`.
 Pass `clientSelection` to both binds and declare `ProfileId::Ds2430a` from
 owner records. This standard-speed profile has host simulation coverage only.
 
+For lock status alone, request `MemoryOp::ReadLock` on
+`{RegionKind::Lock, {0, 1}}` with span `{0, 1}`. Call `Driver::readLock`
+with a matching grant. `Ds2430aRead::lockAcquisitions` counts the status
+frames with completed target checks, including on failure. Only use
+`statusByte` after `status()` succeeds. Rebuild clients and library together
+for this appended field.
+
 Use ordinary `Driver::read` with `{RegionKind::Ordinary, {0, 32}}`.
 Even a short F0 read replaces the entire EEPROM scratchpad. Corroboration
 requires 64 scratch bytes. Use the four-argument `Driver::write` for an
