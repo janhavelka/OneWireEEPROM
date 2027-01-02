@@ -16,7 +16,7 @@ ROUTE = ("port", "backend", "speed", "connection", "configuration", "master")
 TARGET = (*ROUTE, "epoch", "profile", "rom")
 LIMITS = ("max_line", "max_job_bytes", "limit", "max_units", "ports", "profiles")
 # Minimum uninterrupted holds in the standard-speed registry, by exact profile.
-COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 10: 10000, 25: None}
+COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 6: 6000, 9: None, 10: 10000, 25: None}
 
 
 class Stop(ValueError):

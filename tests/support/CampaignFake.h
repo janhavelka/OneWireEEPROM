@@ -117,7 +117,7 @@ struct CampaignFake : ConsoleFake {
     }
 
     bool configure(std::string_view line) {
-        if (family14() || line.empty() || line.back() != '\n') return false;
+        if (secondProfile != ProfileId::Ds24b33 || line.empty() || line.back() != '\n') return false;
         line.remove_suffix(1);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         demo::Arguments args{};

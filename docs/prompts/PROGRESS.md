@@ -27,9 +27,10 @@ joined commit `ab221ee`. The
 builds. Programming of optional parts and the bench campaign ran in
 simulation only.
 
-On 2027-01-02 [64](../reports/prompt_64.md) checked DS2430A and GXE00
-reads in the simulated console, runner and extracted package. Only DS2430A
-has a lock query. Other profiles, operations and firmware routes remain open.
+On 2027-01-02 [64](../reports/prompt_64.md) added DS2433 and DS24B33A
+read observations alongside DS2430A and GXE00. The simulated console and
+runner check exact owner identities within families 23h and 14h. Other
+profiles, operations and firmware routes remain open.
 
 | Stage | Objective | Current state and evidence |
 | --- | --- | --- |

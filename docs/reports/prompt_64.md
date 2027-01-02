@@ -4,18 +4,18 @@
 | --- | --- |
 | Stage | 64 |
 | Status | PARTIAL |
-| Revision | e05c65dc9b835405a627dc07916fc831d755b84f |
+| Revision | fb009489aaf447f872d09e10d606a35a77eb496d |
 | Outputs | `profile-integration` |
 | Checks | PASS |
 
 ## Evidence
 
-2027-01-02. The revision above delivered the DS2430A host changes and
-identifies the inspected package. Its read and lock-status rows cover
-standard speed on native fake port 1. Application-read and capture cover
-the extracted read-only client only. The new GXE00 read row uses the
-inspected base provisionally pending the runner commit. It also covers
-native fake port 1 only.
+2027-01-02. The revision above delivered the GXE00 host changes and
+identifies the inspected package. DS2430A rows retain `e05c65d`.
+The two new family 23h read rows use the inspected base provisionally
+pending the runner commit. Read and lock-status rows cover standard
+speed on simulated port 1. Application-read and capture cover the
+extracted DS2430A read-only client only.
 
 ### Inputs
 
@@ -43,7 +43,7 @@ native fake port 1 only.
 
 All selected rows below use `ab221eea5a40080a7cb396c786ad1683eeaff411`.
 They are producer inputs. The package matrix checks protocol 1 masks
-across the registry and exercises the two family 14h fixtures below.
+across the registry and exercises the family 14h and 23h fixtures below.
 ID 14 requires the [45](prompt_45.md) simulator
 through 46. Stage 50 supplies only a DS2502 simulation isolation check.
 GX28E07 and GX28EC20 remain unavailable under [53](prompt_53.md).
@@ -106,7 +106,7 @@ firmware source or electrical assumption supplies a route.
   and 26 TX bytes. Status returns two bytes, EEPROM returns 64.
   No live endpoint, worksheet, maintenance grant or inferred part.
   `scripts/test_hil.py` rejects malformed plans and altered evidence.
-  `check_console_replay.check_family14` exercises both the checkout
+  `check_console_replay.check_observations` exercises both the checkout
   and the packed test path in `test_distribution.verify_profile_selection`.
 
 ### GXE00 observation
@@ -137,6 +137,47 @@ floor. No programming, application register, lock or V2.1 claim.
   reject wrong inventory, profile, mask and mode, and detect altered
   replies and addresses. Checkout and extracted replay check help and
   refusal without traffic in both directions, including both IDs enabled.
+
+### Family 23h observation
+
+Rechecked the public [Maxim DS2433 preliminary 19-5581 10/10, pp. 2, 7, 20–21](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=7),
+[ADI DS24B33 19-5759 Rev 6, pp. 2–4, 7–8, 13](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=13)
+and [ADI migration note](https://www.analog.com/en/resources/design-notes/transitioning-from-the-ds2433-to-the-ds24b33-4kb-1wirereg-eeprom.html)
+online against [41](prompt_41.md). F0h takes TA1 and TA2 on all three.
+DS2433 preserves scratchpad data. DS24B33A reloads it. The startup
+fields are 5 and 2,000 microseconds respectively. The DS2433 field
+does not replace the owner's charging and presence checks. Neither
+DS2433 programming nor switched DS24B33A assist is available.
+
+- `tests/support/Family23Read.h` shares the producer's page pattern and
+  `attachFamily23` between `Ds24b33Fixture.h` and `ConsoleFake.h`.
+  Both optional fixtures use a DS2431 A2+ peer on simulated port 1
+  with 6 microseconds of recovery and no copy circuit. DS2433 uses the
+  producer's synthetic idle bound of 8 microamps. DS24B33A uses its
+  published maximum.
+  `CampaignFake::configure` rejects setup traffic in either fixture.
+- `family23Observation` in `tests/test_console.cpp` uses the ordinary
+  console job and the registry from [26](prompt_26.md). The 255–256
+  request exposes 224–287 and returns 19h 09h after four acquisitions
+  (56 TX, 128 RX). The final byte returns 11h after two acquisitions.
+  Reconfiguration retains the owner record. A revoked grant, a sibling
+  ID, an edit or a range past the last byte produces no wire traffic.
+- `scripts/hil_plan.py` and `hil_io.Native.open` select `ds24b33a`
+  or `ds2433`. Profile masks 11 and 3 intersect port mask 3. The 6 ms
+  DS24B33A copy hold is metadata only. The runner compares each complete
+  512-byte read to 32 acquisitions, 448 TX, 1,024 RX, 64 searches,
+  4,096 triplets, 96 resets, 32 matches and 4,355 callbacks.
+  `scripts/test_hil.py` challenges identity, inventory, route, timing,
+  data and TA2 at 256. Checkout and packed replay check all three owner
+  selections passively, then run each enabled optional observation.
+  Original DS24B33 campaigns remain in the checkout suite.
+- `tests/package_client/CMakeLists.txt` adds `packed_family23 --read-only`.
+  `tests/test_family23.cpp` runs declarations, disabled requests, grant
+  checks, paired and raw reads before returning ahead of staging.
+  Its normal entry point retains the programming and fault tests.
+  `scripts/test_distribution.py` counts three compilations of
+  `tests/profile_mismatch.cpp` for IDs 6, 9 and 10. Each independent
+  client inverts one option and requires refusal at both binds.
 
 ### Package checks
 
@@ -259,6 +300,42 @@ The supplied 63-test native wrapper receipt is for `8629b6e` only.
 - NOT RUN. Hosted checks under OWE-D052. No target build, physical
   qualification, independent interoperability, acceptance or publication.
 
+### Fourth checkpoint results
+
+2027-01-02. Inspected `fb00948` plus this diff on the same Windows tools.
+The supplied 63-test wrapper receipt covers `e05c65d` only.
+
+- PASS. PlatformIO 6.1.19 via
+  `python scripts/check_package.py P --candidate fb009489aaf447f872d09e10d606a35a77eb496d`
+  with 126 consumer and 13 support members. Against that pair,
+  `python scripts/test_distribution.py OUT --profile-matrix P` with
+  the final external harness passed 38 standard selections, 152 CTest
+  executions including both read-only clients, linked symbol and speed
+  checks and four separate missing-source refusals. Inspected all 114
+  mismatch compilations for the exact flag changes. The additional
+  ID 6 plus 9 combination passed all four packed tests and replay.
+- PASS. After editing the guides, a working-copy pack with the same
+  member counts, identity `unverified`, passed the Ninja Release direct
+  client with `standard:1,2,3,4,6,9` and the ROM example.
+- PASS. Strict Ninja Release with tests, examples and the second
+  checkpoint flags. DS2433 alone, DS24B33A alone, both together and
+  all 19 with overdrive passed `console`, `console_fuzz`, `family23`,
+  the four `ds24b33_*` cases, `ds2433_synthetic` where enabled and
+  checkout replay. The documented `--profile 6 --profile 9` passed.
+  CLI template, dry run, native and replay passed separately for each
+  addition with 3,236 bytes observed and no live result.
+- PASS. The two single-option builds and all-options build passed
+  `runner` (135/135 each) and `runner_fuzz` with the initial fixture.
+  After correcting provenance, rebuilt all three and reran the C++
+  cases above, both new Python cases, replay and the CLI checks.
+  The all-options rebuild also passed the full runner and runner fuzz.
+- PASS. Rechecked the local comparison pins and TEDS files above.
+  The 60 producer rows match their inputs. Each of seven delivered
+  operation keys has one matching producer and revision. Repository,
+  whitespace and prompt eligibility checks passed.
+- NOT RUN. Hosted checks under OWE-D052. No ESP-IDF or Arduino target
+  build, hardware, independent interoperability, acceptance or publication.
+
 ## Review
 
 First checkpoint. Reread prompt 64 and checked the package and test diff. Passive
@@ -299,12 +376,24 @@ with a fabricated lock value. Replay now requires the exact target and
 an empty refusal result, and rejected the injected field. Added a dirty
 GXE00 package check alongside DS2430A. No production change was needed.
 
+Fourth checkpoint. Reread prompt 64 and reviewed the diff. Two fresh
+parallel read-only reviewers covered C++ and Python from `8ea0c7d`
+through `fb00948` and the working changes. The C++ reviewer found
+the same owner record on two ports for different parts sharing one ROM.
+A new assertion failed for both additions. Assigned separate synthetic
+records 19, 99 and 100 to original DS24B33, DS2433 and DS24B33A.
+The assertion and reconfiguration check passed. The Python reviewer
+distinguished passive original checks from full optional campaigns.
+A fresh read-only review of the revised records, extracted client and
+compile inventories found no remaining issue in that scope.
+
 ## Next action
 
-Continue 64 b. Update the provisional GXE00 row to the implementing
-commit and repack it. Next compare family 23h reads on DS2433,
-DS24B33A and the original DS24B33 with exact owner records. Keep OTP,
-changes to locks, secrets and EPROM pulses outside the console.
+Continue 64 b. Bind both provisional family 23h rows to the implementing
+commit and repack it. Next integrate family 2Dh DS28E07 and GX2431D
+reads and controls separately. DS24B33A programming still needs its own
+consumer checks. Keep OTP, changes to locks, secrets and EPROM pulses
+outside the console.
 Compare literal traces per operation, finish
 native selection coverage and bind each delivered row to its producer.
 ESP-IDF and Arduino both lack new route evidence. Follow the two-pass
@@ -359,6 +448,14 @@ Keep switched assists subject to Q023 and fast routing with 65.
     {
       "reference": "GXE00 native read, refusal and replay on e05c65d plus diff, three strict checkout selections",
       "result": "PASS"
+    },
+    {
+      "reference": "fb00948 plus diff, DS2433 and DS24B33A read observations, replay and provenance controls",
+      "result": "PASS"
+    },
+    {
+      "reference": "fb00948 archives, 38 selections with both read clients and 114 single-option inversions",
+      "result": "PASS"
     }
   ],
   "scope": {
@@ -366,7 +463,9 @@ Keep switched assists subject to Q023 and fast routing with 65.
     "64:ds2430a.rev326/lock-status": "e05c65dc9b835405a627dc07916fc831d755b84f",
     "64:ds2430a.rev326/application-read": "e05c65dc9b835405a627dc07916fc831d755b84f",
     "64:ds2430a.rev326/capture": "e05c65dc9b835405a627dc07916fc831d755b84f",
-    "64:gxe00.v20/read": "e05c65dc9b835405a627dc07916fc831d755b84f"
+    "64:gxe00.v20/read": "fb009489aaf447f872d09e10d606a35a77eb496d",
+    "64:ds2433.1010/read": "fb009489aaf447f872d09e10d606a35a77eb496d",
+    "64:ds24b33a.rev6/read": "fb009489aaf447f872d09e10d606a35a77eb496d"
   },
   "uses": {
     "64:ds2430a.rev326/read": {
@@ -383,6 +482,12 @@ Keep switched assists subject to Q023 and fast routing with 65.
     },
     "64:gxe00.v20/read": {
       "53:gxe00.v20/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds2433.1010/read": {
+      "41:ds2433.1010/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds24b33a.rev6/read": {
+      "41:ds24b33a.rev6/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
     }
   },
   "archive": null,

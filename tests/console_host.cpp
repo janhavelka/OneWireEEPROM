@@ -24,6 +24,8 @@ int main(int argc, char** argv) {
     if (campaign && argc == 3) {
         const std::string_view name(argv[2]);
         if (name == "ds2430a") part = ProfileId::Ds2430a;
+        else if (name == "ds2433") part = ProfileId::Ds2433;
+        else if (name == "ds24b33a") part = ProfileId::Ds24b33A;
         else if (name == "gxe00") part = ProfileId::Gxe00;
         else return 2;
     }

@@ -40,18 +40,29 @@ The three baseline fixtures share the default compiled registry.
 | `shared` | P2 | Original DS24B33 on that same wire |
 | `page` | P1 | Original DS24B33 on the independent port 1 |
 
-For either family 14h fixture, start a fresh build with the extra option
+For an optional observation fixture, start a fresh build with the option
 below. Substitute its template name for `page` in the four Python commands.
 
 | Template | Extra CMake option | Owner selection on simulated port 1 |
 | --- | --- | --- |
+| `ds24b33a` | `-DONEWIRE_EEPROM_PROFILE_DS24B33A=ON` | ID 6 with a DS2431 A2+ peer |
+| `ds2433` | `-DONEWIRE_EEPROM_PROFILE_DS2433=ON` | ID 9 with a DS2431 A2+ peer |
 | `ds2430a` | `-DONEWIRE_EEPROM_PROFILE_DS2430A=ON` | ID 10 alone |
 | `gxe00` | `-DONEWIRE_EEPROM_PROFILE_GXE00=ON` | ID 25 with a DS2431 A2+ peer |
 
 Each template expects one additional profile. For a combined build, include
 every compiled profile in registry order in `profiles`. The runner checks
-the exact rows before discovery. Both fixtures deliberately use the same
-synthetic ROM. The owner selects the part before startup.
+the exact rows before discovery. The owner selects the exact part before
+startup. Fixtures in the same family deliberately use the same synthetic
+ROM. All four plans require `observe` and reject worksheets, programming
+authority and live endpoints. None supplies a firmware route.
+
+The `ds2433` and `ds24b33a` plans share the ROM used by `page`. On port 1,
+each reads 16 pages twice with F0h and a two-byte address. Page data
+vary across the high address boundary. DS2433 changes the target address
+and preserves the scratchpad. DS24B33A reloads it. The latter advertises
+edit support in the registry, but this port offers only reads. Its 6 ms
+copy hold is checked as diagnostic metadata. No copy is attempted.
 
 The `ds2430a` plan uses `observe` only. It replaces the simulated device
 on port 1 with a 32-byte EEPROM and an unlocked application register.
@@ -63,8 +74,7 @@ The native trace checks the key, offsets, target and absence of copies.
 The `gxe00` plan observes the EEPROM only. It expects two devices during
 discovery. Each corroborated read acquires all 32 bytes twice with F0h
 and address 00h. The simulated page contains A0h through BFh. ID 25
-has no lock query. Neither fixture accepts a worksheet, programming
-authority or live endpoint. Neither supplies a firmware route.
+has no lock query.
 
 A completed dry run, simulation or replay exits 0 with `live_pass` false.
 `--require-live` rejects all three. Exit 2 means rejected, 3 a failed

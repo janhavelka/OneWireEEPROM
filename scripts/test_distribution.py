@@ -2,6 +2,7 @@
 """Verify distribution fixtures using disposable local Git commits."""
 
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -15,7 +16,7 @@ from unittest.mock import patch
 
 import check_package
 
-from check_console_replay import check_family14
+from check_console_replay import check_observations
 from check_package import (CLIENT_FILES, CONSUMER_FILES, ROOT, SUPPORT_FILES, SUPPORT_IDENTITY,
                            check_distribution_text, check_source_layout, copy_members,
                            drop_platformio_overrides, git, prepare_client, verify_archive)
@@ -361,8 +362,9 @@ def configure(source, build, *options, expected_error=None):
 def compile_inventory(build, portable, expected, other=()):
     records = json.loads((build / "compile_commands.json").read_text(encoding="utf-8"))
     files = [Path(record["file"]).resolve() for record in records]
-    allowed = {portable / "src" / name for name in expected} | set(other)
-    if set(files) != allowed or len(files) != len(allowed):
+    allowed = Counter(portable / "src" / name for name in expected)
+    allowed.update(other)
+    if Counter(files) != allowed:
         raise RuntimeError(f"unexpected compile inventory in {build}: {files}")
     if any(ROOT.as_posix().lower() in record["command"].replace("\\", "/").lower()
            for record in records) and not build.is_relative_to(ROOT):
@@ -400,7 +402,8 @@ def build_console(base, pack, version, revision, parts=None):
     harness = base / "harness"
     copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
                                           "support/CampaignFake.h", "support/CrossProfileCases.h",
-                                          "support/Ds2430aChip.h", "support/Gxe00Page.h"))
+                                          "support/Ds2430aChip.h", "support/Gxe00Page.h",
+                                          "support/Family23Read.h"))
     client, support = pack / "client", pack / "TestSupport"
     core, build = client / "OneWireEEPROM", base / "build"
     common = core / "examples/common"
@@ -409,12 +412,14 @@ def build_console(base, pack, version, revision, parts=None):
     options = []
     required = ["packed_client", "packed_fake_client"]
     if parts is not None:
-        files = ("test_ds2430a.cpp", "profile_mismatch.cpp")
-        copy_members(ROOT / "tests", harness, files)
+        files = ("test_ds2430a.cpp", "test_family23.cpp", "profile_mismatch.cpp")
+        copy_members(ROOT / "tests", harness, (*files, "support/Family23Cases.h", "support/Ds24b33Fixture.h"))
         extra.extend(harness / name for name in files)
+        # One mismatch object for each of DS2430A, DS2433 and DS24B33A.
+        extra.extend([harness / "profile_mismatch.cpp"] * 2)
         options = [*profile_flags(parts), f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(parts)}",
                    f"-DONEWIRE_TEST_CAPTURE_PATH={harness}"]
-        required.append("packed_capture")
+        required.extend(("packed_capture", "packed_family23"))
     configure(client, build, f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
               f"-DONEWIRE_TEST_EXPECTED_VERSION={version}", f"-DONEWIRE_TEST_SUPPORT_PATH={support}",
               f"-DONEWIRE_TEST_CONSOLE_PATH={harness}", *options)
@@ -503,9 +508,7 @@ def verify_profile_selection(host, parts, version, revision):
             exact(passive(sequence, f"read {profile} {speed} 1 0 1", "UnsupportedProfile"), profile=2)
     finally:
         io.close()
-    for part in ("DS2430A", "GXE00"):
-        if part in parts:
-            check_family14(host, plan, part.lower())
+    check_observations(host, plan)
     for part, (profile, speed, mask, capacity, unit) in OPTIONAL_PROFILES.items():
         for bit in (1, 2, 4, 8, 2048):
             request = dict(plan, profile=profile, speed=speed, capacity=capacity, unit=unit, operations=bit)
@@ -535,7 +538,7 @@ def verify_packaged_speed(base, client, identity):
 
 def verify_profile_matrix(base, pack, version, revision, full):
     verify_packaged_speed(base, pack / "client", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}")
-    cases = {name: SELECTIONS[name] for name in ("ds2430a", "gxe00", "combined")}
+    cases = {name: SELECTIONS[name] for name in ("ds24b33a", "ds2433", "ds2430a", "gxe00", "combined")}
     if full:
         cases = {**SELECTIONS, **{"without-" + part.lower(): tuple(p for p in PACKAGED if p != part)
                                   for part in PACKAGED}}
@@ -552,7 +555,7 @@ def verify_profile_matrix(base, pack, version, revision, full):
         list(pool.map(verify_case, cases))
 
     # A same-family source and an unlisted copy must not replace the selected implementation.
-    for part in ("DS2430A", "GXE00"):
+    for part in ("DS24B33A", "DS2433", "DS2430A", "GXE00"):
         source = PARTS[part][1]
         dirty = base / ("dirty-" + part.lower())
         shutil.copytree(pack / "client", dirty)

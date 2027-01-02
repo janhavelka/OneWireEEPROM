@@ -388,6 +388,58 @@ void gxe00Observation() {
 #endif
 }
 
+void family23Observation(ProfileId part) {
+    Harness h(part);
+    const bool legacy = part == ProfileId::Ds2433;
+    const bool original = part == ProfileId::Ds24b33;
+    h.start();
+    h.select(true, 1);
+    auto& image = h.f.pages[1];
+    const auto before = h.f.wireCalls();
+    for (auto sibling : {ProfileId::Ds24b33, ProfileId::Ds24b33A, ProfileId::Ds2433}) {
+        if (sibling == part) continue;
+        Record line{};
+        line.add("read %u 0 1 255 2", unsigned(sibling));
+        h.command({line.data.data(), line.size});
+        CHECK(h.has("\"status\":\"UnsupportedProfile\"") && h.has("\"data\":null"));
+    }
+    CHECK(h.f.wireCalls() == before && !image.frames);
+    if (original) return;
+    const auto baseline = h.f.drivers[1].getSettings().config;
+    const auto selected = h.f.drivers[2].getSettings().config;
+    CHECK(baseline.rom == selected.rom && baseline.identity.profile == ProfileId::Ds24b33);
+    CHECK(selected.identity.profile == part && selected.identity.provenance != baseline.identity.provenance);
+    h.command("timeout 19999");
+    CHECK(h.has("\"status\":\"Ok\""));
+    h.select(true, 1);
+    CHECK(h.f.drivers[2].getSettings().config.identity.provenance == selected.identity.provenance);
+    const auto calls = h.f.wireCalls();
+    h.command(legacy ? "read 9 0 1 511 2" : "read 6 0 1 511 2");
+    CHECK(h.has("OutOfRange"));
+    h.command(legacy ? "write 9 0 1 19 1 1 1" : "write 6 0 1 19 1 1 1");
+    CHECK(h.has("UnsupportedProfile"));
+    const auto request = legacy ? "read 9 0 1 255 2" : "read 6 0 1 255 2";
+    h.f.live = false;
+    h.command(request);
+    CHECK(h.has("Protected") && h.f.wireCalls() == calls);
+    h.f.live = true;
+    image.scratchpad.fill(0x77);
+    image.scratchStatus = 0x9f;
+    h.command(request);
+    const auto read = h.seq;
+    h.finish();
+    CHECK(h.has("\"data\":\"1909\"") && h.has("\"tx\":56,\"rx\":128") &&
+          h.has("\"exposed\":[224,64]") && h.has("\"bytes\":2,\"acquisitions\":4"));
+    CHECK(image.frames == 4 && image.target == 256 && image.scratchStatus == 0x9f);
+    CHECK(image.scratchpad[0] == (legacy ? 0x77 : 8));
+    h.take(read);
+    h.command(legacy ? "read 9 0 1 511 1" : "read 6 0 1 511 1");
+    h.finish();
+    CHECK(h.has("\"data\":\"11\"") && h.has("\"tx\":28,\"rx\":64") && h.has("\"exposed\":[480,32]"));
+    CHECK(image.frames == 6 && image.target == 480 && !image.stages && !image.copyCommands);
+    CHECK(!h.f.retained(1) && !h.f.second.powered());
+}
+
 void disabledMode() {
     Harness h;
     h.f.speed = WireSpeed::Overdrive;
@@ -1382,6 +1434,13 @@ int main(int argc, char** argv) {
         diagnostics();
         ds2430aObservation();
         gxe00Observation();
+        family23Observation(ProfileId::Ds24b33);
+#if ONEWIRE_EEPROM_PROFILE_DS2433
+        family23Observation(ProfileId::Ds2433);
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS24B33A
+        family23Observation(ProfileId::Ds24b33A);
+#endif
         disabledMode();
         pacing();
         pausedAuthority();

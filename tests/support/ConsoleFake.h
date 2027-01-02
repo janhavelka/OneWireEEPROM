@@ -4,6 +4,7 @@
 #include "Console.h"
 #include "Ds2430aChip.h"
 #include "FakeBus.h"
+#include "Family23Read.h"
 #include "Gxe00Page.h"
 #include "TestLine.h"
 
@@ -37,6 +38,10 @@ struct ConsoleFake {
     ReadImage row{};
     CopyScript script{};
     Ds24b33Image pages[2]{};
+    // As in PageLine, the DS2433 position has a synthetic 8 uA bound.
+    // DS24B33A uses its published maximum instead.
+    LinePart pageParts[2]{{secondProfile, 1}, {ProfileId::Ds2431A2Plus, 1}};
+    LinePopulation pagePopulation{pageParts, 2, 2800, 5250, -40, 85, 2500, 1213, 0, 0, true, true, true};
     Ds2430aChip ds2430a{};
     Gxe00Page gxe00{second.wires[0]};
     unsigned secondOperations{15};
@@ -64,10 +69,15 @@ struct ConsoleFake {
     demo::XferStats stats{1};
     demo::Console console;
 
+    static bool optionalPage(ProfileId part) {
+        return part == ProfileId::Ds2433 || part == ProfileId::Ds24b33A;
+    }
+
     explicit ConsoleFake(demo::Style style = demo::Style::Machine, ProfileId part = ProfileId::Ds24b33,
                          const char* revision = "1111111111111111111111111111111111111111",
                          const char* buildVersion = "0.1.0-dev.1")
-        : secondProfile(part), second(time, upstream, part == ProfileId::Gxe00 ? Power::HostOnly : Power::Continuous),
+        : secondProfile(part), second(time, upstream,
+              (optionalPage(part) || part == ProfileId::Gxe00) ? Power::HostOnly : Power::Continuous),
           console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
@@ -88,6 +98,10 @@ struct ConsoleFake {
             ds2430a.readOnly = true;
             ds2430a.attach(device, ConsoleFamily14);
             secondOperations = 3u | (1u << static_cast<unsigned>(MemoryOp::ReadLock));
+        } else if (optionalPage(part)) {
+            attachFamily23(second.wires[0], pages[1], part, ConsolePage, ConsoleRow);
+            if (part == ProfileId::Ds2433) pageParts[0].idleUa = 8;
+            secondOperations = 3;
         } else if (part == ProfileId::Ds24b33) {
             device = {ConsolePage, true};
             device.ds24b33 = &pages[1];
@@ -117,7 +131,9 @@ struct ConsoleFake {
             const auto port = n == 2 ? 1u : 0u;
             const auto profile = port ? secondProfile : n ? ProfileId::Ds24b33 : ConsoleProfile;
             const auto rom = port ? device.rom : n ? ConsolePage : ConsoleRow;
-            const auto bound = drivers[n].bind(buses[port], {rom, {profile, 19},
+            // The same synthetic ROM on the other port has a separate owner record.
+            const auto record = profile == ProfileId::Ds2433 ? 99u : profile == ProfileId::Ds24b33A ? 100u : 19u;
+            const auto bound = drivers[n].bind(buses[port], {rom, {profile, record},
                 {lines[port].id, profile, 2800, 5250, -40, 85}, true, 3, clientSelection});
             if (!bound.ok()) std::fprintf(stderr, "fixture driver %zu: %s (%s)\n", n, toString(bound.code), bound.msg);
             ready &= bound.ok();
@@ -130,6 +146,11 @@ struct ConsoleFake {
     void setLine(std::size_t n) {
         if (n && secondProfile == ProfileId::Gxe00) {
             lines[n] = gxe00.line(ports[n]);
+            return;
+        }
+        if (n && optionalPage(secondProfile)) {
+            lines[n] = searchLine(ports[n], 6000);
+            lines[n].population = &pagePopulation;
             return;
         }
         lines[n] = copyLine(circuits[n], true, 1000, 5001);

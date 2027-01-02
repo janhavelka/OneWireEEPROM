@@ -8,8 +8,8 @@ import subprocess
 from check_promptset import workspace
 from hil_campaign import execute
 from hil_io import Native
-from hil_plan import OPTIONAL_PROFILES, fixture
-from hil_protocol import BASE_FIELDS, EMPTY, TARGET, correlated, exact, negotiate, terminal
+from hil_plan import OBSERVATION_FIXTURES, OPTIONAL_PROFILES, fixture
+from hil_protocol import BASE_FIELDS, EMPTY, TARGET, check_trace, correlated, exact, negotiate, terminal
 
 
 def run(executable, lines, *args):
@@ -26,15 +26,29 @@ def records(transcript, sequences):
     return {seq: correlated(line, identity, seq) for line, seq in zip(lines, sequences)}
 
 
-def check_family14(executable, selection, fixture_name):
-    """Run the same independent owner and protocol checks on checkout and extracted builds."""
+def check_observations(executable, selection):
+    """Check original DS24B33 and each supported optional owner independently."""
+    check_owner(executable, selection, "page")
+    for profile, *_ in selection["profiles"]:
+        if profile in OBSERVATION_FIXTURES:
+            check_owner(executable, selection, OBSERVATION_FIXTURES[profile])
+
+
+def check_owner(executable, selection, fixture_name):
     plan = fixture(fixture_name)
     profile = plan["profile"]
-    sibling = 25 if profile == 10 else 10
-    eligible = ("read", "lock") if profile == 10 else ("read",)
-    refused = (f"read {sibling} 0 1 0 1", f"lock {sibling} 0 1", f"read {profile} 1 1 0 1",
-               f"read {profile} 0 2 0 1", f"protection {profile} 0 1", f"update {profile} 0 1 19 1 1 1")
-    refused += ("lock 10 1 1", "lock 10 0 2") if profile == 10 else ("lock 25 0 1",)
+    family = (4, 6, 9) if profile in (4, 6, 9) else (10, 25)
+    eligible = {4: ("read", "update"), 10: ("read", "lock")}.get(profile, ("read",))
+    refused = [f"read {profile} 1 1 0 1", f"read {profile} 0 2 0 1", f"protection {profile} 0 1"]
+    for sibling in family:
+        if sibling != profile:
+            refused.append(f"read {sibling} 0 1 0 1")
+        if sibling != profile or "update" not in eligible:
+            refused.append(f"update {sibling} 0 1 19 1 1 1")
+        if sibling != profile or "lock" not in eligible:
+            refused.append(f"lock {sibling} 0 1")
+    if profile == 10:
+        refused.extend(("lock 10 1 1", "lock 10 0 2"))
     plan.update({key: selection[key] for key in ("version", "source", "profiles")})
     io = Native(executable)
     io.open(plan)
@@ -47,8 +61,7 @@ def check_family14(executable, selection, fixture_name):
             row = terminal(raw, plan, sequence, command)
             ok = command in ("version", "select", "help")
             exact(row, status="Ok" if ok else "UnsupportedProfile", tx=0, rx=0)
-            if trace[0]:
-                raise ValueError(f"{line} touched the simulated bus")
+            check_trace(trace, plan)
             if command == "version":
                 negotiate(row, plan)
             elif command == "help":
@@ -64,6 +77,8 @@ def check_family14(executable, selection, fixture_name):
                     exact(row, **dict(EMPTY, primary=["UnsupportedProfile", 0]))
     finally:
         io.close()
+    if profile == 4:
+        return  # The baseline campaign has its own full replay.
     with workspace(executable.parent) as temp:
         directory = temp / "observation"
         result = execute(plan, directory, Native(executable))
@@ -110,10 +125,7 @@ def check(executable, optional=()):
         raise ValueError("unknown optional profile")
     expected["profiles"].extend(by_id[number] for number in optional)
     negotiate(rows[1], expected)
-    if 10 in optional:
-        check_family14(executable, expected, "ds2430a")
-    if 25 in optional:
-        check_family14(executable, expected, "gxe00")
+    check_observations(executable, expected)
     if len(rows[4]["observations"]) != 2 or rows[5]["data"] != "0708" or rows[5]["acquisitions"] != 4:
         raise ValueError("wrong discovery or split acquisition")
     if (rows[7]["crc32"] != "24650d57" or rows[7]["corroborated_bytes"] != 128 or

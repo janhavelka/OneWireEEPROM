@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "Family23Cases.h"
 
+#include <string_view>
+
 bool rejectsOppositeDS2433(Bus&, Driver&, BusConfig, Config);
 bool rejectsOppositeDS24B33A(Bus&, Driver&, BusConfig, Config);
 
@@ -86,7 +88,7 @@ inline void unsupportedControls(Writer& f) {
     CHECK(!f.trace.total && !f.image.stages && !f.image.copyCommands);
 }
 
-inline void reads(ProfileId part) {
+inline void reads(ProfileId part, bool readOnly) {
     Writer f({255, 2}, false, false, 6001, part);
     const auto* p = resolveProfile(f.request.source.identity, target);
     CHECK(p && p->capacity == 512 && p->unitBytes == 32 && p->minimumCopyBytes == 1 && !p->controls);
@@ -188,6 +190,7 @@ inline void reads(ProfileId part) {
         CHECK(planMemory(f.request, plan).is(Err::UnsupportedProfile));
     }
     unsupportedControls(f);
+    if (readOnly) return; // No scratchpad staging in the extracted read client.
     // Scratchpad hardware masks the high address bits but computes the
     // inverted write CRC over the supplied bytes. Never issue Copy here.
     matchTarget(f.wire);
@@ -304,11 +307,19 @@ void limits() {
 #endif
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool readOnly = argc == 2 && std::string_view(argv[1]) == "--read-only";
+    if (argc != 1 && !readOnly) return 2;
     declarations();
+#if ONEWIRE_EEPROM_PROFILE_DS2433
+    reads(legacy, readOnly);
+#endif
+#if ONEWIRE_EEPROM_PROFILE_DS24B33A
+    reads(variant, readOnly);
+#endif
+    if (readOnly) return failures != 0;
     pageVector(id, 0xb4, 0x2232, 5000, 2000);
 #if ONEWIRE_EEPROM_PROFILE_DS2433
-    reads(legacy);
     Writer f({255, 2}, false, false, 6001, legacy);
     // Even a continuous source with ample capacity cannot turn a typical
     // value into a guaranteed limit.
@@ -317,7 +328,6 @@ int main() {
     CHECK(w.risk && w.risk->offset == 224 && w.risk->length == 64 && !f.image.copyCommands);
 #endif
 #if ONEWIRE_EEPROM_PROFILE_DS24B33A
-    reads(variant);
     pageVector(variant, 0x6a, 0x7ab2, 6000, 2000);
     pageFaults(variant);
     limits();

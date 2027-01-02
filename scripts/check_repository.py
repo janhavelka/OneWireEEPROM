@@ -66,7 +66,7 @@ REQUIRED = (
     "tests/support/MasterConformance.h", "tests/test_master_conformance.cpp",
     "tests/test_search_conformance.cpp",
     "tests/test_family23.cpp", "tests/test_ds2433_synthetic.cpp", "tests/synthetic23/Ds2433.h",
-    "tests/support/Family23Cases.h",
+    "tests/support/Family23Cases.h", "tests/support/Family23Read.h",
     "tests/test_ds28ec20.cpp", "docs/optional-profiles.md",
     "tests/test_ds28e04.cpp", "tests/test_ds28e05.cpp",
     "tests/test_eprom.cpp", "tests/support/EpromFixture.h",

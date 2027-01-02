@@ -49,7 +49,7 @@ struct Fixture : PageLine {
 
     ~Fixture() {
         if (opened) finish();
-        for (std::size_t i = 0; i < image.bytes.size(); ++i) CHECK(image.bytes[i] == original(i));
+        for (std::size_t i = 0; i < image.bytes.size(); ++i) CHECK(image.bytes[i] == family23Byte(i));
         CHECK(image.copyCommands == 0 && !upstream.lease && !bridge.powered() && !bridge.armed());
         CHECK(bus.end().ok());
     }

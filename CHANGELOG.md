@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add simulated DS2433 and DS24B33A read observations and replay.
+  Check same-ROM substitutions against the original DS24B33 and test
+  both optional profiles from an extracted package.
 - Exercise read-only GXE00 observations in the simulated console and
   offline runner. Check that DS2430A and GXE00 refuse each other's IDs
   even with the same ROM.

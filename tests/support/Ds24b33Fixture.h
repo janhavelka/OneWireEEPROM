@@ -2,6 +2,7 @@
 #pragma once
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
+#include "Family23Read.h"
 #include "TestLine.h"
 
 #include <algorithm>
@@ -47,12 +48,6 @@ inline void matchTarget(Wire& wire) {
     for (const auto byte : target) send(wire, byte);
 }
 
-// Distinct pages expose a preimage taken at the wrong address. Page 1
-// retains the literal 00..1F vector from stage 3.
-std::uint8_t original(std::size_t address) {
-    return static_cast<std::uint8_t>((address % 32) ^ (address / 32) ^ 1u);
-}
-
 struct PageLine {
     Time time;
     Upstream upstream;
@@ -81,7 +76,7 @@ struct PageLine {
         circuit.sourceMaxMv = 5250;
         circuit.edge = {500, 1000};
         circuit.releaseUs = part == ProfileId::Ds24b33A ? 6006u : 5006u;
-        image.ds2433 = part == ProfileId::Ds2433;
+        attachFamily23(wire, image, part, target, {0x2d, 1, 2, 3, 4, 5, 6, 0x57});
         line = copyLine(circuit, true, 1000, image.ds2433 ? 6000 : 5000);
         if (image.ds2433) {
             line.population = &population;
@@ -100,13 +95,8 @@ struct PageLine {
             port.maxRxBytes = 0;
             port.readBlock = nullptr;
         }
-        for (std::size_t i = 0; i < image.bytes.size(); ++i) {
-            image.bytes[i] = original(i);
+        for (std::size_t i = 0; i < input.size(); ++i)
             input[i] = static_cast<std::uint8_t>(0xa5u ^ i ^ (i >> 8));
-        }
-        wire.devices[0] = {target, true};
-        wire.devices[0].ds24b33 = &image;
-        wire.devices[1] = {{0x2d, 1, 2, 3, 4, 5, 6, 0x57}, true};
         wire.owner.exclusiveRom = target;
         CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         const MemorySource source{bus.binding(), port.line, 1, target, {part, 19},

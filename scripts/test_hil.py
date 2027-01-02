@@ -395,6 +395,53 @@ class Campaign(unittest.TestCase):
         script.row("read")["trace"][-1][1] = 1
         self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
 
+    def test_family23_plans(self):
+        page = fixture("page")
+        for name, sibling in (("ds2433", "ds24b33a"), ("ds24b33a", "ds2433")):
+            p = fixture(name)
+            with self.subTest(name=name):
+                self.assertEqual(p["rom"], page["rom"])
+                self.assertEqual(execute(p)["outcome"], "complete")
+                self.assertEqual(execute(p, worksheet={})["outcome"], "rejected")
+                self.assertEqual(execute(p, bench={})["outcome"], "rejected")
+                for key, value in (("profile", 4), ("profile", fixture(sibling)["profile"]),
+                                   ("fixture", sibling), ("framework", "esp-idf"), ("endpoint", "serial"),
+                                   ("inventory", page["inventory"]), ("baseline", page["baseline"]),
+                                   ("ports", page["ports"]), ("speed", 1), ("mode", "program"),
+                                   ("operations", 10), ("profiles", CLI_PROFILES),
+                                   ("maintenance", programming("page")["maintenance"])):
+                    self.rejected(dict(p, **{key: value}))
+
+    def test_family23_observations(self):
+        for name, sibling in (("ds2433", 6), ("ds24b33a", 9)):
+            p = fixture(name)
+            with self.subTest(name=name):
+                if OPTIONAL_PROFILES[name.upper()] not in PROFILES:
+                    self.rejected(dict(p, profiles=PROFILES))
+                    continue
+                result = self.run_plan(p)
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                self.assertTrue(all(not any(trace[4:7]) for trace in self.io.traces))
+                original = Script(self.directory)
+                offsets = [base for base in range(0, 512, 32) for _ in range(2)]
+                self.assertEqual(original.row("read")["trace"],
+                                 [4355, 64, 4096, 96, 0, 0, 0, 0, 32, p["rom"], 0, 2, [], "", offsets])
+                first = next(r for r in self.io.rows if r["command"] == "read")
+                self.assertEqual((first["tx"], first["rx"], first["acquisitions"]), (448, 1024, 32))
+                self.assertEqual(first["data"][510:514], "1909")
+                self.assertEqual(first["data"][-2:], "11")
+                for command, index, changes in (("read", 0, dict(profile=sibling)),
+                                                ("read", 0, dict(profile=4)),
+                                                ("read", 0, dict(data=fixture("page")["baseline"])),
+                                                ("diag", 1, dict(copy_hold_us=5000)),
+                                                ("diag", 1, dict(startup_us=2000 if name == "ds2433" else 5))):
+                    script = deepcopy(original)
+                    script.change(command, index, **changes)
+                    self.run_plan(p, Synthetic(script), "inconclusive")
+                script = deepcopy(original)
+                script.row("read")["trace"][-1][16] = 0  # Omitted TA2 at offset 256.
+                self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
+
     def test_program_timeout_sweep(self):
         for name in ("row", "page", "shared"):
             p = timeout_program(name)

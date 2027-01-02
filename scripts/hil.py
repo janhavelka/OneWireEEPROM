@@ -13,7 +13,7 @@ from hil_campaign import EXIT, execute
 from hil_cases import replay, run
 from hil_io import Native, digest
 from hil_matrix import pin, read_json, save
-from hil_plan import admit, fixture
+from hil_plan import OBSERVATION_FIXTURES, admit, fixture
 from hil_protocol import decode, encode
 
 
@@ -96,7 +96,7 @@ def main(argv=None, *, owner=None):
     modes.add_argument("--plan", action="store_true", help="list case dependencies and report paths")
     modes.add_argument("--check-software", action="store_true",
                        help="also exit 2 if the offline handoff is pending")
-    modes.add_argument("--template", choices=("row", "page", "shared", "ds2430a", "gxe00"))
+    modes.add_argument("--template", choices=("row", "page", "shared", *OBSERVATION_FIXTURES.values()))
     modes.add_argument("--dry-run", type=Path, metavar="PLAN")
     modes.add_argument("--native", type=Path, metavar="PLAN")
     modes.add_argument("--replay", type=Path, metavar="PLAN")

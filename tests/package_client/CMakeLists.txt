@@ -61,9 +61,7 @@ foreach(pair IN ITEMS "6:DS24B33A" "8:DS28E07" "9:DS2433" "10:DS2430A"
     list(GET fields 1 part)
     if(ONEWIRE_TEST_EXPECTED_SELECTION MATCHES ",${id}(,|$)")
         target_compile_definitions(packed_client PRIVATE ONEWIRE_TEST_EXPECT_${part}=1)
-        if(NOT part STREQUAL "DS2430A")
-            list(APPEND other_profiles ONEWIRE_EEPROM_PROFILE_${part}=1)
-        endif()
+        list(APPEND selected_profiles ONEWIRE_EEPROM_PROFILE_${part}=1)
     endif()
 endforeach()
 if(ONEWIRE_TEST_MODE STREQUAL "composed")
@@ -101,15 +99,23 @@ if(ONEWIRE_TEST_SUPPORT_PATH)
         endforeach()
     endif()
     if(ONEWIRE_TEST_CAPTURE_PATH)
-        # Only the mismatch object omits the provider's interface definitions.
-        add_library(opposite_capture OBJECT "${ONEWIRE_TEST_CAPTURE_PATH}/profile_mismatch.cpp")
-        target_compile_features(opposite_capture PRIVATE cxx_std_17)
-        target_include_directories(opposite_capture PRIVATE OneWireEEPROM/include)
-        target_compile_definitions(opposite_capture PRIVATE ${other_profiles}
-            rejectsOpposite=rejectsOppositeDS2430A
-            ONEWIRE_EEPROM_PROFILE_DS2430A=$<NOT:$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS2430A}>>)
+        # Invert just one profile per independent client translation unit.
+        foreach(part IN ITEMS DS2430A DS2433 DS24B33A)
+            set(others ${selected_profiles})
+            list(REMOVE_ITEM others ONEWIRE_EEPROM_PROFILE_${part}=1)
+            add_library(opposite_${part} OBJECT "${ONEWIRE_TEST_CAPTURE_PATH}/profile_mismatch.cpp")
+            target_compile_features(opposite_${part} PRIVATE cxx_std_17)
+            target_include_directories(opposite_${part} PRIVATE OneWireEEPROM/include)
+            target_compile_definitions(opposite_${part} PRIVATE ${others}
+                rejectsOpposite=rejectsOpposite${part}
+                ONEWIRE_EEPROM_PROFILE_${part}=$<NOT:$<BOOL:${ONEWIRE_EEPROM_PROFILE_${part}}>>)
+        endforeach()
+        add_executable(packed_family23 "${ONEWIRE_TEST_CAPTURE_PATH}/test_family23.cpp")
+        target_include_directories(packed_family23 PRIVATE "${ONEWIRE_TEST_CAPTURE_PATH}/support")
+        target_link_libraries(packed_family23 PRIVATE packed_fake opposite_DS2433 opposite_DS24B33A)
+        add_test(NAME packed_family23 COMMAND packed_family23 --read-only)
         add_executable(packed_capture "${ONEWIRE_TEST_CAPTURE_PATH}/test_ds2430a.cpp")
-        target_link_libraries(packed_capture PRIVATE packed_fake opposite_capture)
+        target_link_libraries(packed_capture PRIVATE packed_fake opposite_DS2430A)
         target_compile_definitions(packed_capture PRIVATE
             ONEWIRE_TEST_EXPECT_DS2430A=$<BOOL:${ONEWIRE_EEPROM_PROFILE_DS2430A}>)
         add_test(NAME packed_capture COMMAND packed_capture --read-only)

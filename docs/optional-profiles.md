@@ -163,6 +163,11 @@ DS2433 has no guaranteed maximum programming
 current in the [October 2010 table](https://www.analog.com/media/en/technical-documentation/data-sheets/DS2433.pdf#page=20).
 The driver refuses every DS2433 edit.
 
+The native [observation plans](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+`ds2433` and `ds24b33a` exercise paired reads on simulated port 1 with
+a DS2431 A2+ peer. Both fixtures are read-only, including when DS24B33A
+edits are compiled. Neither supplies a firmware route.
+
 For [DS24B33A Rev 6](https://www.analog.com/media/en/technical-documentation/data-sheets/DS24B33.pdf#page=4)
 wait at least 2 ms after the new part reaches 2.8 V. Review charging
 separately. Prevent insertion during programming or demonstrate isolation.

@@ -14,12 +14,13 @@ The host uses only simulated devices. It starts without maintenance
 authority. The [console contract](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/prompts/CLI_CONTRACT.md)
 defines the frame, capabilities and owner callbacks.
 
-For `ONEWIRE_EEPROM_PROFILE_DS2430A=ON` append `--profile 10` to the
-replay command. For `ONEWIRE_EEPROM_PROFILE_GXE00=ON` append `--profile 25`.
-List every enabled optional ID in registry order. Replay checks each
-family 14h fixture separately on simulated port 1, including refusal of
-the other ID on the same ROM. See the [offline runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
-for the observation plans. Neither part has a firmware route.
+Append one `--profile` argument per enabled optional ID in registry order.
+For example, a build with only DS24B33A and DS2433 added needs
+`--profile 6 --profile 9`. DS2430A and GXE00 use IDs 10 and 25.
+Replay checks each of these fixtures separately on simulated port 1,
+including refusal of another part from the same family on the same ROM.
+See the [offline runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+for the observation plans. None of these optional parts has a firmware route.
 
 On a selected route, `probe 2301020304050628` checks that ROM without
 changing selection or health. The observation policy must check
