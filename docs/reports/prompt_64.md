@@ -4,16 +4,17 @@
 | --- | --- |
 | Stage | 64 |
 | Status | PARTIAL |
-| Revision | b5eb10b3ab5afb05516d0f1e047504ce833feda5 |
+| Revision | 50c2f266ba5c792fe7455833b2a2fd2f4e14bad6 |
 | Outputs | `profile-integration` |
 | Checks | PASS |
 
 ## Evidence
 
-2027-01-02. The revision above delivered the family 23h host changes and
-identifies the inspected package. DS2430A rows retain `e05c65d` and
-GXE00 retains `fb00948`. The four family 2Dh rows use the inspected base
-provisionally pending the runner commit. Read, controls and lock-status
+2027-01-02. The revision above delivered the family 2Dh host changes and
+identifies the inspected package. DS2430A rows retain `e05c65d`,
+GXE00 retains `fb00948` and family 23h retains `b5eb10b`. The four
+family 43h rows use the inspected base provisionally pending the
+runner commit. Read, controls and lock-status
 rows cover standard speed on simulated port 1. Application-read and capture cover the
 extracted DS2430A read-only client only.
 
@@ -43,7 +44,8 @@ extracted DS2430A read-only client only.
 
 All selected rows below use `ab221eea5a40080a7cb396c786ad1683eeaff411`.
 They are producer inputs. The package matrix checks protocol 1 masks
-across the registry and exercises the family 14h, 23h and 2Dh fixtures below.
+across the registry. The working harness adds family 43h to the
+previously packed 14h, 23h and 2Dh observations.
 ID 14 requires the [45](prompt_45.md) simulator
 through 46. Stage 50 supplies only a DS2502 simulation isolation check.
 GX28E07 and GX28EC20 remain unavailable under [53](prompt_53.md).
@@ -215,6 +217,50 @@ Keep Q013, Q016, Q017 and Q021 open. No revision probe or programming.
   `packed_gx2431` against the extracted library and support archive.
   The producer tests keep reads, controls and refusal paths. GX private
   session staging runs only in the checkout. The harness stays external.
+
+### Family 43h observation
+
+Rechecked [ADI DS28EC20 Rev 10, pp. 5-6, 9-10, 17 and 25](https://www.analog.com/media/en/technical-documentation/data-sheets/DS28EC20.pdf#page=10)
+online against [43](prompt_43.md). The last data byte is 09FFh. The
+first A5h CRC includes both address bytes and the command. A continuation
+omits them. The 0A00h register page includes user bytes, ten controls
+and two different locks. No copy or new electrical claim. The registry,
+EC driver and shared memory path match `ab221ee`.
+
+- `tests/support/ConsoleFake.h` uses the producer's selected-slot
+  `Ds28ec20Chip` from `tests/support/Ds28ec20Chip.h`. The two native
+  `console_host` fixtures share a synthetic ROM at 3.3 V and 0 to 70 degrees C
+  with separate records 103 and 104. No copy circuit. `CampaignFake`
+  checks the opcode against the address and records both address bytes.
+- In `examples/common/Console.cpp`, `initializeJob` and CRC dispatch
+  parse a chip offset independently of the 512-byte job limit.
+  `planMemory` and `stepJob` retain the ordinary partition, collateral
+  grants and per-unit dispatch. `JobResult::countRead` in `Job.h`
+  keeps page CRC coverage separate from raw and paired bytes in
+  `Protocol.cpp`. Help and dispatch use `availableOn`. A full selftest
+  exceeds the limit. The A5h path cannot supply paired stress.
+- Both control queries require 32 bytes. `Driver::readBlockControls`
+  in `src/Ds28ec20.cpp` uses two F0 00 0A frames. ID 11 expects
+  block lock only, ID 12 register lock only. Each query has 28 TX,
+  64 RX, four searches, two matches and 275 callbacks. See
+  `family43Observation` and `controlFailures` in `tests/test_console.cpp`.
+  The tests cover short ordinary and control grants, revoked access,
+  crossing 2047-2048 (31 51 or 02 62 hex), second-page CRC failure,
+  the final byte, a failed closing search, disagreement and failed unlock.
+- `scripts/hil_plan.py` selects `ds28ec20` and `ds28ec20a` with
+  profile mask 15, port mask 7 and operations 6. `Runner.read` in
+  `scripts/hil_campaign.py` covers the image in five bounded calls.
+  `read_counts` and `check_trace` in `scripts/hil_protocol.py` require
+  one fresh A5h per page. Each 512-byte window has 16 acquisitions,
+  224 TX, 544 RX, 32 searches, 2,048 triplets, 48 resets, 16 matches
+  and 2,195 callbacks. Each window has its own benchmark CRC32.
+  `scripts/check_console_replay.py` rejects the other variant, TMF0020,
+  wrong routes, updates, selftest and stress without callbacks.
+- `tests/package_client/CMakeLists.txt` links `packed_ds28ec20`
+  against the extracted library and support. `tests/test_ds28ec20.cpp`
+  keeps the producer's read, admission and disabled cases. The private
+  session and programming tests run only in the checkout. The external
+  harness checks both independent inversions and the single shared source.
 
 ### Package checks
 
@@ -406,6 +452,50 @@ plus the working diff. The supplied 63-test wrapper receipt covers
 - NOT RUN. Hosted checks under OWE-D052. No ESP-IDF or Arduino target
   build, hardware, independent interoperability, acceptance or publication.
 
+### Sixth checkpoint results
+
+2027-01-02. Inspected `50c2f26` plus the working diff on Windows with
+Python 3.12.10, CMake 4.0.1, Ninja 1.12.1 and MinGW GCC 15.1.0.
+The supplied 63-test wrapper receipt names `b5eb10b` plus its diff.
+
+- PASS. PlatformIO 6.1.19 via
+  `python scripts/check_package.py P --candidate 50c2f266ba5c792fe7455833b2a2fd2f4e14bad6`.
+  Consumer 126 members, support 13. The first `--profile-matrix` run
+  overlapped edits to the runner and failed a replay outcome check.
+  The log did not identify the changed field. Rechecked both extracted
+  payloads with `check_extracted_candidate` against a frozen Git archive
+  of the base. Its `test_distribution.verify_profile_matrix` with
+  `full=True` passed all 38 standard selections, 228 CTest executions,
+  six missing-source refusals, linked symbols, speed checks and replay.
+  Checked 190 one-option inversions against `compile_commands.json`.
+- PASS. With the new external client CMake file and harness on a copy
+  of those archives, `build_console` and `verify_profile_symbols` passed
+  default, DS28EC20, DS28EC20A, both and all 18 packaged options.
+  Seven tests per case including `packed_capture --read-only`, 35
+  one-option inversions and separate missing-source refusals for IDs
+  11 and 12. The extracted console at this revision predates the new
+  command handling. Its family 43h replay requires the next commit.
+- PASS. Working-copy pack after the console and shipped guide edits,
+  same membership, identity `unverified`. Direct Release client with
+  `standard:1,2,3,4,11,12` and `rom_crc_example` passed.
+  `scripts/check_doxygen.py` on an isolated copy with Doxygen 1.13.2
+  passed 19 headers, 1,070 declarations, links and negative fixtures.
+- PASS. Strict Release with tests, examples and the second checkpoint
+  flags. Each EC option alone, both and all 19 with overdrive passed
+  the registered `console`, `console_fuzz`, `ds28ec20`, `population` and
+  `provenance` tests and checkout replay. Rebuilt and repeated after
+  review. The two single-option CLI templates passed dry run, native
+  and replay with 10,340 logical bytes each and no live result.
+- PASS. Both singles and all options passed `runner` (140/140 each)
+  and `runner_fuzz` before the review repairs. After repairs the pair
+  passed `test_family43_plans`, `test_family43_observations` and
+  `test_failed_controls`. The all-option build repeated the runner
+  and fuzz checks.
+- PASS. Local comparison commit objects and TEDS files above, 60 producer
+  rows and 15 exact bindings, repository, whitespace and prompt eligibility.
+- NOT RUN. Hosted checks under OWE-D052. No ESP-IDF or Arduino target
+  build, hardware, independent interoperability, acceptance or publication.
+
 ## Review
 
 First checkpoint. Reread prompt 64 and checked the package and test diff. Passive
@@ -476,13 +566,34 @@ parts and 275 on comparison failure. Added assertions, matched the exact
 and trace substitutions. A final independent review of the repairs
 reported 30 passing in-memory cases and no further findings.
 
+Sixth checkpoint. Reread the prompt. Two independent parallel reviews
+covered the stage from `8ea0c7d` through `50c2f26` plus the working diff.
+
+- The console reviewer found that one A5h frame completed `stress`
+  without the required comparison. Reproduced 14 TX, 34 RX and one
+  acquisition. Help and dispatch now refuse it for page CRC reads.
+  The EC plans disable stress and reject attempts to enable it.
+  Added short-grant tests covering 31 of 32 control bytes and 63 of
+  64 ordinary bytes. Neither grant permits a callback.
+- The runner reviewer found that a stale master, connection, configuration
+  or epoch allowed discovery. Reproduced 69 callbacks per case.
+  `validate_plan` now checks every synthetic target field up front.
+  Shortening one simulated step by 7,000 microseconds also passed.
+  `Runner.check_timing` now requires equal full-page step times and
+  reconciles their sum with the polls and four microseconds for the
+  synthetic lease. This rule applies only to native page CRC jobs.
+- A fresh independent review confirmed rejection of all four stale
+  values on all eight optional fixtures, both short grants, a one
+  microsecond discrepancy and zero-traffic refusals on both EC variants.
+  The original DS24B33 retained paired stress. No further finding.
+
 ## Next action
 
-Continue 64 b. Bind the four provisional family 2Dh rows to the implementing
-commit and repack it. Next integrate DS28EC20 and DS28EC20A separately.
-Check the runner and console limits before selecting bounded reads and
-use the block control layout. DS24B33A programming still needs its own
-consumer checks. Keep OTP, changes to locks, secrets and EPROM pulses
+Continue 64 b. Bind the four provisional family 43h rows to the implementing
+commit and repeat the packed matrix with the new console. Next check
+the TMF0020 sibling and the other TI FRAM profiles against [48](prompt_48.md).
+Preserve each status layout and check the last partial window.
+DS24B33A programming still needs its own consumer checks. Keep OTP, changes to locks, secrets and EPROM pulses
 outside the console.
 Compare literal traces per operation, finish
 native selection coverage and bind each delivered row to its producer.
@@ -554,6 +665,14 @@ Keep switched assists subject to Q023 and fast routing with 65.
     {
       "reference": "b5eb10b plus diff, DS28E07 and GX2431D reads and controls, failure evidence and replay",
       "result": "PASS"
+    },
+    {
+      "reference": "50c2f26 archives, 38 selections and five extracted builds with the new EC client",
+      "result": "PASS"
+    },
+    {
+      "reference": "50c2f26 plus diff, DS28EC20 and DS28EC20A bounded reads and paired control inspection",
+      "result": "PASS"
     }
   ],
   "scope": {
@@ -564,10 +683,14 @@ Keep switched assists subject to Q023 and fast routing with 65.
     "64:gxe00.v20/read": "fb009489aaf447f872d09e10d606a35a77eb496d",
     "64:ds2433.1010/read": "b5eb10b3ab5afb05516d0f1e047504ce833feda5",
     "64:ds24b33a.rev6/read": "b5eb10b3ab5afb05516d0f1e047504ce833feda5",
-    "64:ds28e07.rev7/read": "b5eb10b3ab5afb05516d0f1e047504ce833feda5",
-    "64:ds28e07.rev7/controls": "b5eb10b3ab5afb05516d0f1e047504ce833feda5",
-    "64:gx2431d.v73/read": "b5eb10b3ab5afb05516d0f1e047504ce833feda5",
-    "64:gx2431d.v73/controls": "b5eb10b3ab5afb05516d0f1e047504ce833feda5"
+    "64:ds28e07.rev7/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:ds28e07.rev7/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:gx2431d.v73/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:gx2431d.v73/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:ds28ec20.rev10/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:ds28ec20.rev10/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:ds28ec20a.rev10/read": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6",
+    "64:ds28ec20a.rev10/controls": "50c2f266ba5c792fe7455833b2a2fd2f4e14bad6"
   },
   "uses": {
     "64:ds2430a.rev326/read": {
@@ -602,6 +725,18 @@ Keep switched assists subject to Q023 and fast routing with 65.
     },
     "64:gx2431d.v73/controls": {
       "52:gx2431d.v73/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds28ec20.rev10/read": {
+      "43:ds28ec20.rev10/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds28ec20.rev10/controls": {
+      "43:ds28ec20.rev10/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds28ec20a.rev10/read": {
+      "43:ds28ec20a.rev10/read": "ab221eea5a40080a7cb396c786ad1683eeaff411"
+    },
+    "64:ds28ec20a.rev10/controls": {
+      "43:ds28ec20a.rev10/controls": "ab221eea5a40080a7cb396c786ad1683eeaff411"
     }
   },
   "archive": null,

@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 
-namespace {
+namespace onewireeeprom::test {
 // Independent bit recurrence, Rev 10 Fig. 13. No driver CRC or range helper.
-unsigned inverted(const std::uint8_t* bytes, unsigned count) {
+inline unsigned inverted(const std::uint8_t* bytes, unsigned count) {
     unsigned r = 0;
     for (unsigned i = 0; i < count * 8; ++i) {
         const auto bit = (unsigned(bytes[i / 8]) >> (i % 8)) & 1u;
@@ -17,20 +18,23 @@ unsigned inverted(const std::uint8_t* bytes, unsigned count) {
 
 // Selected-device fixture for aligned copies and first-page evidence.
 // The FakeBus owns reset, ROM selection, every wire slot and the power timer.
-struct Chip {
+struct Ds28ec20Chip {
+    static void require(bool valid) {
+        if (!valid) std::abort();
+    }
     std::array<std::uint8_t, 2592> bytes{};
     std::array<std::uint8_t, 38> frame{}, echo{};
     unsigned raw{}, pages{}, stages{}, copies{}, attempts{}, readbacks{};
     unsigned continuation{}, badCrc{}, missingCompletion{}, mismatch{};
     bool bs{true};
 
-    Chip() {
+    Ds28ec20Chip() {
         for (unsigned i = 0; i < 2560; ++i) bytes[i] = static_cast<std::uint8_t>(i % 32);
         std::fill_n(bytes.begin() + 2560, 32, std::uint8_t{0xff});
     }
 
     static bool slot(void* context, unsigned at, bool released) {
-        return static_cast<Chip*>(context)->step(at, released);
+        return static_cast<Ds28ec20Chip*>(context)->step(at, released);
     }
 
     void crc(unsigned begin, unsigned end) {
@@ -47,15 +51,15 @@ struct Chip {
         const auto op = frame[0];
         const auto address = unsigned(frame[1]) + 256u * frame[2];
         if (i >= 3 && op == 0xf0) {
-            CHECK(address + i - 3 < bytes.size());
+            require(address + i - 3 < bytes.size());
             return (bytes[address + i - 3] & mask) != 0;
         }
-        CHECK(i < frame.size());
+        require(i < frame.size());
         if (!i || (op != 0xaa && (i < 3 || (op == 0x0f && i < 35) || (op == 0x55 && i == 3)))) {
             if (released) frame[i] |= static_cast<std::uint8_t>(mask);
             if (bit != 7) return released;
             if (!i) {
-                CHECK(frame[0] == 0x0f || frame[0] == 0xaa || frame[0] == 0x55 ||
+                require(frame[0] == 0x0f || frame[0] == 0xaa || frame[0] == 0x55 ||
                       frame[0] == 0xf0 || frame[0] == 0xa5);
                 if (frame[0] == 0xaa) {
                     ++readbacks;
@@ -64,18 +68,18 @@ struct Chip {
                 }
             } else if (i == 2) {
                 const auto ta = unsigned(frame[1]) + 256u * frame[2];
-                CHECK(ta < bytes.size());
+                require(ta < bytes.size());
                 if (op == 0xf0 || op == 0xa5) bs = true;
                 if (op == 0xf0) ++raw;
                 if (op == 0xa5) {
-                    CHECK(ta < 2560 && ta % 32 == 0);
+                    require(ta < 2560 && ta % 32 == 0);
                     ++pages;
                     std::copy_n(bytes.data() + ta, 32, frame.data() + 3);
                     crc(pages == continuation ? 3u : 0u, 35);
                     if (pages == badCrc) frame[36] ^= 0x80;
                 }
                 if (op == 0x0f) {
-                    CHECK(ta % 32 == 0);
+                    require(ta % 32 == 0);
                     ++stages;
                     bs = false;
                 }
@@ -89,7 +93,7 @@ struct Chip {
             } else if (i == 3 && op == 0x55) {
                 ++attempts;
                 frame[4] = 0xff;
-                CHECK(std::equal(frame.begin() + 1, frame.begin() + 4, echo.begin() + 1));
+                require(std::equal(frame.begin() + 1, frame.begin() + 4, echo.begin() + 1));
                 if (!bs) {
                     ++copies;
                     std::copy_n(echo.data() + 4, 32, bytes.data() + address);
@@ -103,4 +107,4 @@ struct Chip {
         return (frame[i] & mask) != 0;
     }
 };
-} // namespace
+} // namespace onewireeeprom::test

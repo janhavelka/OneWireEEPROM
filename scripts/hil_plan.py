@@ -12,7 +12,7 @@ ORIGINALS = [[1, 0, 15, 128, 8], [2, 0, 15, 128, 8], [3, 0, 7, 128, 8], [4, 0, 1
 PROFILES = ORIGINALS.copy()  # The checkout test appends its configured options.
 FAMILY14_ROM = "140102030405068f"
 OBSERVATION_FIXTURES = {6: "ds24b33a", 8: "ds28e07", 9: "ds2433", 10: "ds2430a",
-                        24: "gx2431", 25: "gxe00"}
+                        11: "ds28ec20", 12: "ds28ec20a", 24: "gx2431", 25: "gxe00"}
 MAX_STORAGE = 64 << 20
 SWEEP_US = (100000000, 110000000, 120000000)
 
@@ -53,6 +53,12 @@ def fixture(name="row"):
             mask = 0xa5 if name == "ds28e07" else 0x5a
             plan.update(rom=ROW, inventory=[ROW], capacity=128, unit=8, read=[0, 128], operations=6,
                         baseline=bytes(i ^ mask for i in range(128)).hex())
+            plan["ports"][1][3] = 7
+        elif name in ("ds28ec20", "ds28ec20a"):
+            rom = "4301020304050600"
+            mask = 0x11 if name == "ds28ec20" else 0x22
+            plan.update(rom=rom, inventory=[rom], capacity=2560, read=[0, 2560], operations=6, stress=0,
+                        baseline=bytes((i % 32) ^ (i // 32) ^ mask for i in range(2560)).hex())
             plan["ports"][1][3] = 7
         elif name in ("ds2433", "ds24b33a"):
             # Distinct page data expose an omitted high address byte.
@@ -217,16 +223,18 @@ def validate_plan(p):
         # endpoint, same-family substitute or programming plan here.
         admit(OBSERVATION_FIXTURES.get(p["profile"]) == p["fixture"], "wrong observation fixture")
         expected = fixture(p["fixture"])
-        admit(all(p[k] == expected[k] for k in ("fixture", "profile", "rom", "inventory", "ports",
-              "port", "framework", "endpoint", "setup", "grant", "mode", "operations", "baseline")),
-              "native observation only")
+        frozen = (*TARGET, "fixture", "inventory", "ports", "framework", "endpoint", "setup",
+                  "grant", "mode", "operations", "baseline")
+        admit(all(p[k] == expected[k] for k in frozen), "native observation only")
+        admit(not p["stress"] or expected["stress"], "stress requires paired reads")
         selected = ORIGINALS + [row for row in OPTIONAL_PROFILES.values() if row in p["profiles"]]
     else:
         admit(p["profile"] in (1, 2, 3, 4), "unsupported campaign target")
         selected = PROFILES
     admit(p["profiles"] == selected and p["operations"] & 2 and
           p["max_line"] == 192 and p["max_job_bytes"] == 512 and p["max_units"] == 64 and
-          capacity <= p["limit"] <= 512 and encode(p["read"]) == encode([0, capacity]), "incomplete read selection")
+          min(capacity, 512) <= p["limit"] <= 512 and
+          encode(p["read"]) == encode([0, capacity]), "incomplete read selection")
     negotiate(p, p)
     inventory = p["inventory"]
     admit(isinstance(inventory, list) and 1 <= len(inventory) <= 8 and
@@ -240,7 +248,7 @@ def validate_plan(p):
                 crc = (crc >> 1) ^ (0x8c if crc & 1 else 0)
         admit(len(value) == 8 and not crc and value[0], "ROM CRC")
     # Family can rule out a selection. It cannot establish the exact part.
-    family = {4: "23", 6: "23", 9: "23", 10: "14", 25: "14"}.get(p["profile"], "2d")
+    family = {4: "23", 6: "23", 9: "23", 10: "14", 11: "43", 12: "43", 25: "14"}.get(p["profile"], "2d")
     admit(p["rom"][:2] == family, "profile family mismatch")
     baseline = binary(p["baseline"], capacity)
     admit(len(baseline) == capacity, "incomplete reference")
@@ -253,7 +261,7 @@ def validate_plan(p):
     # Each mixed job also needs a separately acknowledged probe step. Bound
     # the last, possibly shorter slot before starting even an observation row.
     mixed = sum(job["command"] == "stress_mix" for job in jobs)
-    bound = 20 + 11 * len(jobs) + mixed + (2 if p["profile"] in (8, 24) else 0)
+    bound = 20 + 11 * len(jobs) + mixed + (2 if p["profile"] in (8, 11, 12, 24) else 0)
     slot = min(cadence, duration - (samples - 1) * cadence)
     soak = p["mode"] == "soak"
     if soak:
@@ -269,8 +277,11 @@ def validate_plan(p):
         bound += 11 * len(SWEEP_US)  # set, select, init, selftest, stress, diagnostics and verify
     if p["mode"] in ("observe", "procedures"):
         bound += 16 * p["benchmark_rounds"] + (36 if p["mode"] == "procedures" else 0)
+    # Initial and final read, then one read and one CRC per benchmark round.
+    extra_windows = (capacity - 1) // p["limit"]
+    bound += extra_windows * (4 + 3 * p["benchmark_rounds"])  # Each read also needs job take.
     admit(timeout * bound + (duration + late if soak else 0) <= p["total_us"], "infeasible deadline")
     bound += 5 * samples if soak else 0
-    admit(capacity * bound <= p["byte_cap"] <= MAX_STORAGE and
+    admit(min(capacity, p["limit"]) * bound <= p["byte_cap"] <= MAX_STORAGE and
           131072 + bound * (2 * FRAME + 4096) <= p["storage_cap"] <= MAX_STORAGE, "resource limits")
     return baseline, jobs

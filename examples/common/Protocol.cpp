@@ -230,6 +230,7 @@ void emitResult(Record& out, BuildIdentity build, Request request, const Reply& 
             r.steps, r.bytes, r.acquisitions, r.rawBytes, r.corroboratedBytes, r.reads, r.edits, r.restores, unsigned(r.elapsedUs),
             r.accepted, r.completed, r.verified, r.skipped, r.confirmed, r.possible);
     range(out, reply.requested);
+    if (r.pageCrcBytes) out.add(",\"page_crc_bytes\":%zu", r.pageCrcBytes);
     out.add(",\"exposed\":"); range(out, reply.exposed);
     out.add(",\"failed\":"); range(out, r.failed);
     out.add(",\"uncertain\":"); range(out, r.uncertain);

@@ -17,7 +17,7 @@ TARGET = (*ROUTE, "epoch", "profile", "rom")
 LIMITS = ("max_line", "max_job_bytes", "limit", "max_units", "ports", "profiles")
 # Minimum uninterrupted holds in the standard-speed registry, by exact profile.
 COPY_HOLD_US = {1: 12500, 2: 10000, 3: None, 4: 5000, 6: 6000, 8: None, 9: None,
-                10: 10000, 24: None, 25: None}
+                10: 10000, 11: 10000, 12: 10000, 24: None, 25: None}
 
 
 class Stop(ValueError):
@@ -143,20 +143,25 @@ def campaign_terminal(raw, plan, sequence, command):
         allowed.add("application_locked")
     elif command in ("protection", "lock") and plan["profile"] in (8, 24):
         allowed.update(("copy_locked", "protection"))
+    elif command in ("protection", "lock") and plan["profile"] in (11, 12):
+        allowed.update(("block_locked", "register_locked", "protection"))
     elif command in JOBS:
         allowed.add("rounds")
         if command == "selftest":
             allowed.update(HEALTH)
         if command == "text":
             allowed.add("text")
+    if plan["profile"] in (11, 12) and command in (*JOBS, "crc") and r["bytes"]:
+        allowed.add("page_crc_bytes")
+        exact(r, page_crc_bytes=r["bytes"], raw_bytes=0, corroborated_bytes=0)
     check(r.keys() <= allowed, "unexpected terminal field")
     if plan["framework"] != "native":
         # ESP32 size_t covers the transfer position and all byte counts.
         check((r["index"] is None or r["index"] < 1 << 32) and
               all(r[key] < 1 << 32 for key in COUNTS), "firmware count overflow")
     if r["status"] != "Ok":
-        # A failed DS2431 comparison may refer to the control row.
-        end = plan["capacity"] + (8 if plan["unit"] == 8 else 0)
+        # A failed comparison may refer to the control row or register page.
+        end = plan["capacity"] + (32 if plan["profile"] in (11, 12) else 8 if plan["unit"] == 8 else 0)
         for key in ("requested", "exposed", "failed", "uncertain"):
             span = r[key]
             check(span is None or (isinstance(span, list) and len(span) == 2 and
@@ -194,23 +199,25 @@ def extent(offset, size, width):
     return [start, end - start]
 
 
-def read_pair_tx(profile):
-    # Each bracketed F0 read has two searches, Match ROM and one or two address bytes.
-    return 26 if profile in (10, 25) else 28
+def read_counts(profile, width):
+    """TX, RX and complete acquisitions per checked ordinary unit."""
+    if profile in (11, 12):
+        return 14, 34, 1  # A5, TA1, TA2, 32 data bytes and inverted CRC16.
+    return (26 if profile in (10, 25) else 28), 2 * width, 2
 
 
 def read_result(r, command, image, width, offset, length, rounds=1, *, profile=None):
-    """Two bracketed F0 reads per exposed unit."""
+    """One fresh A5 frame or two bracketed F0 reads per exposed unit."""
     expected = EMPTY.copy()
     start, size = extent(offset, length, width)
     pairs = size // width * rounds
     wanted = image[offset:offset + length]
     crc = command == "crc"
-    tx = read_pair_tx(profile)
+    tx, rx, frames = read_counts(profile, width)
     expected.update(requested=[offset, length], exposed=[start, size], tx=tx * pairs,
-                    rx=2 * width * pairs, acquisitions=2 * pairs, reads=1 if crc else pairs,
-                    bytes=length * rounds, corroborated_bytes=length * rounds,
-                    elapsed_us=r["elapsed_us"])
+                    rx=rx * pairs, acquisitions=frames * pairs, reads=1 if crc else pairs,
+                    bytes=length * rounds, elapsed_us=r["elapsed_us"])
+    expected["page_crc_bytes" if frames == 1 else "corroborated_bytes"] = length * rounds
     if command in ("crc", "selftest"):
         expected["crc32"] = f"{zlib.crc32(wanted):08x}"
     if crc:
@@ -220,7 +227,7 @@ def read_result(r, command, image, width, offset, length, rounds=1, *, profile=N
         steps = r["step_evidence"]
         check(isinstance(steps, list) and len(steps) == pairs, "missing steps")
         action = 2 if command == "verify" else 1
-        expected["step_evidence"] = [[action, step[1], tx, 2 * width, 2, 0] for step in steps]
+        expected["step_evidence"] = [[action, step[1], tx, rx, frames, 0] for step in steps]
         if command == "read":
             expected["data"] = wanted.hex()
         if command == "text":
@@ -271,21 +278,22 @@ def edit_result(r, step, width):
     return offsets
 
 
-def wire_counts(pairs, scans, changed):
-    # Each F0 pair has two bracketed reads. A changed unit also needs a
-    # target check and three Match ROM frames for stage, inspect and copy.
-    return scans + 4 * pairs + changed, 2 * pairs + 3 * changed
+def wire_counts(units, scans, changed, frames=2):
+    # Each acquisition needs two searches and one Match ROM. A changed
+    # unit adds a target check and three matches for stage, inspect and copy.
+    reads = frames * units
+    return scans + 2 * reads + changed, reads + 3 * changed
 
 
-def wire_intervals(octets, pairs, scans, changed):
+def wire_intervals(octets, pairs, scans, changed, frames=2):
     # tx includes Search ROM opcodes, but not the 64 read/read/write triplets.
-    searches, matches = wire_counts(pairs, scans, changed)
+    searches, matches = wire_counts(pairs, scans, changed, frames)
     return searches + matches, 8 * octets + 64 * 3 * searches
 
 
-def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False):
+def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False, frames=2):
     """Standard speed, DS2431 Rev 16 pp. 2, 16 and DS24B33 Rev 6 pp. 2-3, 18."""
-    resets, slots = wire_intervals(tx + rx, pairs, scans, changed)
+    resets, slots = wire_intervals(tx + rx, pairs, scans, changed, frames)
     mixed = len({rom[:2] for rom in plan["inventory"]}) > 1
     reset = 480 + (480 if mixed else 60 + 240 + 5)
     # GXE00 V2.0 pp. 22-23, 15.3 kbit/s. Round down only after summing slots.
@@ -309,7 +317,8 @@ def minimum_wire_us(plan, tx, rx, pairs, scans=0, changed=0, *, callbacks=False)
 
 def check_trace(trace, plan, pairs=(), scans=0, edit=None, recovery=0):
     """Match native callback counts, targeted ROM and acquisition order independently."""
-    reads = [address for address in pairs for _ in range(2)]
+    frames = read_counts(plan["profile"], plan["unit"])[2]
+    reads = [address for address in pairs for _ in range(frames)]
     changed = int(edit is not None)
     effects = []
     if edit:
@@ -319,8 +328,10 @@ def check_trace(trace, plan, pairs=(), scans=0, edit=None, recovery=0):
         prior = 4 if plan["unit"] == 8 else 2
         effects = [[name, prior, base if name in ("stage", "copy") else 0]
                    for name in ("stage", "inspect", "copy", "arm", "trigger", "complete")]
-    searches, matches = wire_counts(len(pairs), scans, changed)
-    calls = (3 if searches or recovery else 0) + 66 * scans + 136 * len(reads) + recovery
+    searches, matches = wire_counts(len(pairs), scans, changed, frames)
+    # The A5 CRC follows the page in a separate two-byte receive callback.
+    per_read = 137 if frames == 1 else 136
+    calls = (3 if searches or recovery else 0) + 66 * scans + per_read * len(reads) + recovery
     calls += (91 if plan["unit"] == 8 else 90) * changed
     expected = [calls, searches, 64 * searches, searches + matches, changed, changed, changed,
                 recovery, matches, plan["rom"] if matches else "", 0,

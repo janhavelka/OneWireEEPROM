@@ -179,8 +179,8 @@ sequences. ANSI is available only for human output.
 | `timeout` | `[callback_us]` while idle. Query or stage and apply a positive per-route callback budget within the backend ceiling and qualified waveform bounds. Success on a change retires the binding. Select and initialize again. The original job deadline remains independent. |
 | `stats` | `[reset]` while idle. Reset only the local display baselines for completed jobs and available transfer counters outside campaigns. Preserve health, the last result, wear, durable records and the independent `xfer_stats` baseline. |
 | `init`, `recover`, `shutdown` | No operands. Use the selected route. Recovery uses the fresh owner admission and retires the selection. Shutdown is an explicit owner action. |
-| `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The byte limit covers the sum of all requested steps, including repeats, verification and the whole selftest. Control queries require eight bytes. The owner applies the change and retires the binding. |
-| `read`, `text`, `crc` | `target offset length`. The console uses corroborated data. `crc` calls the stage 27 range helper. Read returns hex. Text returns a JSON-escaped ASCII representation. |
+| `set` | `deadline_us max_bytes offline_threshold`, with ranges 1–2³¹−1, 1–512 and 1–255 respectively. The byte limit covers the sum of all requested steps, including repeats, verification and the whole selftest. Control queries require one byte for DS2430A lock status, 32 for DS28EC20/A and eight for row controls. The owner applies the change and retires the binding. |
+| `read`, `text`, `crc` | `target offset length`. The console uses checked data. The byte limit bounds length independently of the starting address. `crc` calls the stage 27 range helper. Read returns hex. Text returns a JSON-escaped ASCII representation. |
 | `verify`, `find` | Append `expected_hex` or `hex_pattern` to `target offset length`. Verify compares each requested slice. Find returns the first matching chip offset. |
 | `strings` | `target offset length`. Report chip offsets and lengths of printable ASCII runs of at least four bytes, including runs across adjacent slices. |
 | `selftest`, `protection`, `lock` | `target` only. Selftest reads the whole ordinary region. The control queries report decoded protection or unsupported and accept no setter. |
@@ -242,13 +242,21 @@ A failed lookup for `select` or `discover` reports an unresolved route
   reports null for `copy_locked` and omits the page values. A cleanup
   error after a corroborated pair preserves the eight-byte count and
   both acquisitions. Neither query publishes the raw bytes.
+  For IDs 11 and 12 both queries read the 32-byte register page twice.
+  They report `block_locked` and `register_locked` (0 or 1) and ten
+  `protection` modes in block order using the same numeric values.
+  A failed driver call reports both locks as null and omits the modes.
+  Whole-device `selftest` exceeds one job. Paired `stress` is unavailable
+  because each ordinary page uses one A5h frame. Both refuse before I/O.
 - `status` names the first error. `primary`, `cleanup`, `release`,
   `edit_status` and `restore_status` are `[status,detail]` or null.
   `phase` and `index` retain the first failing transfer position.
   `tx` and `rx` are actual bytes including framing. Their overflow
   flags prevent exact attribution. `bytes`, `raw_bytes`,
   `corroborated_bytes`, `reads` and `acquisitions` distinguish output
-  coverage from physical acquisitions. `crc32` is eight lowercase hex
+  coverage from physical acquisitions. A positive `page_crc_bytes` count
+  appears only for bytes checked by a complete page CRC. These bytes are
+  excluded from the raw and paired counts. `crc32` is eight lowercase hex
   digits or null. Failed checksums publish null.
 - `requested`, `exposed`, `failed` and `uncertain` are
   `[chip_offset,length]` or null. `mismatch` is

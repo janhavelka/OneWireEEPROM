@@ -74,8 +74,11 @@ struct CampaignFake : ConsoleFake {
                     else if (d[0] == 0xf0 && t.count < t.offsets.size()) t.offsets[t.count++] = d[1];
                     else t.mixed = true;
                 }
-                if (event.transferred == 3 && d[0] == 0xf0) {
-                    if (t.count < t.offsets.size()) t.offsets[t.count++] = d[1] + 256u * d[2];
+                if (event.transferred == 3 && (d[0] == 0xf0 || d[0] == 0xa5)) {
+                    const auto address = d[1] + 256u * d[2];
+                    const bool extended = source.port == 1 && blockDevice(f.secondProfile) && address < 2560;
+                    if ((d[0] == 0xa5) != extended) t.mixed = true;
+                    if (t.count < t.offsets.size()) t.offsets[t.count++] = address;
                     else t.mixed = true;
                 }
                 if (event.transferred == 9 && d[0] == 0x55) {

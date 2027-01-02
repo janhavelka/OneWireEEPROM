@@ -2,7 +2,9 @@
 #include <OneWireEEPROM/OneWireEEPROM.h>
 #include "FakeBus.h"
 #include "TestLine.h"
+#ifndef ONEWIRE_TEST_PACKED
 #include "TestSession.h"
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -65,7 +67,7 @@ struct Fixture {
     LineEnvelope line{searchLine(port)};
     LinePart parts[2]{};
     LinePopulation population{};
-    Chip chip;
+    Ds28ec20Chip chip;
     Bus bus;
     ClaimSlot slot;
     Driver driver;
@@ -99,7 +101,7 @@ struct Fixture {
         }
         wire.devices[0] = {rom, true};
         wire.devices[0].context = &chip;
-        wire.devices[0].selectedSlot = Chip::slot;
+        wire.devices[0].selectedSlot = Ds28ec20Chip::slot;
         wire.owner.exclusiveRom = rom;
         CHECK(bus.bind({port, &slot, 1, false, clientSelection}).ok());
         q = {{bus.binding(), port.line, 1, rom, {id, 1}, w, 9}, MemoryOp::Edit, data, {255, 2}};
@@ -333,6 +335,7 @@ void reads(ProfileId id) {
 
 // Rev 10 pp. 3-6, 10 ms plus 5 us from the last rise. Here it takes up to
 // 1 us. The chip model commits at once, so check the timer itself.
+#ifndef ONEWIRE_TEST_PACKED
 void watchHolds(Trace& trace, unsigned& holds) {
     trace.observer = &holds;
     trace.observe = [](void* context, const Event& e) {
@@ -524,16 +527,19 @@ void insertion(ProfileId id) {
     CHECK(f.bridge.trace.total == count);
 }
 #endif
+#endif
 
 void exercise(ProfileId id, bool enabled) {
     if (!enabled) return unavailable(id);
 #if ONEWIRE_EEPROM_PROFILE_DS28EC20 || ONEWIRE_EEPROM_PROFILE_DS28EC20A
     limits(id);
     reads(id);
+#ifndef ONEWIRE_TEST_PACKED
     writes(id);
     protection(id);
     invalidation(id);
     insertion(id);
+#endif
 #endif
 }
 } // namespace

@@ -11,7 +11,7 @@ from hil_io import Evidence, Journal, Live, Native, NativeReplyError, digest, fr
 from hil_plan import OBSERVATION_FIXTURES, SWEEP_US, admit, validate_plan
 from hil_protocol import (CHANGES, COPY_HOLD_US, EMPTY, FRAME, JOBS, OK, ROUTE, TARGET, Stop,
                           campaign_terminal, check, check_trace, decode, edit_counts, edit_result,
-                          encode, exact, extent, failure, minimum_wire_us, negotiate, read_pair_tx, read_result, uint, wire_counts,
+                          encode, exact, extent, failure, minimum_wire_us, negotiate, read_counts, read_result, uint, wire_counts,
                           wire_intervals)
 
 EXIT = {"complete": 0, "rejected": 2, "failed": 3, "inconclusive": 4}
@@ -276,12 +276,24 @@ class Runner:
                 if self.native:
                     check_trace(trace, self.p, offsets, scans)
                 self.resolve(r, step)
+            elif command == "crc" and self.p["profile"] in (11, 12):
+                raise Stop("incomplete page CRC evidence")
             elif command in (*JOBS, *CHANGES):
                 try:
                     self.check_failed_job(r, elapsed, span, step)
                 except Stop as error:
                     raise Stop(f"terminal {r['status']} ({error})") from error
             raise Stop("terminal " + r["status"], "inconclusive" if self.pending else "failed")
+        elif command in ("protection", "lock") and self.p["profile"] in (11, 12):
+            # Two F0 00 0A acquisitions, independent of the ordinary A5 path.
+            original = self.p["profile"] == 11
+            blocks = [3 if original else 4] + [2] * 8 + [4 if original else 3]
+            exact(r, **dict(EMPTY, requested=[2560, 32], exposed=[2560, 32], tx=28, rx=64, cleanup=OK,
+                            reads=1, acquisitions=2, bytes=32, corroborated_bytes=32,
+                            elapsed_us=r["elapsed_us"], block_locked=int(original),
+                            register_locked=int(not original), protection=blocks))
+            pairs = [2560]
+            self.health += 1
         elif command in ("protection", "lock") and self.p["profile"] in (8, 24):
             # Two independent F0 80 00 acquisitions. Neither query returns raw control bytes.
             locked, pages = (1, [4, 2, 2, 3]) if self.p["profile"] == 8 else (0, [2, 3, 4, 2])
@@ -333,10 +345,11 @@ class Runner:
                 self.resolve(r, step)
                 self.health += 1
             self.transfer_us += active_us
+            frames = self.frames_per_unit(command)
             self.transfer_min += minimum_wire_us(self.p, r["tx"], r["rx"], len(pairs), scans,
-                                                 changed, callbacks=True)
-            searches, _ = wire_counts(len(pairs), scans, changed)
-            increments = [1, searches, 2 * len(pairs), changed, r["tx"], r["rx"], 0]
+                                                 changed, callbacks=True, frames=frames)
+            searches, _ = wire_counts(len(pairs), scans, changed, frames)
+            increments = [1, searches, frames * len(pairs), changed, r["tx"], r["rx"], 0]
             self.delta = [a + b for a, b in zip(self.delta, increments)]
         self.bytes = total_bytes
         if command == "selftest":
@@ -357,34 +370,37 @@ class Runner:
     def check_control_trace(self, trace, *, quarantined=False):
         application = self.p["profile"] == 10
         effects = [["lock", 0, 0], ["lock", 0, 0]] if application else []
+        offset = self.p["capacity"]
         # An unlock error adds the quarantine callback after the two acquisitions.
         expected = [276 if quarantined else 275, 4, 256, 6, 0, 0, 0, 0, 2, self.p["rom"], 0, 2,
-                    effects, "", [] if application else [128, 128]]
+                    effects, "", [] if application else [offset, offset]]
         check(encode(trace) == encode(expected), "lock trace" if application else "physical trace")
 
     def check_failed_control(self, r, trace, elapsed):
         # Only native observation fixtures issue these queries. A partial
         # trace cannot establish the pair or a passive pre-dispatch refusal.
         application = self.p["profile"] == 10
-        region = [0, 1] if application else [128, 8]
-        field = "application_locked" if application else "copy_locked"
-        check("protection" not in r and r.get(field) is None, "decoded failed control")
+        blocks = self.p["profile"] in (11, 12)
+        region = [0, 1] if application else [self.p["capacity"], 32 if blocks else 8]
+        fields = ("application_locked",) if application else ("copy_locked",)
+        if blocks:
+            fields = ("block_locked", "register_locked")
+        check("protection" not in r and all(r.get(k) is None for k in fields), "decoded failed control")
         if not r["reads"]:
             span = region if r["requested"] is not None else None
-            check(field not in r and r["status"] in ("UnsupportedProfile", "StaleBinding", "Protected",
-                                                      "Busy", "Timeout", "InvalidArgument"),
-                  "unexpected control refusal")
+            refused = ("UnsupportedProfile", "StaleBinding", "Protected", "Busy", "Timeout", "InvalidArgument")
+            check(r.keys().isdisjoint(fields) and r["status"] in refused, "unexpected control refusal")
             exact(r, **dict(EMPTY, primary=[r["status"], 0], requested=span, exposed=span))
             check_trace(trace, self.p)
             return
         expected = dict(EMPTY, requested=region, exposed=region, reads=1, acquisitions=2,
                         tx=26 if application else 28, rx=2 * region[1], elapsed_us=r["elapsed_us"])
-        expected[field] = None
+        expected.update(dict.fromkeys(fields))
         if not application and r["status"] == "ConflictingReads":
             expected.update(primary=["ConflictingReads", 0], cleanup=OK, phase="Compare", index=0, failed=region)
         else:
             # Only the tested BackendFull fault has a verified unlock trace.
-            count = 0 if application else 8
+            count = 0 if application else region[1]
             expected.update(status="BufferTooSmall", cleanup=["BufferTooSmall", -17],
                             bytes=count, corroborated_bytes=count)
         exact(r, **expected)
@@ -404,7 +420,9 @@ class Runner:
             offset, length, rounds = span
             group = extent(offset, length, self.width)[1] // self.width
             limit = group * rounds
-            max_tx, max_rx = read_pair_tx(self.p["profile"]), 2 * self.width
+            max_tx, max_rx, frames = read_counts(self.p["profile"], self.width)
+            # A partial CRC frame cannot prove participation or the failed step.
+            check(frames == 2, "incomplete page CRC evidence")
             exact(r, reads=r["steps"], edits=0, restores=0, accepted=0, completed=0, verified=0,
                   skipped=0, backup_retained=0, units=[])
         check(isinstance(rows, list) and len(rows) == r["steps"] <= limit, "invalid step count")
@@ -445,6 +463,11 @@ class Runner:
                   and r["bytes"] == r["raw_bytes"] + r["corroborated_bytes"], "invalid read coverage")
         self.check_timing(r, elapsed, pairs, scans, changed, completed=rows[:pairs + scans])
 
+    def frames_per_unit(self, command):
+        if command in (*JOBS, "crc"):
+            return read_counts(self.p["profile"], self.width)[2]
+        return 2
+
     def check_timing(self, r, elapsed, pairs, scans=0, changed=0, *, completed=None, traffic=None):
         rows = r["step_evidence"]
         # console_host advances 1 ms per dispatch, including each
@@ -457,17 +480,24 @@ class Runner:
             tx = sum(row[2] for row in completed)
             rx = sum(row[3] for row in completed)
 
+        frames = self.frames_per_unit(r["command"])
+
         def budget(duration, tx, rx, pairs, searches, copies):
             if traffic is not None:
-                counts = wire_intervals(tx + rx, pairs, searches, copies)
+                counts = wire_intervals(tx + rx, pairs, searches, copies, frames)
                 traffic.append([*counts, (duration + allowance(duration)) * 1000, copies])
-            minimum = minimum_wire_us(self.p, tx, rx, pairs, searches, copies)
+            minimum = minimum_wire_us(self.p, tx, rx, pairs, searches, copies, frames=frames)
             return minimum - allowance(minimum)
 
         check(min(elapsed, active) >= budget(active, tx, rx, pairs, scans, changed),
               "impossible wire duration")
         check(all(uint(row[1]) for row in rows) and sum(row[1] for row in rows) <= active,
               "operation timing")
+        if self.native and frames == 1 and rows:
+            # One identical full A5 frame per step, including partial caller slices.
+            # FakeBus adds acquire (1 us), route selection (2 us) and unlock (1 us).
+            check(active == sum(row[1] for row in rows) + 4 and len({row[1] for row in rows}) == 1,
+                  "inconsistent page timing")
         editing = r["command"] in CHANGES
         for action, duration, tx, rx, _, _ in completed:
             shape = (0, 1, 0) if action == 5 else (pairs if editing else 1, 0, changed)
@@ -475,6 +505,11 @@ class Runner:
         return active
 
     def read(self, command="read", offset=0, length=None):
+        if length is None and len(self.image) > self.p["limit"]:
+            check(command in ("read", "crc") and offset == 0, "unsupported windowed command")
+            for base in range(0, len(self.image), self.p["limit"]):
+                self.read(command, base, min(self.p["limit"], len(self.image) - base))
+            return
         length = len(self.image) if length is None else length
         rounds = 2 if command in ("stress", "watch") else 1
         line = f"{command} {self.target}"
@@ -633,7 +668,8 @@ class Runner:
         for _ in range(self.p["benchmark_rounds"]):
             self.read()
             self.read("crc")
-            self.read("selftest")
+            if len(self.image) <= self.p["limit"]:
+                self.read("selftest")
             self.read("verify", len(self.image) - self.width, self.width)
             self.read("text", min(self.width - 1, len(self.image) - 2), 2)
             self.read("watch", 0, 1)
@@ -668,12 +704,13 @@ class Runner:
         self.diagnostics(startup=not self.selected)
         self.command(f"discover {self.p['port']}")
         self.select()
-        if self.p["profile"] in (8, 24):
+        if self.p["profile"] in (8, 11, 12, 24):
             self.command(f"protection {self.target}")
-        if self.p["profile"] in (8, 10, 24):
+        if self.p["profile"] in (8, 10, 11, 12, 24):
             self.command(f"lock {self.target}")
         self.read()
-        self.read("selftest")
+        if len(self.image) <= self.p["limit"]:
+            self.read("selftest")
         self.diagnostics()
         if self.jobs:
             self.program()

@@ -3,6 +3,7 @@
 
 #include "Console.h"
 #include "Ds2430aChip.h"
+#include "Ds28ec20Chip.h"
 #include "FakeBus.h"
 #include "Family23Read.h"
 #include "Gxe00Page.h"
@@ -23,7 +24,7 @@ inline constexpr Region ConsoleControlRegion{RegionKind::Control, {128, 8}};
 
 struct ConsoleFake {
     static constexpr std::uint32_t callbackMaxUs = 20000;
-    std::optional<Region> partition{};
+    std::optional<Region> partition{}, observationGrant{};
     Time time{};
     Upstream upstream{};
     FakeBus first{time, upstream, Power::Continuous};
@@ -46,6 +47,7 @@ struct ConsoleFake {
     LinePart pageParts[2]{{secondProfile, 1}, {ProfileId::Ds2431A2Plus, 1}};
     LinePopulation pagePopulation{pageParts, 2, 2800, 5250, -40, 85, 2500, 1213, 0, 0, true, true, true};
     Ds2430aChip ds2430a{};
+    Ds28ec20Chip ec{};
     Gxe00Page gxe00{second.wires[0]};
     unsigned secondOperations{15};
     std::array<demo::JobUnit, 9> privateSteps{};
@@ -76,6 +78,10 @@ struct ConsoleFake {
         return part == ProfileId::Ds28e07 || part == ProfileId::Gx2431;
     }
 
+    static bool blockDevice(ProfileId part) {
+        return part == ProfileId::Ds28ec20 || part == ProfileId::Ds28ec20A;
+    }
+
     static bool optionalPage(ProfileId part) {
         return part == ProfileId::Ds2433 || part == ProfileId::Ds24b33A;
     }
@@ -84,7 +90,8 @@ struct ConsoleFake {
                          const char* revision = "1111111111111111111111111111111111111111",
                          const char* buildVersion = "0.1.0-dev.1")
         : secondProfile(part), second(time, upstream,
-              (optionalRow(part) || optionalPage(part) || part == ProfileId::Gxe00) ? Power::HostOnly : Power::Continuous),
+              (optionalRow(part) || optionalPage(part) || blockDevice(part) || part == ProfileId::Gxe00)
+                  ? Power::HostOnly : Power::Continuous),
           console({buildVersion, revision, 21, 1, "native-fake"}, hooks(), style) {
         row.controls = ConsoleControls;
         script.modelProtection = true;
@@ -105,6 +112,17 @@ struct ConsoleFake {
             ds2430a.readOnly = true;
             ds2430a.attach(device, ConsoleFamily14);
             secondOperations = 3u | (1u << static_cast<unsigned>(MemoryOp::ReadLock));
+        } else if (blockDevice(part)) {
+            const bool original = part == ProfileId::Ds28ec20;
+            device = {{0x43, 1, 2, 3, 4, 5, 6, 0}, true};
+            device.context = &ec;
+            device.selectedSlot = Ds28ec20Chip::slot;
+            for (unsigned i = 0; i < 2560; ++i)
+                ec.bytes[i] ^= static_cast<std::uint8_t>((i / 32) ^ (original ? 0x11 : 0x22));
+            ec.bytes[2560] = original ? 0x55 : 0xaa;
+            ec.bytes[2569] = original ? 0xaa : 0x55;
+            ec.bytes[original ? 2590 : 2591] = 0x55;
+            secondOperations = 7;
         } else if (optionalRow(part)) {
             const bool gx = part == ProfileId::Gx2431;
             if (gx) rowPart.idleUa = 2;
@@ -153,8 +171,9 @@ struct ConsoleFake {
             const auto record = profile == ProfileId::Ds2433 ? 99u : profile == ProfileId::Ds24b33A ? 100u : 19u;
             Config config{rom, {profile, record}, {lines[port].id, profile, 2800, 5250, -40, 85},
                           true, 3, clientSelection};
-            if (optionalRow(profile)) {
-                config.identity.provenance = profile == ProfileId::Ds28e07 ? 101u : 102u;
+            if (optionalRow(profile) || blockDevice(profile)) {
+                config.identity.provenance = profile == ProfileId::Ds28e07 ? 101u : profile == ProfileId::Gx2431 ? 102u :
+                                             profile == ProfileId::Ds28ec20 ? 103u : 104u;
                 config.window = {lines[port].id, profile, 3300, 3300, 0, 70};
             }
             const auto bound = drivers[n].bind(buses[port], config);
@@ -171,7 +190,7 @@ struct ConsoleFake {
             lines[n] = gxe00.line(ports[n]);
             return;
         }
-        if (n && optionalRow(secondProfile)) {
+        if (n && (optionalRow(secondProfile) || blockDevice(secondProfile))) {
             lines[n] = searchLine(ports[n]);
             lines[n].population = &rowPopulation;
             return;
@@ -223,7 +242,7 @@ struct ConsoleFake {
         (void)command;
         if (request) {
             wire(selected.port).owner.exclusiveRom = request->source.rom;
-            grant = {request->source, request->operation, request->region};
+            grant = {request->source, request->operation, observationGrant.value_or(request->region)};
         }
         count(0);
         return Status::Ok();
@@ -311,7 +330,8 @@ struct ConsoleFake {
     void observeEvent(const Event& e) {
         if (e.op == Op::Write && e.transferred == 1 && e.data[0] == 0xf0) count(1);
         if (e.op == Op::Read && (previousMode == Wire::Mode::ReadMemory ||
-            (family14() && previousMode == Wire::Mode::Selected))) count(2);
+            (family14() && previousMode == Wire::Mode::Selected) ||
+            (blockDevice(secondProfile) && previousMode == Wire::Mode::Selected && e.transferred == 32))) count(2);
         previousMode = e.mode;
         if (e.op == Op::Final && (e.transferred || e.fault == Fault::LostTrigger)) {
             count(3);

@@ -43,9 +43,12 @@ std::optional<MemoryOp> profileOperation(const Command& command, const Target* t
     return {};
 }
 
-bool availableOn(const Target& target, MemoryOp operation) {
+bool availableOn(const Target& target, MemoryOp operation, CommandId command = CommandId::Read) {
     const auto* profile = resolveProfile(target.source.identity, target.source.rom);
     return target.route.speed == WireSpeed::Standard && profile &&
+           (command != CommandId::Selftest || profile->capacity <= MaxJobBytes) &&
+           // Stress promises a comparison. A single CRC frame cannot supply it.
+           (command != CommandId::Stress || profile->commands.memoryCrc == FrameCrc::None) &&
            offers(target.route, operation) && supportsOperation(*profile, operation);
 }
 
@@ -99,10 +102,7 @@ bool unhex(std::string_view text, std::uint8_t* result, std::size_t bytes) {
 
 void capture(JobResult& out, const MemoryRead& read) {
     out.transfer = read.result.transfer;
-    out.bytes = read.result.validPrefix;
-    out.acquisitions = read.acquisitions;
-    if (read.integrity == ReadIntegrity::Corroborated) out.corroboratedBytes = read.result.validPrefix;
-    else if (read.origin == ReadOrigin::Targeted) out.rawBytes = read.result.validPrefix;
+    out.countRead(read);
     out.reads = 1;
     out.failed = read.result.failed;
     if (out.failed) out.failed->offset += read.physical.offset;
@@ -126,7 +126,7 @@ void showHelp(Record& out, Style style, std::string_view filter, const Target* t
             if (c.topic != section || (only && only != &c)) continue;
             const auto operation = profileOperation(c, target);
             const bool known = target && operation;
-            const bool supported = known && availableOn(*target, *operation);
+            const bool supported = known && availableOn(*target, *operation, c.id);
             if (machine) out.add("%s[\"%s\",\"%.*s\",%u,%u,%u,\"%.*s\",%s]", first ? "" : ",",
                 c.name.data(), static_cast<int>(c.alias.size()), c.alias.empty() ? "" : c.alias.data(),
                 unsigned(c.minimum), unsigned(c.maximum), static_cast<unsigned>(c.risk),
@@ -520,7 +520,7 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
                               const Target& target, std::uint32_t now, Reply& reply) {
     if (!exact(target, args)) return unsupported;
     const auto required = profileOperation(command, &target);
-    if (!required || !availableOn(target, *required)) return unsupported;
+    if (!required || !availableOn(target, *required, command.id)) return unsupported;
     if (!target.driver->isCurrent(target.source, target.route.master)) return stale;
     JobSpec spec{};
     spec.id = request.sequence;
@@ -581,7 +581,7 @@ Status Console::initializeJob(Request request, const Command& command, const Arg
             if (target.ordinary.physical.offset || target.ordinary.physical.length != length) return denied;
             if (length > settings_.limit) return invalid;
             spec.checksum = true;
-        } else if (!number(args.values[3], offset, MaxJobBytes) ||
+        } else if (!number(args.values[3], offset, SIZE_MAX) ||
                    !number(args.values[4], length, settings_.limit) || !length) return invalid;
         if (command.id == CommandId::Watch || command.id == CommandId::Stress) {
             if (!number(args.values[5], rounds, MaxJobUnits) || !rounds ||
@@ -911,11 +911,12 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
         const auto operation = *profileOperation(cmd, &reply.target);
         if (!availableOn(reply.target, operation)) { status = unsupported; break; }
         std::uint64_t offset{}, length{};
-        if (crc && (!number(args.values[3], offset, MaxJobBytes) ||
+        if (crc && (!number(args.values[3], offset, SIZE_MAX) ||
             !number(args.values[4], length, settings_.limit) || !length)) { status = invalid; break; }
         const bool lock = operation == MemoryOp::ReadLock;
+        const bool blocks = profile->id == ProfileId::Ds28ec20 || profile->id == ProfileId::Ds28ec20A;
         const Region control = lock ? Region{RegionKind::Lock, {0, 1}} :
-                                      Region{RegionKind::Control, {profile->capacity, 8}};
+                                      Region{RegionKind::Control, {profile->capacity, blocks ? 32u : 8u}};
         if (!crc && settings_.limit < control.physical.length) { status = invalid; break; }
         const auto& source = reply.target.source;
         if (!reply.target.driver->isCurrent(source, route.master)) { status = stale; break; }
@@ -951,6 +952,20 @@ void Console::dispatch(Request request, const Command& cmd, const Arguments& arg
             } else {
                 if (outcome.transfer.status().ok()) status = result.status();
                 out.add("null");
+            }
+        } else if (blocks) {
+            std::array<std::uint8_t, 32> scratch{};
+            const auto result = reply.target.driver->readBlockControls(call, read, permission, scratch);
+            capture(reply.outcome, result.read);
+            if (!result.status().ok()) {
+                if (result.read.status().ok()) status = result.status();
+                out.add(",\"block_locked\":null,\"register_locked\":null");
+            } else {
+                out.add(",\"block_locked\":%u,\"register_locked\":%u,\"protection\":[",
+                        unsigned(result.blockLock), unsigned(result.registerLock));
+                for (std::size_t i = 0; i < result.blocks.size(); ++i)
+                    out.add("%s%u", i ? "," : "", unsigned(result.blocks[i]));
+                out.add("]");
             }
         } else {
             std::array<std::uint8_t, 8> scratch{};

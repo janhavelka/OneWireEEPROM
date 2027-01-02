@@ -222,7 +222,11 @@ Declare the exact part and provenance. Family 43h also includes TMF0020
 and GX28EC20. Neither is authorized by these options.
 These are portable core calls. The bundled ESP32 board descriptor
 cannot declare this population yet, so binding either variant on
-that backend fails. The console has no block commands.
+that backend fails. The [native runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
+offers separate `ds28ec20` and `ds28ec20a` simulations. On each,
+`protection` and `lock` call `Driver::readBlockControls` for the whole
+32-byte register page. They report the ten block modes and two lock
+states only after successful comparison and cleanup. No setter is exposed.
 
 Use standard speed at 4–5.25 V and −40 to 85 °C or at 3.135–3.465 V and 0 to
 70 °C. Count both variants in `LineEnvelope`, including silent peers.

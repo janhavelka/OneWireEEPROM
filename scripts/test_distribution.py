@@ -402,7 +402,7 @@ def build_console(base, pack, version, revision, parts=None):
     harness = base / "harness"
     copy_members(ROOT / "tests", harness, ("console_host.cpp", "support/ConsoleFake.h",
                                           "support/CampaignFake.h", "support/CrossProfileCases.h",
-                                          "support/Ds2430aChip.h", "support/Gxe00Page.h",
+                                          "support/Ds2430aChip.h", "support/Ds28ec20Chip.h", "support/Gxe00Page.h",
                                           "support/Family23Read.h"))
     client, support = pack / "client", pack / "TestSupport"
     core, build = client / "OneWireEEPROM", base / "build"
@@ -412,15 +412,16 @@ def build_console(base, pack, version, revision, parts=None):
     options = []
     required = ["packed_client", "packed_fake_client"]
     if parts is not None:
-        files = ("test_ds2430a.cpp", "test_family23.cpp", "test_ds28e07.cpp", "test_gx2431.cpp", "profile_mismatch.cpp")
+        files = ("test_ds2430a.cpp", "test_family23.cpp", "test_ds28e07.cpp", "test_gx2431.cpp",
+                 "test_ds28ec20.cpp", "profile_mismatch.cpp")
         copy_members(ROOT / "tests", harness, (*files, "support/Family23Cases.h", "support/Ds24b33Fixture.h",
                                                "support/Ds2431Fixture.h"))
         extra.extend(harness / name for name in files)
         # One mismatch object per independently inverted client option.
-        extra.extend([harness / "profile_mismatch.cpp"] * 4)
+        extra.extend([harness / "profile_mismatch.cpp"] * 6)
         options = [*profile_flags(parts), f"-DONEWIRE_TEST_EXPECTED_SELECTION={selected_ids(parts)}",
                    f"-DONEWIRE_TEST_CAPTURE_PATH={harness}"]
-        required.extend(("packed_capture", "packed_family23", "packed_ds28e07", "packed_gx2431"))
+        required.extend(("packed_capture", "packed_family23", "packed_ds28e07", "packed_gx2431", "packed_ds28ec20"))
     configure(client, build, f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}",
               f"-DONEWIRE_TEST_EXPECTED_VERSION={version}", f"-DONEWIRE_TEST_SUPPORT_PATH={support}",
               f"-DONEWIRE_TEST_CONSOLE_PATH={harness}", *options)
@@ -540,7 +541,7 @@ def verify_packaged_speed(base, client, identity):
 def verify_profile_matrix(base, pack, version, revision, full):
     verify_packaged_speed(base, pack / "client", f"-DONEWIRE_TEST_EXPECTED_REVISION={revision}")
     cases = {name: SELECTIONS[name] for name in (
-        "ds24b33a", "ds2433", "ds2430a", "ds28e07", "gx2431", "gxe00", "combined")}
+        "ds24b33a", "ds2433", "ds2430a", "ds28e07", "gx2431", "gxe00", "ds28ec20", "ds28ec20a", "combined")}
     if full:
         cases = {**SELECTIONS, **{"without-" + part.lower(): tuple(p for p in PACKAGED if p != part)
                                   for part in PACKAGED}}
@@ -557,7 +558,7 @@ def verify_profile_matrix(base, pack, version, revision, full):
         list(pool.map(verify_case, cases))
 
     # A same-family source and an unlisted copy must not replace the selected implementation.
-    for part in ("DS24B33A", "DS2433", "DS2430A", "DS28E07", "GX2431", "GXE00"):
+    for part in ("DS24B33A", "DS2433", "DS2430A", "DS28E07", "GX2431", "GXE00", "DS28EC20", "DS28EC20A"):
         source = PARTS[part][1]
         dirty = base / ("dirty-" + part.lower())
         shutil.copytree(pack / "client", dirty)

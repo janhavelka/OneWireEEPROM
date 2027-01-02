@@ -37,11 +37,13 @@ def check_observations(executable, selection):
 def check_owner(executable, selection, fixture_name):
     plan = fixture(fixture_name)
     profile = plan["profile"]
-    family = next(ids for ids in ((1, 2, 3, 8, 24), (4, 6, 9), (10, 25)) if profile in ids)
+    family = next(ids for ids in ((1, 2, 3, 8, 24), (4, 6, 9), (10, 25), (11, 12, 17)) if profile in ids)
     eligible = {4: ("read", "update"), 10: ("read", "lock")}.get(profile, ("read",))
-    if profile in (8, 24):
+    if profile in (8, 11, 12, 24):
         eligible = ("read", "protection", "lock")
     refused = [f"read {profile} 1 1 0 1", f"read {profile} 0 2 0 1"]
+    if profile in (11, 12):
+        refused.extend((f"selftest {profile} 0 1", f"stress {profile} 0 1 0 1 1 100"))
     for sibling in family:
         if sibling != profile:
             refused.append(f"read {sibling} 0 1 0 1")
@@ -56,8 +58,10 @@ def check_owner(executable, selection, fixture_name):
     io = Native(executable)
     io.open(plan)
     try:
-        for sequence, line in enumerate(("version", "select 1 " + plan["rom"], "help lock", "help read",
-                                         "help protection", "help update", *refused), 1):
+        topics = ["help lock", "help read", "help protection", "help update"]
+        if profile in (11, 12):
+            topics.extend(("help selftest", "help stress"))
+        for sequence, line in enumerate(("version", "select 1 " + plan["rom"], *topics, *refused), 1):
             frame = f"1 {int(sequence != 1)} {sequence} {line}\n".encode("ascii")
             (raw,), trace = io.exchange(frame, plan["timeout_us"])
             command = line.split()[0]

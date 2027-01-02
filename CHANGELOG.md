@@ -12,6 +12,9 @@ Hardware qualification remains open.
 
 ### Added
 
+- Add simulated DS28EC20 and DS28EC20A reads across the full address
+  range, separate page CRC evidence and read-only block and register
+  lock queries. Keep each console job within 512 bytes.
 - Add DS28E07 and GX2431D read and control observations to the native
   console fixtures, offline runner and extracted package tests. Check
   same-ROM substitutions and withhold decoded results on failure.

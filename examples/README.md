@@ -19,7 +19,12 @@ For example, a build with only DS24B33A and DS2433 added needs
 `--profile 6 --profile 9`. DS2430A and GXE00 use IDs 10 and 25.
 For DS28E07 and GX2431D together use `--profile 8 --profile 24`. Both
 support read-only `protection` and `lock` queries in the simulation.
-Replay checks each of these fixtures separately on simulated port 1,
+For DS28EC20 and DS28EC20A together use `--profile 11 --profile 12`.
+The corresponding `--campaign ds28ec20` and `--campaign ds28ec20a`
+fixtures read ordinary pages with CRC16 and show both locks and all
+ten protection modes. Keep each read within 512 bytes. For example,
+after selecting and initializing ID 11, `read 11 0 1 2048 512` reads
+the last 16 pages. Replay checks each of these fixtures separately on simulated port 1,
 including refusal of another part from the same family on the same ROM.
 See the [offline runner](https://github.com/janhavelka/OneWireEEPROM/blob/main/docs/bench-runner.md)
 for the observation plans. None of these optional parts has a firmware route.

@@ -93,7 +93,7 @@ struct JobOwner {
 struct JobResult {
     Transfer transfer{};
     std::optional<Status> release{};
-    std::size_t steps{}, bytes{}, acquisitions{}, rawBytes{}, corroboratedBytes{};
+    std::size_t steps{}, bytes{}, acquisitions{}, rawBytes{}, corroboratedBytes{}, pageCrcBytes{};
     std::size_t accepted{}, completed{}, verified{}, skipped{}, confirmed{}, possible{};
     std::size_t reads{}, edits{}, restores{}, probes{};
     std::optional<Range> requested{}, exposed{}; // Bounding spans of admitted edits.
@@ -103,6 +103,15 @@ struct JobResult {
     std::uint32_t elapsedUs{};
     std::optional<Status> editOutcome{}, restoreOutcome{};
     bool backupRetained{};
+
+    void countRead(const MemoryRead& read) {
+        const auto valid = read.result.validPrefix;
+        bytes += valid;
+        acquisitions += read.acquisitions;
+        if (read.integrity == ReadIntegrity::PageCrc) pageCrcBytes += valid;
+        else if (read.integrity == ReadIntegrity::Corroborated) corroboratedBytes += valid;
+        else if (read.origin == ReadOrigin::Targeted) rawBytes += valid;
+    }
 
     Status status() const {
         return transfer.status().ok() && release ? *release : transfer.status();

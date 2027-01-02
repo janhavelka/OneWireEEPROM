@@ -28,10 +28,10 @@ void exercise(Id ec, Id ti, bool reverse, Change change) {
     Upstream upstream;
     FakeBus bridge(time, upstream, Power::Continuous);
     auto& wire = bridge.wires[0];
-    Chip chip;
+    Ds28ec20Chip chip;
     wire.devices[0] = {rom, true};
     wire.devices[0].context = &chip;
-    wire.devices[0].selectedSlot = Chip::slot;
+    wire.devices[0].selectedSlot = Ds28ec20Chip::slot;
     wire.owner.exclusiveRom = rom;
     auto port = bridge.port(0);
     auto line = searchLine(port);

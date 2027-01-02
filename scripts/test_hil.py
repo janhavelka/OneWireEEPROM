@@ -443,7 +443,7 @@ class Campaign(unittest.TestCase):
                 self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
 
     def test_failed_controls(self):
-        for name in ("ds28e07", "gx2431", "ds2430a"):
+        for name in ("ds28e07", "gx2431", "ds2430a", "ds28ec20", "ds28ec20a"):
             if OPTIONAL_PROFILES[name.upper()] not in PROFILES:
                 continue
             p = fixture(name)
@@ -456,7 +456,7 @@ class Campaign(unittest.TestCase):
                 refused = deepcopy(original)
                 row = refused.row("lock")
                 r = decode(row["raw"][0].encode())
-                for field in ("copy_locked", "protection", "application_locked"):
+                for field in ("copy_locked", "protection", "application_locked", "block_locked", "register_locked"):
                     r.pop(field, None)
                 r.update(EMPTY)
                 r.update(status="StaleBinding", primary=["StaleBinding", 0])
@@ -474,7 +474,10 @@ class Campaign(unittest.TestCase):
                     r.update(application_locked=None, bytes=0, corroborated_bytes=0)
                 else:
                     del r["protection"]
-                    r.update(copy_locked=None)
+                    if name in ("ds28ec20", "ds28ec20a"):
+                        r.update(block_locked=None, register_locked=None)
+                    else:
+                        r.update(copy_locked=None)
                 row["raw"][0] = encode(r).decode() + "\n"
                 self.run_plan(p, Synthetic(script), "inconclusive")  # Missing quarantine.
                 row["trace"][0] = 276
@@ -488,13 +491,81 @@ class Campaign(unittest.TestCase):
                 self.run_plan(p, Synthetic(script), "inconclusive")
                 if name != "ds2430a":
                     r.update(status="ConflictingReads", primary=["ConflictingReads", 0],
-                             phase="Compare", index=0, cleanup=["Ok", 0], failed=[128, 8],
+                             phase="Compare", index=0, cleanup=["Ok", 0], failed=r["requested"],
                              bytes=0, corroborated_bytes=0)
                     row["raw"][0] = encode(r).decode() + "\n"
                     row["trace"][8] = 2
                     self.run_plan(p, Synthetic(script), "inconclusive")  # No quarantine on comparison.
                     row["trace"][0] = 275
                     self.run_plan(p, Synthetic(script), "failed")
+
+    def test_family43_plans(self):
+        for name, sibling in (("ds28ec20", 12), ("ds28ec20a", 11)):
+            p = fixture(name)
+            with self.subTest(name=name):
+                self.assertEqual(execute(p)["outcome"], "complete")
+                self.assertEqual(execute(p, bench={})["outcome"], "rejected")
+                self.assertEqual(execute(p, worksheet={})["outcome"], "rejected")
+                for key, value in (("profile", sibling), ("profile", 17), ("capacity", 512),
+                                   ("baseline", p["baseline"][:1024]), ("read", [0, 512]), ("limit", 2560),
+                                   ("limit", 511), ("operations", 14), ("mode", "soak"), ("speed", 1),
+                                   ("master", 2), ("configuration", 2), ("connection", 2), ("epoch", 2),
+                                   ("stress", 1),
+                                   ("ports", fixture("page")["ports"]), ("endpoint", "serial"),
+                                   ("framework", "esp-idf"), ("maintenance", programming("page")["maintenance"]),
+                                   ("total_us", 120000000), ("byte_cap", 30000)):
+                    self.rejected(dict(p, **{key: value}))
+
+    def test_family43_observations(self):
+        for name, sibling in (("ds28ec20", 12), ("ds28ec20a", 11)):
+            p = fixture(name)
+            with self.subTest(name=name):
+                if OPTIONAL_PROFILES[name.upper()] not in PROFILES:
+                    self.rejected(dict(p, profiles=PROFILES))
+                    continue
+                result = self.run_plan(p)
+                self.assertEqual(execute(p, self.directory, replay=True), dict(result, mode="replay"))
+                self.assertEqual(result["bytes"], 10340)
+                self.assertTrue(all(not any(t[4:7]) for t in self.io.traces))
+                original = Script(self.directory)
+                self.assertEqual(original.row("lock")["trace"],
+                                 [275, 4, 256, 6, 0, 0, 0, 0, 2, p["rom"], 0, 2, [], "", [2560, 2560]])
+                reads = [r for r in self.io.rows if r["command"] == "read"]
+                self.assertFalse({"stress", "selftest"}.intersection(r["command"] for r in self.io.rows))
+                self.assertEqual([r["requested"] for r in reads], [[i, 512] for i in range(0, 2560, 512)] * 3)
+                for i, row in enumerate(reads):
+                    base = i % 5 * 512
+                    self.assertEqual(original.row("read", i)["trace"],
+                                     [2195, 32, 2048, 48, 0, 0, 0, 0, 16, p["rom"], 0, 2, [], "",
+                                      list(range(base, base + 512, 32))])
+                    self.assertEqual((row["tx"], row["rx"], row["acquisitions"], row["page_crc_bytes"]),
+                                     (224, 544, 16, 512))
+                self.assertEqual(reads[4]["data"][-2:], "41" if name == "ds28ec20" else "72")
+                for command, index, changes in (("read", 1, dict(profile=sibling)),
+                                                ("read", 1, dict(data=reads[0]["data"])),
+                                                ("read", 0, dict(status="Crc")),
+                                                ("read", 4, dict(page_crc_bytes=511)),
+                                                ("read", 4, dict(corroborated_bytes=512)),
+                                                ("read", 0, dict(acquisitions=32)),
+                                                ("lock", 0, dict(register_locked=int(name == "ds28ec20"))),
+                                                ("protection", 0, dict(protection=[2] * 10)),
+                                                ("crc", 4, dict(crc32="00000000")),
+                                                ("crc", 4, dict(status="Crc"))):
+                    script = deepcopy(original)
+                    script.change(command, index, **changes)
+                    self.run_plan(p, Synthetic(script), "inconclusive")
+                for command in ("read", "watch", "verify", "text"):
+                    script = deepcopy(original)
+                    steps = decode(script.row(command)["raw"][0].encode())["step_evidence"]
+                    steps[0][1] -= 7000
+                    script.change(command, step_evidence=steps)
+                    self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"],
+                                     "inconsistent page timing")
+                for index in (0, 10, 14):
+                    script = deepcopy(original)
+                    trace = script.row("read", 4)["trace"]
+                    trace[index] = list(range(0, 512, 32)) if index == 14 else trace[index] + 1
+                    self.assertEqual(self.run_plan(p, Synthetic(script), "inconclusive")["reason"], "physical trace")
 
     def test_family23_plans(self):
         page = fixture("page")

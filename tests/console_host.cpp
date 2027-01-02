@@ -27,6 +27,8 @@ int main(int argc, char** argv) {
         else if (name == "ds2433") part = ProfileId::Ds2433;
         else if (name == "ds24b33a") part = ProfileId::Ds24b33A;
         else if (name == "ds28e07") part = ProfileId::Ds28e07;
+        else if (name == "ds28ec20") part = ProfileId::Ds28ec20;
+        else if (name == "ds28ec20a") part = ProfileId::Ds28ec20A;
         else if (name == "gx2431") part = ProfileId::Gx2431;
         else if (name == "gxe00") part = ProfileId::Gxe00;
         else return 2;

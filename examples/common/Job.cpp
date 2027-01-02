@@ -452,7 +452,7 @@ bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch, Statu
                  spec.buffer.workspace, spec.buffer.workspaceBytes});
         }
         merge(result.transfer, read.result.transfer);
-        result.acquisitions += read.acquisitions;
+        result.countRead(read);
         evidence.tx = read.result.transfer.txBytes;
         evidence.rx = read.result.transfer.rxBytes;
         evidence.acquisitions = read.acquisitions;
@@ -465,13 +465,7 @@ bool stepJob(Job& job, std::uint64_t id, std::uint32_t now, bool dispatch, Statu
             status = Status::Error(Err::Protocol, "Missing corroboration");
         if (status.ok() && spec.checksum)
             job.crc_ = crc32Update(job.crc_, spec.buffer.data + job.outputBytes_, unit.span.length);
-        const auto valid = read.result.validPrefix;
-        result.bytes += valid;
-        if (read.integrity == ReadIntegrity::Corroborated) result.corroboratedBytes += valid;
-        else result.rawBytes += valid;
-        if (unit.action != UnitAction::Verify) {
-            job.outputBytes_ += valid;
-        }
+        if (unit.action != UnitAction::Verify) job.outputBytes_ += read.result.validPrefix;
     }
     const auto finished = job.owner_.now ? job.owner_.now(job.owner_.context) : now;
     evidence.elapsedUs = finished - now;

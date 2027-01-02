@@ -38,7 +38,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     ReadImage row{};
     CopyScript script{};
     Ds24b33Image page{};
-    Chip block;
+    Ds28ec20Chip block;
     CorrectionChip correction{model == Model::Single, proposed.id == ProfileId::Ds2430a};
     const bool limited = model == Model::Single || model == Model::Stream;
     auto port = bridge.port(0);
@@ -94,7 +94,7 @@ void exercise(const Profile& prior, const Profile& proposed, RomId rom, Model mo
     if (ti || model == Model::Block) {
         device.ds24b33 = nullptr;
         device.context = &block;
-        device.selectedSlot = Chip::slot;
+        device.selectedSlot = Ds28ec20Chip::slot;
     }
     port.envelope = &line;
     port.circuit = &circuit;

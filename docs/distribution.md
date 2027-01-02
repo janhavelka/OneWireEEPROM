@@ -115,9 +115,10 @@ python scripts/test_distribution.py /fresh/output --profile-matrix /path/to/pack
 This mode uses GCC, GNU nm and the extracted archives. It needs no
 fixture commits. It builds the default, each addition alone, all additions
 together and each single omission. The regular `--candidate-pack` suite
-includes DS2433, DS24B33A, DS2430A, DS28E07, GX2431D and GXE00 individually and the
-combined case. Both modes reject a missing implementation for each of
-those six parts and checkout-only overdrive configurations.
+includes DS2433, DS24B33A, DS2430A, DS28E07, DS28EC20, DS28EC20A,
+GX2431D and GXE00 individually and the combined case. Both modes reject
+a missing implementation for each of those eight parts and checkout-only
+overdrive configurations.
 
 For each build, compare compiler inputs, linked symbols, registry, both
 passive handshakes and the runner's operation masks. Check wrong target
@@ -127,11 +128,14 @@ otherwise. `packed_family23 --read-only` checks the DS2433 and DS24B33A
 selections and runs the producer's paired and raw reads when enabled.
 The `packed_ds28e07` and `packed_gx2431` clients exercise read and
 control inspection. GX2431 staging stays in the checkout simulator.
-Independent client objects invert one option each for IDs 6, 8, 9, 10 and
-24 and require rejection at both binds. Console replay checks each enabled
-optional fixture and rejects same-ROM substitutions within families 23h,
-2Dh and 14h before traffic. The lock query reports copy protection on
-IDs 8 and 24 and application register status on ID 10.
+The `packed_ds28ec20` client tests raw and CRC reads, including truncated
+and damaged responses, for each selected variant. Both use the same
+source file. Independent client objects invert one option each for IDs 6,
+8, 9, 10, 11, 12 and 24 and require rejection at both binds. Console replay
+checks each enabled optional fixture and rejects same-ROM substitutions
+within families 14h, 23h, 2Dh and 43h before traffic. The lock query
+reports copy protection on IDs 8 and 24, application register status on
+ID 10 and separate block and register locks on IDs 11 and 12.
 The harness stays outside both archives. These checks cover
 selection and simulated reads. They do not qualify a firmware route.
 

@@ -390,6 +390,118 @@ void gxe00Observation() {
 #endif
 }
 
+void controlFailures(Harness& h, const char* query, const char* lock, bool blocks) {
+    const auto nullLocks = blocks ? "\"block_locked\":null,\"register_locked\":null" : "\"copy_locked\":null";
+    auto& bridge = h.f.second;
+    bridge.faults[0] = {bridge.trace.total + 72, Fault::Fail}; // First closing search.
+    h.command(query);
+    CHECK(h.has("\"status\":\"Transport\"") && h.has(nullLocks) && !h.has("\"protection\":[") &&
+          h.has(blocks ? "\"rx\":32" : "\"rx\":8") && h.has("\"bytes\":0,\"acquisitions\":0"));
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    // Flip a control byte in just the second acquisition.
+    const auto compare = bridge.trace.total;
+    bridge.faults[0] = {compare + 2 + 136 + 69, Fault::Flip, 4};
+    h.command(lock);
+    CHECK(bridge.trace.total == compare + 275);
+    CHECK(h.has("ConflictingReads") && h.has(nullLocks) && !h.has("\"protection\":[") &&
+          h.has("\"bytes\":0,\"acquisitions\":2"));
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    const auto unlock = bridge.trace.total;
+    bridge.faults[0] = {unlock + 274, Fault::BackendFull};
+    h.command(query);
+    CHECK(bridge.trace.total == unlock + 276);
+    // Both corroborated reads finished before failed cleanup. Withhold all decoded fields.
+    CHECK(h.has("\"status\":\"BufferTooSmall\"") && h.has("\"cleanup\":[\"BufferTooSmall\",-17]") &&
+          h.has(nullLocks) && !h.has("\"protection\":[") && h.has("\"data\":null") &&
+          h.has(blocks ? "\"bytes\":32,\"acquisitions\":2,\"raw_bytes\":0,\"corroborated_bytes\":32" :
+                         "\"bytes\":8,\"acquisitions\":2,\"raw_bytes\":0,\"corroborated_bytes\":8"));
+    CHECK(!h.f.retained(1) && !bridge.powered());
+}
+
+void family43Observation(ProfileId part) {
+    if (!resolveProfile({part, 1}, {0x43, 1, 2, 3, 4, 5, 6, 0})) return;
+    const bool original = part == ProfileId::Ds28ec20;
+    Harness h(part);
+    h.start();
+    const auto select = "select 1 4301020304050600";
+    h.command(select);
+    h.command("set 120000000 31 3");
+    CHECK(h.has("\"status\":\"Ok\""));
+    h.command(select);
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    const auto query = original ? "protection 11 0 1" : "protection 12 0 1";
+    const auto lock = original ? "lock 11 0 1" : "lock 12 0 1";
+    const auto read = original ? "read 11 0 1 2047 2" : "read 12 0 1 2047 2";
+    const auto before = h.f.wireCalls();
+    h.command(query);
+    CHECK(h.has("InvalidArgument") && h.f.wireCalls() == before);
+    h.command("set 120000000 512 3");
+    h.command(select);
+    h.command("init");
+    CHECK(h.has("\"status\":\"Ok\""));
+    const auto config = h.f.drivers[2].getSettings().config;
+    CHECK(config.identity.profile == part && config.identity.provenance == (original ? 103u : 104u));
+    const auto calls = h.f.wireCalls();
+    h.command(original ? "read 12 0 1 0 1" : "read 11 0 1 0 1");
+    CHECK(h.has("UnsupportedProfile"));
+    h.command("read 17 0 1 0 1"); // Same family and geometry as TMF0020.
+    CHECK(h.has("UnsupportedProfile"));
+    h.command(original ? "read 11 0 1 2559 2" : "read 12 0 1 2559 2");
+    CHECK(h.has("OutOfRange"));
+    h.command(original ? "read 11 0 1 1024 513" : "read 12 0 1 1024 513");
+    CHECK(h.has("InvalidArgument"));
+    h.command(original ? "selftest 11 0 1" : "selftest 12 0 1");
+    CHECK(h.has("UnsupportedProfile"));
+    h.command(original ? "stress 11 0 1 0 1 1 100" : "stress 12 0 1 0 1 1 100");
+    CHECK(h.has("UnsupportedProfile"));
+    h.f.observationGrant = Region{RegionKind::Control, {2560, 31}};
+    h.command(query);
+    CHECK(h.has("Protected") && !h.has("\"protection\":["));
+    h.f.observationGrant = Region{RegionKind::Ordinary, {2016, 63}};
+    h.command(read);
+    CHECK(h.has("Protected") && h.has("\"data\":null"));
+    h.f.observationGrant.reset();
+    h.f.live = false;
+    for (auto line : {query, lock, read}) {
+        h.command(line);
+        CHECK(h.has("Protected") && !h.has("block_locked"));
+    }
+    h.f.live = true;
+    CHECK(h.f.wireCalls() == calls);
+    h.command(read);
+    h.finish();
+    CHECK(h.has(original ? "\"data\":\"3151\"" : "\"data\":\"0262\"") &&
+          h.has("\"tx\":28,\"rx\":68") && h.has("\"exposed\":[2016,64]") &&
+          h.has("\"bytes\":2,\"acquisitions\":2,\"raw_bytes\":0,\"corroborated_bytes\":0") &&
+          h.has("\"page_crc_bytes\":2"));
+    h.take(h.seq);
+    auto& chip = h.f.ec;
+    CHECK(chip.pages == 2 && !chip.raw);
+    chip.badCrc = 4;
+    h.command(read);
+    h.finish();
+    CHECK(h.has("\"status\":\"Crc\"") && h.has("\"bytes\":1,\"acquisitions\":1") &&
+          h.has("\"page_crc_bytes\":1") && h.has("\"failed\":[2048,1]") &&
+          h.has("\"data\":null") && h.has("\"crc32\":null") && !h.f.retained(1));
+    h.take(h.seq);
+    h.command("init");
+    h.command(original ? "crc 11 0 1 2559 1" : "crc 12 0 1 2559 1");
+    CHECK(h.has("\"status\":\"Ok\"") && h.has("\"page_crc_bytes\":1") &&
+          h.has("\"exposed\":[2528,32]") && !h.has("\"crc32\":null"));
+    for (auto line : {query, lock}) {
+        h.command(line);
+        CHECK(h.has(original ? "\"block_locked\":1,\"register_locked\":0,\"protection\":[3,2,2,2,2,2,2,2,2,4]" :
+                               "\"block_locked\":0,\"register_locked\":1,\"protection\":[4,2,2,2,2,2,2,2,2,3]"));
+        CHECK(!h.has("copy_locked") && !h.has("page_crc_bytes") && h.has("\"data\":null") &&
+              h.has("\"exposed\":[2560,32]") && h.has("\"tx\":28,\"rx\":64"));
+    }
+    CHECK(chip.pages == 5 && chip.raw == 4 && !chip.stages && !chip.attempts);
+    controlFailures(h, query, lock, true);
+}
+
 void family2dObservation(ProfileId part) {
     const bool original = part == ConsoleProfile;
     const bool gx = part == ProfileId::Gx2431;
@@ -450,31 +562,7 @@ void family2dObservation(ProfileId part) {
               h.has("\"tx\":28,\"rx\":16") && h.has("\"bytes\":8,\"acquisitions\":2"));
     }
     CHECK(h.f.optionalImage.frames == 8 && !h.f.row.frames);
-    auto& bridge = h.f.second;
-    bridge.faults[0] = {bridge.trace.total + 72, Fault::Fail}; // First closing search.
-    h.command(query);
-    CHECK(h.has("\"status\":\"Transport\"") && h.has("\"copy_locked\":null") && !h.has("\"protection\":[") &&
-          h.has("\"rx\":8") && h.has("\"bytes\":0,\"acquisitions\":0"));
-    h.command("init");
-    CHECK(h.has("\"status\":\"Ok\""));
-    // Flip the copy lock byte in just the second acquisition.
-    const auto compare = bridge.trace.total;
-    bridge.faults[0] = {compare + 2 + 136 + 69, Fault::Flip, 4};
-    h.command(lock);
-    CHECK(bridge.trace.total == compare + 275);
-    CHECK(h.has("ConflictingReads") && h.has("\"copy_locked\":null") && !h.has("\"protection\":[") &&
-          h.has("\"bytes\":0,\"acquisitions\":2"));
-    h.command("init");
-    CHECK(h.has("\"status\":\"Ok\""));
-    const auto unlock = bridge.trace.total;
-    bridge.faults[0] = {unlock + 274, Fault::BackendFull};
-    h.command(query);
-    CHECK(bridge.trace.total == unlock + 276);
-    // Both corroborated reads finished before failed cleanup. Withhold all decoded fields.
-    CHECK(h.has("\"status\":\"BufferTooSmall\"") && h.has("\"cleanup\":[\"BufferTooSmall\",-17]") &&
-          h.has("\"copy_locked\":null") && !h.has("\"protection\":[") && h.has("\"data\":null") &&
-          h.has("\"bytes\":8,\"acquisitions\":2,\"raw_bytes\":0,\"corroborated_bytes\":8"));
-    CHECK(!h.f.retained(1) && !bridge.powered());
+    controlFailures(h, query, lock, false);
 }
 
 void family23Observation(ProfileId part) {
@@ -1523,6 +1611,8 @@ int main(int argc, char** argv) {
         diagnostics();
         ds2430aObservation();
         gxe00Observation();
+        family43Observation(ProfileId::Ds28ec20);
+        family43Observation(ProfileId::Ds28ec20A);
         family2dObservation(ConsoleProfile);
 #if ONEWIRE_EEPROM_PROFILE_DS28E07
         family2dObservation(ProfileId::Ds28e07);

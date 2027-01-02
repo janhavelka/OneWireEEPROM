@@ -49,6 +49,8 @@ below. Substitute its template name for `page` in the four Python commands.
 | `ds28e07` | `-DONEWIRE_EEPROM_PROFILE_DS28E07=ON` | ID 8 alone |
 | `ds2433` | `-DONEWIRE_EEPROM_PROFILE_DS2433=ON` | ID 9 with a DS2431 A2+ peer |
 | `ds2430a` | `-DONEWIRE_EEPROM_PROFILE_DS2430A=ON` | ID 10 alone |
+| `ds28ec20` | `-DONEWIRE_EEPROM_PROFILE_DS28EC20=ON` | ID 11 alone |
+| `ds28ec20a` | `-DONEWIRE_EEPROM_PROFILE_DS28EC20A=ON` | ID 12 alone |
 | `gx2431` | `-DONEWIRE_EEPROM_PROFILE_GX2431=ON` | ID 24 alone, GX2431D V7.3 |
 | `gxe00` | `-DONEWIRE_EEPROM_PROFILE_GXE00=ON` | ID 25 with a DS2431 A2+ peer |
 
@@ -56,9 +58,19 @@ Each template expects one additional profile. For a combined build, include
 every compiled profile in registry order in `profiles`. The runner checks
 the exact rows before discovery. The owner selects the exact part before
 startup. Fixtures in the same family deliberately use the same synthetic
-ROM. All six plans require `observe` and the `synthetic-observe` grant.
+ROM. All eight plans require `observe` and the `synthetic-observe` grant.
 They reject worksheets, programming authority and live endpoints.
 None supplies a firmware route.
+
+The `ds28ec20` and `ds28ec20a` plans cover all 2,560 ordinary bytes
+in five 512-byte windows. Each page starts a new A5h frame with both
+address bytes, 32 data bytes and the inverted CRC16. Each window has
+its own CRC32 check during the benchmark. The runner compares each
+window to the matching slice of the baseline. A failed or incomplete
+page read leaves the observation inconclusive. The console refuses
+whole-device `selftest` and paired `stress` for both variants.
+`protection` and `lock` each use two F0h reads at 0A00h. ID 11 has the
+block lock set, ID 12 the register lock. No write route is available.
 
 The `ds28e07` and `gx2431` plans share the ROM used by `row`. Each reads
 128 ordinary bytes in pairs of eight-byte rows. Both `protection` and
@@ -67,7 +79,7 @@ for a set copy lock on ID 8 and a clear copy lock on ID 24. Page modes
 also differ. Neither query exposes raw register bytes or changes the part.
 A clear copy lock grants no write authority.
 
-On these native control queries and the DS2430A lock query, a passive
+On the native row and block control queries and the DS2430A lock query, a passive
 refusal needs zero callbacks. A complete pair needs 275 callbacks.
 The simulated buffer error at unlock adds a quarantine callback.
 The runner treats contradictory results, partial traces and unverified
